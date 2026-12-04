@@ -8,6 +8,7 @@ import {
   useNodesInitialized,
   useNodesState,
   useReactFlow,
+  useStoreApi,
 } from "@xyflow/react";
 import {
   type CSSProperties,
@@ -458,6 +459,7 @@ function FlowInner({
     zoomIn,
     zoomOut,
   } = useReactFlow();
+  const flowStore = useStoreApi();
   const initialized = useNodesInitialized();
 
   // Refs so the stable callbacks below always read the latest values.
@@ -1914,7 +1916,7 @@ function FlowInner({
       // Author a clean native-text SVG straight from the model + the live node rects
       // (position + measured size). Flows through useMapExports.cleanSvg() to drive
       // png/svg/html/pdf — and, unlike the old export, carries arrow + boundary labels.
-      exportSvg: (rootId?: string) => {
+      exportSvg: (rootId?: string, transparent?: boolean) => {
         // Scoped ("Export this branch", B4): render a subtree doc rooted at `rootId`, keeping the live
         // node positions (subtreeExportDoc preserves ids) filtered to that subtree so the branch renders
         // exactly as on canvas, framed to its own bounds. No rootId → the whole map (unchanged).
@@ -1923,9 +1925,24 @@ function FlowInner({
           : docRef.current;
         const keep = rootId ? new Set(subtreeIds(exportDoc.root)) : null;
         const rects = new Map<string, NodeRect>();
+        const labels = new Map<string, Element>();
+        for (const node of flowStore.getState().domNode?.querySelectorAll(".react-flow__node") ??
+          []) {
+          const id = node.getAttribute("data-id");
+          const label = node.querySelector("[data-export-topic]");
+          if (id && label) labels.set(id, label);
+        }
+        const range = document.createRange();
         for (const n of getNodes()) {
           if (keep && !keep.has(n.id)) continue;
+          // Keep plain labels on one line when the browser actually rendered them that way.
+          const label = labels.get(n.id);
+          if (label) range.selectNodeContents(label);
+          const fragments = label ? Array.from(range.getClientRects?.() ?? []) : [];
+          const first = fragments[0];
+          const singleLine = first && fragments.every((box) => Math.abs(box.top - first.top) < 0.5);
           rects.set(n.id, {
+            singleLineText: singleLine ? (label?.textContent ?? undefined) : undefined,
             x: n.position.x,
             y: n.position.y,
             w: n.measured?.width ?? 0,
@@ -1942,6 +1959,7 @@ function FlowInner({
           todayISO(),
           directionRef.current === "brace" ? computeBraces(exportDoc) : undefined,
           exportDoc.meta?.freeform ? "freeform" : directionRef.current,
+          transparent,
         );
         return new Blob([svg], { type: "image/svg+xml" });
       },
@@ -2218,6 +2236,7 @@ function FlowInner({
     }),
     [
       fitView,
+      flowStore,
       getNodes,
       getViewport,
       setViewport,

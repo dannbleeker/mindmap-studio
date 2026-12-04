@@ -966,7 +966,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             })}
           </div>
         ) : null}
-        <span style={{ whiteSpace: "pre-wrap" }}>
+        <span data-export-topic="" style={{ whiteSpace: "pre-wrap" }}>
           {number ? (
             <span style={{ marginRight: 5, opacity: 0.55, fontVariantNumeric: "tabular-nums" }}>
               {number}

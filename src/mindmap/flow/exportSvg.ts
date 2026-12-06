@@ -55,7 +55,7 @@ import type { TopicNode } from "./types";
 // based export drops).
 
 /** A node's on-screen box, the export's input (alias of the shared Rect). */
-export type NodeRect = Rect;
+export type NodeRect = Rect & { singleLineText?: string };
 
 // Exporter-specific spacing: text/image insets inside a node box, and the viewBox margin.
 const PAD = 12;
@@ -332,6 +332,7 @@ export function buildFlowSvg(
   today = "",
   braces?: BraceGroup[],
   kind: LayoutKind = "side",
+  transparent = false,
 ): string {
   const { nodes, edges } = project(doc, palette, numbered, kind);
   const callouts = collectCallouts(doc, rects);
@@ -666,7 +667,10 @@ export function buildFlowSvg(
     // wrap width is the same and a leaf label doesn't break a line earlier in the export.
     const hpad = underlineLeaf ? 8 : pad;
     const contentW = Math.max(16, r.w - 2 * hpad - ins.left - ins.right);
-    const lines = wrapText(d.topic, contentW, fontSize);
+    const lines =
+      r.singleLineText === d.topic && !d.topic.includes("\n")
+        ? [d.topic]
+        : wrapText(d.topic, contentW, fontSize);
     // The outline number prefixes the title, drawn de-emphasised via textBlock (markers — incl. emoji
     // — now all draw in the marker row above, so they no longer prefix the title text).
     const numberPrefix = d.number ? String(d.number) : "";
@@ -775,7 +779,7 @@ export function buildFlowSvg(
     ? TOPIC_SHADOW_SVG_DEF
     : "";
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(vbX)} ${r2(vbY)} ${r2(vbW)} ${r2(vbH)}" width="${r2(vbW)}" height="${r2(vbH)}"><rect x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" fill="${esc(pageBg)}"/>${shadowDef}${bgImage}${parts.join("")}${legend}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(vbX)} ${r2(vbY)} ${r2(vbW)} ${r2(vbH)}" width="${r2(vbW)}" height="${r2(vbH)}"><rect x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" fill="${transparent ? "none" : esc(pageBg)}"/>${shadowDef}${transparent ? "" : bgImage}${parts.join("")}${legend}</svg>`;
 }
 
 /** SVG for the map legend box anchored at the viewBox's top-left — one row per marker / tag / rule

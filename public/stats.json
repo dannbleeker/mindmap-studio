@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-11-30T19:13:05.839Z",
-  "commit": "55bdbe6",
+  "generatedAt": "2026-12-06T12:32:13.392Z",
+  "commit": "e6a7775",
   "headline": {
     "linesTsJs": 86657,
     "tests": 2306,
     "lineCoveragePct": 86.32,
-    "commits": 1256,
-    "ageDays": 172,
+    "commits": 1258,
+    "ageDays": 177,
     "trackedFiles": 548,
     "featureManualPct": 100,
     "featureBookPct": 96.9,
@@ -64,27 +64,27 @@
   "tests": {
     "unit": 2306,
     "e2e": 0,
-    "durationMs": 105681,
+    "durationMs": 103050,
     "slowest": [
       {
         "file": "test/flowmindmap.test.tsx",
-        "ms": 29566
+        "ms": 27004
       },
       {
         "file": "test/app-integration.test.tsx",
-        "ms": 24745
+        "ms": 25120
       },
       {
         "file": "test/panels.test.tsx",
-        "ms": 10663
+        "ms": 10379
       },
       {
         "file": "test/toolbar.test.tsx",
-        "ms": 8519
+        "ms": 8633
       },
       {
         "file": "test/book-build.test.ts",
-        "ms": 5853
+        "ms": 6275
       }
     ]
   },
@@ -330,17 +330,17 @@
   },
   "git": {
     "born": "2026-06-11T20:30:20+02:00",
-    "ageDays": 172,
-    "commits": 1256,
-    "commits7d": 0,
+    "ageDays": 177,
+    "commits": 1258,
+    "commits7d": 2,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
-        "count": 594
+        "count": 595
       },
       {
         "name": "github-actions[bot]",
-        "count": 568
+        "count": 569
       },
       {
         "name": "Claude",
@@ -352,8 +352,8 @@
       }
     ],
     "churn30d": {
-      "added": 1851,
-      "removed": 2170
+      "added": 1444,
+      "removed": 1340
     },
     "changelogEntries": 470
   }

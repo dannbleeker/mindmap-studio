@@ -6,6 +6,10 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Changed
+- Security: `fast-xml-parser` range raised to `^5.12.1` (GHSA-7cfw-w2rf-f3jc, moderate) and
+  `minimatch` overridden to `^11.0.10` in `pnpm-workspace.yaml` (GHSA-3924-r96c-gp9w, low, via
+  vite-plugin-pwa > workbox-build > glob). `pnpm audit` is clean. Drop the minimatch override once
+  glob or workbox-build resolves minimatch >=11.0.10 on its own.
 - Security: clear all 35 `pnpm audit` findings (13 high), all dev or build-time. `undici` (under
   jsdom), `smol-toml` and `zod` (under knip) and `source-map-js` refreshed inside their parents'
   ranges, lockfile only. `glob` is overridden to `^14.0.2` in `pnpm-workspace.yaml` for

@@ -67,8 +67,11 @@ describe("MapCard", () => {
     render(<MapCard entry={e} onAction={onAction} />);
     expect(screen.getByText("(untitled)")).toBeTruthy();
     expect(screen.getByText(/^3 nodes ·/)).toBeTruthy(); // plural + timeAgo appended
+    const trigger = screen.getByRole("button", { name: "Map actions" });
     for (const label of ["Rename", "Duplicate", "Export…", "Delete"]) {
-      await u.click(screen.getByRole("button", { name: label }));
+      await u.click(trigger);
+      await u.click(screen.getByRole("menuitem", { name: label }));
+      expect(screen.queryByRole("menu")).toBeNull();
     }
     expect(onAction.mock.calls.map((c) => c[0])).toEqual([
       "rename",
@@ -96,7 +99,8 @@ describe("MapCard", () => {
     const e: MapEntry = { id: "m4", title: "Important", nodeCount: 1, pinned: true };
     render(<MapCard entry={e} onAction={onAction} />);
     expect(screen.getByTitle("Pinned")).toBeTruthy(); // ★ indicator on a pinned card
-    await u.click(screen.getByRole("button", { name: "Unpin" })); // pinned → the kebab reads "Unpin"
+    await u.click(screen.getByRole("button", { name: "Map actions" }));
+    await u.click(screen.getByRole("menuitem", { name: "Unpin" }));
     expect(onAction).toHaveBeenCalledWith("pin", e);
   });
 });
@@ -243,8 +247,8 @@ describe("AllMaps section", () => {
     await u.click(screen.getByRole("button", { name: /New folder/ }));
     expect(screen.getByLabelText("Folder name")).toBeTruthy();
     await u.keyboard("{Escape}");
-    // Move-to-folder from a map card's kebab (the item lives in the always-rendered <details> menu).
-    await u.click(screen.getByRole("button", { name: /Move to folder/ }));
+    await u.click(screen.getByRole("button", { name: "Map actions" }));
+    await u.click(screen.getByRole("menuitem", { name: /Move to folder/ }));
     expect(screen.getByText(/Move .* to…/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Top level/ })).toBeTruthy();
   });

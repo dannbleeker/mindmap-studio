@@ -1,3 +1,4 @@
+import { Menu, MenuItem } from "../../design/primitives";
 import { t } from "../../i18n/registry";
 import "./messages";
 import { timeAgo } from "../../ui";
@@ -75,7 +76,7 @@ export function MapCard({
     ...KEBAB,
   ];
   return (
-    <div className="st-card st-card-hover st-tile">
+    <div className="st-card st-card-hover st-tile st-map-card">
       <button
         type="button"
         className="st-thumb st-thumb-btn"
@@ -94,23 +95,17 @@ export function MapCard({
             ) : null}
             {entry.title || t("common.untitled")}
           </div>
-          <details className="st-kebab">
-            <summary aria-label={t("start.mapActions")}>⋯</summary>
-            <div className="st-kebab-menu">
-              {kebabItems.map((k) => (
-                <button
-                  key={k.key}
-                  type="button"
-                  onClick={(e) => {
-                    e.currentTarget.closest("details")?.removeAttribute("open");
-                    onAction(k.key, entry);
-                  }}
-                >
-                  {k.label}
-                </button>
-              ))}
-            </div>
-          </details>
+          <Menu
+            trigger="⋯"
+            triggerClassName="st-kebab"
+            triggerAriaLabel={t("start.mapActions")}
+            menuAriaLabel={t("start.mapActions")}
+            align="right"
+          >
+            {kebabItems.map((k) => (
+              <MenuItem key={k.key} label={k.label} onSelect={() => onAction(k.key, entry)} />
+            ))}
+          </Menu>
         </div>
         <div className="st-card-meta">{meta.join(" · ")}</div>
       </div>

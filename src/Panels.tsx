@@ -1103,9 +1103,9 @@ export function OutlinePanel({
                     title={editable ? `${row.topic} — double-click to rename` : row.topic}
                     style={{ ...listRow, padding: "3px 4px 3px 6px", flex: 1, width: "auto" }}
                   >
-                    {row.hasNote ? "📝 " : ""}
                     {numbers?.get(row.id) ? `${numbers.get(row.id)} ` : ""}
                     {row.topic || t("common.untitled")}
+                    {row.hasNote ? " 📝" : ""}
                     {row.progress !== undefined ? (
                       <span style={{ marginLeft: 6, fontSize: fontSize.xs, color: colors.faint }}>
                         {row.progress}%

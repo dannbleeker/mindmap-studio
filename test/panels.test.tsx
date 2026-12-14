@@ -65,8 +65,8 @@ describe("OutlinePanel", () => {
     render(<OutlinePanel root={sampleRoot()} filter="" onFilterChange={noop} onPick={noop} />);
     expect(screen.getByLabelText("Filter outline")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Launch plan/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Research/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Build/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Research 📝/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Build" })).toBeTruthy();
   });
 
   it("honours the filter text (only matching rows render)", () => {

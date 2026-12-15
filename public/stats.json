@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-15T17:18:52.816Z",
-  "commit": "c0d4f45",
+  "generatedAt": "2026-12-15T23:44:41.603Z",
+  "commit": "c30d418",
   "headline": {
-    "linesTsJs": 86683,
-    "tests": 2307,
-    "lineCoveragePct": 86.26,
-    "commits": 1263,
-    "ageDays": 186,
+    "linesTsJs": 86734,
+    "tests": 2309,
+    "lineCoveragePct": 86.32,
+    "commits": 1265,
+    "ageDays": 187,
     "trackedFiles": 548,
     "featureManualPct": 100,
     "featureBookPct": 96.9,
@@ -16,12 +16,12 @@
     {
       "category": "App code (src)",
       "files": 249,
-      "lines": 50613
+      "lines": 50620
     },
     {
       "category": "Unit tests",
       "files": 222,
-      "lines": 33462
+      "lines": 33506
     },
     {
       "category": "Build scripts",
@@ -41,50 +41,50 @@
   ],
   "coverage": {
     "lines": {
-      "pct": 86.26,
-      "covered": 10855,
+      "pct": 86.32,
+      "covered": 10863,
       "total": 12584
     },
     "statements": {
-      "pct": 84.54,
-      "covered": 12453,
+      "pct": 84.6,
+      "covered": 12462,
       "total": 14729
     },
     "functions": {
-      "pct": 79.62,
-      "covered": 3161,
-      "total": 3970
+      "pct": 79.61,
+      "covered": 3160,
+      "total": 3969
     },
     "branches": {
-      "pct": 77.5,
-      "covered": 8343,
-      "total": 10765
+      "pct": 77.6,
+      "covered": 8353,
+      "total": 10763
     }
   },
   "tests": {
-    "unit": 2307,
+    "unit": 2309,
     "e2e": 0,
-    "durationMs": 66582,
+    "durationMs": 66601,
     "slowest": [
       {
         "file": "test/flowmindmap.test.tsx",
-        "ms": 17985
+        "ms": 17708
       },
       {
         "file": "test/app-integration.test.tsx",
-        "ms": 14581
+        "ms": 14929
       },
       {
         "file": "test/panels.test.tsx",
-        "ms": 7069
+        "ms": 6138
       },
       {
         "file": "test/toolbar.test.tsx",
-        "ms": 5574
+        "ms": 5311
       },
       {
         "file": "test/book-build.test.ts",
-        "ms": 3338
+        "ms": 3275
       }
     ]
   },
@@ -144,7 +144,7 @@
       },
       {
         "file": "App.tsx",
-        "pct": 45.55
+        "pct": 46.39
       }
     ],
     "churnHotspots": [
@@ -177,7 +177,7 @@
       },
       {
         "file": "App.tsx",
-        "pct": 45.55,
+        "pct": 46.39,
         "commits": 4
       },
       {
@@ -198,7 +198,7 @@
     "nonNull": 3
   },
   "bundle": {
-    "jsGzipKb": 550.4,
+    "jsGzipKb": 550.5,
     "cssGzipKb": 10.6,
     "totalGzipKb": 561.1,
     "entryGzipKb": 158.6,
@@ -209,7 +209,7 @@
   "docs": {
     "bookWords": 26925,
     "chapters": 12,
-    "appLoc": 50613,
+    "appLoc": 50620,
     "docToCodeRatio": 0.53
   },
   "featureCoverage": {
@@ -330,9 +330,9 @@
   },
   "git": {
     "born": "2026-06-11T20:30:20+02:00",
-    "ageDays": 186,
-    "commits": 1263,
-    "commits7d": 4,
+    "ageDays": 187,
+    "commits": 1265,
+    "commits7d": 6,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
@@ -340,24 +340,24 @@
       },
       {
         "name": "github-actions[bot]",
-        "count": 572
+        "count": 573
       },
       {
         "name": "Claude",
         "count": 75
       },
       {
-        "name": "dependabot[bot]",
-        "count": 1
+        "name": "tarmacx",
+        "count": 2
       },
       {
-        "name": "tarmacx",
+        "name": "dependabot[bot]",
         "count": 1
       }
     ],
     "churn30d": {
-      "added": 1603,
-      "removed": 1447
+      "added": 1700,
+      "removed": 1491
     },
     "changelogEntries": 470
   }

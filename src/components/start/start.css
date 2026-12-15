@@ -403,9 +403,16 @@
 .st-map-card .mm-menu-wrap {
   flex-shrink: 0;
 }
-/* A transform would trap the viewport-fixed menu inside the clipped card. */
+/* Lift with `top`, not a transform: a transform would make the card the containing block of the
+   viewport-fixed actions menu and clip it inside the card. */
+.st-map-card {
+  position: relative;
+  top: 0;
+  transition: top 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
 .st-map-card:hover {
   transform: none;
+  top: -2px;
 }
 .st-kebab {
   cursor: pointer;
@@ -427,6 +434,12 @@
 .st-kebab:focus-visible,
 .st-kebab[aria-expanded="true"] {
   opacity: 1;
+}
+/* Touch screens have no hover to reveal the actions button, so keep it visible. */
+@media (hover: none) {
+  .st-kebab {
+    opacity: 1;
+  }
 }
 .st-kebab:hover {
   background: var(--st-accent-tint);
@@ -685,6 +698,9 @@
   }
   .st-card-hover:hover {
     transform: none;
+  }
+  .st-map-card:hover {
+    top: 0;
   }
   .st-btn:active,
   .st-new:active,

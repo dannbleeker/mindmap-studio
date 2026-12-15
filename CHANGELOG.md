@@ -5,10 +5,6 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 
 ## [Unreleased]
 
-### Fixed
-
-- Keep the map card actions menu within the viewport so all actions are reachable in the library grid (#190).
-
 ### Changed
 - Security: `fast-xml-parser` range raised to `^5.12.1` (GHSA-7cfw-w2rf-f3jc, moderate) and
   `minimatch` overridden to `^11.0.10` in `pnpm-workspace.yaml` (GHSA-3924-r96c-gp9w, low, via
@@ -33,6 +29,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   into its own package (unused here) and changed some entity error messages. The parser API
   we call is unchanged, and every importer's tests pass. Supersedes Dependabot #178 and the
   fast-xml-parser part of #177.
+
+### Fixed
+- Keep the map card actions menu within the viewport so all actions are reachable in the library grid (#190).
+- Map cards lift on hover again, like template cards. The lift now moves the card with `top`
+  instead of a transform, so it no longer traps the actions menu inside the card.
+- On phones, the map card actions menu opens as a bottom sheet, like the editor's menus.
+- On touch screens the map card **⋯** button stays visible, since there is no hover to reveal it.
 
 ### Added
 

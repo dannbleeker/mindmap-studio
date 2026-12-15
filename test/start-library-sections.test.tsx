@@ -103,6 +103,29 @@ describe("MapCard", () => {
     await u.click(screen.getByRole("menuitem", { name: "Unpin" }));
     expect(onAction).toHaveBeenCalledWith("pin", e);
   });
+
+  it("opens the actions as a bottom sheet on a phone-width viewport", async () => {
+    // useIsMobile reads matchMedia("(max-width: 640px)"); make it match, as on a phone.
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((q: string) =>
+      ({
+        matches: /max-width:\s*640px/.test(q),
+        media: q,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    try {
+      render(<MapCard entry={{ id: "m5", title: "Phone", nodeCount: 1 }} onAction={vi.fn()} />);
+      await u.click(screen.getByRole("button", { name: "Map actions" }));
+      expect(screen.getByRole("menu").classList.contains("mm-menu-sheet")).toBe(true);
+    } finally {
+      window.matchMedia = realMatchMedia;
+    }
+  });
 });
 
 describe("AppTips", () => {

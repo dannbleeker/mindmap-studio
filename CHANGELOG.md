@@ -36,6 +36,7 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   instead of a transform, so it no longer traps the actions menu inside the card.
 - On phones, the map card actions menu opens as a bottom sheet, like the editor's menus.
 - On touch screens the map card **⋯** button stays visible, since there is no hover to reveal it.
+- Board: dragging a multi-tagged topic's card now replaces the tag of the column it was dragged from. Previously it replaced the topic's first tag. Dropping a card back on its own column no longer changes anything (on the schedule board it used to re-date the task).
 
 ### Added
 

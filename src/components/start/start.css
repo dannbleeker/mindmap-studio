@@ -400,60 +400,48 @@
   margin-top: 2px;
 }
 /* --- kebab --- */
-.st-kebab {
-  position: relative;
+.st-map-card .mm-menu-wrap {
   flex-shrink: 0;
 }
-.st-kebab > summary {
-  list-style: none;
+/* A transform would trap the viewport-fixed menu inside the clipped card. */
+.st-map-card:hover {
+  transform: none;
+}
+.st-kebab {
   cursor: pointer;
   width: 24px;
   height: 24px;
+  border: 0;
+  padding: 0;
   border-radius: var(--st-radius-md);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--st-muted);
+  font: inherit;
   opacity: 0;
   transition: opacity 0.12s ease, background 0.12s ease;
 }
-.st-kebab > summary::-webkit-details-marker {
-  display: none;
-}
-.st-tile:hover .st-kebab > summary,
-.st-kebab[open] > summary {
+.st-map-card:hover .st-kebab,
+.st-kebab:focus-visible,
+.st-kebab[aria-expanded="true"] {
   opacity: 1;
 }
-.st-kebab > summary:hover {
+.st-kebab:hover {
   background: var(--st-accent-tint);
   color: var(--st-ink);
 }
-.st-kebab-menu {
-  position: absolute;
-  right: 0;
-  top: 26px;
-  z-index: 5;
+.st-map-card .mm-menu {
+  --ed-card: var(--st-card);
+  --ed-border: var(--st-border);
+  --ed-ink: var(--st-ink);
+  --ed-page: var(--st-accent-tint);
+  --ed-accent: var(--st-accent);
+  --ed-shadow-pop: var(--st-shadow);
   min-width: 132px;
   padding: 4px;
-  background: var(--st-card);
-  border: 1px solid var(--st-border);
   border-radius: var(--st-radius-lg);
-  box-shadow: var(--st-shadow);
-  display: flex;
-  flex-direction: column;
-}
-.st-kebab-menu button {
-  text-align: left;
-  border: none;
-  background: transparent;
-  color: var(--st-ink);
-  font: inherit;
-  padding: 6px 9px;
-  border-radius: var(--st-radius-md);
-  cursor: pointer;
-}
-.st-kebab-menu button:hover {
-  background: var(--st-accent-tint);
 }
 
 /* --- capture hero --- */
@@ -678,7 +666,7 @@
 .st-thumb-btn:focus-visible,
 .st-hamburger:focus-visible,
 .st-newhere-x:focus-visible,
-.st-kebab > summary:focus-visible {
+.st-kebab:focus-visible {
   outline: 2px solid var(--st-accent);
   outline-offset: 1px;
 }

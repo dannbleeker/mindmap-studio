@@ -595,10 +595,10 @@
   },
   {
     "date": "2026-12-15",
-    "linesTsJs": 86657,
+    "linesTsJs": 86656,
     "coveragePct": 86.32,
     "tests": 2306,
-    "bundleKb": 561.1,
+    "bundleKb": 561,
     "mutationScore": null,
     "featureManualPct": 100,
     "featureBookPct": 96.9,

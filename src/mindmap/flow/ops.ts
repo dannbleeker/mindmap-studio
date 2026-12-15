@@ -1027,9 +1027,11 @@ export function setPriorityAndIcon(
   priority: number | undefined,
 ): OpResult {
   const result = patchTask(doc, id, { priority });
+  // Only edit a fresh clone in place: if patchTask ever hands back the caller's doc (today: unknown
+  // id), mutating it would break purity.
+  if (result.doc === doc) return result;
   const node = findAnyNode(result.doc, id);
-  if (result.doc === doc || !node) return result;
-  // `result.doc` is patchTask's fresh clone, so editing it in place stays pure for the caller.
+  if (!node) return result;
   const icons = withPriorityIcon(node.icons ?? [], priority);
   node.icons = icons.length > 0 ? icons : undefined;
   return result;

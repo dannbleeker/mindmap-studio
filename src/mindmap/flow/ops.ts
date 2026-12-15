@@ -20,6 +20,7 @@ import type {
   SlideRef,
   TaskInfo,
 } from "../../model/types";
+import { withPriorityIcon } from "../../priority";
 import { addDaysISO } from "../../taskDate";
 import type { SelectionFields } from "../contract";
 import { walkTree } from "./nodeWalk";
@@ -1015,6 +1016,25 @@ export function setStart(doc: MindMapDoc, id: string, start: string | undefined)
 /** Set a node's task priority (1 = High .. 3 = Low), or clear it with undefined. */
 export function setPriority(doc: MindMapDoc, id: string, priority: number | undefined): OpResult {
   return patchTask(doc, id, { priority });
+}
+
+/** Set / clear a node's task priority AND keep its 1️⃣–9️⃣ marker (if it has one) at the same level,
+ *  in one op so one Undo reverts both. The Board's priority drop: it reads either form, so writing only
+ *  `task.priority` would leave a stale marker behind (and the XMind exporter writes only the marker). */
+export function setPriorityAndIcon(
+  doc: MindMapDoc,
+  id: string,
+  priority: number | undefined,
+): OpResult {
+  const result = patchTask(doc, id, { priority });
+  // Only edit a fresh clone in place: if patchTask ever hands back the caller's doc (today: unknown
+  // id), mutating it would break purity.
+  if (result.doc === doc) return result;
+  const node = findAnyNode(result.doc, id);
+  if (!node) return result;
+  const icons = withPriorityIcon(node.icons ?? [], priority);
+  node.icons = icons.length > 0 ? icons : undefined;
+  return result;
 }
 
 /** Shift every task start/due date in a scope by `days` (±), preserving relative offsets — the

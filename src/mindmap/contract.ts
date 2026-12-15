@@ -248,6 +248,9 @@ export interface MindMapHandle {
   /** Replace the markers on a SPECIFIC node by id (the marker-column board's drag-to-set-marker drop);
    *  false if the id isn't found. One undoable edit. */
   setNodeMarkers: (id: string, icons: string[]) => boolean;
+  /** Set / clear the task priority on a SPECIFIC node by id (the priority board's drop), keeping any
+   *  1️⃣–9️⃣ marker it carries at the same level; false if the id isn't found. One undoable edit. */
+  setNodePriority: (id: string, priority: number | undefined) => boolean;
   /** Set / clear the due date on a SPECIFIC node by id (the schedule board's drag-to-date drop); false
    *  if the id isn't found. One undoable edit. */
   setNodeDue: (id: string, due: string | undefined) => boolean;

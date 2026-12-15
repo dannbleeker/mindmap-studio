@@ -1,15 +1,17 @@
-import { compareText } from "./i18n";
+import { compareText, t } from "./i18n";
 import { MARKER_GROUPS, markerName } from "./icons";
 import type { MapNode, MindMapDoc } from "./model/types";
+import { PRIORITY_LEVELS, nodePriority, priorityHasName, priorityLabel } from "./priority";
 import { progressMap, toPercent } from "./progress";
 import { addDaysISO } from "./taskDate";
 
-// Group a map's topics into Kanban columns — a "board" view of the same data — keyed by one of three
+// Group a map's topics into Kanban columns — a "board" view of the same data — keyed by one of these
 // sources (item 4/5): TAGS (a topic appears once per tag; untagged fall into an "Untagged" column),
-// a single-select MARKER GROUP (Priority/Status/Mood/Vote — one column per member glyph plus "None"),
+// a single-select MARKER GROUP (Status/Mood/Vote — one column per member glyph plus "None"), PRIORITY
+// (task priority, falling back to a 1️⃣–9️⃣ marker — see nodePriority),
 // or a SCHEDULE of date buckets (Unscheduled / Overdue / Today / This week / Later). Cards carry their
 // rolled-up completion + due date so the board reads like a status wall. Pure; the canvas applies the
-// drop via the right handle (retag / set-marker / set-due).
+// drop via the right handle (retag / set-priority / set-marker / set-due).
 
 export interface BoardCard {
   id: string;
@@ -36,7 +38,18 @@ export interface BoardColumn {
 export type BoardSource =
   | { kind: "tag" }
   | { kind: "marker"; group: string }
+  | { kind: "priority" }
   | { kind: "schedule" };
+
+/** Priority columns always shown (High / Med / Low); 4–9 get a column only when a topic uses them. */
+const ALWAYS_SHOWN_PRIORITIES = 3;
+
+/** A priority column's heading: "1 (High)" for the named levels, the bare number for 4–9. */
+function priorityColumnLabel(p: number): string {
+  return priorityHasName(p)
+    ? t("app.boardPriorityLevel", { level: p, label: priorityLabel(p) })
+    : String(p);
+}
 
 export const UNTAGGED = "";
 
@@ -143,6 +156,9 @@ export function buildBoard(doc: MindMapDoc, source: BoardSource, today: string):
     } else if (source.kind === "marker" && group) {
       const member = card.icons.find((m) => group.members.includes(m));
       push(member ?? "", card); // ""=the "None" column
+    } else if (source.kind === "priority") {
+      const p = nodePriority(n);
+      push(p === undefined ? "" : String(p), card); // ""=the "No priority" column
     } else if (source.kind === "schedule") {
       const info = prog.get(n.id);
       push(scheduleBucketOf(card.due, info?.progress, today), card);
@@ -168,6 +184,17 @@ export function buildBoard(doc: MindMapDoc, source: BoardSource, today: string):
       cards: cols.get(glyph) ?? [],
     }));
     out.push({ key: "", label: "None", cards: cols.get("") ?? [] });
+    return out;
+  }
+  if (source.kind === "priority") {
+    const out: BoardColumn[] = PRIORITY_LEVELS.filter(
+      (p) => p <= ALWAYS_SHOWN_PRIORITIES || cols.has(String(p)),
+    ).map((p) => ({
+      key: String(p),
+      label: priorityColumnLabel(p),
+      cards: cols.get(String(p)) ?? [],
+    }));
+    out.push({ key: "", label: t("app.noPriority"), cards: cols.get("") ?? [] });
     return out;
   }
   // schedule: Unscheduled first, then the date buckets in order.

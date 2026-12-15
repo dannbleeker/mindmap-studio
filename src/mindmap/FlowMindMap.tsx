@@ -179,6 +179,7 @@ import {
   setNote,
   setNumberStyle,
   setPriority,
+  setPriorityAndIcon,
   setProgress,
   setRollup,
   setRules,
@@ -2117,6 +2118,11 @@ function FlowInner({
       setNodeMarkers: (id, icons) => {
         if (!findAnyNode(docRef.current, id)) return false;
         apply(setIcons(docRef.current, id, icons));
+        return true;
+      },
+      setNodePriority: (id, priority) => {
+        if (!findAnyNode(docRef.current, id)) return false;
+        apply(setPriorityAndIcon(docRef.current, id, priority));
         return true;
       },
       setNodeDue: (id, due) => {

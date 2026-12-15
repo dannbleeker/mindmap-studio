@@ -78,10 +78,11 @@ GitHub Pages).
 - **File attachments** — attach any file to a topic (**📎 chip** on the node); stored inline so it
   travels with the map, with one-click download.
 - **Board view (Kanban)** — **▦ Board** shows topics grouped into columns; a **Group by**
-  selector lays them out by **tag**, by a **marker group** (Priority / Status / Mood / Vote — one
-  column per member), or by a **schedule** of date buckets (Overdue / Today / This week / Later /
-  Unscheduled). Cards carry progress + due; clicking one jumps to it on the map, and **dragging a
-  card to another column re-tags / re-marks / re-schedules** the topic.
+  selector lays them out by **tag**, by **priority** (task priority, or a 1️⃣–9️⃣ marker), by a
+  **marker group** (Status / Mood / Vote — one column per member), or by a **schedule** of date
+  buckets (Overdue / Today / This week / Later / Unscheduled). Cards carry progress + due; clicking
+  one jumps to it on the map, and **dragging a card to another column re-tags / re-prioritizes /
+  re-marks / re-schedules** the topic.
 - **Summary topics** — **⊐ Summary** draws a labelled bracket beside a branch (side-aware;
   double-click to rename), the classic MindManager summary.
 - **Node shapes** — beyond box / rounded / pill, give a topic a **diamond** (decision), **oval**

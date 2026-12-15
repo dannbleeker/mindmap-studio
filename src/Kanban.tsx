@@ -16,10 +16,10 @@ import type { MindMapDoc } from "./model/types";
 import { isOverdue, todayISO } from "./taskDate";
 import { controlStyle } from "./ui";
 
-// A Kanban board: the map's topics grouped into columns by a chosen SOURCE — tags, a single-select
-// marker group (Priority/Status/Mood/Vote), or a schedule of date buckets. Click a card to jump to
-// that topic on the canvas; DRAG a card between columns to re-tag / re-mark / re-schedule the topic
-// (one undoable edit). Rendered in place of the canvas while open; themed via --ed-*.
+// A Kanban board: the map's topics grouped into columns by a chosen SOURCE — tags, task priority, a
+// single-select marker group (Status/Mood/Vote), or a schedule of date buckets. Click a card to jump to
+// that topic on the canvas; DRAG a card between columns to re-tag / re-prioritise / re-mark /
+// re-schedule the topic (one undoable edit). Rendered in place of the canvas while open; themed via --ed-*.
 
 /** The column-source options shown in the header selector.
  *
@@ -30,11 +30,17 @@ import { controlStyle } from "./ui";
 function sources(): { value: string; label: string; source: BoardSource }[] {
   return [
     { value: "tag", label: t("common.tags"), source: { kind: "tag" } },
-    ...MARKER_GROUPS.map((g) => ({
-      value: `marker:${g.id}`,
-      label: g.name,
-      source: { kind: "marker" as const, group: g.id },
-    })),
+    // Priority reads task.priority (falling back to a 1️⃣–9️⃣ marker), so it's its own source rather
+    // than the marker group — kept in the group's slot so the dropdown order doesn't change.
+    ...MARKER_GROUPS.map((g) =>
+      g.id === "priority"
+        ? { value: "priority", label: g.name, source: { kind: "priority" as const } }
+        : {
+            value: `marker:${g.id}`,
+            label: g.name,
+            source: { kind: "marker" as const, group: g.id },
+          },
+    ),
     { value: "schedule", label: t("app.scheduleDates"), source: { kind: "schedule" } },
   ];
 }
@@ -49,11 +55,34 @@ interface DragPayload {
   from: string;
 }
 
+const isStringArray = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((x) => typeof x === "string");
+
+/** Read a drop's card payload, or null when it isn't a well-formed one. The MIME type is ours, but a
+ *  drop can come from another tab or app, so a malformed payload is ignored instead of throwing. */
+function parseDragPayload(raw: string): DragPayload | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof v !== "object" || v === null) return null;
+  const p = v as Record<string, unknown>;
+  return typeof p.id === "string" &&
+    typeof p.from === "string" &&
+    isStringArray(p.tags) &&
+    isStringArray(p.icons)
+    ? { id: p.id, from: p.from, tags: p.tags, icons: p.icons }
+    : null;
+}
+
 export function Kanban({
   doc,
   onPick,
   onRetag,
   onSetMarkers,
+  onSetPriority,
   onSetDue,
   onClose,
 }: {
@@ -64,6 +93,8 @@ export function Kanban({
   onRetag: (id: string, tags: string[]) => void;
   /** Replace a topic's markers (marker board drop). */
   onSetMarkers: (id: string, icons: string[]) => void;
+  /** Set / clear a topic's task priority (priority board drop). */
+  onSetPriority: (id: string, priority: number | undefined) => void;
   /** Set / clear a topic's due date (schedule board drop). */
   onSetDue: (id: string, due: string | undefined) => void;
   onClose: () => void;
@@ -81,6 +112,8 @@ export function Kanban({
       onRetag(payload.id, retagForMove(payload.tags, payload.from, col.key));
     } else if (source.kind === "marker") {
       onSetMarkers(payload.id, reMarkForMove(payload.icons, source.group, col.key));
+    } else if (source.kind === "priority") {
+      onSetPriority(payload.id, col.key === "" ? undefined : Number(col.key));
     } else {
       onSetDue(payload.id, bucketDueDate(col.key, today));
     }
@@ -185,9 +218,10 @@ function Column({
       onDrop={(e) => {
         setDragOver(false);
         const raw = e.dataTransfer.getData(CARD_DND_TYPE);
-        if (!raw) return;
+        const payload = raw ? parseDragPayload(raw) : null;
+        if (!payload) return;
         e.preventDefault();
-        onDrop(JSON.parse(raw) as DragPayload, col);
+        onDrop(payload, col);
       }}
     >
       <div

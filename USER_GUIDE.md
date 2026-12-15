@@ -522,7 +522,8 @@ the board's header: **Tags** (one column per tag, the rest in **Untagged**), a s
 **marker group** (Priority / Status / Mood / Vote), or **Schedule** (due-date buckets: Overdue /
 Today / This week / Later). Each card shows its rolled-up [progress](#topic-info-panel) and
 [due date](#topic-info-panel) (red when overdue). The board writes back: **drag a card to another
-column** to re-tag, re-mark, or re-schedule that topic on the map. **Click a card** to jump to it on
+column** to re-tag, re-mark, or re-schedule that topic on the map. A topic with several tags has a
+card in each tag's column, and dragging one replaces only that column's tag. **Click a card** to jump to it on
 the canvas. Tag your topics (in the **ℹ Info** panel) to give the tag board its columns.
 
 ### Conditional formatting

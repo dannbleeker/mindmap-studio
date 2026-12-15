@@ -44,6 +44,9 @@ interface DragPayload {
   id: string;
   tags: string[];
   icons: string[];
+  /** Key of the column the card was dragged out of. A topic with several tags has a card in each tag's
+   *  column, so the drop needs it to know WHICH tag to replace. */
+  from: string;
 }
 
 export function Kanban({
@@ -72,11 +75,10 @@ export function Kanban({
 
   // Resolve a drop on `col` into the right model change for the active source.
   const onDrop = (payload: DragPayload, col: BoardColumn) => {
+    // Dropped back where it started: no change (a schedule drop would otherwise re-date the task).
+    if (payload.from === col.key) return;
     if (source.kind === "tag") {
-      // `col.key` is the target tag; the source tag is whichever of the card's tags this came from —
-      // but retagForMove only needs the target set, so recompute from the card's current tags.
-      const from = payload.tags.length === 0 ? "" : (payload.tags.find(() => true) ?? "");
-      onRetag(payload.id, retagForMove(payload.tags, from, col.key));
+      onRetag(payload.id, retagForMove(payload.tags, payload.from, col.key));
     } else if (source.kind === "marker") {
       onSetMarkers(payload.id, reMarkForMove(payload.icons, source.group, col.key));
     } else {
@@ -217,7 +219,12 @@ function Column({
               onDragStart={(e) => {
                 e.dataTransfer.setData(
                   CARD_DND_TYPE,
-                  JSON.stringify({ id: card.id, tags: card.tags, icons: card.icons }),
+                  JSON.stringify({
+                    id: card.id,
+                    tags: card.tags,
+                    icons: card.icons,
+                    from: col.key,
+                  } satisfies DragPayload),
                 );
                 e.dataTransfer.effectAllowed = "move";
               }}

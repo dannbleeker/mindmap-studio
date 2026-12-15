@@ -89,6 +89,50 @@ describe("Kanban board", () => {
     expect(p.onRetag).toHaveBeenCalledWith("a", []);
   });
 
+  it("replaces the tag of the column the card was dragged from, not the card's first tag", () => {
+    // A multi-tagged topic has a card in each tag's column. Dragging the one in "next" to "later" must
+    // swap next → later and keep "now" (it used to drop the first tag, "now", instead).
+    const multi: MindMapDoc = {
+      schemaVersion: 1,
+      id: "m",
+      title: "Multi",
+      root: {
+        id: "root",
+        topic: "Root",
+        tags: ["later"],
+        children: [{ id: "t", topic: "Multi task", tags: ["now", "next"], children: [] }],
+      },
+    };
+    const p = setup({ doc: multi });
+    const column = (tag: string) =>
+      screen.getAllByText(tag).find((el) => el.parentElement?.querySelector("button"))
+        ?.parentElement as HTMLElement;
+    const dt = fakeDataTransfer();
+    const nextCard = column("next").querySelector("button") as HTMLElement;
+    fireEvent.dragStart(nextCard, { dataTransfer: dt });
+    fireEvent.drop(column("later"), { dataTransfer: dt });
+    expect(p.onRetag).toHaveBeenCalledWith("t", ["now", "later"]);
+  });
+
+  it("does nothing when a card is dropped back on its own column", async () => {
+    const p = setup();
+    const dt = fakeDataTransfer();
+    fireEvent.dragStart(screen.getByText("Task A").closest("button") as HTMLElement, {
+      dataTransfer: dt,
+    });
+    fireEvent.drop(screen.getByText("work").parentElement as HTMLElement, { dataTransfer: dt });
+    expect(p.onRetag).not.toHaveBeenCalled();
+    // Same on the schedule board, where a same-column drop used to re-date the task.
+    await userEvent.selectOptions(screen.getByLabelText("Group the board by"), "schedule");
+    fireEvent.dragStart(screen.getByText("Idea B").closest("button") as HTMLElement, {
+      dataTransfer: dt,
+    });
+    fireEvent.drop(screen.getByText("Unscheduled").parentElement as HTMLElement, {
+      dataTransfer: dt,
+    });
+    expect(p.onSetDue).not.toHaveBeenCalled();
+  });
+
   it("switches the column source to a marker group and re-marks on drop (item 4)", async () => {
     const p = setup();
     await userEvent.selectOptions(screen.getByLabelText("Group the board by"), "marker:status");

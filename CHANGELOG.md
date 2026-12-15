@@ -36,6 +36,7 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   instead of a transform, so it no longer traps the actions menu inside the card.
 - On phones, the map card actions menu opens as a bottom sheet, like the editor's menus.
 - On touch screens the map card **⋯** button stays visible, since there is no hover to reveal it.
+- Board → **Group by → Priority** now uses each topic's task priority, falling back to its 1️⃣–9️⃣ marker. Previously it read only the marker, so topics prioritized in the app or imported from MindManager all landed in **None**. Columns read **1 (High)** / **2 (Med)** / **3 (Low)** / **No priority**, plus 4–9 when used. Dragging a card sets the priority and keeps any priority marker in step, in one undoable edit.
 
 ### Added
 

@@ -2344,6 +2344,7 @@ export function App() {
                     }}
                     onRetag={(id, tags) => mapRef.current?.setNodeTags(id, tags)}
                     onSetMarkers={(id, icons) => mapRef.current?.setNodeMarkers(id, icons)}
+                    onSetPriority={(id, p) => mapRef.current?.setNodePriority(id, p)}
                     onSetDue={(id, due) => mapRef.current?.setNodeDue(id, due)}
                     onClose={() => panels.setBoardOpen(false)}
                   />

@@ -142,6 +142,51 @@ describe("marker-group board (item 4)", () => {
   });
 });
 
+describe("priority board", () => {
+  // Priority comes from task.priority (set in the app / imported from MindManager) or, failing that, a
+  // 1️⃣–9️⃣ marker (imported from XMind). Before this, the board read only the marker, so every topic
+  // prioritised in the app landed in "None".
+  const prioDoc: MindMapDoc = {
+    schemaVersion: 1,
+    id: "p",
+    title: "T",
+    root: {
+      id: "r",
+      topic: "Root",
+      children: [
+        { id: "num", topic: "Numeric", task: { priority: 1 }, children: [] },
+        { id: "icon", topic: "Icon only", icons: ["⭐", "2️⃣"], children: [] },
+        { id: "both", topic: "Conflict", task: { priority: 3 }, icons: ["1️⃣"], children: [] },
+        { id: "none", topic: "None", children: [] },
+      ],
+    },
+  };
+  const cols = buildBoard(prioDoc, { kind: "priority" }, "2026-06-24");
+  const topics = (key: string) => cols.find((c) => c.key === key)?.cards.map((x) => x.id);
+
+  it("files cards by task priority, falling back to the priority marker", () => {
+    expect(topics("1")).toEqual(["num"]);
+    expect(topics("2")).toEqual(["icon"]);
+    expect(topics("3")).toEqual(["both"]); // task.priority wins over a conflicting marker
+    expect(topics("")).toEqual(["r", "none"]);
+  });
+
+  it("labels High/Med/Low and shows 4–9 only when some topic uses them", () => {
+    expect(cols.map((c) => c.label)).toEqual(["1 (High)", "2 (Med)", "3 (Low)", "No priority"]);
+    const withSeven: MindMapDoc = {
+      ...prioDoc,
+      root: { ...prioDoc.root, children: [{ id: "s", topic: "S", icons: ["7️⃣"], children: [] }] },
+    };
+    expect(buildBoard(withSeven, { kind: "priority" }, "").map((c) => c.key)).toEqual([
+      "1",
+      "2",
+      "3",
+      "7",
+      "",
+    ]);
+  });
+});
+
 describe("schedule board (item 5)", () => {
   const TODAY = "2026-06-24";
 

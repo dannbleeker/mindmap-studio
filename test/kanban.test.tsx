@@ -48,6 +48,7 @@ function setup(over: Partial<Parameters<typeof Kanban>[0]> = {}) {
     onPick: vi.fn(),
     onRetag: vi.fn(),
     onSetMarkers: vi.fn(),
+    onSetPriority: vi.fn(),
     onSetDue: vi.fn(),
     onClose: vi.fn(),
     ...over,
@@ -101,6 +102,22 @@ describe("Kanban board", () => {
     const noneColumn = screen.getByText("None").parentElement as HTMLElement;
     fireEvent.drop(noneColumn, { dataTransfer: dt });
     expect(p.onSetMarkers).toHaveBeenCalledWith("a", []); // 🔴 removed, no other markers
+  });
+
+  it("groups by priority and sets the task priority on drop", async () => {
+    const p = setup();
+    await userEvent.selectOptions(screen.getByLabelText("Group the board by"), "priority");
+    const dt = fakeDataTransfer();
+    fireEvent.dragStart(screen.getByText("Idea B").closest("button") as HTMLElement, {
+      dataTransfer: dt,
+    });
+    fireEvent.drop(screen.getByText("1 (High)").parentElement as HTMLElement, { dataTransfer: dt });
+    expect(p.onSetPriority).toHaveBeenCalledWith("b", 1);
+    fireEvent.drop(screen.getByText("No priority").parentElement as HTMLElement, {
+      dataTransfer: dt,
+    });
+    expect(p.onSetPriority).toHaveBeenLastCalledWith("b", undefined);
+    expect(p.onSetMarkers).not.toHaveBeenCalled();
   });
 
   it("switches to schedule and sets a due date on drop (item 5)", async () => {

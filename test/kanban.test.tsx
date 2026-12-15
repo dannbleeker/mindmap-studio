@@ -105,18 +105,30 @@ describe("Kanban board", () => {
   });
 
   it("groups by priority and sets the task priority on drop", async () => {
-    const p = setup();
+    const prioritized: MindMapDoc = {
+      ...doc,
+      root: {
+        ...doc.root,
+        children: [
+          ...doc.root.children,
+          { id: "c", topic: "Urgent C", task: { priority: 2 }, children: [] },
+        ],
+      },
+    };
+    const p = setup({ doc: prioritized });
     await userEvent.selectOptions(screen.getByLabelText("Group the board by"), "priority");
-    const dt = fakeDataTransfer();
-    fireEvent.dragStart(screen.getByText("Idea B").closest("button") as HTMLElement, {
-      dataTransfer: dt,
-    });
-    fireEvent.drop(screen.getByText("1 (High)").parentElement as HTMLElement, { dataTransfer: dt });
-    expect(p.onSetPriority).toHaveBeenCalledWith("b", 1);
-    fireEvent.drop(screen.getByText("No priority").parentElement as HTMLElement, {
-      dataTransfer: dt,
-    });
-    expect(p.onSetPriority).toHaveBeenLastCalledWith("b", undefined);
+    // Each case is its own drag, starting from the card's real column.
+    const drag = (topic: string, column: string) => {
+      const dt = fakeDataTransfer();
+      fireEvent.dragStart(screen.getByText(topic).closest("button") as HTMLElement, {
+        dataTransfer: dt,
+      });
+      fireEvent.drop(screen.getByText(column).parentElement as HTMLElement, { dataTransfer: dt });
+    };
+    drag("Idea B", "1 (High)"); // No priority → High sets it
+    expect(p.onSetPriority).toHaveBeenLastCalledWith("b", 1);
+    drag("Urgent C", "No priority"); // Med → No priority clears it
+    expect(p.onSetPriority).toHaveBeenLastCalledWith("c", undefined);
     expect(p.onSetMarkers).not.toHaveBeenCalled();
   });
 

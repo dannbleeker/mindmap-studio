@@ -48,6 +48,7 @@ function setup(over: Partial<Parameters<typeof Kanban>[0]> = {}) {
     onPick: vi.fn(),
     onRetag: vi.fn(),
     onSetMarkers: vi.fn(),
+    onSetPriority: vi.fn(),
     onSetDue: vi.fn(),
     onClose: vi.fn(),
     ...over,
@@ -145,6 +146,34 @@ describe("Kanban board", () => {
     const noneColumn = screen.getByText("None").parentElement as HTMLElement;
     fireEvent.drop(noneColumn, { dataTransfer: dt });
     expect(p.onSetMarkers).toHaveBeenCalledWith("a", []); // 🔴 removed, no other markers
+  });
+
+  it("groups by priority and sets the task priority on drop", async () => {
+    const prioritized: MindMapDoc = {
+      ...doc,
+      root: {
+        ...doc.root,
+        children: [
+          ...doc.root.children,
+          { id: "c", topic: "Urgent C", task: { priority: 2 }, children: [] },
+        ],
+      },
+    };
+    const p = setup({ doc: prioritized });
+    await userEvent.selectOptions(screen.getByLabelText("Group the board by"), "priority");
+    // Each case is its own drag, starting from the card's real column.
+    const drag = (topic: string, column: string) => {
+      const dt = fakeDataTransfer();
+      fireEvent.dragStart(screen.getByText(topic).closest("button") as HTMLElement, {
+        dataTransfer: dt,
+      });
+      fireEvent.drop(screen.getByText(column).parentElement as HTMLElement, { dataTransfer: dt });
+    };
+    drag("Idea B", "1 (High)"); // No priority → High sets it
+    expect(p.onSetPriority).toHaveBeenLastCalledWith("b", 1);
+    drag("Urgent C", "No priority"); // Med → No priority clears it
+    expect(p.onSetPriority).toHaveBeenLastCalledWith("c", undefined);
+    expect(p.onSetMarkers).not.toHaveBeenCalled();
   });
 
   it("switches to schedule and sets a due date on drop (item 5)", async () => {

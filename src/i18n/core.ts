@@ -1249,6 +1249,8 @@ export const CORE_EN = {
   "app.closeBoard": "✕ Close board",
   "app.groupBy": "Group by",
   "app.noTopicsYet": "No topics yet.",
+  "app.boardPriorityLevel": "{level} ({label})",
+  "app.noPriority": "No priority",
   "app.dismissGettingStartedTips": "Dismiss getting-started tips",
   "app.tap": "Tap",
   "app.dragTheBackgroundToPan": "Drag the background to pan · pinch to zoom",

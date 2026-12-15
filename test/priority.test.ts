@@ -1,5 +1,47 @@
 import { describe, expect, it } from "vitest";
-import { PRIORITY_LEVELS, cyclePriority, priorityColor, priorityLabel } from "../src/priority";
+import {
+  PRIORITY_LEVELS,
+  cyclePriority,
+  nodePriority,
+  priorityColor,
+  priorityLabel,
+  withPriorityIcon,
+} from "../src/priority";
+
+// A topic carries priority as task.priority (app / MindManager) or a 1️⃣–9️⃣ marker (XMind). The Board
+// reads either; a priority drop rewrites the marker so the two can't disagree afterwards.
+describe("nodePriority (task priority, falling back to a priority marker)", () => {
+  it("reads task.priority", () => {
+    expect(nodePriority({ task: { priority: 2 } })).toBe(2);
+  });
+  it("falls back to the first 1️⃣–9️⃣ marker when task.priority is unset", () => {
+    expect(nodePriority({ icons: ["⭐", "3️⃣"] })).toBe(3);
+    expect(nodePriority({ icons: ["9️⃣"], task: { due: "2026-01-01" } })).toBe(9);
+  });
+  it("prefers task.priority when the two disagree (it's what the canvas chip shows)", () => {
+    expect(nodePriority({ task: { priority: 1 }, icons: ["3️⃣"] })).toBe(1);
+  });
+  it("is undefined when neither is present", () => {
+    expect(nodePriority({})).toBeUndefined();
+    expect(nodePriority({ icons: ["⭐"] })).toBeUndefined();
+  });
+});
+
+describe("withPriorityIcon (keep the priority marker in step)", () => {
+  it("swaps an existing priority marker in place, keeping the others", () => {
+    expect(withPriorityIcon(["⭐", "3️⃣", "🔴"], 1)).toEqual(["⭐", "1️⃣", "🔴"]);
+  });
+  it("removes the priority marker when clearing", () => {
+    expect(withPriorityIcon(["⭐", "3️⃣"], undefined)).toEqual(["⭐"]);
+  });
+  it("never adds a marker to a topic that had none", () => {
+    expect(withPriorityIcon(["⭐"], 2)).toEqual(["⭐"]);
+    expect(withPriorityIcon([], 2)).toEqual([]);
+  });
+  it("collapses conflicting priority markers to one", () => {
+    expect(withPriorityIcon(["2️⃣", "⭐", "5️⃣"], 4)).toEqual(["4️⃣", "⭐"]);
+  });
+});
 
 // TaskInfo.priority is modelled 1..9, MindManager's full range (1 = highest). priorityLabel/
 // priorityColor must cover the whole range and never fall back to a meaningless "?" / grey #888.

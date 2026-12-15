@@ -16,10 +16,10 @@ import type { MindMapDoc } from "./model/types";
 import { isOverdue, todayISO } from "./taskDate";
 import { controlStyle } from "./ui";
 
-// A Kanban board: the map's topics grouped into columns by a chosen SOURCE — tags, a single-select
-// marker group (Priority/Status/Mood/Vote), or a schedule of date buckets. Click a card to jump to
-// that topic on the canvas; DRAG a card between columns to re-tag / re-mark / re-schedule the topic
-// (one undoable edit). Rendered in place of the canvas while open; themed via --ed-*.
+// A Kanban board: the map's topics grouped into columns by a chosen SOURCE — tags, task priority, a
+// single-select marker group (Status/Mood/Vote), or a schedule of date buckets. Click a card to jump to
+// that topic on the canvas; DRAG a card between columns to re-tag / re-prioritise / re-mark /
+// re-schedule the topic (one undoable edit). Rendered in place of the canvas while open; themed via --ed-*.
 
 /** The column-source options shown in the header selector.
  *
@@ -30,11 +30,17 @@ import { controlStyle } from "./ui";
 function sources(): { value: string; label: string; source: BoardSource }[] {
   return [
     { value: "tag", label: t("common.tags"), source: { kind: "tag" } },
-    ...MARKER_GROUPS.map((g) => ({
-      value: `marker:${g.id}`,
-      label: g.name,
-      source: { kind: "marker" as const, group: g.id },
-    })),
+    // Priority reads task.priority (falling back to a 1️⃣–9️⃣ marker), so it's its own source rather
+    // than the marker group — kept in the group's slot so the dropdown order doesn't change.
+    ...MARKER_GROUPS.map((g) =>
+      g.id === "priority"
+        ? { value: "priority", label: g.name, source: { kind: "priority" as const } }
+        : {
+            value: `marker:${g.id}`,
+            label: g.name,
+            source: { kind: "marker" as const, group: g.id },
+          },
+    ),
     { value: "schedule", label: t("app.scheduleDates"), source: { kind: "schedule" } },
   ];
 }
@@ -54,6 +60,7 @@ export function Kanban({
   onPick,
   onRetag,
   onSetMarkers,
+  onSetPriority,
   onSetDue,
   onClose,
 }: {
@@ -64,6 +71,8 @@ export function Kanban({
   onRetag: (id: string, tags: string[]) => void;
   /** Replace a topic's markers (marker board drop). */
   onSetMarkers: (id: string, icons: string[]) => void;
+  /** Set / clear a topic's task priority (priority board drop). */
+  onSetPriority: (id: string, priority: number | undefined) => void;
   /** Set / clear a topic's due date (schedule board drop). */
   onSetDue: (id: string, due: string | undefined) => void;
   onClose: () => void;
@@ -81,6 +90,8 @@ export function Kanban({
       onRetag(payload.id, retagForMove(payload.tags, payload.from, col.key));
     } else if (source.kind === "marker") {
       onSetMarkers(payload.id, reMarkForMove(payload.icons, source.group, col.key));
+    } else if (source.kind === "priority") {
+      onSetPriority(payload.id, col.key === "" ? undefined : Number(col.key));
     } else {
       onSetDue(payload.id, bucketDueDate(col.key, today));
     }

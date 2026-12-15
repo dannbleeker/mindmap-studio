@@ -134,6 +134,22 @@ describe("Kanban board", () => {
     expect(p.onSetDue).not.toHaveBeenCalled();
   });
 
+  it("ignores a malformed card payload instead of throwing", () => {
+    const p = setup();
+    const column = screen.getByText("Untagged").parentElement as HTMLElement;
+    for (const raw of [
+      "{not json",
+      "null",
+      '{"id":"a"}',
+      '{"id":1,"from":"","tags":[],"icons":[]}',
+    ]) {
+      const dt = fakeDataTransfer();
+      dt.setData("application/x-mm-card", raw);
+      expect(() => fireEvent.drop(column, { dataTransfer: dt })).not.toThrow();
+    }
+    expect(p.onRetag).not.toHaveBeenCalled();
+  });
+
   it("switches the column source to a marker group and re-marks on drop (item 4)", async () => {
     const p = setup();
     await userEvent.selectOptions(screen.getByLabelText("Group the board by"), "marker:status");

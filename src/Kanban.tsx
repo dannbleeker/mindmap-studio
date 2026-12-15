@@ -55,6 +55,28 @@ interface DragPayload {
   from: string;
 }
 
+const isStringArray = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((x) => typeof x === "string");
+
+/** Read a drop's card payload, or null when it isn't a well-formed one. The MIME type is ours, but a
+ *  drop can come from another tab or app, so a malformed payload is ignored instead of throwing. */
+function parseDragPayload(raw: string): DragPayload | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof v !== "object" || v === null) return null;
+  const p = v as Record<string, unknown>;
+  return typeof p.id === "string" &&
+    typeof p.from === "string" &&
+    isStringArray(p.tags) &&
+    isStringArray(p.icons)
+    ? { id: p.id, from: p.from, tags: p.tags, icons: p.icons }
+    : null;
+}
+
 export function Kanban({
   doc,
   onPick,
@@ -196,9 +218,10 @@ function Column({
       onDrop={(e) => {
         setDragOver(false);
         const raw = e.dataTransfer.getData(CARD_DND_TYPE);
-        if (!raw) return;
+        const payload = raw ? parseDragPayload(raw) : null;
+        if (!payload) return;
         e.preventDefault();
-        onDrop(JSON.parse(raw) as DragPayload, col);
+        onDrop(payload, col);
       }}
     >
       <div

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { balanceMap, findNode, setNodeSide } from "../src/mindmap/flow/ops";
-import { project } from "../src/mindmap/flow/project";
+import { type SideHint, project, recordSides, withSideHint } from "../src/mindmap/flow/project";
 import type { MapNode, MindMapDoc } from "../src/model/types";
 
 // Two-sided ("side") map balancing: main branches are split left/right by subtree weight using
@@ -74,5 +74,65 @@ describe("two-sided map balancing", () => {
     expect(balanced.root.children.every((c) => c.side === undefined)).toBe(true);
     const clean = rootWith([leaf("a"), leaf("b")]);
     expect(balanceMap(clean).doc).toBe(clean); // same ref → no spurious undo step
+  });
+});
+
+// #184: the canvas remembers where each main branch was drawn (a SideHint) and feeds it back into the
+// next render, so an edit that changes subtree weights doesn't flip existing branches across the root.
+describe("side hint (stable sides across edits, #184)", () => {
+  const sidesOf = (doc: MindMapDoc, hint: SideHint = new Map()) => {
+    const nodes = project(withSideHint(doc, hint), PALETTE).nodes;
+    const at = (id: string) => nodes.find((n) => n.id === id)?.data.side;
+    return { nodes, at };
+  };
+
+  it("pins the bug: without a hint, adding a child to B swaps A and B", () => {
+    expect(sidesOf(rootWith([leaf("A"), leaf("B")])).at("B")).toBe("left");
+    const after = sidesOf(rootWith([leaf("A"), branch("B", 1)]));
+    expect([after.at("A"), after.at("B")]).toEqual(["left", "right"]);
+  });
+
+  it("keeps existing branches on their side when one grows", () => {
+    const before = rootWith([leaf("A"), leaf("B")]);
+    const hint = recordSides(new Map(), before, sidesOf(before).nodes);
+    expect(hint).toEqual(
+      new Map([
+        ["A", "right"],
+        ["B", "left"],
+      ]),
+    );
+    const after = sidesOf(rootWith([leaf("A"), branch("B", 3)]), hint);
+    expect([after.at("A"), after.at("B")]).toEqual(["right", "left"]);
+  });
+
+  it("balances only a new branch, against the kept ones", () => {
+    const hint: SideHint = new Map([
+      ["A", "right"],
+      ["B", "left"],
+    ]);
+    // B is the heavier side, so the new C goes right.
+    const r = sidesOf(rootWith([leaf("A"), branch("B", 3), leaf("C")]), hint);
+    expect([r.at("A"), r.at("B"), r.at("C")]).toEqual(["right", "left", "right"]);
+  });
+
+  it("lets an explicit pin win over the hint, and never writes to the model", () => {
+    const doc = rootWith([leaf("A", "left"), leaf("B")]);
+    const hint: SideHint = new Map([
+      ["A", "right"],
+      ["B", "right"],
+    ]);
+    const hinted = withSideHint(doc, hint);
+    expect(hinted.root.children.map((c) => c.side)).toEqual(["left", "right"]);
+    expect(doc.root.children.map((c) => c.side)).toEqual(["left", undefined]);
+    expect(withSideHint(doc, new Map())).toBe(doc);
+  });
+
+  it("keeps entries for branches not drawn this time (collapsed root / drilled view)", () => {
+    const doc = {
+      ...rootWith([leaf("A"), leaf("B")]),
+      root: { ...rootWith([leaf("A"), leaf("B")]).root, collapsed: true },
+    };
+    const prev: SideHint = new Map([["A", "left"]]);
+    expect(recordSides(prev, doc, project(doc, PALETTE).nodes)).toEqual(prev);
   });
 });

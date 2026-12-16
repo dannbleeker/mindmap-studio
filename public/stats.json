@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-16T00:07:38.962Z",
-  "commit": "9b72a26",
+  "generatedAt": "2026-12-16T00:23:02.832Z",
+  "commit": "21f1ec7",
   "headline": {
     "linesTsJs": 87062,
     "tests": 2324,
     "lineCoveragePct": 86.39,
-    "commits": 1274,
+    "commits": 1278,
     "ageDays": 187,
     "trackedFiles": 548,
     "featureManualPct": 100,
@@ -56,35 +56,35 @@
       "total": 3984
     },
     "branches": {
-      "pct": 77.71,
-      "covered": 8416,
+      "pct": 77.72,
+      "covered": 8417,
       "total": 10829
     }
   },
   "tests": {
     "unit": 2324,
     "e2e": 0,
-    "durationMs": 103195,
+    "durationMs": 76170,
     "slowest": [
       {
         "file": "test/flowmindmap.test.tsx",
-        "ms": 27944
+        "ms": 19292
       },
       {
         "file": "test/app-integration.test.tsx",
-        "ms": 23752
+        "ms": 17369
       },
       {
         "file": "test/panels.test.tsx",
-        "ms": 10734
+        "ms": 7464
       },
       {
         "file": "test/toolbar.test.tsx",
-        "ms": 9240
+        "ms": 6359
       },
       {
         "file": "test/book-build.test.ts",
-        "ms": 5970
+        "ms": 4138
       }
     ]
   },
@@ -200,7 +200,7 @@
   "bundle": {
     "jsGzipKb": 551,
     "cssGzipKb": 10.6,
-    "totalGzipKb": 561.7,
+    "totalGzipKb": 561.6,
     "entryGzipKb": 159,
     "firstLoadGzipKb": 183.3,
     "budgetKb": 184,
@@ -331,8 +331,8 @@
   "git": {
     "born": "2026-06-11T20:30:20+02:00",
     "ageDays": 187,
-    "commits": 1274,
-    "commits7d": 15,
+    "commits": 1278,
+    "commits7d": 19,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
@@ -340,7 +340,7 @@
       },
       {
         "name": "github-actions[bot]",
-        "count": 575
+        "count": 576
       },
       {
         "name": "Claude",
@@ -348,7 +348,7 @@
       },
       {
         "name": "Marc-André Tremblay",
-        "count": 2
+        "count": 3
       },
       {
         "name": "tarmacx",
@@ -360,8 +360,8 @@
       }
     ],
     "churn30d": {
-      "added": 2180,
-      "removed": 1632
+      "added": 2236,
+      "removed": 1676
     },
     "changelogEntries": 470
   }

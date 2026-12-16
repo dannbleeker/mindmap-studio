@@ -65,6 +65,42 @@ function assignSides(children: MapNode[]): ("left" | "right")[] {
   return result;
 }
 
+/** The side each main branch was last drawn on, by node id: the canvas's memory between renders. */
+export type SideHint = ReadonlyMap<string, "left" | "right">;
+
+/** Render-only: pin each unpinned main branch to the side it was last drawn on, so an edit that changes
+ *  subtree weights doesn't flip existing branches across the root (#184). assignSides counts these like
+ *  any pinned branch, so only branches with no hint (new ones) are balanced. Never written to the model:
+ *  `side` stays the user's explicit pin, and "Balance map" clears the hint to rebalance. Pure; returns
+ *  `doc` itself when nothing changes. */
+export function withSideHint(doc: MindMapDoc, hint: SideHint): MindMapDoc {
+  if (hint.size === 0) return doc;
+  let changed = false;
+  const children = doc.root.children.map((c) => {
+    const side = c.side ? undefined : hint.get(c.id);
+    if (!side) return c;
+    changed = true;
+    return { ...c, side };
+  });
+  return changed ? { ...doc, root: { ...doc.root, children } } : doc;
+}
+
+/** The next SideHint after a render: `prev`, updated with the side each of `doc`'s main branches was
+ *  drawn on. Entries for branches not drawn this time (collapsed root, a drilled-in view) are kept. */
+export function recordSides(
+  prev: SideHint,
+  doc: MindMapDoc,
+  nodes: readonly TopicNode[],
+): Map<string, "left" | "right"> {
+  const next = new Map(prev);
+  const drawn = new Map(nodes.map((n) => [n.id, n.data.side]));
+  for (const c of doc.root.children) {
+    const side = drawn.get(c.id);
+    if (side) next.set(c.id, side);
+  }
+  return next;
+}
+
 /** Org-chart layouts (vertical hierarchy) draw right-angle elbow connectors, not the organic taper. */
 const isOrg = (k: LayoutKind): boolean => k === "org-down" || k === "org-up";
 

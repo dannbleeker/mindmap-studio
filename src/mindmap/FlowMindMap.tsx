@@ -205,7 +205,7 @@ import {
   viewDoc,
 } from "./flow/ops";
 import type { NodeSizes } from "./flow/ops";
-import { project } from "./flow/project";
+import { type SideHint, project, recordSides, withSideHint } from "./flow/project";
 import {
   type OverlaySelect,
   resolveSelectedEdge,
@@ -525,6 +525,9 @@ function FlowInner({
   // Layout-transition tween bookkeeping (#16): the in-flight rAF id + the loop's start timestamp.
   const layoutRaf = useRef<number | null>(null);
   const layoutStart = useRef<number | null>(null);
+  // The side each main branch was last drawn on (#184): fed back into every render so an edit doesn't
+  // re-balance existing branches across the root. Session-only by design; see withSideHint.
+  const sideHintRef = useRef<SideHint>(new Map());
   // Cancel a running tween if the canvas unmounts mid-animation.
   useEffect(
     () => () => {
@@ -557,8 +560,9 @@ function FlowInner({
       const kind = newDoc.meta?.freeform ? "freeform" : directionRef.current;
       // The whole model→canvas transform (project → layout → attachSide/attachBow → selection/dimming
       // flags) is the pure, unit-tested buildFlowState(); sync() only owns the React side effects.
+      // Existing main branches keep the side they were last drawn on (#184); only new ones are balanced.
       const { nodes, edges } = buildFlowState({
-        doc: view,
+        doc: withSideHint(view, sideHintRef.current),
         palette: paletteRef.current,
         numbered: numberedRef.current,
         kind,
@@ -569,6 +573,7 @@ function FlowInner({
         hideUnmatched: hideUnmatchedRef.current,
         highlightIds: highlightIdsRef.current,
       });
+      sideHintRef.current = recordSides(sideHintRef.current, view, nodes);
       // Edges follow the live node positions, so set them once up front; the nodes either snap or tween.
       setEdges(edges);
       const from = animate ? new Map(getNodes().map((n) => [n.id, n.position])) : null;
@@ -765,6 +770,19 @@ function FlowInner({
       }
     },
     [sync, fireSelect, selectOnly, reportHistory],
+  );
+  // Set / clear a main branch's pinned side. Back to Auto forgets where it was last drawn, so it is
+  // balanced against the others rather than staying where the pin held it.
+  const applySide = useCallback(
+    (id: string, side: "left" | "right" | undefined) => {
+      if (!side) {
+        const next = new Map(sideHintRef.current);
+        next.delete(id);
+        sideHintRef.current = next;
+      }
+      apply(setNodeSide(docRef.current, id, side));
+    },
+    [apply],
   );
 
   // Enter inline edit for a node; `seed` is the character to start typing with (type-to-edit),
@@ -1949,7 +1967,8 @@ function FlowInner({
         }
         const cssVar = (themeRef.current ?? mindManagerTheme).cssVar;
         const svg = buildFlowSvg(
-          exportDoc,
+          // Same sides as the canvas, so connectors leave each branch on the side it's drawn on.
+          withSideHint(exportDoc, sideHintRef.current),
           rects,
           paletteRef.current,
           cssVar,
@@ -2005,8 +2024,15 @@ function FlowInner({
       },
       setAllExpanded: (expanded) => apply(setAllExpanded(docRef.current, expanded), false, true),
       setExpandedToLevel: (level) => apply(setExpandedToLevel(docRef.current, level)),
-      setNodeSide: (id, side) => apply(setNodeSide(docRef.current, id, side)),
-      balanceMap: () => apply(balanceMap(docRef.current)),
+      setNodeSide: (id, side) => applySide(id, side),
+      // Forget where branches were last drawn, so every unpinned branch is balanced afresh — also when
+      // nothing was pinned (balanceMap then leaves the doc as is, so re-sync explicitly).
+      balanceMap: () => {
+        sideHintRef.current = new Map();
+        const result = balanceMap(docRef.current);
+        if (result.doc !== docRef.current) apply(result);
+        else sync(docRef.current, undefined, true);
+      },
       setFreeform: (on) => {
         if (on) {
           // Seed each node's pos from where it currently sits, so the switch is seamless.
@@ -2239,7 +2265,9 @@ function FlowInner({
     }),
     [
       fitView,
+      applySide,
       flowStore,
+      sync,
       getNodes,
       getViewport,
       setViewport,
@@ -3023,13 +3051,7 @@ function FlowInner({
                           defaultValue={findNode(docRef.current, menu.id)?.side ?? ""}
                           onChange={(e) => {
                             const v = e.target.value;
-                            apply(
-                              setNodeSide(
-                                docRef.current,
-                                menu.id,
-                                v === "left" || v === "right" ? v : undefined,
-                              ),
-                            );
+                            applySide(menu.id, v === "left" || v === "right" ? v : undefined);
                             setMenu(null);
                           }}
                           style={{ width: "100%", marginTop: 4 }}

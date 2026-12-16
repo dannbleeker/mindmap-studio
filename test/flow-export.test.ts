@@ -1149,3 +1149,21 @@ describe("arrowHeadPath (shared relationship arrowhead)", () => {
     expect(arrowHeadPath(100, 0, 0, 0, 16)).toContain("L 84 "); // base 16 back → bigger head
   });
 });
+
+describe("PNG export fidelity", () => {
+  it("keeps a measured single-line title intact even when estimated glyphs overflow", () => {
+    const map = { ...doc, root: { ...doc.root, topic: "Project" } };
+    const boxes = new Map(rects);
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, singleLineText: "Project" });
+    expect(buildFlowSvg(map, boxes, palette, cssVar)).toContain(">Project<");
+  });
+  it("omits the page colour and image only when transparency is requested", () => {
+    const map = { ...doc, meta: { background: "#abc123", backgroundImage: PNG } };
+    const normal = buildFlowSvg(map, rects, palette, cssVar);
+    const clear = buildFlowSvg(map, rects, palette, cssVar, false, "", undefined, "side", true);
+    expect(normal).toContain("#abc123");
+    expect(normal).toContain("xMidYMid slice");
+    expect(clear).not.toContain("#abc123");
+    expect(clear).not.toContain("xMidYMid slice");
+  });
+});

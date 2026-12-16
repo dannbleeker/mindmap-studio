@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { fromXmind, toXmind } from "../src/io/xmind";
-import type { MindMapDoc } from "../src/model/types";
+import { fromXmind, toXmind, withTaskPriority } from "../src/io/xmind";
+import type { MapNode, MindMapDoc } from "../src/model/types";
 
 // biome-ignore lint/suspicious/noExplicitAny: building arbitrary XMind JSON for the fixture
 function makeXmind(sheets: any): Uint8Array {
@@ -173,6 +173,36 @@ describe("XMind round-trip closes (item 34)", () => {
       { markerId: "priority-3" },
     ]);
     expect(fromXmind(toXmind(marked)).root.icons).toEqual(["✅", "⭐", "3️⃣"]);
+  });
+
+  it("exports task priority as a priority marker (it used to be dropped)", () => {
+    const doc = (task: MapNode["task"], icons?: string[]): MindMapDoc => ({
+      schemaVersion: 1,
+      id: "p",
+      title: "P",
+      root: { id: "r", topic: "R", task, icons, children: [] },
+    });
+    const markersOf = (d: MindMapDoc) => contentOf(toXmind(d)).rootTopic.markers;
+    // Priority only in task.priority: the marker is added, first.
+    expect(markersOf(doc({ priority: 2 }, ["⭐"]))).toEqual([
+      { markerId: "priority-2" },
+      { markerId: "star-yellow" },
+    ]);
+    // Conflict: task.priority wins, in the existing marker's slot.
+    expect(markersOf(doc({ priority: 1 }, ["⭐", "3️⃣"]))).toEqual([
+      { markerId: "star-yellow" },
+      { markerId: "priority-1" },
+    ]);
+    // Marker only: unchanged.
+    expect(markersOf(doc(undefined, ["5️⃣"]))).toEqual([{ markerId: "priority-5" }]);
+    // And it comes back as the matching marker.
+    expect(fromXmind(toXmind(doc({ priority: 2 }))).root.icons).toEqual(["2️⃣"]);
+  });
+
+  it("withTaskPriority ignores an out-of-range priority", () => {
+    expect(withTaskPriority(["star-yellow"], 0)).toEqual(["star-yellow"]);
+    expect(withTaskPriority(["priority-4"], 12)).toEqual(["priority-4"]);
+    expect(withTaskPriority(["priority-4"], undefined)).toEqual(["priority-4"]);
   });
 
   it("skips a marker XMind has no equivalent for instead of emitting a junk id", () => {

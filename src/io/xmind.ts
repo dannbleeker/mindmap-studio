@@ -21,7 +21,8 @@ import { unzipOrThrow } from "./zip";
 //
 // The round trip is closed: tree, notes, hyperlinks, tags, **floating topics**
 // (`children.detached`), **cross-links** (sheet `relationships`), **markers**
-// (`topic.markers[].markerId` <-> our emoji, via icons.ts) and **per-topic style**
+// (`topic.markers[].markerId` <-> our emoji, via icons.ts; `task.priority` is written as a
+// `priority-N` marker, XMind's only priority form) and **per-topic style**
 // (`topic.style.properties` <-> NodeStyle) all survive out and back. Relationships reference
 // topic ids, and the importer mints its own node ids, so the walk records an
 // original-id -> new-id map and resolves the endpoints through it; a relationship whose ends
@@ -441,6 +442,21 @@ export function fromXmind(bytes: Uint8Array): MindMapDoc {
 
 // --- export ---------------------------------------------------------------
 
+const isPriorityMarker = (id: string) => /^priority-[1-9]$/.test(id);
+
+/** XMind stores priority only as a `priority-N` marker, but a priority set in the app (or imported
+ *  from MindManager) lives in `task.priority`. Emit it as that marker so the export doesn't drop it.
+ *  `task.priority` wins over a conflicting 1️⃣–9️⃣ marker, as on the canvas and the Board
+ *  (`nodePriority`). An existing priority marker keeps its slot; a new one goes first. Pure. */
+export function withTaskPriority(ids: readonly string[], priority: number | undefined): string[] {
+  if (priority === undefined || !Number.isInteger(priority) || priority < 1 || priority > 9)
+    return [...ids];
+  const at = ids.findIndex(isPriorityMarker);
+  const out = ids.filter((id) => !isPriorityMarker(id));
+  out.splice(Math.max(at, 0), 0, `priority-${priority}`);
+  return out;
+}
+
 function nodeToTopic(node: MapNode): Json {
   const topic: Json = { id: node.id, title: node.topic };
   if (node.children.length > 0) {
@@ -450,10 +466,11 @@ function nodeToTopic(node: MapNode): Json {
   if (node.hyperlink && !isDangerousUrl(node.hyperlink)) topic.href = node.hyperlink;
   if (node.tags?.length) topic.labels = node.tags.map(String);
   // Markers XMind has no equivalent for are skipped rather than emitted as junk ids.
-  const markers = (node.icons ?? [])
-    .map(emojiToXmindMarker)
-    .filter((id): id is string => id !== null)
-    .map((markerId) => ({ markerId }));
+  const ids = withTaskPriority(
+    (node.icons ?? []).map(emojiToXmindMarker).filter((id): id is string => id !== null),
+    node.task?.priority,
+  );
+  const markers = ids.map((markerId) => ({ markerId }));
   if (markers.length > 0) topic.markers = markers;
   const props = propsFromStyle(node.style);
   if (props) topic.style = { id: `${node.id}-style`, type: "topic", properties: props };

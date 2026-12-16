@@ -55,10 +55,28 @@ async function lossyNote(kind: LossyKind): Promise<string> {
   return notes[kind];
 }
 
+/** Largest file we will read into memory and parse for an import (imports run on the main thread). */
+export const MAX_IMPORT_BYTES = 100 * 1024 * 1024;
+
+/** Throw a readable error when `file` is over MAX_IMPORT_BYTES. Async: it loads the io catalogue itself
+ *  (see lossyNote) so the eager graph stays free of it. */
+export async function assertImportSize(file: Pick<File, "name" | "size">): Promise<void> {
+  if (file.size <= MAX_IMPORT_BYTES) return;
+  await import("./messages");
+  throw new Error(
+    t("io.err.fileTooLarge", {
+      name: file.name,
+      size: Math.round(file.size / (1024 * 1024)),
+      mb: MAX_IMPORT_BYTES / (1024 * 1024),
+    }),
+  );
+}
+
 export async function parseImport(
   file: File,
   importMmap: () => Promise<typeof import("../import/mmap")>,
 ): Promise<{ doc: MindMapDoc; warnings: string[] }> {
+  await assertImportSize(file);
   const name = file.name.toLowerCase();
   if (name.endsWith(".md") || name.endsWith(".markdown")) {
     // Markmap files are Markdown (optionally with a `---` frontmatter block); fromMarkmap strips

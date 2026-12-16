@@ -6,6 +6,18 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- Import: files over 100 MB are refused with a clear "too large" message (also for the library-backup
+  path), and an archive that unpacks past 64 MB says so instead of "not a valid file".
+- Back to Start, closing a tab and switching maps no longer proceed when the library save fails:
+  the map stays open with a hint, so the only copy of the edits isn't replaced. Switching maps
+  used to do nothing silently in that case.
+- Restoring a library backup no longer overwrites a map that is newer in the library; skipped
+  maps are reported, and a skipped (older) copy is never the one that opens.
+- Opening a copy of a `.mmst` (same embedded id, different file) gets its own library entry instead of
+  taking over the original's entry and file link.
+- A file picked through the picker's "All files" (`.opml`, `.xmind`, `.docx`, …) is read by its own
+  importer instead of the `.mmap` one.
+- Mermaid import keeps empty topics as nodes instead of shifting the tree up a level.
 - Security: a relationship `width` from a hand-edited `.mmst` was written unescaped into exported
   SVG/HTML (stored XSS); it is now coerced to a finite positive number, and the SVG sanitizer also
   strips SMIL `set` / `animate*`.

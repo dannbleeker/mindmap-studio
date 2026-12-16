@@ -14,16 +14,26 @@ export const MAX_UNZIPPED_BYTES = 64 * 1024 * 1024;
  *  (or inflates past MAX_UNZIPPED_BYTES, judged from the declared sizes BEFORE anything is inflated).
  *  `ext` is the user-facing extension label (e.g. ".docx"). */
 export function unzipOrThrow(bytes: Uint8Array, ext: string): Record<string, Uint8Array> {
+  let total = 0;
+  let tooLarge = false;
   try {
-    let total = 0;
     return unzipSync(bytes, {
       filter: (file) => {
         total += file.originalSize;
-        if (total > MAX_UNZIPPED_BYTES) throw new Error("too large");
+        if (total > MAX_UNZIPPED_BYTES) {
+          tooLarge = true;
+          throw new Error("too large");
+        }
         return true;
       },
     });
   } catch {
-    throw new Error(t("io.err.notZip", { ext }));
+    // Say so when the archive is merely too big: "not a valid file" would send the user hunting for
+    // corruption that isn't there.
+    throw new Error(
+      tooLarge
+        ? t("io.err.zipTooLarge", { ext, mb: MAX_UNZIPPED_BYTES / (1024 * 1024) })
+        : t("io.err.notZip", { ext }),
+    );
   }
 }

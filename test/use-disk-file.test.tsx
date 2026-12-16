@@ -246,7 +246,7 @@ describe("useDiskFile — open / import", () => {
   it("Open imports a foreign .mmap as a library map (no handle bound, warns)", async () => {
     const handle = {
       name: "x.mmap",
-      getFile: async () => ({ arrayBuffer: async () => new ArrayBuffer(0) }),
+      getFile: async () => new File([new ArrayBuffer(0)], "x.mmap"),
     } as unknown as FileSystemFileHandle;
     mocked.openMapFile.mockResolvedValue({ kind: "import", handle });
     const { result, deps } = setup();
@@ -257,6 +257,65 @@ describe("useDiskFile — open / import", () => {
     expect(deps.load.mock.calls[0][1]).toEqual(expect.arrayContaining(["lost X"])); // import warnings forwarded
     expect(deps.setFileName).toHaveBeenCalledWith(null); // library-only, not bound
     expect(deps.setView).toHaveBeenCalledWith("editor");
+  });
+
+  it("Open routes a picked non-.mmap foreign file (.opml) to its own importer, not the .mmap one", async () => {
+    const handle = {
+      name: "plan.opml",
+      getFile: async () =>
+        new File(
+          [
+            '<opml version="2.0"><head><title>P</title></head><body><outline text="Plan"/></body></opml>',
+          ],
+          "plan.opml",
+        ),
+    } as unknown as FileSystemFileHandle;
+    mocked.openMapFile.mockResolvedValue({ kind: "import", handle });
+    const { result, deps } = setup();
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(deps.load).toHaveBeenCalledTimes(1);
+    expect(deps.load.mock.calls[0][0].root.topic).toBe("Plan");
+    expect(deps.setFileName).toHaveBeenCalledWith(null);
+  });
+
+  it("Open gives a COPY of a bound file (same embedded id, different file) its own id", async () => {
+    const bound = {
+      name: "orig.mmst",
+      isSameEntry: vi.fn(async () => false),
+    } as unknown as FileSystemFileHandle;
+    mockedStore.loadMapHandle.mockResolvedValue(bound);
+    const opened = { ...doc(), id: "shared" };
+    mocked.openMapFile.mockResolvedValue({
+      kind: "open",
+      doc: opened,
+      handle: fakeHandle("copy.mmst"),
+    });
+    const { result, deps } = setup();
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(deps.load.mock.calls[0][0].id).not.toBe("shared");
+  });
+
+  it("Open keeps the id when it is the same file reopened", async () => {
+    const bound = {
+      name: "o.mmst",
+      isSameEntry: vi.fn(async () => true),
+    } as unknown as FileSystemFileHandle;
+    mockedStore.loadMapHandle.mockResolvedValue(bound);
+    const opened = { ...doc(), id: "shared" };
+    mocked.openMapFile.mockResolvedValue({
+      kind: "open",
+      doc: opened,
+      handle: fakeHandle("o.mmst"),
+    });
+    const { result, deps } = setup();
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(deps.load.mock.calls[0][0].id).toBe("shared");
   });
 
   it("Open surfaces an error via setError", async () => {

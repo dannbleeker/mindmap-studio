@@ -54,6 +54,8 @@ export const IO_EN = {
   "io.err.notFreeMind": "Not a FreeMind/Freeplane .mm file",
   "io.err.notOpml": "Not an OPML file",
   "io.err.notZip": "Not a valid {ext} file (could not unzip)",
+  "io.err.zipTooLarge": "That {ext} file is too large once unpacked (the limit is {mb} MB).",
+  "io.err.fileTooLarge": "{name} is too large to import ({size} MB; the limit is {mb} MB).",
   "io.err.noTextBundle": "No text.md found in the TextBundle (.textpack)",
 
   "io.err.docxNoDocument": "No word/document.xml found in .docx",

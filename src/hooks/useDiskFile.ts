@@ -11,6 +11,7 @@ import {
   supportsFileSystemAccess,
   writeMapToHandle,
 } from "../io/fileSystem";
+import { parseImport } from "../io/importDispatch";
 import type { MindMapDoc } from "../model/types";
 import { loadMapHandle, noteRecentFile, saveMapHandle } from "../store/mapStore";
 
@@ -30,6 +31,17 @@ interface Options {
   setDirty: (dirty: boolean) => void;
   setError: (message: string | null) => void;
   showHint: (message: string) => void;
+}
+
+/** Whether two handles point at the same file on disk. When the browser can't tell, assume yes: that
+ *  keeps the pre-existing behaviour (reopening a file must not mint a new library map each time). */
+async function isSameFile(a: FileSystemFileHandle, b: FileSystemFileHandle): Promise<boolean> {
+  if (a === b) return true;
+  try {
+    return await a.isSameEntry(b);
+  } catch {
+    return true;
+  }
 }
 
 export function useDiskFile({
@@ -90,6 +102,11 @@ export function useDiskFile({
   const adoptOpenedFile = useCallback(
     async (opened: MindMapDoc, handle: FileSystemFileHandle) => {
       if (!opened.id) opened.id = crypto.randomUUID();
+      // A COPY of a file (same embedded id, different file on disk) must not take over the original's
+      // library entry and file binding: give it its own id. The same file reopened keeps its id.
+      const bound =
+        handleCache.current.get(opened.id) ?? (await loadMapHandle(opened.id).catch(() => null));
+      if (bound && !(await isSameFile(bound, handle))) opened.id = crypto.randomUUID();
       await bindFileHandle(opened.id, handle);
       await recordMtime(opened.id, handle); // baseline for later conflict detection
       await noteRecentFile(opened.id, handle.name); // add to Open Recent
@@ -108,11 +125,16 @@ export function useDiskFile({
   // + toast tell the user to Save as… a `.mmst` to keep it as a file.
   const importForeignFile = useCallback(
     async (handle: FileSystemFileHandle) => {
-      const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-      const { parseMmap } = await import("../import/mmap"); // lazy: keeps the importer out of the entry
-      const { doc: next, warnings } = parseMmap(bytes);
+      const file = await handle.getFile();
+      // The same extension router as drag-drop / the <input>, so an .opml / .xmind / .docx chosen via
+      // the picker's "All files" is read by its own importer, not forced through the .mmap one.
+      // Lazy: keeps the importers out of the entry chunk.
+      const { doc: next, warnings } = await parseImport(file, () => import("../import/mmap"));
       next.id = crypto.randomUUID(); // an import is a new library map, not a re-openable native file
-      load(next, [t("app.importedFromMindmanagerSavedTo"), ...warnings]);
+      const lead = handle.name.toLowerCase().endsWith(".mmap")
+        ? t("app.importedFromMindmanagerSavedTo")
+        : t("app.importedSavedToLibrary");
+      load(next, [lead, ...warnings]);
       setFileName(null); // library-only: not bound to a disk file
       setDirty(false);
       setView("editor");

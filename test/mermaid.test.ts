@@ -25,6 +25,15 @@ const doc: MindMapDoc = {
 
 const topics = (n: MapNode): unknown => [n.topic, ...n.children.map(topics)];
 
+describe("fromMermaid empty topics", () => {
+  it("keeps an empty root and an empty child as nodes instead of shifting the tree", () => {
+    const doc = fromMermaid('mindmap\n  root((""))\n    [""]\n      ["leaf"]\n    ["B"]\n');
+    expect(doc.root.topic).toBe("");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["", "B"]);
+    expect(doc.root.children[0].children.map((c) => c.topic)).toEqual(["leaf"]);
+  });
+});
+
 describe("fromMermaid decorators", () => {
   it("ignores ::icon(…) / :::class lines instead of importing them as topics", () => {
     const doc = fromMermaid(

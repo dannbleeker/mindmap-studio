@@ -17,6 +17,16 @@ const nativeDoc = (title: string): MindMapDoc => ({
 const stubMmap = (doc: MindMapDoc, warnings: string[] = []) =>
   vi.fn(async () => ({ parseMmap: () => ({ doc, warnings }) }) as never);
 
+describe("parseImport — size cap", () => {
+  it("refuses a file over the import cap before reading it, with a readable message", async () => {
+    const huge = new File(["x"], "big.opml");
+    Object.defineProperty(huge, "size", { value: 101 * 1024 * 1024 });
+    await expect(parseImport(huge, stubMmap(nativeDoc("x")))).rejects.toThrow(
+      /big\.opml is too large to import \(101 MB; the limit is 100 MB\)/,
+    );
+  });
+});
+
 describe("parseImport — extension routing", () => {
   it("routes Markdown / Markmap (.md, .markdown) to the markdown parser", async () => {
     const { doc, warnings } = await parseImport(

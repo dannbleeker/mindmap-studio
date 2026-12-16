@@ -1,9 +1,10 @@
 import { t } from "../i18n/registry";
 import "../io/messages";
 import { XMLParser } from "fast-xml-parser";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8 } from "fflate";
 import { mindManagerIconToEmoji } from "../icons";
 import { isDangerousUrl } from "../io/urlSafety";
+import { unzipOrThrow } from "../io/zip";
 import type {
   Boundary,
   Callout,
@@ -576,7 +577,7 @@ function extractRelationships(map: Xml): CrossLink[] {
 }
 
 export function parseMmap(zipBytes: Uint8Array): MmapImportResult {
-  const files = unzipSync(zipBytes);
+  const files = unzipOrThrow(zipBytes, ".mmap");
   const ctx: ParseContext = { warnings: [], boundaries: [], files, calloutCount: 0 };
 
   const entryName = Object.keys(files).find((k) => /(^|\/)document\.xml$/i.test(k));

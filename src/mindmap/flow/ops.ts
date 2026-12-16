@@ -949,10 +949,11 @@ export function setGroupMarker(
   doc: MindMapDoc,
   id: string,
   group: string,
-  marker: string | undefined,
+  markerOrEmpty: string | undefined,
 ): OpResult {
   const node = findAnyNode(doc, id);
   if (!node) return { doc };
+  const marker = markerOrEmpty || undefined; // "" clears, like undefined
   if (marker !== undefined && markerGroupOf(marker) !== group) return { doc };
   const own = node.icons ?? [];
   const kept = own.filter((m) => markerGroupOf(m) !== group);
@@ -1039,19 +1040,12 @@ export function setStart(doc: MindMapDoc, id: string, start: string | undefined)
   return patchTask(doc, id, { start: start || undefined });
 }
 
-/** Set a node's task priority (1 = High .. 3 = Low), or clear it with undefined. */
+/** Set / clear a node's task priority (1 = High .. 9 = Low) AND keep its 1️⃣–9️⃣ marker (if it has one)
+ *  at the same level, in one op so one Undo reverts both. Every priority write goes through here: a
+ *  topic can carry priority either way (`nodePriority` reads both; XMind imports have only the marker),
+ *  so writing only `task.priority` would leave a stale marker that still wins when cleared, and the XMind
+ *  exporter writes only the marker. */
 export function setPriority(doc: MindMapDoc, id: string, priority: number | undefined): OpResult {
-  return patchTask(doc, id, { priority });
-}
-
-/** Set / clear a node's task priority AND keep its 1️⃣–9️⃣ marker (if it has one) at the same level,
- *  in one op so one Undo reverts both. The Board's priority drop: it reads either form, so writing only
- *  `task.priority` would leave a stale marker behind (and the XMind exporter writes only the marker). */
-export function setPriorityAndIcon(
-  doc: MindMapDoc,
-  id: string,
-  priority: number | undefined,
-): OpResult {
   const result = patchTask(doc, id, { priority });
   // Only edit a fresh clone in place: if patchTask ever hands back the caller's doc (today: unknown
   // id), mutating it would break purity.

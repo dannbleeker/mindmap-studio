@@ -214,7 +214,10 @@ function Column({
           setDragOver(true);
         }
       }}
-      onDragLeave={() => setDragOver(false)}
+      onDragLeave={(e) => {
+        // Crossing into a child (card, header) also fires dragleave on the column: not leaving it.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+      }}
       onDrop={(e) => {
         setDragOver(false);
         const raw = e.dataTransfer.getData(CARD_DND_TYPE);

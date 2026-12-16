@@ -5,6 +5,14 @@ import { sanitizeSvg } from "../src/io/svgSanitize";
 const XHTML = 'xmlns="http://www.w3.org/1999/xhtml"';
 
 describe("sanitizeSvg", () => {
+  it("removes SMIL <set>/<animate> that could rewrite an href to javascript: after the scrub", () => {
+    const hostile = `<svg xmlns="http://www.w3.org/2000/svg"><a href="#"><set attributeName="href" to="javascript:alert(1)"/><animate attributeName="href" values="javascript:alert(2)"/><text>x</text></a></svg>`;
+    const out = sanitizeSvg(hostile);
+    expect(out).not.toMatch(/javascript:/i);
+    expect(out).not.toMatch(/<(set|animate)\b/i);
+    expect(out).toContain("<text>x</text>");
+  });
+
   it("neutralises a foreignObject-based payload (the DOMPurify-killer case)", () => {
     const hostile = `<svg xmlns="http://www.w3.org/2000/svg"><g><foreignObject><div ${XHTML}>topic<img src="x" onerror="alert(1)"/><a href="javascript:alert(2)">x</a><script>alert(3)</script></div></foreignObject></g></svg>`;
     const out = sanitizeSvg(hostile);

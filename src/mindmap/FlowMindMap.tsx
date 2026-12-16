@@ -33,7 +33,7 @@ import { parseOutline } from "../io/pasteOutline";
 import { hasFormatting, richToPlain, sanitizeRich } from "../io/richText";
 import { isDangerousUrl } from "../io/urlSafety";
 import type { Boundary, CanvasShape, MapNode, MindMapDoc, Summary } from "../model/types";
-import { PRIORITY_LEVELS, cyclePriority, priorityLabel } from "../priority";
+import { PRIORITY_LEVELS, cyclePriority, nodePriority, priorityLabel } from "../priority";
 import { cycleTaskProgress, nextProgressLevel } from "../progress";
 import { isStandalonePwa } from "../pwa/standalone";
 import { setSavedViews } from "../savedViews";
@@ -182,7 +182,6 @@ import {
   setNote,
   setNumberStyle,
   setPriority,
-  setPriorityAndIcon,
   setProgress,
   setRollup,
   setRules,
@@ -1147,7 +1146,7 @@ function FlowInner({
         const n = findNode(docRef.current, id);
         if (n)
           apply(
-            setPriority(docRef.current, id, cyclePriority(n.task?.priority)),
+            setPriority(docRef.current, id, cyclePriority(nodePriority(n))),
             false,
             false,
             `priority:${id}`,
@@ -2164,7 +2163,7 @@ function FlowInner({
       },
       setNodePriority: (id, priority) => {
         if (!findAnyNode(docRef.current, id)) return false;
-        apply(setPriorityAndIcon(docRef.current, id, priority));
+        apply(setPriority(docRef.current, id, priority));
         return true;
       },
       setNodeDue: (id, due) => {
@@ -2178,9 +2177,9 @@ function FlowInner({
         withSelectedAll((doc, id) => setProgress(doc, id, progress)),
       setSelectedDue: (due) => withSelectedAll((doc, id) => setDue(doc, id, due)),
       setSelectedStart: (start) => withSelectedAll((doc, id) => setStart(doc, id, start)),
-      // Keeps a 1️⃣–9️⃣ marker in step with the new level, as the Board does (setPriorityAndIcon).
+      // Keeps a 1️⃣–9️⃣ marker in step with the new level, as the Board does (setPriority).
       setSelectedPriority: (priority) =>
-        withSelectedAll((doc, id) => setPriorityAndIcon(doc, id, priority)),
+        withSelectedAll((doc, id) => setPriority(doc, id, priority)),
       setSelectedGroupMarker: (group, marker) =>
         withSelectedAll((doc, id) => setGroupMarker(doc, id, group, marker)),
       shiftDates: (days, scope) => {
@@ -2622,7 +2621,7 @@ function FlowInner({
               doc={renderDoc}
               onToggleCollapse={(id) => apply(toggleCollapse(docRef.current, id))}
               onOpenNote={editingApi.openNote}
-              onSetPriority={(id, p) => apply(setPriorityAndIcon(docRef.current, id, p))}
+              onSetPriority={(id, p) => apply(setPriority(docRef.current, id, p))}
               onSetGroupMarker={(id, group, marker) =>
                 apply(setGroupMarker(docRef.current, id, group, marker))
               }
@@ -2905,7 +2904,7 @@ function FlowInner({
                 // Live marker/priority state so the quick-setters reflect the node (and toggle off).
                 const node = findAnyNode(docRef.current, id);
                 const activeMarkers = node?.icons ?? [];
-                const curPriority = node?.task?.priority;
+                const curPriority = node ? nodePriority(node) : undefined;
                 return (
                   <>
                     {items.map(([label, fn, danger]) => (

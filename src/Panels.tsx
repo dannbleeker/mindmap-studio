@@ -4458,10 +4458,10 @@ export function MarkerBar({
               e.dataTransfer.effectAllowed = "copy";
             }}
             onClick={() => onToggle(marker)}
-            aria-pressed={on}
+            aria-pressed={on ? true : some ? "mixed" : false}
             title={
               some
-                ? `${marker} is on some selected topics — click to add to all`
+                ? t("panel.categoryOnSome", { name: marker })
                 : t("panel.toggleMarker", { marker })
             }
             style={{

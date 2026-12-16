@@ -13,7 +13,20 @@ import { isExportSafeUrl } from "./urlSafety";
 // Elements that can execute script or pull active remote content — removed with
 // their subtree. Everything else is kept: all SVG elements and the xhtml
 // <div>/<span>/<a>/<img>/<style> that carry node topics inside foreignObject.
-const FORBIDDEN_TAGS = new Set(["script", "iframe", "object", "embed", "base", "link", "meta"]);
+// SMIL <set>/<animate*> can rewrite an href to `javascript:` AFTER the attribute scrub below ran.
+const FORBIDDEN_TAGS = new Set([
+  "script",
+  "iframe",
+  "object",
+  "embed",
+  "base",
+  "link",
+  "meta",
+  "set",
+  "animate",
+  "animatetransform",
+  "animatemotion",
+]);
 
 // URL-bearing attributes that get scheme-filtered. `href` matches both the plain
 // and the xlink: namespaced form (same localName); `src` covers <img>/<image>.
@@ -40,7 +53,7 @@ function scrub(el: Element): void {
 function stripFallback(svg: string): string {
   return svg
     .replace(/<script\b[\s\S]*?<\/script\s*>/gi, "")
-    .replace(/<(?:script|iframe|object|embed|base|link|meta)\b[^>]*?\/?>/gi, "")
+    .replace(/<(?:script|iframe|object|embed|base|link|meta|set|animate\w*)\b[^>]*?\/?>/gi, "")
     .replace(/\son[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s/>]+)/gi, "")
     .replace(/\s(?:xlink:href|href|src)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s/>]+)/gi, (m) =>
       /(?:javascript|vbscript|data):/i.test(m) ? "" : m,

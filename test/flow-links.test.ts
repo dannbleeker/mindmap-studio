@@ -11,6 +11,7 @@ import {
   BOUNDARY_FILL,
   BOUNDARY_STROKE,
   CROSSLINK_COLOR,
+  CROSSLINK_WIDTH,
   resolveBoundaryStyle,
   resolveLinkStyle,
 } from "../src/mindmap/flow/style";
@@ -41,6 +42,15 @@ describe("map-wide accent fallback (#6)", () => {
     expect(resolveLinkStyle({}).color).toBe(CROSSLINK_COLOR);
     expect(resolveLinkStyle({}, "#2e86ab").color).toBe("#2e86ab");
     expect(resolveLinkStyle({ color: "#111111" }, "#2e86ab").color).toBe("#111111");
+  });
+
+  it("resolveLinkStyle: a non-numeric / non-positive width falls back (it is written into the SVG)", () => {
+    const hostile = '1"/><set attributeName="href" to="javascript:alert(1)"/><path stroke-width="1';
+    // biome-ignore lint/suspicious/noExplicitAny: simulating a hand-edited file that breaks the type
+    expect(resolveLinkStyle({ width: hostile as any }).width).toBe(CROSSLINK_WIDTH);
+    expect(resolveLinkStyle({ width: Number.NaN }).width).toBe(CROSSLINK_WIDTH);
+    expect(resolveLinkStyle({ width: -2 }).width).toBe(CROSSLINK_WIDTH);
+    expect(resolveLinkStyle({ width: 3 }).width).toBe(3);
   });
 
   it("resolveBoundaryStyle: accent fallback tints the box; unstyled stays the historical default", () => {

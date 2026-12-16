@@ -71,7 +71,7 @@ export function MapCard({
 }) {
   // Phones get the shared bottom sheet, like the editor toolbar menus.
   const isMobile = useIsMobile();
-  const meta = [`${entry.nodeCount} node${entry.nodeCount === 1 ? "" : "s"}`];
+  const meta = [t("count.nodes", { n: entry.nodeCount })];
   if (entry.updatedAt) meta.push(timeAgo(entry.updatedAt));
   // Pin/unpin leads the kebab so a curated map can be kept at (or released from) the top of the lists.
   const kebabItems = [

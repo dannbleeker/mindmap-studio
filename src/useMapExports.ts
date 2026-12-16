@@ -113,8 +113,8 @@ export function useMapExports(
   // native <text> from the model, so this only needs sanitizeSvg (strip XSS) for the file to
   // render everywhere — opened as a .svg, rasterized to PNG, in a PDF viewer, or placed in
   // Office — not only inline in a browser. null when there is no live map. Shared by png/svg/html/pdf.
-  const cleanSvg = async (): Promise<string | null> => {
-    const svg = mapRef.current?.exportSvg(scopeId?.() ?? undefined);
+  const cleanSvg = async (transparent?: boolean): Promise<string | null> => {
+    const svg = mapRef.current?.exportSvg(scopeId?.() ?? undefined, transparent);
     return svg ? sanitizeSvg(await svg.text()) : null;
   };
 
@@ -212,7 +212,7 @@ export function useMapExports(
     },
     // png/svg/html/pdf all embed the rendered SVG via cleanSvg() (sanitize + native-text).
     async exportPng(opts) {
-      const clean = await cleanSvg();
+      const clean = await cleanSvg(opts?.transparent);
       if (!clean) {
         noCanvas();
         return;
@@ -229,7 +229,7 @@ export function useMapExports(
     // a slide) with no file round-trip. Same SVG→PNG raster as exportPng; writes via the async Clipboard
     // API, which needs a user gesture + a secure context (https/localhost) and is caught when blocked.
     async copyPng(opts) {
-      const clean = await cleanSvg();
+      const clean = await cleanSvg(opts?.transparent);
       if (!clean) {
         noCanvas();
         return;

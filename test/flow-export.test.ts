@@ -1149,3 +1149,34 @@ describe("arrowHeadPath (shared relationship arrowhead)", () => {
     expect(arrowHeadPath(100, 0, 0, 0, 16)).toContain("L 84 "); // base 16 back → bigger head
   });
 });
+
+describe("PNG export fidelity", () => {
+  it("keeps a measured single-line title intact even when estimated glyphs overflow", () => {
+    const map = { ...doc, root: { ...doc.root, topic: "Project" } };
+    const boxes = new Map(rects);
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, singleLineText: "Project" });
+    expect(buildFlowSvg(map, boxes, palette, cssVar)).toContain(">Project<");
+  });
+  it("keeps a numbered single-line title intact too", () => {
+    const map = { ...doc, root: { ...doc.root, topic: "Project" } };
+    const boxes = new Map(rects);
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, singleLineText: "Project" });
+    expect(buildFlowSvg(map, boxes, palette, cssVar, true)).toContain(">Project<");
+  });
+  it("still wraps a 'single-line' title that couldn't fit inside its box", () => {
+    const title = "A much longer title than this box could ever hold";
+    const map = { ...doc, root: { ...doc.root, topic: title } };
+    const boxes = new Map(rects);
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, singleLineText: title });
+    expect(buildFlowSvg(map, boxes, palette, cssVar)).not.toContain(`>${title}<`);
+  });
+  it("omits the page colour and image only when transparency is requested", () => {
+    const map = { ...doc, meta: { background: "#abc123", backgroundImage: PNG } };
+    const normal = buildFlowSvg(map, rects, palette, cssVar);
+    const clear = buildFlowSvg(map, rects, palette, cssVar, false, "", undefined, "side", true);
+    expect(normal).toContain("#abc123");
+    expect(normal).toContain("xMidYMid slice");
+    expect(clear).not.toContain("#abc123");
+    expect(clear).not.toContain("xMidYMid slice");
+  });
+});

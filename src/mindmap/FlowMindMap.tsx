@@ -8,6 +8,7 @@ import {
   useNodesInitialized,
   useNodesState,
   useReactFlow,
+  useStoreApi,
 } from "@xyflow/react";
 import {
   type CSSProperties,
@@ -74,6 +75,7 @@ import { type BraceGroup, computeBraces } from "./flow/brace";
 import { buildFlowState } from "./flow/buildFlowState";
 import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
+import { EXPORT_TOPIC_ATTR, singleLineLabel } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
 import {
@@ -459,6 +461,7 @@ function FlowInner({
     zoomIn,
     zoomOut,
   } = useReactFlow();
+  const flowStore = useStoreApi();
   const initialized = useNodesInitialized();
 
   // Refs so the stable callbacks below always read the latest values.
@@ -1933,7 +1936,7 @@ function FlowInner({
       // Author a clean native-text SVG straight from the model + the live node rects
       // (position + measured size). Flows through useMapExports.cleanSvg() to drive
       // png/svg/html/pdf — and, unlike the old export, carries arrow + boundary labels.
-      exportSvg: (rootId?: string) => {
+      exportSvg: (rootId?: string, transparent?: boolean) => {
         // Scoped ("Export this branch", B4): render a subtree doc rooted at `rootId`, keeping the live
         // node positions (subtreeExportDoc preserves ids) filtered to that subtree so the branch renders
         // exactly as on canvas, framed to its own bounds. No rootId → the whole map (unchanged).
@@ -1942,9 +1945,20 @@ function FlowInner({
           : docRef.current;
         const keep = rootId ? new Set(subtreeIds(exportDoc.root)) : null;
         const rects = new Map<string, NodeRect>();
+        // Labels the browser laid out on one line stay on one line in the export (#187).
+        const labels = new Map<string, Element>();
+        for (const node of flowStore.getState().domNode?.querySelectorAll(".react-flow__node") ??
+          []) {
+          const id = node.getAttribute("data-id");
+          const label = node.querySelector(`[${EXPORT_TOPIC_ATTR}]`);
+          if (id && label) labels.set(id, label);
+        }
+        const range = document.createRange();
         for (const n of getNodes()) {
           if (keep && !keep.has(n.id)) continue;
+          const label = labels.get(n.id);
           rects.set(n.id, {
+            singleLineText: label ? singleLineLabel(label, range) : undefined,
             x: n.position.x,
             y: n.position.y,
             w: n.measured?.width ?? 0,
@@ -1962,6 +1976,7 @@ function FlowInner({
           todayISO(),
           directionRef.current === "brace" ? computeBraces(exportDoc) : undefined,
           exportDoc.meta?.freeform ? "freeform" : directionRef.current,
+          transparent,
         );
         return new Blob([svg], { type: "image/svg+xml" });
       },
@@ -2251,6 +2266,7 @@ function FlowInner({
     [
       fitView,
       applySide,
+      flowStore,
       sync,
       getNodes,
       getViewport,

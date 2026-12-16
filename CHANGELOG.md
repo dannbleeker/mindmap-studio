@@ -41,6 +41,8 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - XMind export now keeps task priority. XMind stores priority only as a 1️⃣–9️⃣ marker, so a priority set in the app or imported from MindManager was dropped. It's now written as that marker, and when a topic has both, the task priority wins.
 - **Both sides**: adding to a main branch no longer flips existing branches across the root (#184). They now keep the side they're drawn on while you edit; only new branches are balanced, and **Balance map** still redistributes everything.
 - Show the notes icon after the topic title in the outline so titles at the same depth align.
+- PNG/SVG export keeps a label on one line when the canvas shows it on one line (#187). Previously an estimate a hair too wide could wrap a short title's last letter onto a second line. This includes numbered maps. A label that couldn't fit inside its box still wraps.
+- **Transparent** PNG export (and copy) now leaves out the page background colour and image (#187). Previously it came out identical to the normal PNG.
 
 ### Added
 

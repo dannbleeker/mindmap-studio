@@ -43,7 +43,7 @@ import {
   resolveTopicFill,
   summaryLabel,
 } from "./style";
-import { widthUnits, wrapText } from "./text";
+import { estimateTextWidth, widthUnits, wrapText } from "./text";
 import type { TopicNode } from "./types";
 
 // Author a clean, standalone SVG of the map directly from the canonical model + the live
@@ -55,7 +55,7 @@ import type { TopicNode } from "./types";
 // based export drops).
 
 /** A node's on-screen box, the export's input (alias of the shared Rect). */
-export type NodeRect = Rect;
+export type NodeRect = Rect & { singleLineText?: string };
 
 // Exporter-specific spacing: text/image insets inside a node box, and the viewBox margin.
 const PAD = 12;
@@ -332,6 +332,7 @@ export function buildFlowSvg(
   today = "",
   braces?: BraceGroup[],
   kind: LayoutKind = "side",
+  transparent = false,
 ): string {
   const { nodes, edges } = project(doc, palette, numbered, kind);
   const callouts = collectCallouts(doc, rects);
@@ -666,10 +667,18 @@ export function buildFlowSvg(
     // wrap width is the same and a leaf label doesn't break a line earlier in the export.
     const hpad = underlineLeaf ? 8 : pad;
     const contentW = Math.max(16, r.w - 2 * hpad - ins.left - ins.right);
-    const lines = wrapText(d.topic, contentW, fontSize);
     // The outline number prefixes the title, drawn de-emphasised via textBlock (markers — incl. emoji
     // — now all draw in the marker row above, so they no longer prefix the title text).
     const numberPrefix = d.number ? String(d.number) : "";
+    // A label the canvas drew on one line stays on one line (#187), even when the glyph estimate says
+    // it's a hair too wide, as long as the estimate still fits inside the box (padding included), so a
+    // rasterizer's wider fallback font can't push it past the box edge.
+    const oneLine =
+      r.singleLineText === d.topic &&
+      !d.topic.includes("\n") &&
+      estimateTextWidth(numberPrefix ? `${numberPrefix} ${d.topic}` : d.topic, fontSize) <=
+        contentW + 2 * hpad;
+    const lines = oneLine ? [d.topic] : wrapText(d.topic, contentW, fontSize);
     const nonEmpty = lines.filter((l) => l.length > 0);
     // Note / hyperlink indicators inline after the title (mirrors the canvas), so the export keeps the
     // "has a note / link" cue it used to drop.
@@ -775,7 +784,7 @@ export function buildFlowSvg(
     ? TOPIC_SHADOW_SVG_DEF
     : "";
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(vbX)} ${r2(vbY)} ${r2(vbW)} ${r2(vbH)}" width="${r2(vbW)}" height="${r2(vbH)}"><rect x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" fill="${esc(pageBg)}"/>${shadowDef}${bgImage}${parts.join("")}${legend}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(vbX)} ${r2(vbY)} ${r2(vbW)} ${r2(vbH)}" width="${r2(vbW)}" height="${r2(vbH)}"><rect x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" fill="${transparent ? "none" : esc(pageBg)}"/>${shadowDef}${transparent ? "" : bgImage}${parts.join("")}${legend}</svg>`;
 }
 
 /** SVG for the map legend box anchored at the viewBox's top-left — one row per marker / tag / rule

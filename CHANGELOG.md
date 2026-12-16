@@ -37,6 +37,10 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   the marker bar exposes a "mixed" state.
 
 ### Changed
+- Mood (🙂 😐 🙁) and Vote (👍 👎) markers are drawn as flat icons, like the status dots, instead of
+  the system's emoji: Microsoft's Fluent Emoji (Flat, MIT, credited in `NOTICE.md`). They now look
+  the same on every platform and in exports. Maps store the same characters, so existing maps simply
+  show the new icons.
 - Security: `fast-xml-parser` range raised to `^5.12.1` (GHSA-7cfw-w2rf-f3jc, moderate) and
   `minimatch` overridden to `^11.0.10` in `pnpm-workspace.yaml` (GHSA-3924-r96c-gp9w, low, via
   vite-plugin-pwa > workbox-build > glob). `pnpm audit` is clean. Drop the minimatch override once

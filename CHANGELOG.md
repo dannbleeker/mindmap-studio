@@ -19,6 +19,7 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   topic named "Level 2".
 - A failed IndexedDB autosave now warns before closing the tab; the save badge no longer flips to
   "saved" while a newer edit is pending.
+- XML exports (docx, pptx, xlsx, OPML, FreeMind, smmx) drop characters illegal in XML 1.0, which made Office report the file corrupt.
 - Map card node count uses the plural catalogue key; Kanban columns no longer flicker while dragging;
   the marker bar exposes a "mixed" state.
 

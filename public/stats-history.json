@@ -606,10 +606,10 @@
   },
   {
     "date": "2026-12-16",
-    "linesTsJs": 87062,
+    "linesTsJs": 87180,
     "coveragePct": 86.39,
-    "tests": 2324,
-    "bundleKb": 561.6,
+    "tests": 2329,
+    "bundleKb": 561.8,
     "mutationScore": null,
     "featureManualPct": 100,
     "featureBookPct": 96.9,

@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-16T00:23:02.832Z",
-  "commit": "21f1ec7",
+  "generatedAt": "2026-12-16T00:40:09.064Z",
+  "commit": "ef778d5",
   "headline": {
-    "linesTsJs": 87062,
-    "tests": 2324,
+    "linesTsJs": 87180,
+    "tests": 2329,
     "lineCoveragePct": 86.39,
-    "commits": 1278,
+    "commits": 1280,
     "ageDays": 187,
     "trackedFiles": 548,
     "featureManualPct": 100,
@@ -16,12 +16,12 @@
     {
       "category": "App code (src)",
       "files": 249,
-      "lines": 50767
+      "lines": 50825
     },
     {
       "category": "Unit tests",
       "files": 222,
-      "lines": 33687
+      "lines": 33747
     },
     {
       "category": "Build scripts",
@@ -42,49 +42,49 @@
   "coverage": {
     "lines": {
       "pct": 86.39,
-      "covered": 10920,
-      "total": 12639
+      "covered": 10941,
+      "total": 12664
     },
     "statements": {
       "pct": 84.69,
-      "covered": 12532,
-      "total": 14797
+      "covered": 12558,
+      "total": 14827
     },
     "functions": {
-      "pct": 79.66,
-      "covered": 3174,
-      "total": 3984
+      "pct": 79.69,
+      "covered": 3179,
+      "total": 3989
     },
     "branches": {
-      "pct": 77.72,
-      "covered": 8417,
-      "total": 10829
+      "pct": 77.71,
+      "covered": 8427,
+      "total": 10843
     }
   },
   "tests": {
-    "unit": 2324,
+    "unit": 2329,
     "e2e": 0,
-    "durationMs": 76170,
+    "durationMs": 76920,
     "slowest": [
       {
         "file": "test/flowmindmap.test.tsx",
-        "ms": 19292
+        "ms": 19474
       },
       {
         "file": "test/app-integration.test.tsx",
-        "ms": 17369
+        "ms": 17035
       },
       {
         "file": "test/panels.test.tsx",
-        "ms": 7464
+        "ms": 6633
       },
       {
         "file": "test/toolbar.test.tsx",
-        "ms": 6359
+        "ms": 6620
       },
       {
         "file": "test/book-build.test.ts",
-        "ms": 4138
+        "ms": 3925
       }
     ]
   },
@@ -107,7 +107,7 @@
       },
       {
         "name": "mindmap/FlowMindMap.tsx",
-        "lines": 3283
+        "lines": 3305
       },
       {
         "name": "App.tsx",
@@ -153,11 +153,11 @@
         "commits": 8
       },
       {
-        "file": "i18n/core.ts",
-        "commits": 6
+        "file": "mindmap/FlowMindMap.tsx",
+        "commits": 7
       },
       {
-        "file": "mindmap/FlowMindMap.tsx",
+        "file": "i18n/core.ts",
         "commits": 6
       },
       {
@@ -172,8 +172,8 @@
     "risky": [
       {
         "file": "mindmap/FlowMindMap.tsx",
-        "pct": 66.58,
-        "commits": 6
+        "pct": 66.55,
+        "commits": 7
       },
       {
         "file": "App.tsx",
@@ -198,9 +198,9 @@
     "nonNull": 3
   },
   "bundle": {
-    "jsGzipKb": 551,
+    "jsGzipKb": 551.2,
     "cssGzipKb": 10.6,
-    "totalGzipKb": 561.6,
+    "totalGzipKb": 561.8,
     "entryGzipKb": 159,
     "firstLoadGzipKb": 183.3,
     "budgetKb": 184,
@@ -209,7 +209,7 @@
   "docs": {
     "bookWords": 26925,
     "chapters": 12,
-    "appLoc": 50767,
+    "appLoc": 50825,
     "docToCodeRatio": 0.53
   },
   "featureCoverage": {
@@ -331,16 +331,16 @@
   "git": {
     "born": "2026-06-11T20:30:20+02:00",
     "ageDays": 187,
-    "commits": 1278,
-    "commits7d": 19,
+    "commits": 1280,
+    "commits7d": 21,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
-        "count": 597
+        "count": 598
       },
       {
         "name": "github-actions[bot]",
-        "count": 576
+        "count": 577
       },
       {
         "name": "Claude",
@@ -360,9 +360,9 @@
       }
     ],
     "churn30d": {
-      "added": 2236,
-      "removed": 1676
+      "added": 2392,
+      "removed": 1711
     },
-    "changelogEntries": 470
+    "changelogEntries": 471
   }
 }

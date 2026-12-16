@@ -35,6 +35,7 @@ import { MARKER_DND_TYPE } from "../contract";
 import "./messages"; // registers the canvas catalogue into this (lazy) chunk
 import { useEditing } from "./editing";
 import { handleEditorKeyDown } from "./editorKeys";
+import { EXPORT_NUMBER_ATTR, EXPORT_TOPIC_ATTR } from "./exportMeasure";
 import { matchBorderColor } from "./geometry";
 import {
   type LinkCandidate,
@@ -966,9 +967,12 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             })}
           </div>
         ) : null}
-        <span data-export-topic="" style={{ whiteSpace: "pre-wrap" }}>
+        <span {...{ [EXPORT_TOPIC_ATTR]: "" }} style={{ whiteSpace: "pre-wrap" }}>
           {number ? (
-            <span style={{ marginRight: 5, opacity: 0.55, fontVariantNumeric: "tabular-nums" }}>
+            <span
+              {...{ [EXPORT_NUMBER_ATTR]: "" }}
+              style={{ marginRight: 5, opacity: 0.55, fontVariantNumeric: "tabular-nums" }}
+            >
               {number}
             </span>
           ) : null}

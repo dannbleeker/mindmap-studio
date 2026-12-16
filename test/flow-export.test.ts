@@ -1157,6 +1157,19 @@ describe("PNG export fidelity", () => {
     boxes.set("r", { x: 0, y: 0, w: 107, h: 45, singleLineText: "Project" });
     expect(buildFlowSvg(map, boxes, palette, cssVar)).toContain(">Project<");
   });
+  it("keeps a numbered single-line title intact too", () => {
+    const map = { ...doc, root: { ...doc.root, topic: "Project" } };
+    const boxes = new Map(rects);
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, singleLineText: "Project" });
+    expect(buildFlowSvg(map, boxes, palette, cssVar, true)).toContain(">Project<");
+  });
+  it("still wraps a 'single-line' title that couldn't fit inside its box", () => {
+    const title = "A much longer title than this box could ever hold";
+    const map = { ...doc, root: { ...doc.root, topic: title } };
+    const boxes = new Map(rects);
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, singleLineText: title });
+    expect(buildFlowSvg(map, boxes, palette, cssVar)).not.toContain(`>${title}<`);
+  });
   it("omits the page colour and image only when transparency is requested", () => {
     const map = { ...doc, meta: { background: "#abc123", backgroundImage: PNG } };
     const normal = buildFlowSvg(map, rects, palette, cssVar);

@@ -61,6 +61,11 @@ export function widthUnits(text: string): number {
   return units;
 }
 
+/** Estimated rendered width of `text` at `fontSize`, in px: the same estimate wrapText breaks on. */
+export function estimateTextWidth(text: string, fontSize: number): number {
+  return widthUnits(text) * fontSize * NARROW_EM;
+}
+
 /** The longest prefix of `s` (whole code points) fitting `maxUnits`, always at least one glyph so a
  *  caller can't loop forever on an unsplittable character. Never splits a surrogate pair. */
 function takeUnits(s: string, maxUnits: number): string {

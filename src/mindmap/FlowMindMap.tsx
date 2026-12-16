@@ -75,6 +75,7 @@ import { type BraceGroup, computeBraces } from "./flow/brace";
 import { buildFlowState } from "./flow/buildFlowState";
 import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
+import { EXPORT_TOPIC_ATTR, singleLineLabel } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
 import {
@@ -1926,24 +1927,20 @@ function FlowInner({
           : docRef.current;
         const keep = rootId ? new Set(subtreeIds(exportDoc.root)) : null;
         const rects = new Map<string, NodeRect>();
+        // Labels the browser laid out on one line stay on one line in the export (#187).
         const labels = new Map<string, Element>();
         for (const node of flowStore.getState().domNode?.querySelectorAll(".react-flow__node") ??
           []) {
           const id = node.getAttribute("data-id");
-          const label = node.querySelector("[data-export-topic]");
+          const label = node.querySelector(`[${EXPORT_TOPIC_ATTR}]`);
           if (id && label) labels.set(id, label);
         }
         const range = document.createRange();
         for (const n of getNodes()) {
           if (keep && !keep.has(n.id)) continue;
-          // Keep plain labels on one line when the browser actually rendered them that way.
           const label = labels.get(n.id);
-          if (label) range.selectNodeContents(label);
-          const fragments = label ? Array.from(range.getClientRects?.() ?? []) : [];
-          const first = fragments[0];
-          const singleLine = first && fragments.every((box) => Math.abs(box.top - first.top) < 0.5);
           rects.set(n.id, {
-            singleLineText: singleLine ? (label?.textContent ?? undefined) : undefined,
+            singleLineText: label ? singleLineLabel(label, range) : undefined,
             x: n.position.x,
             y: n.position.y,
             w: n.measured?.width ?? 0,

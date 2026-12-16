@@ -40,6 +40,8 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Board → **Group by → Priority** now uses each topic's task priority, falling back to its 1️⃣–9️⃣ marker. Previously it read only the marker, so topics prioritized in the app or imported from MindManager all landed in **None**. Columns read **1 (High)** / **2 (Med)** / **3 (Low)** / **No priority**, plus 4–9 when used. Dragging a card sets the priority and keeps any priority marker in step, in one undoable edit.
 - XMind export now keeps task priority. XMind stores priority only as a 1️⃣–9️⃣ marker, so a priority set in the app or imported from MindManager was dropped. It's now written as that marker, and when a topic has both, the task priority wins.
 - Show the notes icon after the topic title in the outline so titles at the same depth align.
+- PNG/SVG export keeps a label on one line when the canvas shows it on one line (#187). Previously an estimate a hair too wide could wrap a short title's last letter onto a second line. This includes numbered maps. A label that couldn't fit inside its box still wraps.
+- **Transparent** PNG export (and copy) now leaves out the page background colour and image (#187). Previously it came out identical to the normal PNG.
 
 ### Added
 

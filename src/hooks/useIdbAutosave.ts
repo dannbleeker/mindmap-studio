@@ -29,6 +29,8 @@ interface Options {
 export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapshot }: Options) {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  // Mirror of "the last IndexedDB save failed", readable from the beforeunload handler.
+  const errored = useRef(false);
 
   const persist = useCallback(
     // `snapshot` is true only on edit-driven saves — opening/switching a map shouldn't create a
@@ -41,10 +43,13 @@ export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapsho
         await refreshMaps();
         // Edit-driven saves feed the version-history auto-snapshot (throttle lives inside that hook).
         if (snapshot) maybeSnapshot(d);
-        setSaveState("saved");
+        // An edit made while this save ran has its own save pending: keep "Saving…" for that one.
+        errored.current = false;
+        if (!saveTimer.current) setSaveState("saved");
       } catch {
         // Don't swallow it silently — a quota/private-mode failure must reach the badge so the user
         // doesn't trust "Saved locally" while nothing persisted.
+        errored.current = true;
         setSaveState("error");
       }
     },
@@ -60,11 +65,12 @@ export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapsho
     }, 500);
   }, [persist, liveDocRef]);
 
-  // Warn before leaving with unsaved changes to a linked file. Only fires when a file is bound and
-  // behind (dirtyRef) — a library-only map autosaves to IndexedDB, so it never blocks the unload.
+  // Warn before leaving with changes that aren't safely stored: a linked file that's behind
+  // (dirtyRef), or an IndexedDB autosave that FAILED (quota / private mode — the edits live only in
+  // this tab). A healthy library-only map autosaves, so it never blocks the unload.
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (dirtyRef.current) e.preventDefault();
+      if (dirtyRef.current || errored.current) e.preventDefault();
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);

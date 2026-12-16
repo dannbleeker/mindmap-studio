@@ -33,6 +33,18 @@ function normalizeNode(value: unknown): MapNode {
   // through value-identical): strip a script-bearing hyperlink, and keep only attachments that are
   // genuine inline `data:` URLs — a `javascript:` "attachment" would execute when its <a> is clicked
   // (the download attribute is ignored for javascript: URLs).
+  // Wrong-typed scalars/lists from a hand-edited file would throw in the exporters (`.trim()` on a
+  // number, `.map` on a string), so drop them rather than carry them.
+  if (node.note !== undefined && typeof node.note !== "string") node.note = undefined;
+  if (node.hyperlink !== undefined && typeof node.hyperlink !== "string")
+    node.hyperlink = undefined;
+  for (const key of ["hyperlinks", "icons", "tags", "attachments"] as const) {
+    if (node[key] !== undefined && !Array.isArray(node[key])) node[key] = undefined;
+  }
+  if (Array.isArray(node.icons) && node.icons.some((x) => typeof x !== "string"))
+    node.icons = (node.icons as unknown[]).filter((x): x is string => typeof x === "string");
+  if (Array.isArray(node.tags) && node.tags.some((x) => typeof x !== "string"))
+    node.tags = (node.tags as unknown[]).filter((x): x is string => typeof x === "string");
   if (typeof node.hyperlink === "string" && isDangerousUrl(node.hyperlink))
     node.hyperlink = undefined;
   // Additional hyperlinks: keep only non-empty strings with a safe scheme; drop the array entirely
@@ -60,11 +72,24 @@ function normalizeNode(value: unknown): MapNode {
   return node;
 }
 
+/** A doc-level list (links / boundaries / summaries) from untrusted JSON: not an array → undefined,
+ *  else only its object entries (a null entry would throw in every `.filter` / `.some` over it). An
+ *  already-clean list is returned as is, so a well-formed doc stays value-identical. */
+function objectList<T>(list: T[] | undefined): T[] | undefined {
+  if (!Array.isArray(list)) return undefined;
+  return list.every((x) => x && typeof x === "object")
+    ? list
+    : list.filter((x) => x && typeof x === "object");
+}
+
 /** Make a loaded/parsed doc safe to project: guarantees `root` and every node carry a real children
  *  array (and a string id/topic). A well-formed doc is unchanged in value. Pure (returns a new graph). */
 export function normalizeDoc(doc: MindMapDoc): MindMapDoc {
   return {
     ...doc,
+    links: objectList(doc.links),
+    boundaries: objectList(doc.boundaries),
+    summaries: objectList(doc.summaries),
     root: normalizeNode(doc.root),
     floatingTopics: Array.isArray(doc.floatingTopics)
       ? doc.floatingTopics.filter((f) => f && typeof f === "object").map(normalizeNode)

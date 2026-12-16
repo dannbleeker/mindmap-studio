@@ -206,4 +206,34 @@ describe("normalizeDoc", () => {
     expect(() => project(corrupt, undefined, false, "side")).toThrow(); // the bug is real
     expect(() => project(normalizeDoc(corrupt), undefined, false, "side")).not.toThrow(); // fixed
   });
+
+  it("drops wrong-typed note / hyperlink / lists and non-object links so exporters can't throw", () => {
+    const corrupt = {
+      schemaVersion: 1,
+      id: "d",
+      title: "t",
+      root: {
+        id: "r",
+        topic: "R",
+        note: 5,
+        hyperlink: 5,
+        attachments: "x",
+        tags: "x",
+        icons: ["⭐", 3],
+        children: [],
+      },
+      links: [null, { id: "l", from: "r", to: "r" }],
+      boundaries: {},
+      summaries: [null],
+    } as unknown as MindMapDoc;
+    const out = normalizeDoc(corrupt);
+    expect(out.root.note).toBeUndefined();
+    expect(out.root.hyperlink).toBeUndefined();
+    expect(out.root.attachments).toBeUndefined();
+    expect(out.root.tags).toBeUndefined();
+    expect(out.root.icons).toEqual(["⭐"]);
+    expect(out.links).toEqual([{ id: "l", from: "r", to: "r" }]);
+    expect(out.boundaries).toBeUndefined();
+    expect(out.summaries).toEqual([]);
+  });
 });

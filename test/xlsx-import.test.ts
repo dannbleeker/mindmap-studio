@@ -254,3 +254,24 @@ describe("fromXlsx — error cases", () => {
     expect(() => fromXlsx(makeXlsx(headerOnly))).toThrow(/No rows found/);
   });
 });
+
+describe("fromXlsx — shared-string fidelity", () => {
+  const cell = (r: string, i: number) => `<c r="${r}" t="s"><v>${i}</v></c>`;
+  const sheet = (rows: string[]) =>
+    `<worksheet><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r}</row>`).join("")}</sheetData></worksheet>`;
+
+  it("keeps leading zeros / trailing zeros (no number coercion) and reads rich-text runs", () => {
+    const sst =
+      "<sst><si><t>Root</t></si><si><t>007</t></si><si><r><t>Rich </t></r><r><t>text</t></r></si></sst>";
+    const doc = fromXlsx(makeXlsx(sheet([cell("A1", 0), `${cell("B2", 1)}`, cell("B3", 2)]), sst));
+    expect(doc.root.topic).toBe("Root");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["007", "Rich text"]);
+  });
+
+  it("only treats the FIRST row as the Level header; a later topic named 'Level 2' is data", () => {
+    const sst = "<sst><si><t>Level 1</t></si><si><t>Root</t></si><si><t>Level 2</t></si></sst>";
+    const doc = fromXlsx(makeXlsx(sheet([cell("A1", 0), cell("A2", 1), cell("B3", 2)]), sst));
+    expect(doc.root.topic).toBe("Root");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["Level 2"]);
+  });
+});

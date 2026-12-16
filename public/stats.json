@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-16T01:27:59.928Z",
-  "commit": "d333e2a",
+  "generatedAt": "2026-12-16T02:03:41.954Z",
+  "commit": "7c9328f",
   "headline": {
-    "linesTsJs": 87869,
-    "tests": 2354,
-    "lineCoveragePct": 86.42,
-    "commits": 1288,
+    "linesTsJs": 88095,
+    "tests": 2365,
+    "lineCoveragePct": 86.44,
+    "commits": 1290,
     "ageDays": 187,
-    "trackedFiles": 552,
+    "trackedFiles": 553,
     "featureManualPct": 100,
     "featureBookPct": 96.9,
     "featureExamplePct": 58.6
@@ -16,12 +16,12 @@
     {
       "category": "App code (src)",
       "files": 251,
-      "lines": 51229
+      "lines": 51332
     },
     {
       "category": "Unit tests",
-      "files": 224,
-      "lines": 34024
+      "files": 225,
+      "lines": 34147
     },
     {
       "category": "Build scripts",
@@ -41,50 +41,50 @@
   ],
   "coverage": {
     "lines": {
-      "pct": 86.42,
-      "covered": 11010,
-      "total": 12740
+      "pct": 86.44,
+      "covered": 11040,
+      "total": 12771
     },
     "statements": {
-      "pct": 84.73,
-      "covered": 12646,
-      "total": 14925
+      "pct": 84.75,
+      "covered": 12686,
+      "total": 14968
     },
     "functions": {
-      "pct": 79.73,
-      "covered": 3206,
-      "total": 4021
+      "pct": 79.76,
+      "covered": 3216,
+      "total": 4032
     },
     "branches": {
-      "pct": 77.86,
-      "covered": 8542,
-      "total": 10970
+      "pct": 77.96,
+      "covered": 8601,
+      "total": 11032
     }
   },
   "tests": {
-    "unit": 2354,
+    "unit": 2365,
     "e2e": 0,
-    "durationMs": 62797,
+    "durationMs": 70090,
     "slowest": [
       {
         "file": "test/flowmindmap.test.tsx",
-        "ms": 17058
+        "ms": 16810
       },
       {
         "file": "test/app-integration.test.tsx",
-        "ms": 13154
+        "ms": 14668
       },
       {
         "file": "test/panels.test.tsx",
-        "ms": 6448
+        "ms": 5733
       },
       {
         "file": "test/toolbar.test.tsx",
-        "ms": 5677
+        "ms": 4902
       },
       {
-        "file": "test/book-build.test.ts",
-        "ms": 3094
+        "file": "test/textbundle.test.ts",
+        "ms": 4572
       }
     ]
   },
@@ -107,7 +107,7 @@
       },
       {
         "name": "mindmap/FlowMindMap.tsx",
-        "lines": 3328
+        "lines": 3327
       },
       {
         "name": "App.tsx",
@@ -115,7 +115,7 @@
       },
       {
         "name": "mindmap/flow/ops.ts",
-        "lines": 2038
+        "lines": 2034
       },
       {
         "name": "components/Toolbar.tsx",
@@ -150,7 +150,7 @@
     "churnHotspots": [
       {
         "file": "mindmap/FlowMindMap.tsx",
-        "commits": 10
+        "commits": 11
       },
       {
         "file": "design/editor.css",
@@ -173,7 +173,7 @@
       {
         "file": "mindmap/FlowMindMap.tsx",
         "pct": 66.53,
-        "commits": 10
+        "commits": 11
       },
       {
         "file": "App.tsx",
@@ -186,26 +186,26 @@
     "todo": 0,
     "fixme": 0,
     "hack": 0,
-    "anyCount": 8,
+    "anyCount": 7,
     "tsIgnore": 0,
     "tsExpectError": 0,
-    "biomeIgnore": 51,
+    "biomeIgnore": 52,
     "nonNull": 3
   },
   "bundle": {
-    "jsGzipKb": 553,
+    "jsGzipKb": 553.5,
     "cssGzipKb": 10.6,
-    "totalGzipKb": 563.7,
-    "entryGzipKb": 160.3,
-    "firstLoadGzipKb": 184.6,
+    "totalGzipKb": 564.1,
+    "entryGzipKb": 160.5,
+    "firstLoadGzipKb": 184.9,
     "budgetKb": 187,
     "withinBudget": true
   },
   "docs": {
     "bookWords": 26925,
     "chapters": 12,
-    "appLoc": 51229,
-    "docToCodeRatio": 0.53
+    "appLoc": 51332,
+    "docToCodeRatio": 0.52
   },
   "featureCoverage": {
     "total": 256,
@@ -326,16 +326,16 @@
   "git": {
     "born": "2026-06-11T20:30:20+02:00",
     "ageDays": 187,
-    "commits": 1288,
-    "commits7d": 28,
+    "commits": 1290,
+    "commits7d": 30,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
-        "count": 599
+        "count": 600
       },
       {
         "name": "github-actions[bot]",
-        "count": 579
+        "count": 580
       },
       {
         "name": "Claude",
@@ -359,8 +359,8 @@
       }
     ],
     "churn30d": {
-      "added": 3351,
-      "removed": 1960
+      "added": 3720,
+      "removed": 2089
     },
     "changelogEntries": 473
   }

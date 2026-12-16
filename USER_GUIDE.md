@@ -356,9 +356,9 @@ branch without scrolling.
 
 **☰ Outline** opens a live, indented outline of the whole map. Click any row to jump to that
 node on the canvas — and it works the other way too: selecting a topic on the canvas scrolls its
-outline row into view. The **Filter outline…** box narrows the list to matching topics; 📝 marks
-noted nodes. **Double-click a row to rename it** in place (while renaming, **Enter** commits and
-adds a sibling, **Tab** commits and adds a child — rapid entry without touching the canvas).
+outline row into view. The **Filter outline…** box narrows the list to matching topics. A 📝 icon
+after a topic title indicates that the topic has a note. **Double-click a row to rename it** in
+place. While renaming, **Enter** commits and adds a sibling, and **Tab** commits and adds a child.
 **Drag a row** to reorder or re-nest it (drop on the top/bottom edge to place it
 before/after, or in the middle to nest it as a child); with a keyboard, **Shift + ↑/↓** reorders and
 **Shift + ←/→** promotes/demotes the focused row. **On a touch screen, press and hold a row** for a

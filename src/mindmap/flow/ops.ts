@@ -1618,18 +1618,20 @@ export function replaceTopics(
     return { doc, count: -1 };
   }
   const re = () => new RegExp(pattern, flags);
+  // A literal replacement must stay literal: String.replace would read "$&" / "$$" in it.
+  const repl: string | (() => string) = scope.regex ? replacement : () => replacement;
   const next = structuredClone(doc);
   let count = 0;
   const walk = (n: MapNode) => {
     if (inTopics) {
-      const replaced = n.topic.replace(re(), replacement);
+      const replaced = n.topic.replace(re(), repl as string);
       if (replaced !== n.topic) {
         n.topic = replaced;
         count += 1;
       }
     }
     if (inNotes && n.note) {
-      const replaced = n.note.replace(re(), replacement);
+      const replaced = n.note.replace(re(), repl as string);
       if (replaced !== n.note) {
         n.note = replaced;
         count += 1;

@@ -263,5 +263,5 @@ export function replaceInTopic(topic: string, query: string, replacement: string
   const q = query.trim();
   if (!q) return topic;
   const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return topic.replace(new RegExp(escaped, "gi"), replacement);
+  return topic.replace(new RegExp(escaped, "gi"), () => replacement);
 }

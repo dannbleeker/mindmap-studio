@@ -30,9 +30,12 @@ let mupId = 0;
 /** Sort the `ideas` object entries by numeric rank, ascending. */
 function sortedIdeas(ideas: Json): Json[] {
   if (!ideas || typeof ideas !== "object") return [];
-  return Object.entries(ideas as Record<string, Json>)
-    .sort(([a], [b]) => Number.parseFloat(a) - Number.parseFloat(b))
-    .map(([, node]) => node);
+  return (
+    Object.entries(ideas as Record<string, Json>)
+      // `|| 0`: a non-numeric key would give NaN and an implementation-defined order.
+      .sort(([a], [b]) => (Number.parseFloat(a) || 0) - (Number.parseFloat(b) || 0))
+      .map(([, node]) => node)
+  );
 }
 
 /** Recursively convert a MindMup node object to a canonical MapNode. */

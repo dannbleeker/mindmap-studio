@@ -62,6 +62,7 @@ export function fromMermaid(text: string): MindMapDoc {
     const raw = lines[i];
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith("%%")) continue; // blank / comment
+    if (trimmed.startsWith("::")) continue; // ::icon(…) / :::class decorators belong to the previous node
     const topic = parseNodeText(raw);
     if (!topic) continue;
     const indent = raw.length - raw.trimStart().length;

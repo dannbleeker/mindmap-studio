@@ -1489,6 +1489,13 @@ describe("flow ops — groupBranch + replaceTopics", () => {
     expect(findNode(doc, "a1")?.topic).toBe("X1");
   });
 
+  it("replaceTopics keeps a literal replacement literal ($& / $$), but regex mode expands $1", () => {
+    expect(findNode(replaceTopics(base(), "B", "[$&]$$").doc, "b")?.topic).toBe("[$&]$$");
+    expect(findNode(replaceTopics(base(), "(B)", "<$1>", { regex: true }).doc, "b")?.topic).toBe(
+      "<B>",
+    );
+  });
+
   it("replaceTopics updates the doc title when the root topic changes", () => {
     const { doc, count } = replaceTopics(base(), "Root", "Trunk");
     expect(count).toBe(1);

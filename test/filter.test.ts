@@ -162,13 +162,17 @@ describe("filterResult — priority", () => {
         { id: "hi", topic: "Hi", task: { priority: 1 }, children: [] },
         { id: "lo", topic: "Lo", task: { priority: 3 }, children: [] },
         { id: "none", topic: "None", children: [] },
+        { id: "mk", topic: "Marker only", icons: ["2️⃣"], children: [] },
       ],
     },
   };
+  it("matches a 1️⃣–9️⃣ marker when there's no task priority (XMind imports)", () => {
+    expect([...filterResult(prioDoc, crit({ priority: 2 })).lit].sort()).toEqual(["mk", "r"]);
+  });
   it("matches only nodes at the chosen priority (plus their ancestors)", () => {
     expect([...filterResult(prioDoc, crit({ priority: 1 })).lit].sort()).toEqual(["hi", "r"]);
     expect([...filterResult(prioDoc, crit({ priority: 3 })).lit].sort()).toEqual(["lo", "r"]);
-    expect(filterResult(prioDoc, crit({ priority: 2 })).matches).toBe(0);
+    expect(filterResult(prioDoc, crit({ priority: 4 })).matches).toBe(0);
   });
 });
 

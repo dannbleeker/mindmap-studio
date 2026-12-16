@@ -1,3 +1,4 @@
+import { mergeMarkers } from "../../icons";
 import type { MapNode, MindMapDoc } from "../../model/types";
 import { outlineNumbers } from "../../outline";
 import { type ProgressInfo, progressMap } from "../../progress";
@@ -169,10 +170,10 @@ export function project(
     // inherited auto-palette colour. `||` (not `??`): an imported/hand-edited "" branchColor must fall
     // back, not pass through as an empty stroke (setBranchColor already normalises "" → undefined).
     const nodeColor = node.branchColor || actions.branchColor || color;
-    // Rule markers are unioned onto the node's own (deduped, node's first), so manual + auto coexist.
-    const icons = actions.icons.length
-      ? [...(node.icons ?? []), ...actions.icons.filter((ic) => !node.icons?.includes(ic))]
-      : node.icons;
+    // Rule markers are unioned onto the node's own (deduped, node's first), so manual + auto coexist,
+    // except that a rule's Priority / Status / Mood / Vote marker replaces the node's own one in that
+    // group: a topic still shows at most one per group, as its pickers promise.
+    const icons = actions.icons.length ? mergeMarkers(node.icons ?? [], actions.icons) : node.icons;
     // This node's children are governed by its own layout override, else the layout that placed it.
     // A subtree that grows LEFT (the two-sided map's left half, or an all-left layout) wants its
     // collapse toggle on the left (leaf-facing) edge — MindManager-style.

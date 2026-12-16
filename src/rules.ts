@@ -1,3 +1,4 @@
+import { mergeMarkers } from "./icons";
 import type {
   ConditionalRule,
   CrossLink,
@@ -5,6 +6,7 @@ import type {
   NodeStyle,
   RuleConditionKind,
 } from "./model/types";
+import { nodePriority } from "./priority";
 import { isDueSoon, isOverdue, todayISO } from "./taskDate";
 
 /** Build `nodeId → set of relationship types it is an endpoint of` (source OR target), resolving an
@@ -53,7 +55,7 @@ function matchesCondition(
       return isDueSoon(node.task?.due, progress, today);
     case "priority": {
       const threshold = Number(value);
-      const p = node.task?.priority;
+      const p = nodePriority(node); // task priority, else a 1️⃣–9️⃣ marker
       return p !== undefined && Number.isFinite(threshold) && p <= threshold;
     }
     case "textContains":
@@ -107,7 +109,8 @@ export function conditionalStyle(
 }
 
 /** The non-style *actions* a node's matching rules apply (view-only, like `conditionalStyle`): markers
- *  are **unioned** across every match (deduped, first-seen order), and `branchColor` is **last-match
+ *  are **unioned** across every match (deduped, first-seen order) except within a single-select group
+ *  (Priority / Status / Mood / Vote), where the last match wins, and `branchColor` is **last-match
  *  wins**. Returns empty `icons` + undefined `branchColor` when nothing applies. Pure + unit-tested. */
 export function conditionalActions(
   node: MapNode,
@@ -116,11 +119,11 @@ export function conditionalActions(
   today: string = todayISO(),
   relTypes?: Set<string>,
 ): { icons: string[]; branchColor?: string } {
-  const icons: string[] = [];
+  let icons: string[] = [];
   let branchColor: string | undefined;
   for (const rule of rules) {
     if (!matchesRule(node, rule, progress, today, relTypes)) continue;
-    for (const ic of rule.icons ?? []) if (!icons.includes(ic)) icons.push(ic);
+    if (rule.icons?.length) icons = mergeMarkers(icons, rule.icons);
     if (rule.branchColor) branchColor = rule.branchColor;
   }
   return { icons, branchColor };

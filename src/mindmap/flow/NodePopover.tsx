@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { t } from "../../i18n/registry";
 import "./messages";
 import { NodeToolbar, Position, useStore } from "@xyflow/react";
+import { CategoryPicker } from "../../components/CategoryPicker";
 import { EditorIcon, type EditorIconName } from "../../components/EditorIcons";
 import { colors } from "../../design/tokens";
 import type { MindMapDoc } from "../../model/types";
+import { nodePriority } from "../../priority";
 import { popoverAlign } from "./nodeChrome";
 import { findAnyNode } from "./ops";
 
@@ -32,6 +34,7 @@ function PopBtn({
   glyph,
   label,
   active,
+  expanded,
   danger,
   touchOnly,
   onClick,
@@ -40,6 +43,8 @@ function PopBtn({
   glyph?: string;
   label: string;
   active?: boolean;
+  /** For a button that opens a panel: its open state (aria-expanded). */
+  expanded?: boolean;
   danger?: boolean;
   /** Shown only on a coarse pointer (CSS) — for actions a mouse already has on the node itself. */
   touchOnly?: boolean;
@@ -51,7 +56,8 @@ function PopBtn({
       className={`mm-pop-btn${touchOnly ? " mm-pop-touch" : ""} nodrag nopan`}
       title={label}
       aria-label={label}
-      aria-pressed={active}
+      aria-pressed={expanded === undefined ? active : undefined}
+      aria-expanded={expanded}
       onClick={onClick}
       style={{
         width: 30,
@@ -84,7 +90,8 @@ export function NodePopover({
   doc,
   onToggleCollapse,
   onOpenNote,
-  onCyclePriority,
+  onSetPriority,
+  onSetGroupMarker,
   onStartLink,
   onMore,
   onAddChild,
@@ -100,16 +107,23 @@ export function NodePopover({
   onOpenInfo: () => void;
   onToggleCollapse: (id: string) => void;
   onOpenNote: (id: string) => void;
-  onCyclePriority: (id: string) => void;
+  /** The ⚑ categories panel: set / clear the topic's priority (keeping a 1️⃣–9️⃣ marker in step)… */
+  onSetPriority: (id: string, priority: number | undefined) => void;
+  /** …and its Status / Mood / Vote marker. */
+  onSetGroupMarker: (id: string, group: string, marker: string | undefined) => void;
   onStartLink: (id: string) => void;
   onMore: (id: string) => void;
 }) {
+  // ⚑ opens the category rows under the bar (#196). Remembered per topic, so selecting another topic
+  // closes it again.
+  const [categoriesFor, setCategoriesFor] = useState<string | null>(null);
   if (!selectedId || editingId === selectedId) return null;
   const sid = selectedId;
   const sel = findAnyNode(doc, sid);
   const hasKids = (sel?.children?.length ?? 0) > 0;
   const hasNote = !!sel?.note?.trim();
-  const hasPriority = !!sel?.task?.priority;
+  const priority = sel ? nodePriority(sel) : undefined;
+  const categoriesOpen = categoriesFor === sid;
   const isRoot = sid === doc.root.id;
   return (
     <AlignedToolbar nodeId={sid}>
@@ -122,8 +136,8 @@ export function NodePopover({
         className="nodrag nopan"
         style={{
           display: "flex",
-          alignItems: "center",
-          gap: 1,
+          flexDirection: "column",
+          gap: 4,
           background: colors.white,
           border: `1px solid ${colors.border}`,
           borderRadius: 11,
@@ -132,42 +146,56 @@ export function NodePopover({
           boxShadow: "var(--ed-shadow-pop, 0 10px 30px rgba(40,30,16,0.18))",
         }}
       >
-        <PopBtn
-          icon="plus"
-          label={t("canvas.menu.addChild")}
-          touchOnly
-          onClick={() => onAddChild(sid)}
-        />
-        {isRoot ? null : (
+        <div style={{ display: "flex", alignItems: "center", gap: 1 }}>
           <PopBtn
-            glyph="↵"
-            label={t("canvas.menu.addSibling")}
+            icon="plus"
+            label={t("canvas.menu.addChild")}
             touchOnly
-            onClick={() => onAddSibling(sid)}
+            onClick={() => onAddChild(sid)}
           />
-        )}
-        <PopBtn
-          icon="note"
-          label={hasNote ? t("canvas.openNote") : t("canvas.menu.addNote")}
-          active={hasNote}
-          onClick={() => onOpenNote(sid)}
-        />
-        <PopBtn
-          glyph="⚑"
-          label={hasPriority ? t("canvas.cyclePriority") : t("canvas.addPriority")}
-          active={hasPriority}
-          onClick={() => onCyclePriority(sid)}
-        />
-        <PopBtn icon="link" label={t("canvas.menu.linkTo")} onClick={() => onStartLink(sid)} />
-        {hasKids ? (
+          {isRoot ? null : (
+            <PopBtn
+              glyph="↵"
+              label={t("canvas.menu.addSibling")}
+              touchOnly
+              onClick={() => onAddSibling(sid)}
+            />
+          )}
           <PopBtn
-            icon="minus"
-            label={t("canvas.menu.collapseExpand")}
-            onClick={() => onToggleCollapse(sid)}
+            icon="note"
+            label={hasNote ? t("canvas.openNote") : t("canvas.menu.addNote")}
+            active={hasNote}
+            onClick={() => onOpenNote(sid)}
           />
+          <PopBtn
+            glyph="⚑"
+            label={t("canvas.categories")}
+            active={categoriesOpen}
+            expanded={categoriesOpen}
+            onClick={() => setCategoriesFor(categoriesOpen ? null : sid)}
+          />
+          <PopBtn icon="link" label={t("canvas.menu.linkTo")} onClick={() => onStartLink(sid)} />
+          {hasKids ? (
+            <PopBtn
+              icon="minus"
+              label={t("canvas.menu.collapseExpand")}
+              onClick={() => onToggleCollapse(sid)}
+            />
+          ) : null}
+          <PopBtn glyph="ⓘ" label={t("panel.topicInfo")} onClick={onOpenInfo} />
+          <PopBtn icon="dots" label={t("canvas.moreActions")} onClick={() => onMore(sid)} />
+        </div>
+        {categoriesOpen ? (
+          <div style={{ borderTop: `1px solid ${colors.border}`, padding: "6px 4px 2px" }}>
+            <CategoryPicker
+              compact
+              priority={priority}
+              onPriority={(p) => onSetPriority(sid, p)}
+              active={sel?.icons}
+              onMarker={(group, marker) => onSetGroupMarker(sid, group, marker)}
+            />
+          </div>
         ) : null}
-        <PopBtn glyph="ⓘ" label={t("panel.topicInfo")} onClick={onOpenInfo} />
-        <PopBtn icon="dots" label={t("canvas.moreActions")} onClick={() => onMore(sid)} />
       </div>
     </AlignedToolbar>
   );

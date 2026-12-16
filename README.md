@@ -58,7 +58,7 @@ GitHub Pages).
   fit selection) with a **Show minimap** toggle for the corner overview (off by default) whose
   draggable viewport pans large maps. Fit-to-screen never zooms a small map past 100%.
 - **Topic info panel** — one **ℹ Info** side panel consolidating the selected node's note,
-  markers (click-to-toggle, with active highlighted), **tags** (add/remove), style
+  **categories** (Priority / Status / Mood / Vote — one value each, from a pick-one row), markers (click-to-toggle, with active highlighted), **tags** (add/remove), style
   (shape/fill/border/bold), and links, organised into **Details / Style / Notes** tabs. It opens on
   request — the **ⓘ** in a selected topic's action bar — or on every selection if you turn on
   *Settings → Open topic info on select*.
@@ -70,8 +70,8 @@ GitHub Pages).
   and turns **red when overdue**. Date fields take **natural language** ("tomorrow", "next monday",
   "+3d"). Filter by due date (has-a-date / overdue / due ≤ 7 days) in the Power Filter, and
   **Move project** shifts every start/due date on a branch (or the whole map) ±N days in one undo step.
-- **Task priority** — set High / Med / Low on a topic (coloured chip on the node); filter by priority
-  in the Power Filter.
+- **Task priority** — set High / Med / Low (or 1–9) on a topic from the **Categories** rows (coloured
+  chip on the node); filter by priority in the Power Filter.
 - **Fast capture** — a header **Quick add** box (type + Enter to add under the selection, keeps
   focus), **drop a link** from your browser onto the canvas to make a floating topic, and a
   **⏱ brainstorm timer** for timeboxed sprints.

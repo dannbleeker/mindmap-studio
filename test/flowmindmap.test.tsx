@@ -948,10 +948,22 @@ describe("FlowMindMap canvas", () => {
     // Selecting a note-less, priority-less node reveals the note + priority quick-actions in the
     // contextual action bar (the popover above the selection — note/priority moved here from the hover pill).
     run(() => fireEvent.click(nodeEl(container, "b")));
-    const prioBtn = screen.getByRole("button", { name: "Add priority" });
-    // Add-priority sets a priority on the topic (cyclePriority undefined → High).
-    run(() => fireEvent.click(prioBtn));
+    // ⚑ opens the category rows (Priority / Status / Mood / Vote) under the bar.
+    const catBtn = screen.getByRole("button", { name: "Priority, status, mood and vote" });
+    expect(catBtn.getAttribute("aria-expanded")).toBe("false");
+    run(() => fireEvent.click(catBtn));
+    expect(catBtn.getAttribute("aria-expanded")).toBe("true");
+    // Picking High sets the priority on the topic.
+    run(() => fireEvent.click(screen.getByRole("radio", { name: "High priority" })));
     expect(onChange).toHaveBeenCalled();
+    // …and a Status picked in the same panel replaces any other status on the topic (one per category).
+    run(() => fireEvent.click(screen.getByRole("radio", { name: "Status: Red" })));
+    run(() => fireEvent.click(screen.getByRole("radio", { name: "Status: Green" })));
+    const b = (onChange.mock.calls.at(-1)?.[0] as MindMapDoc).root.children.find(
+      (c) => c.id === "b",
+    );
+    expect(b?.icons).toEqual(["🟢"]);
+    expect(b?.task?.priority).toBe(1);
     // Add-note asks the app to open the inspector's Notes tab.
     const noteBtn = screen.getByRole("button", { name: /Add note/ });
     run(() => fireEvent.click(noteBtn));

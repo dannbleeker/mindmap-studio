@@ -142,8 +142,8 @@ underlying model, so the outline, every export, and the autosave always reflect 
 
 Select a node and open **ℹ Info** to see and edit everything about it in one side panel — its
 note, markers, tags, style, and links. (This replaces the old separate **Notes**, **Markers**, and
-**Style** toggles.) The panel is organised into three tabs: **Details** (markers, tags, progress, dates,
-priority, and collapsible Attachments / Links / Linked-from sections that start collapsed when empty),
+**Style** toggles.) The panel is organised into three tabs: **Details** (categories, markers, tags, progress, dates,
+and collapsible Attachments / Links / Linked-from sections that start collapsed when empty),
 **Style** (shape / fill / border / font, stickers), and **Notes** (the Markdown editor, with an
 **⤢ Open in dock** button that pops it into the roomy side-panel editor) — move between the tabs with the **←/→** (and **Home/End**) keys once
 one is focused. **Minimize** it with the **›** button to collapse it to a thin strip
@@ -207,14 +207,26 @@ arrow instead shows a connector editor (see [Relationships](#relationships-bound
   on the Notes tab). A topic's 📎 chip lists its attached file names on hover. A **Spell-check**
   toggle (View menu, off by default) turns the browser's spell-checker on in both the topic and
   note editors.
-- **Markers** — click a marker (✅ ❗ ⭐ 🚩 priority numbers, …) to toggle it on the selected topic(s);
+- **Categories** — Details leads with one row each for **Priority**, **Status** (coloured dots),
+  **Mood** (🙂 😐 🙁) and **Vote** (👍 👎). A topic holds at most one value per category, so each row is a
+  pick-one group: click a value to set it (picking another replaces it), and click the row's **✕** to
+  clear it. Priority shows **High / Med / Low**, with **More** for levels 4–9 (open automatically when
+  the topic uses one). The rows work for several selected topics at once: a value on only some of them is
+  dashed and the row says **Mixed**, and clicking sets it on all. Use **←/→** to move within a row, then
+  **Enter** or **Space** to pick. The same rows open under the selected topic's **⚑** button in its
+  action bar; on the canvas, the topic's priority chip still cycles through the levels when clicked.
+  Setting a priority here also keeps a 1️⃣–9️⃣ priority marker on the topic in step with it, so an XMind
+  export stays correct.
+- **Markers** — click a marker (✅ ❗ ⭐ 🚩 …) to toggle it on the selected topic(s);
   active markers are highlighted. You can also **drag a marker chip onto any topic** on the canvas to
   apply it there (the topic highlights as you hover). Imported MindManager icons map to these glyphs
   automatically. The palette shows a curated starter set; the **Find a marker…** box searches the full
-  **library of 45** by name or keyword ("done" → ✅, "warning" → ⚠️). Four **marker groups** are
-  single-select sets — **Priority** (1️⃣–9️⃣), **Status** (coloured dots), **Mood** (🙂 😐 🙁), and
-  **Vote** (👍 👎) — applying one member automatically clears any other from the same group, so a
-  topic never carries two priorities at once. Below the bar, a **Suggested:** row offers markers
+  **library of 49** by name or keyword ("done" → ✅, "warning" → ⚠️). The Details palette leaves out the
+  category markers above (Status, Mood, Vote), which the **Categories** rows own; the right-click menu,
+  command palette and rules still offer them. Applying a marker from a **marker group** — **Priority**
+  (1️⃣–9️⃣), **Status**, **Mood**, **Vote** — by any route automatically clears any other from the same
+  group, so a topic never carries two priorities at once. A conditional-formatting rule's marker follows
+  the same rule: it replaces the topic's own marker in that group instead of showing both. Below the bar, a **Suggested:** row offers markers
   inferred from the topic's own text ("urgent" suggests ❗, "risk" suggests 🚩, "idea" suggests 💡…) —
   click a dashed chip to apply it.
 - **Stickers** — click a sticker in the grid (star, heart, check / cross badge, flag, idea, warning,
@@ -247,9 +259,9 @@ arrow instead shows a connector editor (see [Relationships](#relationships-bound
     `next fri`, or a weekday name like `monday`. It also takes an exact `YYYY-MM-DD`. If it can't read
     what you typed the field turns red and keeps its old value. The **📅 button** beside the field opens
     the calendar picker as before.
-- **Priority** — set a priority **1–9** (MindManager's full range: 1 = High, 2 = Med, 3 = Low, 4–9
-  read as their number), or press **Ctrl/⌘ + Shift + 1…9** with the topic selected; a small coloured
-  chip shows on the node (✕ clears it). Unlike the emoji priority markers, this is a structured value
+- **Priority** — set from the **Categories** row at the top of Details (above): **1–9**
+  (MindManager's full range: 1 = High, 2 = Med, 3 = Low, 4–9 read as their number), or press
+  **Ctrl/⌘ + Shift + 1…9** with the topic selected; a small coloured chip shows on the node (✕ clears it). Unlike the emoji priority markers, this is a structured value
   the [Power Filter](#power-filter) can filter by.
 - **Attachments** — attach any file (**+ Attach file**); a **📎** count shows on the node and the
   panel lists each file with its size, a click-to-**download** link, and a ✕ to remove it. Files are
@@ -395,7 +407,7 @@ controls described under [Tags](#topic-info-panel).
 criteria — and the branches leading to them, so each match keeps its context. Combine a free-text
 search (matches topic **and** note) with toggle chips for any marker or tag in the map, plus a
 **Due date** option (*Has a date · Overdue · Due ≤ 7 days*), a **Priority** option (a level 1–9,
-matching that priority or higher), a **Completion** option (*Done · In progress · Not done*, judged
+matching that priority exactly, by task priority or a 1️⃣–9️⃣ marker), a **Completion** option (*Done · In progress · Not done*, judged
 on rolled-up progress), and a **Has relationship** option (by direction, optionally a specific
 type); criteria are combined with AND (a topic must satisfy each category you've set). A live count
 shows how many topics matched. It changes nothing in the map — **Clear** or closing the panel restores

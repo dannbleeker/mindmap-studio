@@ -267,6 +267,9 @@ export interface MindMapHandle {
   setSelectedStart: (start: string) => boolean;
   /** Set the selected node's task priority (1=High..3=Low), or clear with undefined; false if none. */
   setSelectedPriority: (priority: number | undefined) => boolean;
+  /** Set (or clear, with undefined) the selection's marker in one single-select group (Status / Mood /
+   *  Vote) — the category pickers. Every selected topic, one undo step; false with no selection. */
+  setSelectedGroupMarker: (group: string, marker: string | undefined) => boolean;
   /** "Move project" — shift every task start/due date by `days` (±), preserving relative offsets.
    *  `scope: "branch"` limits it to the selected node's subtree; "map" reschedules the whole map.
    *  Returns false when the scope has no dated tasks (or "branch" with nothing selected). One undo. */

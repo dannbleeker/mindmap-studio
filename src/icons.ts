@@ -270,6 +270,13 @@ export function emojiToMindManagerIcon(emoji: string): string | null {
 const sq = (fill: string): string =>
   `<rect x="1" y="1" width="14" height="14" rx="3.5" fill="${fill}"/>`;
 const dot = (fill: string): string => `<circle cx="8" cy="8" r="5.4" fill="${fill}"/>`;
+// Mood faces: one yellow disc and eyes, told apart by the mouth alone.
+const face = (mouth: string): string =>
+  `<circle cx="8" cy="8" r="6.4" fill="#f4c430"/><circle cx="5.8" cy="6.4" r="0.95" fill="#3a2e00"/><circle cx="10.2" cy="6.4" r="0.95" fill="#3a2e00"/><path d="${mouth}" fill="none" stroke="#3a2e00" stroke-width="1.3" stroke-linecap="round"/>`;
+// Vote thumbs: a white hand on a coloured tile (like ✅ / ❗), so it reads on any topic fill; the
+// down vote is the same hand turned over.
+const thumb = (fill: string, turn = ""): string =>
+  `${sq(fill)}<g transform="${turn}translate(2 1.8) scale(0.75)" fill="#fff"><rect x="1.6" y="7" width="2.9" height="7" rx="0.8"/><path d="M5.3 7.2L7.9 2.7c.5-.9 2-.6 2 .6L9.5 6.3h3c1 0 1.7.9 1.5 1.8l-1 4.6c-.2.7-.8 1.2-1.5 1.2H5.3z"/></g>`;
 
 const MARKER_BODY: Record<string, string> = {
   "✅": `${sq("#2e9e5b")}<path d="M4.4 8.3l2.2 2.2 4.9-5.1" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
@@ -292,6 +299,11 @@ const MARKER_BODY: Record<string, string> = {
   "👤": `<circle cx="8" cy="5.4" r="2.7" fill="#5a7fa6"/><path d="M2.8 13.6c0-2.9 2.3-4.6 5.2-4.6s5.2 1.7 5.2 4.6z" fill="#5a7fa6"/>`,
   "📅": `<rect x="2.3" y="3.4" width="11.4" height="10.3" rx="1.3" fill="#fff" stroke="#c44" stroke-width="1.1"/><rect x="2.3" y="3.4" width="11.4" height="3.1" rx="1.3" fill="#e23b3b"/><rect x="4.7" y="1.8" width="1.3" height="2.6" rx="0.6" fill="#9a3030"/><rect x="10" y="1.8" width="1.3" height="2.6" rx="0.6" fill="#9a3030"/>`,
   "🔥": `<path d="M8 1.8c2.4 2.6 1 4.4 1.9 6 .7-.5.9-1.6.9-1.6 1.7 1.9 1.9 3.6 1.9 4.7A4.7 4.7 0 0 1 3.3 11c0-1.7 1-3.4 2.2-4.4-.2 1.3.5 2 .5 2C5.6 5.9 6.4 3.6 8 1.8z" fill="#e0682e"/>`,
+  "🙂": face("M5.1 9.6Q8 12.3 10.9 9.6"),
+  "😐": face("M5.4 10.6H10.6"),
+  "🙁": face("M5.1 11.6Q8 8.9 10.9 11.6"),
+  "👍": thumb("#2e9e5b"),
+  "👎": thumb("#e23b3b", "rotate(180 8 8) "),
 };
 
 /** The flat vector icon for a marker as a `data:` URL, or null if it has no vector (→ render the

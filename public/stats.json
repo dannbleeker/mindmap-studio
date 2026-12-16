@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-16T02:03:41.954Z",
-  "commit": "7c9328f",
+  "generatedAt": "2026-12-16T05:36:55.198Z",
+  "commit": "4c45d64",
   "headline": {
-    "linesTsJs": 88095,
-    "tests": 2365,
-    "lineCoveragePct": 86.44,
-    "commits": 1290,
+    "linesTsJs": 88313,
+    "tests": 2372,
+    "lineCoveragePct": 86.53,
+    "commits": 1292,
     "ageDays": 187,
     "trackedFiles": 553,
     "featureManualPct": 100,
@@ -16,12 +16,12 @@
     {
       "category": "App code (src)",
       "files": 251,
-      "lines": 51332
+      "lines": 51421
     },
     {
       "category": "Unit tests",
       "files": 225,
-      "lines": 34147
+      "lines": 34276
     },
     {
       "category": "Build scripts",
@@ -41,50 +41,50 @@
   ],
   "coverage": {
     "lines": {
-      "pct": 86.44,
-      "covered": 11040,
-      "total": 12771
+      "pct": 86.53,
+      "covered": 11077,
+      "total": 12800
     },
     "statements": {
-      "pct": 84.75,
-      "covered": 12686,
-      "total": 14968
+      "pct": 84.82,
+      "covered": 12728,
+      "total": 15005
     },
     "functions": {
-      "pct": 79.76,
-      "covered": 3216,
-      "total": 4032
+      "pct": 79.78,
+      "covered": 3221,
+      "total": 4037
     },
     "branches": {
-      "pct": 77.96,
-      "covered": 8601,
-      "total": 11032
+      "pct": 77.95,
+      "covered": 8626,
+      "total": 11066
     }
   },
   "tests": {
-    "unit": 2365,
+    "unit": 2372,
     "e2e": 0,
-    "durationMs": 70090,
+    "durationMs": 108028,
     "slowest": [
       {
         "file": "test/flowmindmap.test.tsx",
-        "ms": 16810
+        "ms": 28335
       },
       {
         "file": "test/app-integration.test.tsx",
-        "ms": 14668
+        "ms": 27317
       },
       {
         "file": "test/panels.test.tsx",
-        "ms": 5733
+        "ms": 10325
       },
       {
         "file": "test/toolbar.test.tsx",
-        "ms": 4902
+        "ms": 9775
       },
       {
         "file": "test/textbundle.test.ts",
-        "ms": 4572
+        "ms": 8176
       }
     ]
   },
@@ -111,7 +111,7 @@
       },
       {
         "name": "App.tsx",
-        "lines": 2955
+        "lines": 2980
       },
       {
         "name": "mindmap/flow/ops.ts",
@@ -144,7 +144,7 @@
       },
       {
         "file": "App.tsx",
-        "pct": 46.08
+        "pct": 47.86
       }
     ],
     "churnHotspots": [
@@ -153,16 +153,16 @@
         "commits": 11
       },
       {
+        "file": "i18n/core.ts",
+        "commits": 8
+      },
+      {
         "file": "design/editor.css",
         "commits": 8
       },
       {
-        "file": "i18n/core.ts",
-        "commits": 7
-      },
-      {
         "file": "App.tsx",
-        "commits": 6
+        "commits": 7
       },
       {
         "file": "mindmap/contract.ts",
@@ -177,8 +177,8 @@
       },
       {
         "file": "App.tsx",
-        "pct": 46.08,
-        "commits": 6
+        "pct": 47.86,
+        "commits": 7
       }
     ]
   },
@@ -193,18 +193,18 @@
     "nonNull": 3
   },
   "bundle": {
-    "jsGzipKb": 553.5,
+    "jsGzipKb": 554.2,
     "cssGzipKb": 10.6,
-    "totalGzipKb": 564.1,
-    "entryGzipKb": 160.5,
-    "firstLoadGzipKb": 184.9,
+    "totalGzipKb": 564.8,
+    "entryGzipKb": 160.9,
+    "firstLoadGzipKb": 185.5,
     "budgetKb": 187,
     "withinBudget": true
   },
   "docs": {
     "bookWords": 26925,
     "chapters": 12,
-    "appLoc": 51332,
+    "appLoc": 51421,
     "docToCodeRatio": 0.52
   },
   "featureCoverage": {
@@ -326,16 +326,16 @@
   "git": {
     "born": "2026-06-11T20:30:20+02:00",
     "ageDays": 187,
-    "commits": 1290,
-    "commits7d": 30,
+    "commits": 1292,
+    "commits7d": 32,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
-        "count": 600
+        "count": 601
       },
       {
         "name": "github-actions[bot]",
-        "count": 580
+        "count": 581
       },
       {
         "name": "Claude",
@@ -359,8 +359,8 @@
       }
     ],
     "churn30d": {
-      "added": 3720,
-      "removed": 2089
+      "added": 4031,
+      "removed": 2170
     },
     "changelogEntries": 473
   }

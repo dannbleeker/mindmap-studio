@@ -88,6 +88,7 @@ export function ThemeDesignerDialog({
       `${draft.name || "theme"}.json`,
     );
   const importJson = async (file: File) => {
+    if (file.size > 1024 * 1024) return; // a theme is a few hundred bytes: refuse anything big
     try {
       const parsed = JSON.parse(await file.text()) as Partial<CustomTheme>;
       if (!Array.isArray(parsed.palette)) return;

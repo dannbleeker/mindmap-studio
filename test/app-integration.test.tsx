@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
@@ -409,5 +409,56 @@ describe("App (integration)", () => {
     if (home) await user.click(home);
     await flush();
     expect(document.body.textContent).toBeTruthy();
+  });
+
+  it("stays on the map and says so when the library flush fails on Back to Start", async () => {
+    const user = userEvent.setup();
+    cleanup();
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    const saveSpy = vi.spyOn(mapStore, "saveMap").mockRejectedValue(new Error("quota"));
+    await user.click(screen.getByLabelText("Back to Start"));
+    await flush();
+    // Navigation was aborted (the only copy of the edits is still on screen) and the user is told.
+    expect(container.querySelector(".mm-editor")).toBeTruthy();
+    expect(await screen.findByText(/stays open/)).toBeTruthy();
+    saveSpy.mockRestore();
+  });
+
+  it("restoring a backup keeps a library map that is newer than the backup's copy", async () => {
+    const user = userEvent.setup();
+    cleanup(); // earlier tests leave their App mounted; scope this one to a single instance
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    const mk = (title: string, updatedAt: number) => ({
+      schemaVersion: 1 as const,
+      id: "restore-me",
+      title,
+      root: { id: "r", topic: title, children: [] },
+      meta: { updatedAt },
+    });
+    await user.click(screen.getAllByRole("button", { name: "More" })[0]);
+    await flush();
+    await waitFor(() => expect(document.querySelector("#mmap-input")).toBeTruthy());
+    const input = document.querySelector("#mmap-input") as HTMLInputElement;
+    const saveSpy = vi.spyOn(mapStore, "saveMap");
+    vi.spyOn(mapStore, "loadMap").mockImplementation(async (id: string) =>
+      id === "restore-me" ? (mk("Newer in library", 2000) as never) : null,
+    );
+    const backup = JSON.stringify({
+      schemaVersion: 1,
+      kind: "mindmap-library",
+      maps: [mk("Older backup", 1000)],
+      folders: [],
+    });
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File([backup], "backup.json")] } });
+      await flush();
+    });
+    expect(await screen.findByText(/Nothing restored/)).toBeTruthy();
+    expect(saveSpy.mock.calls.some(([d]) => d.id === "restore-me")).toBe(false);
+    vi.restoreAllMocks();
   });
 });

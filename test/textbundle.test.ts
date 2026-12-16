@@ -25,6 +25,6 @@ describe("fromTextBundle", () => {
   it("refuses an archive that inflates past the size cap (zip bomb)", () => {
     // Highly compressible: ~70 MB of zeros deflates to a few hundred KB.
     const bomb = zipSync({ "text.md": new Uint8Array(70 * 1024 * 1024) });
-    expect(() => fromTextBundle(bomb)).toThrow(/could not unzip/);
+    expect(() => fromTextBundle(bomb)).toThrow(/too large once unpacked/);
   });
 });

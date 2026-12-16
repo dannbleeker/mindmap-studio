@@ -63,8 +63,9 @@ export function fromMermaid(text: string): MindMapDoc {
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith("%%")) continue; // blank / comment
     if (trimmed.startsWith("::")) continue; // ::icon(…) / :::class decorators belong to the previous node
+    // An empty topic (`root(("")))`, `[""]`) is still a node: skipping it shifted the first child
+    // into the root and re-parented the empty node's children.
     const topic = parseNodeText(raw);
-    if (!topic) continue;
     const indent = raw.length - raw.trimStart().length;
     mmId += 1;
     const node: MapNode = { id: `mm${mmId}`, topic, children: [] };

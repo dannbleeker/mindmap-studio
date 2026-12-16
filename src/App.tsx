@@ -79,7 +79,7 @@ import { fileToAttachment } from "./io/attachment";
 import { downloadBlob } from "./io/download";
 import { isNativeExt, readMapFromHandle } from "./io/fileSystem";
 import { fileToMapImage } from "./io/image";
-import { parseImport } from "./io/importDispatch";
+import { assertImportSize, parseImport } from "./io/importDispatch";
 import { parseLibraryFolders, serializeLibrary, tryParseLibrary } from "./io/library";
 import { toMarkdown } from "./io/markdown";
 import { mapToTsv } from "./io/tableExport";
@@ -912,11 +912,27 @@ export function App() {
     if (files.length === 0) return;
     // A single .json that is a whole-library backup restores every map at once.
     if (files.length === 1 && files[0].name.toLowerCase().endsWith(".json")) {
-      const text = await files[0].text();
+      let text: string;
+      try {
+        await assertImportSize(files[0]);
+        text = await files[0].text();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+        return;
+      }
       const lib = tryParseLibrary(text);
       if (lib) {
         try {
-          for (const m of lib) await saveMap(m);
+          // Never let an older backup copy replace a newer map already in the library: a map is
+          // restored only when it is missing or at least as new as the library's.
+          const restored: MindMapDoc[] = [];
+          for (const m of lib) {
+            const have = await loadMap(m.id);
+            if (have && (have.meta?.updatedAt ?? 0) > (m.meta?.updatedAt ?? 0)) continue;
+            await saveMap(m);
+            restored.push(m);
+          }
+          const kept = lib.length - restored.length;
           // Restore the folder list too (C2), merged with any existing folders by id (don't clobber).
           const backupFolders = parseLibraryFolders(text);
           if (backupFolders.length) {
@@ -925,7 +941,14 @@ export function App() {
             await saveFolders([...existing, ...backupFolders.filter((f) => !seen.has(f.id))]);
           }
           await refreshMaps();
-          load(lib[0] ?? buildTemplate("blank"), [t("hint.restoredMaps", { n: lib.length })]);
+          const notes = [
+            ...(restored.length ? [t("hint.restoredMaps", { n: restored.length })] : []),
+            ...(kept ? [t("hint.restoredMapsKeptNewer", { n: kept })] : []),
+          ];
+          // Open a map that was actually restored: opening a skipped (older) copy would autosave over
+          // the newer one.
+          if (restored.length) load(restored[0], notes);
+          else showHint(t("hint.nothingNewerRestored"));
         } catch (err) {
           setError(err instanceof Error ? err.message : String(err));
         }
@@ -1015,18 +1038,30 @@ export function App() {
     }
   }
 
+  // Flush the live map to the library before navigating away. On failure (quota, private mode) say so
+  // and report false: the caller must stay put, or `load()` would replace the only copy of the edits.
+  const flushLiveMap = useCallback(async (): Promise<boolean> => {
+    try {
+      await saveMap(liveDocRef.current);
+      return true;
+    } catch {
+      showHint(t("hint.saveFailedStay"));
+      return false;
+    }
+  }, [showHint]);
+
   const switchMap = useCallback(
     async (id: string) => {
       if (id === liveDocRef.current.id) return;
+      if (!(await flushLiveMap())) return;
       try {
-        await saveMap(liveDocRef.current); // flush current edits before switching
         const next = await loadMap(id);
         if (next) load(next);
       } catch {
         // ignore
       }
     },
-    [load],
+    [load, flushLiveMap],
   );
 
   // Open a doc from the start screen in the editor (optionally applying its layout), and switch view.
@@ -1041,11 +1076,7 @@ export function App() {
   }
   // Return to the start screen, flushing the current map first so Recent reflects the latest edit.
   async function goHome() {
-    try {
-      await saveMap(liveDocRef.current);
-    } catch {
-      // best-effort flush
-    }
+    if (!(await flushLiveMap())) return;
     setView("start");
   }
 
@@ -1196,13 +1227,7 @@ export function App() {
   // neighbouring open tab (or the start screen when none remain).
   async function closeMapTab(mapId: string) {
     const wasActive = mapId === doc.id;
-    if (wasActive) {
-      try {
-        await saveMap(liveDocRef.current);
-      } catch {
-        // best-effort flush
-      }
-    }
+    if (wasActive && !(await flushLiveMap())) return;
     const neighbour = closeTab(mapId);
     // Drop any stashed canvas session so reopening this map later starts fresh (not a stale viewport
     // + undo stack from before it was closed).

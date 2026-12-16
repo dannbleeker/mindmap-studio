@@ -38,6 +38,7 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - On touch screens the map card **⋯** button stays visible, since there is no hover to reveal it.
 - Board: dragging a multi-tagged topic's card now replaces the tag of the column it was dragged from. Previously it replaced the topic's first tag. Dropping a card back on its own column no longer changes anything (on the schedule board it used to re-date the task).
 - Board → **Group by → Priority** now uses each topic's task priority, falling back to its 1️⃣–9️⃣ marker. Previously it read only the marker, so topics prioritized in the app or imported from MindManager all landed in **None**. Columns read **1 (High)** / **2 (Med)** / **3 (Low)** / **No priority**, plus 4–9 when used. Dragging a card sets the priority and keeps any priority marker in step, in one undoable edit.
+- XMind export now keeps task priority. XMind stores priority only as a 1️⃣–9️⃣ marker, so a priority set in the app or imported from MindManager was dropped. It's now written as that marker, and when a topic has both, the task priority wins.
 
 ### Added
 

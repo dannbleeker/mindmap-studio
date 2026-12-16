@@ -5,6 +5,25 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 
 ## [Unreleased]
 
+### Fixed
+- Security: a relationship `width` from a hand-edited `.mmst` was written unescaped into exported
+  SVG/HTML (stored XSS); it is now coerced to a finite positive number, and the SVG sanitizer also
+  strips SMIL `set` / `animate*`.
+- Security: unzipping caps the total inflated size (64 MB, from declared sizes) so a zip bomb can't
+  freeze the tab; `.textbundle` and `.mmap` go through the same helper.
+- A priority that exists only as a 1️⃣–9️⃣ marker (XMind import) can now be cleared and cycled from the
+  chip, context menu and shortcuts: every priority write keeps the marker in step.
+- A hand-edited file with a wrong-typed note / link / list no longer crashes export or the canvas
+  (`normalizeDoc`); a custom theme missing a colour is ignored instead of throwing.
+- `.xlsx` import keeps `007` / `1.50` as typed, reads Excel's rich-text cells, and no longer drops a
+  topic named "Level 2".
+- A failed IndexedDB autosave now warns before closing the tab; the save badge no longer flips to
+  "saved" while a newer edit is pending.
+- XML exports (docx, pptx, xlsx, OPML, FreeMind, smmx) drop characters illegal in XML 1.0, which made Office report the file corrupt.
+- Command palette finds commands by an emoji in the label; Find & Replace and topic replace treat a plain replacement literally (`$&`, `$$`); MindMup sibling order tolerates non-numeric keys; Mermaid import skips `::icon` / `:::class` lines.
+- Map card node count uses the plural catalogue key; Kanban columns no longer flicker while dragging;
+  the marker bar exposes a "mixed" state.
+
 ### Changed
 - Security: `fast-xml-parser` range raised to `^5.12.1` (GHSA-7cfw-w2rf-f3jc, moderate) and
   `minimatch` overridden to `^11.0.10` in `pnpm-workspace.yaml` (GHSA-3924-r96c-gp9w, low, via

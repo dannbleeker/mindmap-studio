@@ -25,6 +25,15 @@ const doc: MindMapDoc = {
 
 const topics = (n: MapNode): unknown => [n.topic, ...n.children.map(topics)];
 
+describe("fromMermaid decorators", () => {
+  it("ignores ::icon(…) / :::class lines instead of importing them as topics", () => {
+    const doc = fromMermaid(
+      "mindmap\n  root((R))\n    A\n    ::icon(fa fa-book)\n    B\n    :::urgent\n",
+    );
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["A", "B"]);
+  });
+});
+
 describe("Mermaid mindmap round-trip", () => {
   it("starts with the mindmap header and a circle root", () => {
     const out = toMermaid(doc);

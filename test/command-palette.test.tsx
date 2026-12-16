@@ -115,6 +115,17 @@ describe("CommandPalette (generic)", () => {
     expect(ev.defaultPrevented).toBe(true);
   });
 
+  it("finds a command by an emoji in its label (matched by code point, not UTF-16 unit)", async () => {
+    const cs: Command[] = [
+      { id: "e", label: "🔗 Add link", kind: "view", run: () => {} },
+      { id: "o", label: "Other", kind: "view", run: () => {} },
+    ];
+    render(<CommandPalette commands={cs} onClose={vi.fn()} />);
+    await u.type(screen.getByPlaceholderText(/search commands/i), "🔗");
+    expect(screen.getByText("🔗 Add link")).toBeTruthy();
+    expect(screen.queryByText("Other")).toBeNull();
+  });
+
   it("matches hidden keywords and surfaces a Recent section after use (#12)", async () => {
     const run = vi.fn();
     const topicCmds: Command[] = [

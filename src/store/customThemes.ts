@@ -77,7 +77,13 @@ export function getCustomThemes(): CustomTheme[] {
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
       (t): t is CustomTheme =>
-        !!t && typeof t.id === "string" && typeof t.name === "string" && Array.isArray(t.palette),
+        !!t &&
+        typeof t.id === "string" &&
+        typeof t.name === "string" &&
+        typeof t.background === "string" &&
+        typeof t.nodeFill === "string" &&
+        Array.isArray(t.palette) &&
+        t.palette.every((c) => typeof c === "string"),
     );
   } catch {
     return [];

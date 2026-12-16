@@ -38,7 +38,12 @@ export function resolveLinkStyle(
   const arrow = s.arrow ?? "to";
   return {
     color: s.color || fallback || CROSSLINK_COLOR,
-    width: s.width || CROSSLINK_WIDTH,
+    // A hand-edited / imported file can carry any JSON here, and the width is written into the export
+    // SVG as a bare attribute value: accept only a finite positive number.
+    width:
+      typeof s.width === "number" && Number.isFinite(s.width) && s.width > 0
+        ? s.width
+        : CROSSLINK_WIDTH,
     dasharray: dash === "solid" ? "" : dash === "dotted" ? CROSSLINK_DOT : CROSSLINK_DASH,
     arrowAtTarget: arrow === "to" || arrow === "both",
     arrowAtSource: arrow === "from" || arrow === "both",

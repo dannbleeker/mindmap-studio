@@ -183,20 +183,38 @@ interface ParsedRow {
 
 /** Parse xl/sharedStrings.xml into a plain string array (index -> value). */
 function parseSharedStrings(xml: string): string[] {
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
+  // parseTagValue:false keeps "007" / "1.50" as typed instead of coercing them to numbers.
+  const parser = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: "@_",
+    parseTagValue: false,
+    trimValues: false, // rich-text runs carry significant spaces
+  });
   const tree = parser.parse(xml);
   const sst = tree?.sst ?? tree;
-  return asList(sst?.si).map((si: Xml) => tText(si?.t));
+  // A plain string is <si><t>; Excel writes formatted text as runs, <si><r><t>…</t></r>…</si>.
+  return asList(sst?.si).map((si: Xml) =>
+    si?.t != null
+      ? tText(si.t)
+      : asList(si?.r)
+          .map((r: Xml) => tText(r?.t))
+          .join(""),
+  );
 }
 
 /** Parse xl/worksheets/sheet1.xml rows into (depth, topic, note?) tuples. */
 function parseRows(xml: string, sharedStrings: string[]): ParsedRow[] {
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
+  const parser = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: "@_",
+    parseTagValue: false,
+  });
   const tree = parser.parse(xml);
   const sheetData = tree?.worksheet?.sheetData ?? tree?.sheetData;
   const allRows = asList(sheetData?.row);
 
   const result: ParsedRow[] = [];
+  let sawRow = false;
   for (const row of allRows) {
     const cells = asList(row?.c);
     if (cells.length === 0) continue;
@@ -217,8 +235,11 @@ function parseRows(xml: string, sharedStrings: string[]): ParsedRow[] {
     const firstCol = Math.min(...colMap.keys());
     const firstText = colMap.get(firstCol) ?? "";
 
-    // Detect header row: any cell value matching /^Level \d+$/ in the first column
-    if (/^Level \d+$/i.test(firstText)) continue;
+    // The header row ("Level 1 | Level 2 | … | Notes") is only ever the FIRST row: a topic that is
+    // literally called "Level 2" further down is data.
+    const isFirstRow = result.length === 0 && !sawRow;
+    sawRow = true;
+    if (isFirstRow && /^Level \d+$/i.test(firstText)) continue;
 
     // depth = column index of the first non-empty cell (col A=0 → depth 0, B=1 → depth 1, …)
     const depth = firstCol;

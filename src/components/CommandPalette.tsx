@@ -26,10 +26,12 @@ export interface Command {
 /** Subsequence match (typo-tolerant enough for a small command set). */
 function matches(text: string, q: string): boolean {
   if (!q) return true;
+  // By code point on BOTH sides: indexing `q[i]` by UTF-16 unit never matched an emoji in the label.
+  const want = Array.from(q);
   let i = 0;
   for (const ch of text) {
-    if (ch === q[i]) i++;
-    if (i === q.length) return true;
+    if (ch === want[i]) i++;
+    if (i === want.length) return true;
   }
   return false;
 }

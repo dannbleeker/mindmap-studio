@@ -21,4 +21,10 @@ describe("fromTextBundle", () => {
   it("throws when the bundle carries no text file", () => {
     expect(() => fromTextBundle(pack("assets/info.json", "{}"))).toThrow();
   });
+
+  it("refuses an archive that inflates past the size cap (zip bomb)", () => {
+    // Highly compressible: ~70 MB of zeros deflates to a few hundred KB.
+    const bomb = zipSync({ "text.md": new Uint8Array(70 * 1024 * 1024) });
+    expect(() => fromTextBundle(bomb)).toThrow(/could not unzip/);
+  });
 });

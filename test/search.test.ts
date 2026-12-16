@@ -163,6 +163,7 @@ describe("replaceInTopic", () => {
 
   it("returns the topic unchanged for a blank query", () => {
     expect(replaceInTopic("Plan", "   ", "x")).toBe("Plan");
+    expect(replaceInTopic("cost", "cost", "US$$")).toBe("US$$"); // "$" is literal in a plain replace
   });
 
   it("treats the query as a literal (regex chars escaped)", () => {

@@ -165,6 +165,7 @@ import {
   setFontFamily,
   setFontScale,
   setFreeform,
+  setGroupMarker,
   setHyperlink,
   setIcons,
   setImage,
@@ -2177,8 +2178,11 @@ function FlowInner({
         withSelectedAll((doc, id) => setProgress(doc, id, progress)),
       setSelectedDue: (due) => withSelectedAll((doc, id) => setDue(doc, id, due)),
       setSelectedStart: (start) => withSelectedAll((doc, id) => setStart(doc, id, start)),
+      // Keeps a 1️⃣–9️⃣ marker in step with the new level, as the Board does (setPriorityAndIcon).
       setSelectedPriority: (priority) =>
-        withSelectedAll((doc, id) => setPriority(doc, id, priority)),
+        withSelectedAll((doc, id) => setPriorityAndIcon(doc, id, priority)),
+      setSelectedGroupMarker: (group, marker) =>
+        withSelectedAll((doc, id) => setGroupMarker(doc, id, group, marker)),
       shiftDates: (days, scope) => {
         // "map" → whole map (root scope); "branch" → the selected node's subtree (needs a selection).
         const scopeId =
@@ -2618,7 +2622,10 @@ function FlowInner({
               doc={renderDoc}
               onToggleCollapse={(id) => apply(toggleCollapse(docRef.current, id))}
               onOpenNote={editingApi.openNote}
-              onCyclePriority={editingApi.cyclePriority}
+              onSetPriority={(id, p) => apply(setPriorityAndIcon(docRef.current, id, p))}
+              onSetGroupMarker={(id, group, marker) =>
+                apply(setGroupMarker(docRef.current, id, group, marker))
+              }
               onStartLink={(id) => {
                 setLinkingFrom(id);
                 onHintRef.current?.(t("canvas.hint.linkingPointer"));

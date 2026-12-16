@@ -40,11 +40,14 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Board → **Group by → Priority** now uses each topic's task priority, falling back to its 1️⃣–9️⃣ marker. Previously it read only the marker, so topics prioritized in the app or imported from MindManager all landed in **None**. Columns read **1 (High)** / **2 (Med)** / **3 (Low)** / **No priority**, plus 4–9 when used. Dragging a card sets the priority and keeps any priority marker in step, in one undoable edit.
 - XMind export now keeps task priority. XMind stores priority only as a 1️⃣–9️⃣ marker, so a priority set in the app or imported from MindManager was dropped. It's now written as that marker, and when a topic has both, the task priority wins.
 - **Both sides**: adding to a main branch no longer flips existing branches across the root (#184). They now keep the side they're drawn on while you edit; only new branches are balanced, and **Balance map** still redistributes everything.
+- Power Filter and the rules **priority** condition now also match a topic prioritised by a 1️⃣–9️⃣ marker (XMind imports), as the Board does since #194.
+- A conditional-formatting rule's Priority / Status / Mood / Vote marker now replaces the topic's own marker in that group instead of showing two.
 - Show the notes icon after the topic title in the outline so titles at the same depth align.
 - PNG/SVG export keeps a label on one line when the canvas shows it on one line (#187). Previously an estimate a hair too wide could wrap a short title's last letter onto a second line. This includes numbered maps. A label that couldn't fit inside its box still wraps.
 - **Transparent** PNG export (and copy) now leaves out the page background colour and image (#187). Previously it came out identical to the normal PNG.
 
 ### Added
+- **Categories** (#196): Details now leads with one pick-one row each for **Priority**, **Status**, **Mood** and **Vote**, with a ✕ to clear each. Mood is settable in the app for the first time. The rows work for several selected topics at once (a value on only some is dashed and marked "Mixed"), are radio groups for keyboard and screen-reader users, and show High / Med / Low with **More** for 4–9. The selected topic's **⚑** popup button opens the same rows instead of cycling the priority (the chip on the topic still cycles). Priority set this way keeps a 1️⃣–9️⃣ marker in step. Status / Mood / Vote leave the Details marker palette; every other palette is unchanged. Proposed and prototyped by @tarmacx.
 
 - **Full screen.** One tap (the ⛶ in a phone's top bar; **View → Full screen** or ⌘K anywhere)
   hides the rail, both toolbar rows, the tabs and the breadcrumb so the map fills the window, with

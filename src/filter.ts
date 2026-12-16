@@ -1,5 +1,5 @@
 import type { CompletionMode, DueMode, FilterCriteria, MapNode, MindMapDoc } from "./model/types";
-import { priorityLabel } from "./priority";
+import { nodePriority, priorityLabel } from "./priority";
 import { progressMap } from "./progress";
 import { isDueSoon, isOverdue, todayISO } from "./taskDate";
 
@@ -110,7 +110,8 @@ function nodeMatches(
   if (due === "dated" && !n.task?.due) return false;
   if (due === "overdue" && !isOverdue(n.task?.due, effectiveProgress, today)) return false;
   if (due === "soon" && !isDueSoon(n.task?.due, effectiveProgress, today)) return false;
-  if (c.priority && n.task?.priority !== c.priority) return false;
+  // nodePriority: task priority, else a 1️⃣–9️⃣ marker (XMind imports carry only the marker).
+  if (c.priority && nodePriority(n) !== c.priority) return false;
   // Completion uses the node's effective (rolled-up) progress. A node with no task anywhere in its
   // subtree has no completion state (undefined), so it never matches a completion constraint.
   const comp = c.completion ?? "";

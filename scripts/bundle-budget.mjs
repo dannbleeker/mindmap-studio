@@ -110,4 +110,12 @@
 // (all four items in docs/I18N_BLOCKED.md resolved), so there is no further batch queued to spend it.
 // If this needs raising again, shed primitives-*.js first — a third bump without shedding is the
 // signal that the ceiling has stopped meaning anything.
-export const BUDGET_KB = 184;
+//
+// 184 → 187 (2026-12-16, owner-approved). The category pickers (#196) — the Categories rows in the
+// always-mounted Details panel and the ⚑ popup, plus the single-select-aware rules/filter fixes — put
+// the entry at 184.6 kB, over the ceiling by 0.6. 187 restores ~2.4 kB of headroom, the same margin
+// the 182 → 184 note asked for, rather than a fat one. The picker is a component both surfaces share,
+// so it was not duplicated to save bytes; it can be code-split only by also splitting the Details panel
+// itself, which is on first paint. This is the third bump the note above warned about, so the next
+// one should be preceded by shedding primitives-*.js, not by another raise.
+export const BUDGET_KB = 187;

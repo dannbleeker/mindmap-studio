@@ -1,5 +1,5 @@
 import { compareText } from "../../i18n/registry";
-import { toggleMarkerInList } from "../../icons";
+import { markerGroupOf, toggleMarkerInList } from "../../icons";
 import { isDangerousUrl } from "../../io/urlSafety";
 import type {
   BackdropKind,
@@ -939,6 +939,32 @@ export function setIcons(doc: MindMapDoc, id: string, icons: string[]): OpResult
   node.icons = icons.length > 0 ? icons : undefined;
   touch(node, opsClock());
   return { doc: next };
+}
+
+/** Set a node's marker in one single-select group (Status / Mood / Vote …) to `marker`, or clear the
+ *  group with undefined: any other member of the group is dropped, markers outside it are kept. The
+ *  category pickers' write: unlike toggleIcon, picking the value a node already has keeps it, so the
+ *  same click means the same thing on one topic or many. No-op (same doc) when nothing changes. */
+export function setGroupMarker(
+  doc: MindMapDoc,
+  id: string,
+  group: string,
+  marker: string | undefined,
+): OpResult {
+  const node = findAnyNode(doc, id);
+  if (!node) return { doc };
+  if (marker !== undefined && markerGroupOf(marker) !== group) return { doc };
+  const own = node.icons ?? [];
+  const kept = own.filter((m) => markerGroupOf(m) !== group);
+  // Keep the marker's slot when one is swapped for another, so the topic's marker row doesn't shuffle.
+  const at = own.findIndex((m) => markerGroupOf(m) === group);
+  const placed = !marker
+    ? kept
+    : at >= 0
+      ? [...kept.slice(0, at), marker, ...kept.slice(at)]
+      : [...kept, marker];
+  if (placed.length === own.length && placed.every((m, i) => m === own[i])) return { doc };
+  return setIcons(doc, id, placed);
 }
 
 /** Rename a tag everywhere it appears (central tree + floating topics). Renaming to a name a node

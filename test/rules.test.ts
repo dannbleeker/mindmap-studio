@@ -166,6 +166,17 @@ describe("conditionalStyle", () => {
 });
 
 describe("conditionalActions", () => {
+  it("keeps single-select groups: a later rule's status marker replaces an earlier one", () => {
+    const rules: ConditionalRule[] = [
+      rule({ id: "a", kind: "tag", value: "risk", icons: ["🟢", "⭐"] }),
+      rule({ id: "b", kind: "tag", value: "risk", icons: ["🔴"] }),
+    ];
+    expect(conditionalActions(node({ tags: ["risk"] }), rules).icons).toEqual(["⭐", "🔴"]);
+  });
+  it("matches a priority threshold on a 1️⃣–9️⃣ marker too", () => {
+    expect(matchesRule(node({ icons: ["1️⃣"] }), rule({ kind: "priority", value: "2" }))).toBe(true);
+  });
+
   it("unions markers across matches (deduped) and takes the last branchColor", () => {
     const rules: ConditionalRule[] = [
       rule({ id: "a", kind: "tag", value: "risk", icons: ["🚩", "❗"], branchColor: "#e23b3b" }),

@@ -71,6 +71,7 @@ import {
   setFontFamily,
   setFontScale,
   setFreeform,
+  setGroupMarker,
   setHyperlink,
   setIcons,
   setImage,
@@ -753,6 +754,27 @@ describe("flow ops — content", () => {
     expect(cleared?.icons).toEqual(["⭐"]);
     expect(findNode(setPriorityAndIcon(base(), "a", 2).doc, "a")?.icons).toBeUndefined();
     expect(setPriorityAndIcon(base(), "missing", 1).doc).toEqual(base());
+  });
+
+  it("setGroupMarker sets one marker per group, keeps others, and clears with undefined (#196)", () => {
+    const seeded = setIcons(base(), "a", ["⭐", "🔴", "👍"]).doc;
+    const icons = (d: typeof seeded) => findNode(d, "a")?.icons;
+    // Swapping status keeps the marker's slot and leaves the other categories alone.
+    expect(icons(setGroupMarker(seeded, "a", "status", "🟢").doc)).toEqual(["⭐", "🟢", "👍"]);
+    // Setting a value a topic already has is a no-op (unlike toggleIcon, which would remove it).
+    expect(setGroupMarker(seeded, "a", "status", "🔴").doc).toBe(seeded);
+    // Clearing drops only that group; an empty marker list becomes undefined.
+    expect(icons(setGroupMarker(seeded, "a", "status", undefined).doc)).toEqual(["⭐", "👍"]);
+    expect(
+      findNode(setGroupMarker(setIcons(base(), "a", ["🙂"]).doc, "a", "mood", undefined).doc, "a")
+        ?.icons,
+    ).toBeUndefined();
+    // A first value is appended; a marker from another group, or an unknown id, changes nothing.
+    expect(icons(setGroupMarker(seeded, "a", "mood", "🙁").doc)).toEqual(["⭐", "🔴", "👍", "🙁"]);
+    expect(setGroupMarker(seeded, "a", "mood", "🟢").doc).toBe(seeded);
+    expect(setGroupMarker(seeded, "missing", "status", "🟢").doc).toBe(seeded);
+    // Pure: the input is untouched.
+    expect(icons(seeded)).toEqual(["⭐", "🔴", "👍"]);
   });
 
   it("shiftDates moves every dated task in scope by ±N days, preserving offsets (item 14)", () => {

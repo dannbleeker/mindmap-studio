@@ -58,6 +58,9 @@ export const MARKER_CATALOG: readonly MarkerInfo[] = [
   { icon: "📊", name: "Chart", keywords: ["data", "report", "metrics", "analysis", "stats"] },
   { icon: "👍", name: "Thumbs up", keywords: ["yes", "approve", "good", "like", "agree"] },
   { icon: "👎", name: "Thumbs down", keywords: ["no", "reject", "bad", "dislike", "disagree"] },
+  { icon: "🙂", name: "Happy", keywords: ["mood", "smile", "good", "positive"] },
+  { icon: "😐", name: "Neutral", keywords: ["mood", "meh", "unsure", "neutral"] },
+  { icon: "🙁", name: "Sad", keywords: ["mood", "frown", "bad", "negative", "unhappy"] },
   { icon: "👤", name: "Person", keywords: ["owner", "assignee", "who", "user", "contact"] },
   { icon: "👥", name: "Team", keywords: ["people", "group", "stakeholders", "resources"] },
   { icon: "🏆", name: "Trophy", keywords: ["win", "award", "success", "achievement", "best"] },
@@ -155,6 +158,20 @@ export function toggleMarkerInList(icons: readonly string[], marker: string): st
   const group = markerGroupOf(marker);
   const kept = group ? icons.filter((m) => markerGroupOf(m) !== group) : [...icons];
   return [...kept, marker];
+}
+
+/** `base` with `extra` markers added (deduped, base's order first). Single-select groups still hold:
+ *  an added grouped marker replaces base's marker in that group, and the last of several wins. Used
+ *  to lay rule-applied markers over a topic's own. Pure. */
+export function mergeMarkers(base: readonly string[], extra: readonly string[]): string[] {
+  let out = [...base];
+  for (const m of extra) {
+    if (out.includes(m)) continue;
+    const group = markerGroupOf(m);
+    if (group) out = out.filter((x) => markerGroupOf(x) !== group);
+    out.push(m);
+  }
+  return out;
 }
 
 // Map common MindManager stock-icon names (urn:mindjet:<Name>) to emoji so

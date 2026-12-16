@@ -2462,6 +2462,7 @@ export function App() {
                 bulkMarkers={selectionMarkerTags?.markers}
                 bulkTags={selectionMarkerTags?.tags}
                 onBulkToggleMarker={(mk) => mapRef.current?.bulkToggleSelectedIcon(mk)}
+                onSetGroupMarker={(group, mk) => mapRef.current?.setSelectedGroupMarker(group, mk)}
                 onBulkToggleTag={(t) => mapRef.current?.bulkToggleSelectedTag(t)}
                 onPickSticker={(s) => {
                   const ok = mapRef.current?.setSelectedImage(stickerImage(s));

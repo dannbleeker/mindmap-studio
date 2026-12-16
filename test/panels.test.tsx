@@ -524,6 +524,7 @@ describe("InfoPanel", () => {
         onNoteBlur={noop}
         markers={["⭐", "🚩"]}
         onToggleMarker={noop}
+        onSetGroupMarker={noop}
         bulkMarkers={bulk?.markers}
         bulkTags={bulk?.tags}
         onBulkToggleMarker={bulk?.onMarker}
@@ -731,11 +732,36 @@ describe("InfoPanel", () => {
     // The due date is NOT pre-filled with the anchor's value (would silently overwrite all on edit).
     expect((screen.getByLabelText("Due date") as HTMLInputElement).value).toBe("");
     // No priority button reads as active (the anchor's High priority isn't highlighted).
-    expect(screen.getByRole("button", { name: "High" }).getAttribute("aria-pressed")).not.toBe(
-      "true",
+    expect(screen.getByRole("radio", { name: "High priority" }).getAttribute("aria-checked")).toBe(
+      "false",
     );
     // …and at least one "Mixed" hint is rendered for the differing fields.
     expect(screen.getAllByText("Mixed").length).toBeGreaterThan(0);
+  });
+
+  it("Details leads with the Categories rows and keeps category markers out of the marker palette (#196)", () => {
+    renderInfo(
+      selected,
+      { ...node, icons: ["🔴", "⭐"] },
+      undefined,
+      undefined,
+      undefined,
+      [],
+      noop,
+      undefined,
+      undefined,
+      {
+        markers: ["⭐", "🔴", "🚩"],
+      },
+    );
+    // The Status picker shows the topic's red as checked…
+    expect(screen.getByRole("radio", { name: "Status: Red" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    // …and the free-marker palette keeps ⭐ / 🚩 but no longer lists the status dot.
+    expect(screen.getByRole("button", { name: "⭐" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "🚩" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "🔴" })).toBeNull();
   });
 
   it("bulk mode still shows the shared value for a uniform field (not blanked)", () => {
@@ -1567,6 +1593,7 @@ describe("InfoPanel (interaction)", () => {
         onNoteBlur={noop}
         markers={["⭐", "🚩"]}
         onToggleMarker={noop}
+        onSetGroupMarker={noop}
         onPickSticker={noop}
         onStyle={noop}
         onAddTag={noop}
@@ -1614,6 +1641,7 @@ describe("InfoPanel (interaction)", () => {
         onNoteBlur={noop}
         markers={["⭐"]}
         onToggleMarker={noop}
+        onSetGroupMarker={noop}
         onPickSticker={noop}
         onStyle={noop}
         onAddTag={noop}
@@ -1663,6 +1691,7 @@ describe("InfoPanel (interaction)", () => {
         onNoteBlur={noop}
         markers={["⭐"]}
         onToggleMarker={noop}
+        onSetGroupMarker={noop}
         onPickSticker={noop}
         onStyle={noop}
         onAddTag={noop}

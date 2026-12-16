@@ -11,6 +11,7 @@ import {
 } from "react";
 import { ProgressPie } from "./ProgressPie";
 import { type AgendaItem, agendaBuckets, agendaIsEmpty } from "./agenda";
+import { CategoryPicker } from "./components/CategoryPicker";
 import { InspectorResizer } from "./components/InspectorResizer";
 import { editorPrompt } from "./components/editorDialogs";
 import {
@@ -35,7 +36,7 @@ import {
   describeCriteria,
 } from "./filter";
 import { t } from "./i18n";
-import { markerImage, searchMarkers } from "./icons";
+import { markerGroupOf, markerImage, searchMarkers } from "./icons";
 import { formatBytes } from "./io/attachment";
 import { suggestNewMarkers } from "./markerSuggest";
 import {
@@ -73,7 +74,7 @@ import {
 } from "./outline";
 import { addSlide, removeSlide, reorderSlides, setSlideNote } from "./present/deckEdit";
 import { OVERVIEW_SLIDE_ID } from "./present/slides";
-import { PRIORITY_COLOR, PRIORITY_LEVELS, priorityHasName, priorityLabel } from "./priority";
+import { PRIORITY_LEVELS, nodePriority, priorityHasName, priorityLabel } from "./priority";
 import { hasTaskDescendants, nodeProgress, toPercent } from "./progress";
 import {
   type InlineTag,
@@ -2849,6 +2850,7 @@ export function InfoPanel({
   bulkMarkers,
   bulkTags,
   onBulkToggleMarker,
+  onSetGroupMarker,
   onBulkToggleTag,
   onPickSticker,
   onStyle,
@@ -2919,6 +2921,8 @@ export function InfoPanel({
   bulkTags?: MarkerTagSummary;
   /** Bulk mode: tri-state toggle a marker/tag across the whole selection (add-to-all / remove-from-all). */
   onBulkToggleMarker?: (marker: string) => void;
+  /** Category pickers (#196): set / clear the Status / Mood / Vote marker on every selected topic. */
+  onSetGroupMarker: (group: string, marker: string | undefined) => void;
   onBulkToggleTag?: (tag: string) => void;
   onPickSticker: (sticker: Sticker) => void;
   onStyle: (patch: Partial<NodeStyle>) => void;
@@ -3010,6 +3014,9 @@ export function InfoPanel({
     </span>
   );
   const sectionLabel = (text: string) => <PanelSection>{text}</PanelSection>;
+  // The Details palette leaves out the category markers (Status / Mood / Vote …): the Categories rows
+  // above own them. Everywhere else (menus, command palette, rules, search) keeps the full palette.
+  const freeMarkers = markers.filter((m) => !markerGroupOf(m));
 
   // Task progress: parents with sub-tasks show an auto-rolled-up pie (read-only); a leaf (or an
   // undivided node) gets quarter-step buttons to set its own completion, plus a clear-task control.
@@ -3273,13 +3280,24 @@ export function InfoPanel({
               )}
               {activeTab === "details" && (
                 <>
+                  {/* Categories lead Details (#196): Priority / Status / Mood / Vote, one value each.
+                      Same rows for one topic or many (tri-state in bulk), and in the node popover. */}
+                  {sectionLabel(t("panel.categories"))}
+                  <CategoryPicker
+                    priority={multi ? node.task?.priority : nodePriority(node)}
+                    priorityMixed={!!mixed.priority}
+                    onPriority={onSetPriority}
+                    active={multi ? bulkMarkers?.all : node.icons}
+                    partial={multi ? bulkMarkers?.some : undefined}
+                    onMarker={onSetGroupMarker}
+                  />
                   {multi && onBulkToggleMarker ? (
                     // Bulk: tri-state markers lead Details too (lit = on all, dashed = on some), so the
                     // control set doesn't reshuffle between single and multi select.
                     <>
                       {sectionLabel("Markers")}
                       <MarkerBar
-                        markers={markers}
+                        markers={freeMarkers}
                         active={bulkMarkers?.all}
                         partial={bulkMarkers?.some}
                         onToggle={onBulkToggleMarker}
@@ -3290,7 +3308,11 @@ export function InfoPanel({
                     <>
                       {/* Markers lead Details; the note moved to its own Notes tab (P3). */}
                       {sectionLabel("Markers")}
-                      <MarkerBar markers={markers} active={node.icons} onToggle={onToggleMarker} />
+                      <MarkerBar
+                        markers={freeMarkers}
+                        active={node.icons}
+                        onToggle={onToggleMarker}
+                      />
                       {(() => {
                         const suggested = suggestNewMarkers(node.topic, node.icons ?? []);
                         return suggested.length > 0 ? (
@@ -3494,51 +3516,6 @@ export function InfoPanel({
                         />
                         {mixed.due ? mixedHint : null}
                       </label>
-                    </div>
-                  </PropRow>
-
-                  <PropRow label={t("common.priority")}>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      {mixed.priority ? mixedHint : null}
-                      {PRIORITY_LEVELS.map((p) => {
-                        const active = !mixed.priority && node.task?.priority === p;
-                        return (
-                          <Button
-                            key={p}
-                            className="mm-keep-color"
-                            onClick={() => onSetPriority(p)}
-                            title={t("panel.priorityNamed", { level: priorityLabel(p) })}
-                            style={{
-                              padding: "1px 8px",
-                              fontSize: fontSize.sm,
-                              fontWeight: fontWeight.semibold,
-                              // Priority keeps its own semantic colour scale in every theme (opted out
-                              // of the inspector's accent re-theme via mm-keep-color).
-                              background: active ? PRIORITY_COLOR[p] : "var(--ed-card)",
-                              color: active ? "#fff" : PRIORITY_COLOR[p],
-                              border: `1px solid ${PRIORITY_COLOR[p]}`,
-                            }}
-                          >
-                            {priorityLabel(p)}
-                          </Button>
-                        );
-                      })}
-                      {node.task?.priority ? (
-                        <Button
-                          onClick={() => onSetPriority(undefined)}
-                          title={t("panel.clearPriority")}
-                          style={{ padding: "1px 7px", fontSize: fontSize.sm }}
-                        >
-                          ✕
-                        </Button>
-                      ) : null}
                     </div>
                   </PropRow>
 

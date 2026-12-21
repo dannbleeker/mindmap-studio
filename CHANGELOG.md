@@ -37,6 +37,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   the marker bar exposes a "mixed" state.
 
 ### Changed
+- Security: `vite` 8.1.6 → 8.4.5, direct range raised to `^8.4.5` (GHSA-p4f5-76q4-ffq7, critical,
+  patched in 8.1.7; dev server and build only). `semver` 7.8.4 → 7.8.6 through a scoped override
+  `semver@>=7.0.0 <7.8.6` in `pnpm-workspace.yaml` (GHSA-rfgr-cjwv-66j6, moderate, ReDoS; dev only,
+  via @vitest/coverage-v8 > istanbul-lib-report > make-dir, which is already on its latest 4.x and
+  allows `^7.5.3`). `pnpm audit` is clean. Drop the semver override once make-dir resolves
+  semver >=7.8.6 on its own.
 - Security: `fast-xml-parser` range raised to `^5.12.1` (GHSA-7cfw-w2rf-f3jc, moderate) and
   `minimatch` overridden to `^11.0.10` in `pnpm-workspace.yaml` (GHSA-3924-r96c-gp9w, low, via
   vite-plugin-pwa > workbox-build > glob). `pnpm audit` is clean. Drop the minimatch override once

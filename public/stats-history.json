@@ -618,7 +618,7 @@
   {
     "date": "2026-12-21",
     "linesTsJs": 88313,
-    "coveragePct": 86.52,
+    "coveragePct": 86.53,
     "tests": 2372,
     "bundleKb": 559.7,
     "mutationScore": null,

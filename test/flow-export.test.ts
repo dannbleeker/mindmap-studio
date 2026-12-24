@@ -275,7 +275,7 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
       root: {
         id: "r",
         topic: "R",
-        children: [{ id: "hi", topic: "Hi", icons: ["👍"], children: [] }], // 👍 has no vector tile
+        children: [{ id: "hi", topic: "Hi", icons: ["🏆"], children: [] }], // 🏆 has no vector tile
       },
     };
     const erects = new Map<string, NodeRect>([
@@ -284,8 +284,8 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
     ]);
     const out = buildFlowSvg(edoc, erects, palette, cssVar);
     // the emoji is its OWN centred <text> tile (the marker row), not concatenated into the title text
-    expect(out).toMatch(/<text[^>]*text-anchor="middle"[^>]*>👍<\/text>/);
-    expect(out).not.toMatch(/>👍 Hi</); // not prefixed onto the title
+    expect(out).toMatch(/<text[^>]*text-anchor="middle"[^>]*>🏆<\/text>/);
+    expect(out).not.toMatch(/>🏆 Hi</); // not prefixed onto the title
   });
 
   it("keeps the 📅 glyph on the due-date chip (canvas == export parity)", () => {
@@ -1124,13 +1124,13 @@ describe("flow exportSvg — map legend", () => {
       root: {
         id: "r",
         topic: "R",
-        icons: ["👍"],
+        icons: ["🏆"],
         children: [{ id: "a", topic: "A", children: [] }],
       },
     };
     const out = buildFlowSvg(d, rr("a", 120, 44), palette, cssVar);
     expect(out).toContain(">Legend</text>");
-    expect(out).toMatch(/font-size="11">👍<\/text>/); // glyph fallback row, not an <image> tile
+    expect(out).toMatch(/font-size="11">🏆<\/text>/); // glyph fallback row, not an <image> tile
   });
 });
 

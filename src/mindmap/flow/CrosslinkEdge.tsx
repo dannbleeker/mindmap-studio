@@ -173,6 +173,10 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
               if (previewCurve != null) linkEdit?.setCurve(id, previewCurve);
               setPreviewCurve(null);
             }}
+            onPointerCancel={() => {
+              dragging.current = false;
+              setPreviewCurve(null);
+            }}
             style={{
               position: "absolute",
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
@@ -182,6 +186,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
               background: "var(--mm-node-bg, #ffffff)",
               border: `2px solid ${color}`,
               cursor: "grab",
+              touchAction: "none",
               pointerEvents: "all",
               zIndex: 6,
             }}

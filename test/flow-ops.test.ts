@@ -33,6 +33,7 @@ import {
   groupNodes,
   groupSummary,
   indent,
+  indentSelection,
   isolateBranch,
   maximalBranchIds,
   mergeStyle,
@@ -43,6 +44,7 @@ import {
   nextSelectionId,
   nodePath,
   outdent,
+  outdentSelection,
   pasteBranch,
   removeAttachment,
   removeHyperlink,
@@ -2178,5 +2180,67 @@ describe("subtreeExportDoc (B4)", () => {
   it("returns null for the central root or a missing node", () => {
     expect(subtreeExportDoc(d(), "r")).toBeNull();
     expect(subtreeExportDoc(d(), "nope")).toBeNull();
+  });
+});
+
+describe("multi-selection and floating moves", () => {
+  const leaf = (id: string) => ({ id, topic: id, children: [] });
+  const d = (): MindMapDoc => ({
+    schemaVersion: 1,
+    id: "d",
+    title: "r",
+    root: {
+      id: "r",
+      topic: "r",
+      children: [
+        { ...leaf("a"), children: [leaf("a1"), leaf("a2"), leaf("a3")] },
+        leaf("b"),
+        leaf("c"),
+      ],
+    },
+    floatingTopics: [{ ...leaf("f"), pos: { x: 0, y: 0 }, children: [leaf("f1"), leaf("f2")] }],
+  });
+  const ids = (n: { children: { id: string }[] } | null | undefined) =>
+    n?.children.map((c) => c.id);
+
+  it("outdents and indents a selection in document order, whatever the click order", () => {
+    const out = outdentSelection(d(), ["a3", "a1", "a2"]).doc;
+    expect(ids(out.root)).toEqual(["a", "a1", "a2", "a3", "b", "c"]);
+    const back = indentSelection(d(), ["c", "b"]).doc;
+    expect(ids(back.root.children[0])).toEqual(["a1", "a2", "a3", "b", "c"]);
+  });
+
+  it("doesn't outdent a child twice when its parent is selected too", () => {
+    const doc = d();
+    doc.root.children[0].children[0].children = [leaf("deep")];
+    const out = outdentSelection(doc, ["a1", "deep"]).doc;
+    expect(ids(findNode(out, "a1"))).toEqual(["deep"]);
+  });
+
+  it("drops a selection after the target in document order", () => {
+    const out = moveSelectionInTree(d(), ["a2", "a1"], "a2", "b", "after");
+    expect(ids(out.doc.root)).toEqual(["a", "b", "a1", "a2", "c"]);
+    expect(out.selectId).toBe("a2");
+  });
+
+  it("reorders inside a floating topic, but not beside its free-positioned top", () => {
+    const out = moveInTree(d(), "f2", "f1", "before").doc;
+    expect(ids(out.floatingTopics?.[0])).toEqual(["f2", "f1"]);
+    const same = d();
+    expect(moveInTree(same, "b", "f", "before").doc).toBe(same);
+  });
+});
+
+describe("a plain rename drops the old rich text", () => {
+  const rich = (): MindMapDoc => ({
+    schemaVersion: 1,
+    id: "d",
+    title: "old",
+    root: { id: "r", topic: "old", topicRich: "<b>old</b>", children: [] },
+  });
+  it("setTopic and replaceTopics", () => {
+    expect(setTopic(rich(), "r", "new").doc.root.topicRich).toBeUndefined();
+    expect(setTopic(rich(), "r", "old").doc.root.topicRich).toBe("<b>old</b>");
+    expect(replaceTopics(rich(), "old", "new").doc.root.topicRich).toBeUndefined();
   });
 });

@@ -195,11 +195,8 @@ describe("FlowMindMap canvas", () => {
     run(() => h.focusNode("a"));
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }));
 
-    let noted = false;
-    run(() => {
-      noted = h.setSelectedNote("hello");
-    });
-    expect(noted).toBe(true); // a node is selected → the withSelected actions take effect
+    run(() => h.setNote("a", "hello"));
+    expect(onChange.mock.lastCall?.[0].root.children[0].note).toBe("hello");
 
     run(() => h.setSelectedImage({ url: "data:image/png;base64,AAAA" }));
     run(() => h.toggleSelectedIcon("⭐"));
@@ -1519,5 +1516,30 @@ describe("FlowMindMap canvas", () => {
     const { h } = mount(baseDoc(), { onHistory });
     expect(onHistory).toHaveBeenCalledWith(false, false); // nothing to undo/redo on a fresh mount
     expect(h.getSession().history.past).toHaveLength(0);
+  });
+
+  it("commits an inline edit of a floating topic", () => {
+    const doc = baseDoc();
+    doc.floatingTopics = [{ id: "f", topic: "Float", pos: { x: 400, y: 300 }, children: [] }];
+    const { container, onChange } = mount(doc);
+    fireEvent.doubleClick(within(nodeEl(container, "f") as HTMLElement).getByText("Float"));
+    const editor = container.querySelector('[contenteditable="true"]') as HTMLElement;
+    editor.innerHTML = "Renamed";
+    fireEvent.blur(editor);
+    expect(onChange.mock.lastCall?.[0].floatingTopics[0].topic).toBe("Renamed");
+  });
+
+  it("a plain click on a shape leaves the map, and so redo, untouched", () => {
+    const doc = baseDoc();
+    doc.shapes = [{ id: "s", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 80, h: 40 } }];
+    const { container, onChange } = mount(doc);
+    const shape = [...container.querySelectorAll("rect")].find((r) => r.style.cursor === "move");
+    if (!shape) throw new Error("shape not rendered");
+    fireEvent.pointerDown(shape, { clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(window, { clientX: 10, clientY: 10 });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.pointerDown(shape, { clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(window, { clientX: 60, clientY: 10 });
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });

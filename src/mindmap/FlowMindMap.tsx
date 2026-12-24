@@ -73,6 +73,7 @@ import { TopicNode } from "./flow/TopicNode";
 import { LAYOUT_ANIM_MS, easeInOutCubic, lerp, prefersReducedMotion } from "./flow/animateLayout";
 import { type BraceGroup, computeBraces } from "./flow/brace";
 import { buildFlowState } from "./flow/buildFlowState";
+import { canvasOwnsKey } from "./flow/canvasOwnsKey";
 import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
 import { EXPORT_TOPIC_ATTR, singleLineLabel } from "./flow/exportMeasure";
@@ -104,7 +105,6 @@ import {
   addStickyNote,
   addSubtree,
   alignNodes,
-  applyAcrossIds,
   assignBranchColors,
   balanceMap,
   bulkToggleIcon,
@@ -121,12 +121,12 @@ import {
   detachBranch,
   distributeNodes,
   findAnyNode,
-  findNode,
   findParent,
   groupBranch,
   groupNodes,
   groupSummary,
   indent,
+  indentSelection,
   isolateBranch,
   maximalBranchIds,
   mergeStyle,
@@ -135,6 +135,7 @@ import {
   moveSibling,
   nextSelectionId,
   outdent,
+  outdentSelection,
   pasteBranch,
   removeAttachment,
   removeHyperlink,
@@ -844,7 +845,18 @@ function FlowInner({
     (id: string): boolean => {
       coalesceRef.current = null; // popping the add's snapshot must not be coalesced into (S4)
       const node = findAnyNode(docRef.current, id);
-      if (!node || node.topic.trim() || node.children.length > 0) return false;
+      // A tag / link / marker typed into it is content too, even with no text left.
+      if (
+        !node ||
+        node.topic.trim() ||
+        node.children.length > 0 ||
+        node.tags?.length ||
+        node.icons?.length ||
+        node.hyperlink ||
+        node.note ||
+        node.image
+      )
+        return false;
       const r = deleteNode(docRef.current, id);
       if (r.doc === docRef.current) return false; // couldn't remove (shouldn't happen for a non-root)
       const past = historyRef.current.past;
@@ -1078,7 +1090,7 @@ function FlowInner({
           discardJustAdded(id);
           return;
         }
-        const n = findNode(docRef.current, id);
+        const n = findAnyNode(docRef.current, id);
         if (changed(n, rich, plain)) apply(setTopicRich(docRef.current, id, rich, plain));
       },
       commitEdit: (id: string, html: string) => {
@@ -1096,12 +1108,12 @@ function FlowInner({
         const wasJustAdded = id === justAddedRef.current;
         justAddedRef.current = null;
         if (wasJustAdded && !plain.trim() && discardJustAdded(id)) return;
-        const n = id ? findNode(docRef.current, id) : null;
+        const n = id ? findAnyNode(docRef.current, id) : null;
         if (changed(n, rich, plain)) apply(setTopicRich(docRef.current, id, rich, plain));
       },
       commitAndAdd: (id: string, html: string, what: "sibling" | "child") => {
         let d = docRef.current;
-        const n = findNode(d, id);
+        const n = findAnyNode(d, id);
         const { rich, plain } = parse(html);
         if (changed(n, rich, plain)) d = setTopicRich(d, id, rich, plain).doc;
         apply(what === "child" ? addChild(d, id) : addSibling(d, id), true);
@@ -1122,7 +1134,7 @@ function FlowInner({
       // Click the on-canvas pie to step a leaf task's completion (0→25→50→75→100→0). A rapid spree on
       // the same node coalesces into one undo (S4) via the progress:id key.
       cycleProgress: (id: string) => {
-        const n = findNode(docRef.current, id);
+        const n = findAnyNode(docRef.current, id);
         if (n)
           apply(
             setProgress(docRef.current, id, nextProgressLevel(n.task?.progress ?? 0)),
@@ -1132,7 +1144,7 @@ function FlowInner({
           );
       },
       cycleTask: (id: string) => {
-        const n = findNode(docRef.current, id);
+        const n = findAnyNode(docRef.current, id);
         if (n)
           apply(
             setProgress(docRef.current, id, cycleTaskProgress(n.task?.progress)),
@@ -1143,7 +1155,7 @@ function FlowInner({
       },
       // Click the on-canvas priority chip to step priority: none → High → Med → Low → none.
       cyclePriority: (id: string) => {
-        const n = findNode(docRef.current, id);
+        const n = findAnyNode(docRef.current, id);
         if (n)
           apply(
             setPriority(docRef.current, id, cyclePriority(nodePriority(n))),
@@ -1221,7 +1233,7 @@ function FlowInner({
       // Attach an autocompleted link: the first link becomes the visible primary hyperlink (canvas 🔗),
       // any further ones its additional hyperlinks. Edit stays open — the user keeps typing the topic.
       addNodeLink: (id: string, link: string) => {
-        const n = findNode(docRef.current, id);
+        const n = findAnyNode(docRef.current, id);
         apply(
           n?.hyperlink
             ? addHyperlink(docRef.current, id, link)
@@ -1538,10 +1550,17 @@ function FlowInner({
   // pure key→intent mapping lives in flow/keyIntent.ts; here we only wire the listener + dispatch.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!canvasOwnsKey(e)) return;
       // Fit-to-view shortcuts: Shift+1 = fit all, Shift+2 = fit the current selection. Keyed on e.code
       // (Digit1/Digit2) so they're keyboard-layout robust — e.key would be "!"/"@" with Shift held, and
       // would otherwise fall through to type-to-edit. Skipped while inline-editing or focused in a field.
-      if (e.shiftKey && (e.code === "Digit1" || e.code === "Digit2") && !editingRef.current) {
+      // With Ctrl/⌘ held they set the priority instead (keyIntent).
+      if (
+        e.shiftKey &&
+        !(e.ctrlKey || e.metaKey || e.altKey) &&
+        (e.code === "Digit1" || e.code === "Digit2") &&
+        !editingRef.current
+      ) {
         const tgt = e.target as HTMLElement | null;
         const inField =
           !!tgt?.isContentEditable ||
@@ -1567,6 +1586,7 @@ function FlowInner({
       const intent = keyIntent(
         {
           key: e.key,
+          code: e.code,
           ctrlKey: e.ctrlKey,
           metaKey: e.metaKey,
           shiftKey: e.shiftKey,
@@ -1668,13 +1688,13 @@ function FlowInner({
         // not just the anchor — so multi-select restructuring matches multi-select Delete.
         case "outdent": {
           const ids = selectedIdsRef.current;
-          if (ids.size > 1) apply(applyAcrossIds(docRef.current, ids, outdent));
+          if (ids.size > 1) apply(outdentSelection(docRef.current, ids));
           else apply(outdent(docRef.current, intent.id));
           break;
         }
         case "indent": {
           const ids = selectedIdsRef.current;
-          if (ids.size > 1) apply(applyAcrossIds(docRef.current, ids, indent));
+          if (ids.size > 1) apply(indentSelection(docRef.current, ids));
           else apply(indent(docRef.current, intent.id));
           break;
         }
@@ -1775,7 +1795,10 @@ function FlowInner({
     };
     const onDown = (e: KeyboardEvent) => {
       if (e.code !== "Space" && e.key !== " ") return;
-      if (e.repeat || inField()) return;
+      if (e.repeat || inField() || !canvasOwnsKey(e)) return;
+      // A focused button or link needs its Space.
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('button, a[href], summary, [role="button"], [role="option"]')) return;
       e.preventDefault();
       setSpacePan(true);
     };
@@ -1805,12 +1828,13 @@ function FlowInner({
   // identical to the old single-node path (the set is {anchor}). Per-item edits (note / image /
   // hyperlink / attachments / tags / markers) stay on `withSelected` (the anchor only).
   const withSelectedAll = useCallback(
-    (op: (doc: MindMapDoc, id: string) => OpResult): boolean => {
+    (op: (doc: MindMapDoc, id: string) => OpResult, coalesceKey?: string): boolean => {
       const ids = [...selectedIdsRef.current];
       if (ids.length === 0) return false;
       let doc = docRef.current;
       for (const id of ids) doc = op(doc, id).doc;
-      if (doc !== docRef.current) apply({ doc });
+      const key = coalesceKey && `${coalesceKey}:${ids.join()}`;
+      if (doc !== docRef.current) apply({ doc }, false, false, key);
       return true;
     },
     [apply],
@@ -1865,7 +1889,7 @@ function FlowInner({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Delete" && e.key !== "Backspace") return;
-      if (!selectedOverlayRef.current || editingRef.current) return;
+      if (!selectedOverlayRef.current || editingRef.current || !canvasOwnsKey(e)) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       e.preventDefault();
@@ -1908,8 +1932,9 @@ function FlowInner({
       clearOverlaySelection();
       selectOnly(id);
       fireSelect(id);
-      const rect = document
-        .querySelector(`.react-flow__node[data-id="${id}"]`)
+      // Compared, not put in the selector: an id from an imported file can hold any character.
+      const rect = [...document.querySelectorAll<HTMLElement>(".react-flow__node")]
+        .find((el) => el.dataset.id === id)
         ?.getBoundingClientRect();
       if (!rect) return;
       setMenu({ x: rect.left + rect.width / 2, y: rect.top, id });
@@ -1993,16 +2018,16 @@ function FlowInner({
       // Id-based variants for the drag-a-file-onto-a-topic path (the target is the dropped-on node,
       // not necessarily the selected one). Return false if the node no longer exists.
       setNodeImage: (id, image) => {
-        if (!findNode(docRef.current, id)) return false;
+        if (!findAnyNode(docRef.current, id)) return false;
         apply(setImage(docRef.current, id, image));
         return true;
       },
       addNodeAttachment: (id, attachment) => {
-        if (!findNode(docRef.current, id)) return false;
+        if (!findAnyNode(docRef.current, id)) return false;
         apply(addAttachment(docRef.current, id, attachment));
         return true;
       },
-      setSelectedNote: (note) => withSelected((id) => apply(setNote(docRef.current, id, note))),
+      setNote: (id, note) => apply(setNote(docRef.current, id, note)),
       toggleSelectedIcon: (icon) =>
         withSelected((id) => apply(toggleIcon(docRef.current, id, icon))),
       bulkToggleSelectedIcon: (icon) => {
@@ -2022,6 +2047,7 @@ function FlowInner({
         if (res.count > 0) apply({ doc: res.doc });
         return res.count;
       },
+      replaceDoc: (next) => apply({ doc: next }),
       setAllExpanded: (expanded) => apply(setAllExpanded(docRef.current, expanded), false, true),
       setExpandedToLevel: (level) => apply(setExpandedToLevel(docRef.current, level)),
       setNodeSide: (id, side) => applySide(id, side),
@@ -2066,9 +2092,14 @@ function FlowInner({
         apply({ doc: setFreeform(res.doc, true, positions).doc });
         if (res.selectId) selectShape(res.selectId);
       },
-      setSelectedStyle: (patch) => withSelectedAll((doc, id) => mergeStyle(doc, id, patch)),
+      // Keyed, so dragging in a colour picker or the wrap slider is one undo step (S4).
+      setSelectedStyle: (patch) =>
+        withSelectedAll(
+          (doc, id) => mergeStyle(doc, id, patch),
+          `style:${Object.keys(patch).join()}`,
+        ),
       setSelectedBranchColor: (color) =>
-        withSelectedAll((doc, id) => setBranchColor(doc, id, color)),
+        withSelectedAll((doc, id) => setBranchColor(doc, id, color), "branchColor"),
       copySelectedStyle: () => {
         const id = selectedRef.current;
         return id ? (findAnyNode(docRef.current, id)?.style ?? {}) : null;
@@ -2149,7 +2180,8 @@ function FlowInner({
         if (selectedEdgeIdRef.current) fireSelectEdge(selectedEdgeIdRef.current);
       },
       setRules: (rules) => apply(setRules(docRef.current, rules)),
-      setSlides: (slides) => apply(setSlides(docRef.current, slides)),
+      setSlides: (slides, coalesceKey) =>
+        apply(setSlides(docRef.current, slides), false, false, coalesceKey),
       setSelectedTags: (tags) => withSelected((id) => apply(setTags(docRef.current, id, tags))),
       setNodeTags: (id, tags) => {
         if (!findAnyNode(docRef.current, id)) return false;
@@ -3021,7 +3053,7 @@ function FlowInner({
                       {t("canvas.menu.branchLayout")}
                       <select
                         className="mm-select"
-                        defaultValue={findNode(docRef.current, menu.id)?.layout ?? ""}
+                        defaultValue={findAnyNode(docRef.current, menu.id)?.layout ?? ""}
                         onChange={(e) => {
                           apply(
                             setNodeLayout(docRef.current, menu.id, e.target.value || undefined),
@@ -3054,7 +3086,7 @@ function FlowInner({
                         {t("canvas.menu.mapSide")}
                         <select
                           className="mm-select"
-                          defaultValue={findNode(docRef.current, menu.id)?.side ?? ""}
+                          defaultValue={findAnyNode(docRef.current, menu.id)?.side ?? ""}
                           onChange={(e) => {
                             const v = e.target.value;
                             applySide(menu.id, v === "left" || v === "right" ? v : undefined);
@@ -3072,7 +3104,7 @@ function FlowInner({
                     <div className="mm-menu-row">
                       {["#c2701a", "#3f6fb0", "#1b8a5e", "#b23b6a", "#8a6d2f", "#6a5acd"].map(
                         (c) => {
-                          const on = findNode(docRef.current, id)?.branchColor === c;
+                          const on = findAnyNode(docRef.current, id)?.branchColor === c;
                           return (
                             <button
                               key={c}
@@ -3098,7 +3130,7 @@ function FlowInner({
                     <MenuLabel>{t("canvas.menu.branchLine")}</MenuLabel>
                     <div className="mm-menu-row">
                       {(["solid", "dashed", "dotted"] as const).map((d) => {
-                        const on = (findNode(docRef.current, id)?.lineDash ?? "solid") === d;
+                        const on = (findAnyNode(docRef.current, id)?.lineDash ?? "solid") === d;
                         return (
                           <button
                             key={d}
@@ -3122,14 +3154,14 @@ function FlowInner({
                           <select
                             className="mm-select"
                             style={{ width: "100%" }}
-                            value={findNode(docRef.current, id)?.rollup ?? ""}
+                            value={findAnyNode(docRef.current, id)?.rollup ?? ""}
                             onChange={(e) => {
                               apply(setRollup(docRef.current, id, e.target.value || undefined));
                               setMenu(null);
                             }}
                             aria-label={t("toolbar.bindRollUpSource")}
                           >
-                            {findNode(docRef.current, id)?.rollup ? (
+                            {findAnyNode(docRef.current, id)?.rollup ? (
                               <option value="">{t("toolbar.unbind")}</option>
                             ) : (
                               <option value="">{t("toolbar.bindSourceMap")}</option>

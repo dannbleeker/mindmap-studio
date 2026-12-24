@@ -47,6 +47,8 @@ export interface KeyState {
 /** The minimal event shape keyIntent reads (a real KeyboardEvent satisfies it; tests pass a literal). */
 export interface KeyEventLike {
   key: string;
+  /** The physical key, for digit shortcuts: with Shift held `key` is "!", "\"" … by layout. */
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
@@ -103,8 +105,9 @@ export function keyIntent(e: KeyEventLike, state: KeyState): KeyIntent {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "l")
     return { kind: "startLinking", id };
   // Set the selected topic's priority (MindManager's Ctrl+Shift+1..9 — 1 = highest, 9 = lowest).
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && /^[1-9]$/.test(e.key))
-    return { kind: "setPriority", id, level: Number(e.key) };
+  const digit = e.code?.match(/^(?:Digit|Numpad)([1-9])$/)?.[1] ?? e.key.match(/^[1-9]$/)?.[0];
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && digit)
+    return { kind: "setPriority", id, level: Number(digit) };
   // Free-canvas mode: Ctrl/⌘+arrow nudges the selected node's position by a step (a keyboard / non-drag
   // alternative to drag-positioning — WCAG 2.5.7). Only in freeform; the auto-layouts ignore node.pos.
   if (state.freeform && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
@@ -133,7 +136,8 @@ export function keyIntent(e: KeyEventLike, state: KeyState): KeyIntent {
     return { kind: "openNote", id };
   if (e.key === "F2") return { kind: "rename", id };
   // Type-to-edit (MindManager-style): a single printable char starts editing with that char as the seed.
-  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)
+  // Not Space: holding it pans the canvas, and as a seed it would replace the topic with a blank.
+  if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey)
     return { kind: "typeEdit", id, seed: e.key };
   return null;
 }

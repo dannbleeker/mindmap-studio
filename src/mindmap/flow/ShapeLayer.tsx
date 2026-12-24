@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   memo,
   useCallback,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -222,7 +223,13 @@ function ShapeLayer({
   endDrag.current = (e: PointerEvent) => {
     const box = computeBox(e);
     const d = drag.current;
-    if (box && d) {
+    // A plain click (or a cancelled gesture) moves nothing: committing it would add an empty undo step
+    // and clear redo.
+    const changed =
+      box &&
+      d &&
+      (box.x !== d.box.x || box.y !== d.box.y || box.w !== d.box.w || box.h !== d.box.h);
+    if (e.type !== "pointercancel" && changed) {
       if (d.mode === "move") onMove(d.id, box.x, box.y);
       else onResize(d.id, box.x, box.y, box.w, box.h);
     }
@@ -230,6 +237,7 @@ function ShapeLayer({
     setPreview(null);
     window.removeEventListener("pointermove", moveListener);
     window.removeEventListener("pointerup", upListener);
+    window.removeEventListener("pointercancel", upListener);
   };
   const moveListener = useCallback((e: PointerEvent) => onPointerMove.current(e), []);
   const upListener = useCallback((e: PointerEvent) => endDrag.current(e), []);
@@ -247,8 +255,18 @@ function ShapeLayer({
       };
       window.addEventListener("pointermove", moveListener);
       window.addEventListener("pointerup", upListener);
+      window.addEventListener("pointercancel", upListener);
     },
     [screenToFlowPosition, onSelect, moveListener, upListener],
+  );
+
+  useEffect(
+    () => () => {
+      window.removeEventListener("pointermove", moveListener);
+      window.removeEventListener("pointerup", upListener);
+      window.removeEventListener("pointercancel", upListener);
+    },
+    [moveListener, upListener],
   );
 
   if (shapes.length === 0) return null;

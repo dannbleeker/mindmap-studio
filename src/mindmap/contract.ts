@@ -115,7 +115,8 @@ export interface MindMapHandle {
   /** Attach a file to a specific node by id (the drag-a-file-onto-a-topic path); false if not found. */
   addNodeAttachment: (id: string, attachment: MapAttachment) => boolean;
   /** Set the note on the currently-selected node; false if nothing is selected. */
-  setSelectedNote: (note: string) => boolean;
+  /** By id, not selection: a debounced note edit can land after the selection has moved on. */
+  setNote: (id: string, note: string) => void;
   /** Toggle a marker icon on the selected node; false if nothing is selected. */
   toggleSelectedIcon: (icon: string) => boolean;
   /** Tri-state bulk marker toggle across the whole selection: if every selected topic already has
@@ -134,6 +135,8 @@ export interface MindMapHandle {
   ) => number;
   /** Collapse (false) or expand (true) every branch below the root. */
   setAllExpanded: (expanded: boolean) => void;
+  /** Swap in a new state of the SAME map (e.g. refreshed roll-ups) as one undoable edit. */
+  replaceDoc: (doc: MindMapDoc) => void;
   /** Expand the map to a detail level: topics deeper than `level` collapse (level 1 = top branches
    *  only). MindManager's detail-level control. */
   setExpandedToLevel: (level: number) => void;
@@ -239,7 +242,8 @@ export interface MindMapHandle {
   /** Replace the map's conditional-formatting rules (empty array clears them). */
   setRules: (rules: ConditionalRule[]) => void;
   /** Replace the custom presentation deck (`meta.slides`); empty array clears it back to the auto deck. */
-  setSlides: (slides: SlideRef[]) => void;
+  /** `coalesceKey` folds a run of same-key calls (typing a speaker note) into one undo step. */
+  setSlides: (slides: SlideRef[], coalesceKey?: string) => void;
   /** Replace the tags on the selected node (empty array clears); false if nothing is selected. */
   setSelectedTags: (tags: string[]) => boolean;
   /** Replace the tags on a SPECIFIC node by id (the Kanban drag-to-retag path) — targets that node

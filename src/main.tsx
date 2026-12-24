@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { initLocale } from "./i18n";
+import { ignoreComposingKeys } from "./ime";
 import "./mobile.css";
 
 // The locale is resolved and <html lang>/<html dir> stamped by the `src/i18n` barrel, at import time.
@@ -12,6 +13,7 @@ import "./mobile.css";
 // This call is kept as a belt-and-braces no-op for any entry point that reaches main.tsx without
 // having imported the barrel. It re-resolves to the same value; `initLocale` is idempotent.
 initLocale();
+ignoreComposingKeys();
 
 // StrictMode intentionally omitted: its double-invoked effects re-init the canvas
 // engine instance, which muddies headless screenshots used for verification.

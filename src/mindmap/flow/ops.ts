@@ -104,7 +104,7 @@ export function findNode(doc: MindMapDoc, id: string): MapNode | null {
  *  pure view transform (no model split, no merge-back). */
 export function viewDoc(doc: MindMapDoc, drillId: string | null | undefined): MindMapDoc {
   if (!drillId || drillId === doc.root.id) return doc;
-  const node = findNode(doc, drillId);
+  const node = findAnyNode(doc, drillId);
   if (!node) return doc;
   return {
     ...doc,
@@ -113,6 +113,7 @@ export function viewDoc(doc: MindMapDoc, drillId: string | null | undefined): Mi
     boundaries: [],
     summaries: [],
     floatingTopics: [],
+    shapes: [],
     backdrop: undefined,
   };
 }
@@ -389,6 +390,31 @@ export function indent(doc: MindMapDoc, id: string): OpResult {
   return { doc: next, selectId: loc.node.id };
 }
 
+/** The movable part of a multi-selection: maximal branches only (a selected child travels with its
+ *  selected ancestor), in document order rather than the order they were clicked. */
+function orderedBranches(doc: MindMapDoc, ids: Iterable<string>): string[] {
+  const wanted = new Set(maximalBranchIds(doc, [...ids]));
+  const out: string[] = [];
+  const walk = (n: MapNode) => {
+    if (wanted.has(n.id)) out.push(n.id);
+    for (const c of n.children) walk(c);
+  };
+  walk(doc.root);
+  for (const f of doc.floatingTopics ?? []) walk(f);
+  return out;
+}
+
+/** `indent` over a multi-selection (one undo step). */
+export function indentSelection(doc: MindMapDoc, ids: Iterable<string>): OpResult {
+  return applyAcrossIds(doc, orderedBranches(doc, ids), indent);
+}
+
+/** `outdent` over a multi-selection (one undo step). Each branch lands right after its old parent, so
+ *  taking them last-first keeps the siblings in order. */
+export function outdentSelection(doc: MindMapDoc, ids: Iterable<string>): OpResult {
+  return applyAcrossIds(doc, orderedBranches(doc, ids).reverse(), outdent);
+}
+
 /** Swap `id` with its previous/next sibling (reorder among siblings). No-op at an end. Floating-aware. */
 export function moveSibling(doc: MindMapDoc, id: string, dir: "up" | "down"): OpResult {
   const next = structuredClone(doc);
@@ -563,10 +589,11 @@ export function reparent(
   return { doc: next, selectId: id };
 }
 
-/** Reorder / restructure within the central tree from an outline drag: place `dragId` relative to
+/** Reorder / restructure from an outline or canvas drag: place `dragId` relative to
  *  `targetId` — `before` it, `after` it, or as its last `child`. Guards self-drops + cycles; a no-op
  *  (same doc) when an id is missing, the root is dragged, or the target is the dragged node's own
- *  descendant. The outline only shows the central hierarchy, so both ids live in `doc.root`. */
+ *  descendant. Either id may sit inside a floating topic's subtree; a top-level floating topic is
+ *  positioned freely, so before/after one is a no-op too. */
 export function moveInTree(
   doc: MindMapDoc,
   dragId: string,
@@ -587,12 +614,14 @@ export function moveInTree(
   } else {
     src.remove();
     // Re-locate the target AFTER removal so the sibling index is correct (it may have shifted).
-    const loc = locate(next.root, targetId);
+    const loc = locateSib(next, targetId);
     if (!loc) return { doc };
-    if (!loc.parent) {
+    if (!loc.container) {
       next.root.children.push(src.node); // target is the root — can't be a sibling; nest under it
+    } else if (!loc.parent) {
+      return { doc };
     } else {
-      loc.parent.children.splice(loc.index + (where === "after" ? 1 : 0), 0, src.node);
+      loc.container.splice(loc.index + (where === "after" ? 1 : 0), 0, src.node);
     }
   }
   touch(src.node, opsClock());
@@ -607,7 +636,7 @@ export function moveInTree(
  *     don't double-move it;
  *   • moveInTree's own cycle guard rejects moving a node into its own subtree (e.g. dropping onto a
  *     selected member), so those simply no-op.
- *  `dragId` (the grabbed node) is moved first so its drop intent leads and stays selected. Pure. */
+ *  The moved branches keep their document order; `dragId` (the grabbed node) stays selected. Pure. */
 export function moveSelectionInTree(
   doc: MindMapDoc,
   ids: string[],
@@ -615,26 +644,21 @@ export function moveSelectionInTree(
   targetId: string,
   where: "before" | "after" | "child",
 ): OpResult {
-  const tops = ids.filter(
-    (id) =>
-      id !== doc.root.id &&
-      // Excluded only if nested under another selected node that ITSELF moves — the root never moves,
-      // so being under a selected root doesn't pull a node out of the move set.
-      !ids.some((other) => {
-        if (other === id || other === doc.root.id) return false;
-        const on = findAnyNode(doc, other);
-        return on ? isDescendant(on, id) : false;
-      }),
-  );
-  // Grabbed node first; the rest keep their given order.
-  tops.sort((a, b) => (a === dragId ? -1 : b === dragId ? 1 : 0));
   let next = doc;
-  for (const id of tops) next = moveInTree(next, id, targetId, where).doc;
+  let anchor = targetId;
+  for (const id of orderedBranches(doc, ids)) {
+    const moved = moveInTree(next, id, anchor, where).doc;
+    if (moved === next) continue; // refused (e.g. into its own subtree)
+    next = moved;
+    // Each further branch goes after the previous one, not after the target again (that would reverse
+    // them). "before" and "child" already append in order.
+    if (where === "after") anchor = id;
+  }
   return next === doc ? { doc } : { doc: next, selectId: dragId };
 }
 
 /** Fold a per-node op across `ids` into ONE OpResult (one undo step) — the value-setting bulk edits
- *  (priority / branch colour) over a multi-selection, and keyboard indent/outdent over the selection.
+ *  (priority / branch colour) over a multi-selection, and indentSelection / outdentSelection.
  *  Returns the input doc unchanged when nothing changed. Pure. */
 export function applyAcrossIds(
   doc: MindMapDoc,
@@ -653,6 +677,8 @@ export function setTopic(doc: MindMapDoc, id: string, topic: string): OpResult {
   const next = structuredClone(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
+  // The formatted version is what the canvas draws, so a plain rename must drop the old one.
+  if (node.topic !== topic) node.topicRich = undefined;
   node.topic = topic;
   if (id === next.root.id) next.title = topic || next.title; // only the real root drives the doc title
   touch(node, opsClock());
@@ -1627,6 +1653,7 @@ export function replaceTopics(
       const replaced = n.topic.replace(re(), repl as string);
       if (replaced !== n.topic) {
         n.topic = replaced;
+        n.topicRich = undefined; // the canvas draws this in preference: it would still show the old text
         count += 1;
       }
     }

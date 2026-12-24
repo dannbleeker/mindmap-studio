@@ -611,6 +611,7 @@
   bottom: 0;
   width: 6px;
   cursor: col-resize;
+  touch-action: none;
   z-index: 5;
   background: transparent;
 }
@@ -628,6 +629,7 @@
   bottom: 0;
   width: 6px;
   cursor: col-resize;
+  touch-action: none;
   z-index: 5;
   background: transparent;
 }
@@ -1149,6 +1151,7 @@
   border-radius: 3px;
   opacity: 0.55;
   cursor: ew-resize;
+  touch-action: none;
   z-index: 2;
   box-shadow: 0 1px 3px rgba(40, 30, 16, 0.32);
   transition: opacity var(--ed-dur-fast) var(--ed-ease);

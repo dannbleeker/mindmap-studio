@@ -862,6 +862,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
           onPointerDown={onWrapPointerDown}
           onPointerMove={onWrapPointerMove}
           onPointerUp={onWrapPointerUp}
+          onPointerCancel={onWrapPointerUp}
           onKeyDown={onWrapKeyDown}
           style={{
             position: "absolute",

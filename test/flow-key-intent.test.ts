@@ -278,3 +278,14 @@ describe("keyIntent", () => {
     expect(keyIntent(ev({ key: "ArrowUp" }), st({ selectedId: null }))).toBeNull();
   });
 });
+
+describe("keyIntent on real keyboards", () => {
+  it("sets a priority from the physical digit, since Shift changes the key", () => {
+    const e = ev({ key: "#", code: "Digit3", ctrlKey: true, shiftKey: true });
+    expect(keyIntent(e, st())).toEqual({ kind: "setPriority", id: "n1", level: 3 });
+  });
+
+  it("leaves Space alone: as a typed seed it would blank the topic", () => {
+    expect(keyIntent(ev({ key: " " }), st())).toBeNull();
+  });
+});

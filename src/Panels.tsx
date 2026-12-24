@@ -58,7 +58,7 @@ import type {
   RuleConditionKind,
   SlideRef,
 } from "./model/types";
-import { htmlToNote, renderNote } from "./noteFormat";
+import { htmlToNote, linkUrl, pairedBrackets, renderNote } from "./noteFormat";
 import {
   type Backlink,
   type CrossMapBacklink,
@@ -4098,8 +4098,8 @@ export function NotesPanel({
         placeholder: "https://… or data:image/…",
       })
     )?.trim();
-    if (!url || !/^(https?:\/\/|data:image\/)/i.test(url)) return;
-    appendBlock(`![](${url})`);
+    if (!url || !/^(https?:\/\/|data:image\/)\S+$/i.test(url)) return;
+    appendBlock(`![](${linkUrl(url)})`);
   };
   // Insert an inline link. With text selected, wrap it (createLink → <a>, which htmlToNote serialises
   // to [text](url)); with nothing selected, append the URL as its own markdown link. The selection is
@@ -4118,7 +4118,7 @@ export function NotesPanel({
       })
     )?.trim();
     // The link targets renderNote accepts: any other would come back as literal markdown.
-    if (!url || !/^(https?:\/\/|mailto:|#(node|map)=)[^)\s]+$/i.test(url)) return;
+    if (!url || !/^(https?:\/\/|mailto:|#(node|map)=)\S+$/i.test(url)) return;
     ref.current?.focus();
     if (hasText && range) {
       const s = window.getSelection();
@@ -4127,7 +4127,7 @@ export function NotesPanel({
       createLink(range, url);
       serialize();
     } else {
-      appendBlock(`[${url}](${url})`);
+      appendBlock(`[${pairedBrackets(url)}](${linkUrl(url)})`);
     }
   };
   const insertTable = () =>

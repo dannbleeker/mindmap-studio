@@ -38,9 +38,7 @@ function nodeHtml(node: MapNode): string {
     node.hyperlink && /^(?:https?:|mailto:)/i.test(node.hyperlink.trim())
       ? ` <a class="link" href="${escapeHtml(node.hyperlink.trim())}" target="_blank" rel="noopener noreferrer">↗</a>`
       : "";
-  const note = node.note?.trim()
-    ? `<div class="note">${renderNote(node.note, { remoteImages: "link" })}</div>`
-    : "";
+  const note = node.note?.trim() ? `<div class="note">${renderNote(node.note)}</div>` : "";
   const children = hasKids
     ? `<ul class="children">${node.children.map(nodeHtml).join("")}</ul>`
     : "";
@@ -48,7 +46,7 @@ function nodeHtml(node: MapNode): string {
 }
 
 // The tree as plain JSON for any consumer that wants the data (and so the file is
-// genuinely self-describing). `<` is escaped to < so the serialised string
+// genuinely self-describing). `<` is escaped to \u003c so the serialised string
 // can never close the surrounding <script type="application/json"> early.
 interface TreeNode {
   topic: string;

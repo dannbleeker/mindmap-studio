@@ -28,16 +28,19 @@ const SLOT_OPEN = "\uE000";
 const SLOT_CLOSE = "\uE001";
 const ESCAPED_PIPE = "\uE002";
 
-const IMAGE_URL = String.raw`https?:\/\/[^)\s]+|data:image\/[^)\s]+`;
+// What a URL may hold. Its own parentheses count when they pair up, as in …/wiki/Mind_(map); one that
+// opens and never closes is plain text.
+const URL_REST = String.raw`(?:[^()\s]|\([^()\s]*\)|\((?![^()\s]*\)))+`;
+const IMAGE_URL = String.raw`https?:\/\/${URL_REST}|data:image\/${URL_REST}`;
 // One pass over everything that carries verbatim text or an attribute, leftmost match first:
 //   `code` · ![alt](url) · [label](http(s) or mailto url) · [label](#node=… / #map=…)
 // Only http(s), mailto, data:image and in-app targets match, so no javascript:/other-scheme injection. A link
-// label may hold an image (a linked picture), whose own `]` must not end the label.
+// label may hold bracket pairs ("[1]", or a linked picture's own), which don't end the label.
 const TOKEN = new RegExp(
   [
     "`([^`]+)`",
     String.raw`!\[([^\]]*)\]\((${IMAGE_URL})\)`,
-    String.raw`\[((?:!\[[^\]]*\]\((?:${IMAGE_URL})\)|[^\]])+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+|#(?:node|map)=[^)\s]+)\)`,
+    String.raw`\[((?:\[[^[\]]*\]|[^[\]])+)\]\((https?:\/\/${URL_REST}|mailto:${URL_REST}|#(?:node|map)=${URL_REST})\)`,
   ].join("|"),
   "g",
 );
@@ -45,18 +48,23 @@ const TOKEN = new RegExp(
 // The generated tags are swapped for slots and put back last. Transforming them in place would let a
 // later pattern match *inside* an attribute (a link in an image's alt text used to close the alt="…"
 // and turn the rest of its URL into live attributes), and would mangle `*` / `==` in URLs and code.
-function inlineHtml(s: string, remoteImages: "embed" | "link" | "name"): string {
+function inlineHtml(s: string, inLink = false): string {
   const slots: string[] = [];
   const keep = (html: string) => `${SLOT_OPEN}${slots.push(html) - 1}${SLOT_CLOSE}`;
   return s
     .replace(TOKEN, (_match, code, alt, src, label, href) => {
       if (code !== undefined) return keep(`<code>${code}</code>`);
       if (src !== undefined) {
-        if (remoteImages === "embed" || src.startsWith("data:"))
-          return keep(`<img src="${src}" alt="${alt}" />`);
+        if (src.startsWith("data:")) return keep(`<img src="${src}" alt="${alt}" />`);
+        // A picture on a server is linked, never loaded: the app's content policy blocks it, and an
+        // exported file would call that server each time somebody opens it. The attributes let the
+        // editor write it back as a picture; it can't be typed into, as that text would have no place.
+        const attrs = `data-img="${src}" data-alt="${alt}" contenteditable="false"`;
         const name = `🖼 ${alt || src}`;
-        if (remoteImages === "name") return keep(name);
-        return keep(`<a href="${src}" target="_blank" rel="noopener noreferrer">${name}</a>`);
+        if (inLink) return keep(`<span ${attrs}>${name}</span>`); // a link can't hold another link
+        return keep(
+          `<a href="${src}" ${attrs} target="_blank" rel="noopener noreferrer">${name}</a>`,
+        );
       }
       // An in-app link is marked with a class so the note view can intercept the click and route it
       // through the canvas, not the browser. (`&` in a `#map=X&node=Y` target is `&amp;` after
@@ -64,11 +72,9 @@ function inlineHtml(s: string, remoteImages: "embed" | "link" | "name"): string 
       const attrs = href.startsWith("#")
         ? 'class="mm-inote-link"'
         : 'target="_blank" rel="noopener noreferrer"';
-      // A link can't hold another link, so a remote picture in the label is only named.
-      const inner = inlineHtml(label, remoteImages === "embed" ? "embed" : "name");
-      return keep(`<a href="${href}" ${attrs}>${inner}</a>`);
+      return keep(`<a href="${href}" ${attrs}>${inlineHtml(label, true)}</a>`);
     })
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*\*((?:[^*]|\*[^*]+\*)+)\*\*/g, "<strong>$1</strong>")
     .replace(/~~([^~]+)~~/g, "<del>$1</del>")
     .replace(/==([^=]+)==/g, "<mark>$1</mark>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
@@ -97,14 +103,8 @@ function tableCells(line: string, inline: (s: string) => string): string[] {
     .map((c) => inline(c.trim().replaceAll(ESCAPED_PIPE, "|")));
 }
 
-export interface RenderNoteOptions {
-  /** What an http(s) image becomes. "link" is for files that leave the app: an embedded one would call
-   *  its server each time somebody opens the file. */
-  remoteImages?: "embed" | "link";
-}
-
-export function renderNote(md: string, { remoteImages = "embed" }: RenderNoteOptions = {}): string {
-  const inline = (s: string) => inlineHtml(s, remoteImages);
+export function renderNote(md: string): string {
+  const inline = (s: string) => inlineHtml(s);
   const lines = escapeHtml(md.replace(/[\uE000-\uE002]/g, "")).split(/\r?\n/);
   const out: string[] = [];
   let listType: "ul" | "ol" | null = null;
@@ -124,16 +124,20 @@ export function renderNote(md: string, { remoteImages = "embed" }: RenderNoteOpt
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trimEnd();
     // A ```fenced``` code block: everything until the closing fence is emitted verbatim (already
-    // escaped), with no inline transforms. An unterminated fence runs to the end of the note.
-    if (line.trim().startsWith("```")) {
+    // escaped), with no inline transforms. An unterminated fence runs to the end of the note. A backtick
+    // after the opening ones makes the line inline code, and only a bare fence, as long, closes.
+    const fence = line.match(/^\s*(`{3,})\s*([^\s`]*)[^`]*$/);
+    if (fence) {
       closeList();
       const code: string[] = [];
+      const isClose = (l: string) => /^`+$/.test(l) && l.length >= fence[1].length;
       i++;
-      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+      while (i < lines.length && !isClose(lines[i].trim())) {
         code.push(lines[i]);
         i++;
       }
-      out.push(`<pre><code>${code.join("\n")}</code></pre>`); // outer ++ skips the closing fence
+      const lang = fence[2] ? ` class="language-${fence[2]}"` : "";
+      out.push(`<pre><code${lang}>${code.join("\n")}</code></pre>`); // outer ++ skips the closing fence
       continue;
     }
     // A GitHub-style pipe table: a header row immediately followed by a `---` separator, then any
@@ -198,6 +202,34 @@ function serializeChildren(node: Node): string {
   return s;
 }
 
+/** Apply inline markup to each line of `inner` that has text: markdown's markers don't span lines. */
+function perLine(inner: string, wrap: (line: string) => string): string {
+  return inner
+    .split("\n")
+    .map((line) => (line.trim() ? wrap(line) : line))
+    .join("\n");
+}
+
+const markLines = (inner: string, marker: string) =>
+  perLine(inner, (line) => `${marker}${line}${marker}`);
+
+/** A URL that can stand inside `(…)`: parentheses that don't pair up are percent-encoded. */
+export function linkUrl(url: string): string {
+  if (!/[()]/.test(url.replace(/\([^()\s]*\)/g, ""))) return url;
+  return url.replace(/\(/g, "%28").replace(/\)/g, "%29");
+}
+
+/** A label that can stand inside `[…]`: brackets that don't pair up become parentheses. */
+export function pairedBrackets(label: string): string {
+  if (!/[[\]]/.test(label.replace(/\[[^[\]]*\]/g, ""))) return label;
+  return label.replace(/\[/g, "(").replace(/\]/g, ")");
+}
+
+function imageMarkdown(alt: string | null, src: string | null): string {
+  const text = (alt ?? "").replace(/\[/g, "(").replace(/\]/g, ")");
+  return `![${text}](${linkUrl(src ?? "")})`;
+}
+
 function serializeList(listEl: Element, ordered: boolean): string {
   let s = "";
   let i = 0;
@@ -250,32 +282,41 @@ function serializeNode(node: Node): string {
   if (node.nodeType !== 1) return "";
   const el = node as Element;
   if (el.tagName.toLowerCase() === "img")
-    return `![${el.getAttribute("alt") ?? ""}](${el.getAttribute("src") ?? ""})`;
+    return imageMarkdown(el.getAttribute("alt"), el.getAttribute("src"));
+  if (el.hasAttribute("data-img"))
+    return imageMarkdown(el.getAttribute("data-alt"), el.getAttribute("data-img"));
   if (el.tagName.toLowerCase() === "table") return serializeTable(el);
   // A code block: take the raw text (don't recurse — the inner <code> would become inline `code`).
   if (el.tagName.toLowerCase() === "pre") {
     for (const br of Array.from(el.querySelectorAll("br"))) br.replaceWith("\n"); // textContent skips them
     const text = (el.textContent ?? "").replace(/\n+$/, "");
-    return text.trim() ? `\`\`\`\n${text}\n\`\`\`\n\n` : "";
+    if (!text.trim()) return "";
+    const lang = el.querySelector("code")?.className.match(/^language-(\S+)/)?.[1] ?? "";
+    // Longer than any fence in the code itself, which would otherwise end the block early.
+    const longest = Math.max(2, ...[...text.matchAll(/^\s*(`+)/gm)].map((m) => m[1].length));
+    const fence = "`".repeat(longest + 1);
+    return `${fence}${lang}\n${text}\n${fence}\n\n`;
   }
   const inner = serializeChildren(el);
   switch (el.tagName.toLowerCase()) {
     case "strong":
     case "b":
-      return inner.trim() ? `**${inner}**` : inner;
+      return markLines(inner, "**");
     case "em":
     case "i":
-      return inner.trim() ? `*${inner}*` : inner;
+      return markLines(inner, "*");
     case "del":
     case "s":
     case "strike":
-      return inner.trim() ? `~~${inner}~~` : inner;
+      return markLines(inner, "~~");
     case "mark":
-      return inner.trim() ? `==${inner}==` : inner;
+      return markLines(inner, "==");
     case "code":
-      return inner.trim() ? `\`${inner}\`` : inner;
-    case "a":
-      return `[${inner}](${el.getAttribute("href") ?? ""})`;
+      return markLines(inner, "`");
+    case "a": {
+      const url = linkUrl(el.getAttribute("href") ?? "");
+      return perLine(inner, (line) => `[${pairedBrackets(line)}](${url})`);
+    }
     case "h1":
       return inner.trim() ? `# ${inner}\n\n` : "";
     case "h2":

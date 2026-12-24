@@ -80,12 +80,70 @@ function unwrap(el: HTMLElement): void {
   if (parent.nodeType === 1) (parent as HTMLElement).normalize();
 }
 
-/** Wrap the range's contents in `el`. `extractContents` (not `surroundContents`) so a selection that
- *  crosses element boundaries still works — `surroundContents` throws on those. */
-function wrapRange(range: Range, el: HTMLElement): void {
-  el.appendChild(range.extractContents());
-  range.insertNode(el);
-  selectContents(el);
+/** The covered leaves (text, pictures) as runs that share a line: the same block, list item or cell, with
+ *  no line break between them. Text nodes the range only partly covers are split at its ends. */
+function coveredLines(range: Range): Node[][] {
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  let common = range.commonAncestorContainer;
+  if (common.nodeType === 3 && common.parentNode) common = common.parentNode;
+  if (endContainer.nodeType === 3) (endContainer as Text).splitText(endOffset);
+  let first: Node | null = null;
+  if (startContainer.nodeType === 3 && startOffset > 0)
+    first = (startContainer as Text).splitText(startOffset);
+  const last = first && startContainer === endContainer ? first : endContainer;
+  const covered = document.createRange();
+  if (first) covered.setStart(first, 0);
+  else covered.setStart(startContainer, startOffset);
+  covered.setEnd(last, last.nodeType === 3 ? (last.textContent ?? "").length : endOffset);
+
+  const runs: Node[][] = [];
+  let run: Node[] = [];
+  let line: Node | null = null;
+  const flush = () => {
+    // Not the bare line breaks between the blocks of rendered HTML.
+    if (run.some((n) => n.nodeType !== 3 || /\S/.test(n.textContent ?? ""))) runs.push(run);
+    run = [];
+  };
+  const walker = document.createTreeWalker(common, NodeFilter.SHOW_ALL);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (isLineBreak(n)) flush();
+    if (n.nodeName !== "IMG" && (n.nodeType !== 3 || !n.textContent)) continue;
+    // Not `intersectsNode`, which also counts a text node the range only touches at its edge.
+    const leaf = document.createRange();
+    leaf.selectNodeContents(n);
+    const endsBefore = covered.compareBoundaryPoints(Range.START_TO_END, leaf) <= 0;
+    const startsAfter = covered.compareBoundaryPoints(Range.END_TO_START, leaf) >= 0;
+    if (endsBefore || startsAfter) continue;
+    let block: Node | null = n.parentNode;
+    while (block && block !== common && !isBlockEl(block) && !/^(LI|TD|TH)$/.test(block.nodeName))
+      block = block.parentNode;
+    if (block !== line) flush();
+    line = block;
+    run.push(n);
+  }
+  flush();
+  return runs;
+}
+
+/** Wrap the range's contents in elements from `make`, one for each line it covers: a single one around
+ *  several paragraphs or list items would swallow their boundaries, and markdown can't express it.
+ *  `extractContents` (not `surroundContents`) so a selection that crosses inline elements still works. */
+function wrapRange(range: Range, make: () => HTMLElement): HTMLElement[] {
+  const made = coveredLines(range).map((run) => {
+    const part = document.createRange();
+    part.setStartBefore(run[0]);
+    part.setEndAfter(run[run.length - 1]);
+    const el = make();
+    el.appendChild(part.extractContents());
+    part.insertNode(el);
+    // Extracting the whole of a formatted run leaves its tag behind, empty.
+    for (const side of [el.previousElementSibling, el.nextElementSibling])
+      if (side && /^(B|STRONG|I|EM|U|S|A|MARK|CODE|SPAN)$/.test(side.tagName) && !side.firstChild)
+        side.remove();
+    return el;
+  });
+  if (made.length > 0) selectAcross(made[0], made[made.length - 1]);
+  return made;
 }
 
 /** The text nodes the range actually covers, ignoring whitespace-only ones. The filter matters: in
@@ -125,11 +183,11 @@ export function toggleInline(root: HTMLElement, tag: InlineTag): void {
     for (const el of new Set(wrappers as HTMLElement[])) unwrap(el);
     return;
   }
-  const el = document.createElement(tag);
-  wrapRange(range, el);
+  const made = wrapRange(range, () => document.createElement(tag));
   // Formatting a partly-formatted selection nests the same tag inside the new one. Harmless to render
   // and to serialise, but it would pile up over repeated use — flatten it.
-  for (const nested of Array.from(el.querySelectorAll(tag))) unwrap(nested as HTMLElement);
+  for (const el of made)
+    for (const nested of Array.from(el.querySelectorAll(tag))) unwrap(nested as HTMLElement);
 }
 
 /** Colour the selection, mirroring `execCommand("foreColor", …)`. A `<span style="color:…">` is what
@@ -149,9 +207,11 @@ export function applyColor(root: HTMLElement, color: string): void {
     existing.style.color = color;
     return;
   }
-  const span = document.createElement("span");
-  span.style.color = color;
-  wrapRange(range, span);
+  wrapRange(range, () => {
+    const span = document.createElement("span");
+    span.style.color = color;
+    return span;
+  });
 }
 
 /** Insert plain text at the selection, mirroring `execCommand("insertText", …)` — used by the paste
@@ -174,9 +234,11 @@ export function insertText(root: HTMLElement, text: string): void {
  *  range because the URL prompt drops the live selection. */
 export function createLink(range: Range, url: string): void {
   if (range.collapsed) return;
-  const a = document.createElement("a");
-  a.href = url;
-  wrapRange(range, a);
+  wrapRange(range, () => {
+    const a = document.createElement("a");
+    a.href = url;
+    return a;
+  });
 }
 
 /** Retag the block containing the selection, mirroring `execCommand("formatBlock", …)`.
@@ -227,13 +289,17 @@ export function formatBlock(root: HTMLElement, tag: string): void {
   selectAcross(made[0], made[made.length - 1]);
 }
 
+/** The lines of a code block. */
+function codeLines(pre: HTMLElement): string[] {
+  for (const br of Array.from(pre.querySelectorAll("br"))) br.replaceWith("\n");
+  return (pre.textContent ?? "").replace(/\n+$/, "").split("\n");
+}
+
 /** Move a block's contents to `target` and drop the block. Code leaves its `<pre>` as plain lines: the
  *  inline <code> it holds can't span them. */
 function moveContents(block: HTMLElement, target: HTMLElement): void {
   if (block.tagName === "PRE" && target.tagName !== "PRE") {
-    for (const br of Array.from(block.querySelectorAll("br"))) br.replaceWith("\n");
-    const lines = (block.textContent ?? "").replace(/\n+$/, "").split("\n");
-    for (const [i, line] of lines.entries()) {
+    for (const [i, line] of codeLines(block).entries()) {
       if (i > 0) target.appendChild(document.createElement("br"));
       target.append(line);
     }
@@ -287,6 +353,21 @@ function coveredUnits(root: HTMLElement, range: Range): Node[][] {
   return units;
 }
 
+/** Turn a list item into a plain block where it stands. The items after it go on in a list of their own. */
+function liftItem(li: HTMLElement): HTMLElement {
+  const list = li.parentElement as HTMLElement;
+  const block = document.createElement("div");
+  li.querySelector(':scope > input[type="checkbox"]')?.remove();
+  while (li.firstChild) block.appendChild(li.firstChild);
+  const rest = list.cloneNode(false) as HTMLElement;
+  while (li.nextSibling) rest.appendChild(li.nextSibling);
+  li.remove();
+  list.after(block);
+  if (rest.querySelector("li")) block.after(rest);
+  if (!list.querySelector("li")) list.remove();
+  return block;
+}
+
 /**
  * Toggle the selection between a list and plain blocks, replacing
  * `execCommand("insertUnorderedList" | "insertOrderedList")`.
@@ -301,9 +382,8 @@ function coveredUnits(root: HTMLElement, range: Range): Node[][] {
  * `contentEditable` behaviour rather than something `execCommand` provided — so only the toggle itself
  * ever needed replacing.
  *
- * Known limit: unwrapping a *subset* of a list's items lifts them out above the list rather than
- * splitting it in place, so a partial toggle-off can reorder items. Toggling a whole list off — the
- * ordinary case — is exact.
+ * A selection can span several lists: while any of them is of the other kind they all become this kind,
+ * and only then does the button turn them off. Toggling some of a list's items off splits it around them.
  */
 export function toggleList(root: HTMLElement, ordered: boolean): void {
   const range = rangeWithin(root);
@@ -315,23 +395,21 @@ export function toggleList(root: HTMLElement, ordered: boolean): void {
   const items = covered.map((n) => closestWithin(n, root, (el) => el.tagName === "LI"));
   if (items.every(Boolean)) {
     const lis = [...new Set(items as HTMLElement[])];
-    const list = lis[0].parentElement;
+    const containers = new Set(lis.map((li) => li.parentElement as HTMLElement));
+    const others = [...containers].filter((list) => list.tagName.toLowerCase() !== wanted);
     // Switching kind keeps the items and only retags their container.
-    if (list && root.contains(list) && list.tagName.toLowerCase() !== wanted) {
-      const next = document.createElement(wanted);
-      while (list.firstChild) next.appendChild(list.firstChild);
-      list.parentNode?.replaceChild(next, list);
-      selectContents(next);
+    if (others.length > 0) {
+      for (const list of others) {
+        const next = document.createElement(wanted);
+        while (list.firstChild) next.appendChild(list.firstChild);
+        list.replaceWith(next);
+      }
+      selectAcross(lis[0], lis[lis.length - 1]);
       return;
     }
     // Same kind → toggle off: each item becomes a plain block again.
-    for (const li of lis) {
-      const block = document.createElement("div");
-      while (li.firstChild) block.appendChild(li.firstChild);
-      list?.parentNode?.insertBefore(block, list);
-      li.remove();
-    }
-    if (list && list.childNodes.length === 0) list.remove();
+    const made = lis.map(liftItem);
+    selectAcross(made[0], made[made.length - 1]);
     return;
   }
 
@@ -340,6 +418,15 @@ export function toggleList(root: HTMLElement, ordered: boolean): void {
     const list = document.createElement(wanted);
     root.insertBefore(list, run[0][0]);
     for (const unit of run) {
+      if (unit[0].nodeName === "PRE") {
+        for (const line of codeLines(unit[0] as HTMLElement)) {
+          const li = document.createElement("li");
+          li.append(line);
+          list.appendChild(li);
+        }
+        (unit[0] as HTMLElement).remove();
+        continue;
+      }
       // Without the block wrapper: an <li> wrapping a <div> serialises with a stray blank line, and the
       // markdown subset has no use for it.
       const li = document.createElement("li");

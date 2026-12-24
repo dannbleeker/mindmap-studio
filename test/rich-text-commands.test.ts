@@ -5,7 +5,7 @@
 // markdown the old execCommand output did, since both editors round-trip through htmlToNote. DOM
 // shape is an implementation detail; the markdown is the observable behaviour.
 import { beforeEach, describe, expect, it } from "vitest";
-import { htmlToNote } from "../src/noteFormat";
+import { htmlToNote, renderNote } from "../src/noteFormat";
 import {
   applyColor,
   createLink,
@@ -400,5 +400,75 @@ describe("blocks around structures and empty notes", () => {
     caretAt(1);
     formatBlock(root, "pre");
     expect(Array.from(root.children, (c) => c.tagName)).toEqual(["P", "PRE", "P"]);
+  });
+});
+
+describe("selections across lines", () => {
+  const render = (md: string) => {
+    root.innerHTML = renderNote(md);
+    selectAll();
+  };
+  const note = () => htmlToNote(root.innerHTML);
+
+  it("formats each list item and paragraph on its own", () => {
+    render("one\n\n- three\n- four");
+    toggleInline(root, "b");
+    expect(note()).toBe("**one**\n\n- **three**\n- **four**");
+    toggleInline(root, "b");
+    expect(note()).toBe("one\n\n- three\n- four");
+  });
+
+  it("formats only the covered part of the first and last line", () => {
+    root.innerHTML = "<p>one two</p><p>three four</p>";
+    const [a, b] = Array.from(root.querySelectorAll("p"));
+    const r = document.createRange();
+    r.setStart(a.firstChild as Text, 4);
+    r.setEnd(b.firstChild as Text, 5);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(r);
+    toggleInline(root, "i");
+    expect(note()).toBe("one *two*\n\n*three* four");
+  });
+
+  it("formats each side of a line break", () => {
+    root.innerHTML = "one<br>two";
+    selectAll();
+    toggleInline(root, "s");
+    expect(note()).toBe("~~one~~\n~~two~~");
+  });
+
+  it("links each line", () => {
+    render("- a\n- b");
+    createLink(rangeWithin(root) as Range, "https://x.test/");
+    expect(note()).toBe("- [a](https://x.test/)\n- [b](https://x.test/)");
+  });
+
+  it("turns lists off where they stand, and mixed kinds into one first", () => {
+    render("a\n\n---\n\nb");
+    toggleList(root, false);
+    const listed = note();
+    selectAll();
+    toggleList(root, false);
+    expect(note().split(/\n+/)).toEqual(listed.split(/\n+/).map((l) => l.replace(/^- /, "")));
+
+    render("- a\n\n1. b");
+    toggleList(root, false);
+    expect(note()).toBe("- a\n\n- b");
+    toggleList(root, false);
+    expect(note()).toBe("a\n\nb");
+    expect(root.querySelector("ul,ol")).toBeNull();
+  });
+
+  it("turns one item off without moving it", () => {
+    render("- a\n- b\n- c");
+    selectSubstring("b");
+    toggleList(root, false);
+    expect(note()).toBe("- a\n\nb\n\n- c");
+  });
+
+  it("lists a code block line by line", () => {
+    render("```\na\nb\n```");
+    toggleList(root, false);
+    expect(note()).toBe("- a\n- b");
   });
 });

@@ -119,3 +119,11 @@ describe("matchTagCandidates", () => {
     expect(matchTagCandidates(existing, "", 2)).toHaveLength(2); // cap respected
   });
 });
+
+describe("tagTriggerAt outside English", () => {
+  it("keeps the trigger through accented and non-Latin letters", () => {
+    expect(tagTriggerAt("#år", 3)?.query).toBe("år");
+    expect(tagTriggerAt("x #東京", 5)?.query).toBe("東京");
+    expect(tagTriggerAt("#a.b", 4)).toBeNull();
+  });
+});

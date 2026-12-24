@@ -438,7 +438,6 @@ export function sortChildren(doc: MindMapDoc, id: string, by: SortKey): OpResult
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   const rank = (c: MapNode): number | string => {
-    if (by === "alpha") return c.topic.toLocaleLowerCase();
     if (by === "priority") return c.task?.priority ?? Number.POSITIVE_INFINITY;
     if (by === "due") return c.task?.due ?? "￿"; // undated → after every ISO date
     return c.task?.progress ?? Number.POSITIVE_INFINITY; // no task → last
@@ -446,6 +445,7 @@ export function sortChildren(doc: MindMapDoc, id: string, by: SortKey): OpResult
   node.children = node.children
     .map((c, i) => [c, i] as const)
     .sort((a, b) => {
+      if (by === "alpha") return compareText(a[0].topic, b[0].topic) || a[1] - b[1];
       const ra = rank(a[0]);
       const rb = rank(b[0]);
       if (ra < rb) return -1;
@@ -792,6 +792,28 @@ function reId(node: MapNode): MapNode {
   return cloned;
 }
 
+/** Move a pasted branch's free-canvas positions clear of the ones it was copied from (and of earlier
+ *  pastes), or it would sit exactly on top of the original. */
+function shiftClear(doc: MindMapDoc, branch: MapNode): void {
+  const taken = new Set<string>();
+  const visit = (n: MapNode, f: (n: MapNode) => void) => {
+    f(n);
+    for (const c of n.children) visit(c, f);
+  };
+  for (const tree of [doc.root, ...(doc.floatingTopics ?? [])])
+    visit(tree, (n) => n.pos && taken.add(`${n.pos.x},${n.pos.y}`));
+  let placed: { x: number; y: number } | undefined;
+  visit(branch, (n) => {
+    placed ??= n.pos;
+  });
+  if (!placed) return;
+  let by = 0;
+  while (taken.has(`${placed.x + by},${placed.y + by}`)) by += 24;
+  visit(branch, (n) => {
+    if (n.pos) n.pos = { x: n.pos.x + by, y: n.pos.y + by };
+  });
+}
+
 /** Graft a forest of nodes (e.g. parsed from pasted text) as children of a node; expands it.
  *  The nodes are re-id'd, so the same parsed forest can be pasted repeatedly without id clashes. */
 export function addSubtree(doc: MindMapDoc, parentId: string, nodes: MapNode[]): OpResult {
@@ -800,6 +822,7 @@ export function addSubtree(doc: MindMapDoc, parentId: string, nodes: MapNode[]):
   const parent = findAnyNode(next, parentId);
   if (!parent) return { doc };
   const grafted = nodes.map(reId);
+  for (const branch of grafted) shiftClear(next, branch);
   parent.children.push(...grafted);
   parent.collapsed = false;
   return { doc: next, selectId: grafted[0]?.id };
@@ -860,6 +883,7 @@ export function subtreeExportDoc(doc: MindMapDoc, id: string): MindMapDoc | null
 export function pasteBranch(doc: MindMapDoc, parentId: string | null, node: MapNode): OpResult {
   const next = structuredClone(doc);
   const fresh = reId(node);
+  shiftClear(next, fresh);
   if (parentId) {
     const parent = findAnyNode(next, parentId);
     if (parent) {

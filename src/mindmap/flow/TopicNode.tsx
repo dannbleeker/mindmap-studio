@@ -111,10 +111,6 @@ function markRelateHintSeen() {
 
 // Plain-text caret offset within a contentEditable (how many characters precede the caret). Used to
 // locate the `[[`/`@` link-autocomplete trigger. Returns the end of the text when there's no selection.
-function menuState(el: HTMLElement): string {
-  return `${caretOffset(el)}:${el.textContent ?? ""}`;
-}
-
 function caretOffset(el: HTMLElement): number {
   const sel = typeof window !== "undefined" ? window.getSelection() : null;
   const end = el.textContent?.length ?? 0;
@@ -127,6 +123,11 @@ function caretOffset(el: HTMLElement): number {
   pre.selectNodeContents(el);
   pre.setEnd(range.endContainer, range.endOffset);
   return pre.toString().length;
+}
+
+// What an open autocomplete / slash menu was built from: when it changes, the menu is out of date.
+function menuState(el: HTMLElement): string {
+  return `${caretOffset(el)}:${el.textContent ?? ""}`;
 }
 
 // Place the caret at a plain-text offset in a contentEditable whose content was just reset to one text

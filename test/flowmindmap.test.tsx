@@ -1591,3 +1591,46 @@ describe("FlowMindMap selection and menus", () => {
     expect(JSON.stringify(last)).toContain('"s1"');
   });
 });
+
+describe("FlowMindMap selection, undo and seeding", () => {
+  const editable = (container: HTMLElement): HTMLElement => {
+    const el = container.querySelector<HTMLElement>('[contenteditable="true"]');
+    if (!el) throw new Error("no contenteditable in edit mode");
+    return el;
+  };
+
+  it("lets go of a selected relationship when a topic's note is opened", () => {
+    const doc = baseDoc();
+    doc.root.children[0].note = "n";
+    doc.links = [{ id: "l1", from: "a", to: "b" }];
+    const onSelectEdge = vi.fn();
+    const { container } = mount(doc, { onSelectEdge, onOpenNote: vi.fn() });
+    run(() => fireEvent.click(container.querySelector(".react-flow__edge-interaction") as Element));
+    expect(onSelectEdge).toHaveBeenLastCalledWith(expect.objectContaining({ id: "l1" }));
+    run(() => fireEvent.click(screen.getByTitle("Show note")));
+    expect(onSelectEdge).toHaveBeenLastCalledWith(null);
+  });
+
+  it("keeps a rename as its own undo step when the topic Enter added is dropped", () => {
+    const { container, h, onChange } = mount();
+    const last = () => onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    run(() => h.focusNode("a"));
+    run(() => fireEvent.keyDown(document, { key: "F2" }));
+    editable(container).textContent = "Renamed";
+    run(() => fireEvent.keyDown(editable(container), { key: "Enter" })); // commit + add a sibling
+    expect(last().root.children).toHaveLength(3);
+    run(() => fireEvent.keyDown(editable(container), { key: "Escape" })); // left empty: dropped
+    expect(last().root.children.map((c) => c.topic)).toEqual(["Renamed", "Beta"]);
+    run(() => h.undo());
+    expect(last().root.children.map((c) => c.topic)).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("seeds the whole map when free canvas is switched on while drilled into a branch", () => {
+    const { h, onChange } = mount(baseDoc(), { drillId: "a" });
+    run(() => h.setFreeform(true));
+    const doc = onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    const pos = ["root", "a", "a1", "b"].map((id) => findAnyNode(doc, id)?.pos);
+    expect(pos.every(Boolean)).toBe(true);
+    expect(new Set(pos.map((p) => `${p?.x},${p?.y}`)).size).toBe(4);
+  });
+});

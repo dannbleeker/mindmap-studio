@@ -147,6 +147,7 @@ function computeLayoutComposite(
         data: {
           ...n.data,
           depth: n.data.depth - baseDepth,
+          floating: false, // here it's the root of its own map, not a topic to put below one
           ...(n.id === orNode.id ? { isRoot: true, layout: undefined } : {}),
         },
       }));
@@ -493,7 +494,15 @@ function layoutFreeform(ctx: Ctx): void {
   const { nodes, branchChildren, size, positions } = ctx;
   const parentOf = new Map<string, string>();
   for (const [p, kids] of branchChildren) for (const k of kids) parentOf.set(k, p);
-  const placedKids = new Map<string, number>();
+  // Rows taken under each parent. A child takes as many as its own unplaced branch needs.
+  const rowsUsed = new Map<string, number>();
+  const rowsOf = (id: string): number =>
+    Math.max(
+      1,
+      (branchChildren.get(id) ?? [])
+        .filter((k) => !ctx.byId.get(k)?.data.pos)
+        .reduce((sum, k) => sum + rowsOf(k), 0),
+    );
   let cascade = 0;
   for (const n of nodes) {
     const p = n.data.pos;
@@ -504,8 +513,8 @@ function layoutFreeform(ctx: Ctx): void {
     const parent = parentOf.get(n.id);
     const pp = parent ? positions.get(parent) : undefined;
     if (parent && pp) {
-      const k = placedKids.get(parent) ?? 0;
-      placedKids.set(parent, k + 1);
+      const k = rowsUsed.get(parent) ?? 0;
+      rowsUsed.set(parent, k + rowsOf(n.id));
       positions.set(n.id, { x: pp.x + size(parent).width + 48, y: pp.y + k * 56 });
     } else {
       positions.set(n.id, { x: cascade * 60, y: cascade * 60 });

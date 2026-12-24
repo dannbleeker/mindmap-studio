@@ -1204,3 +1204,38 @@ describe("buildFlowSvg — remote pictures", () => {
     expect(buildFlowSvg(map, rects, ["#123456"], {})).not.toContain("tracker.example");
   });
 });
+
+describe("export bounds", () => {
+  const boundsOf = (svg: string) => {
+    const [x, y, w, h] = (/viewBox="([^"]+)"/.exec(svg)?.[1] ?? "").split(" ").map(Number);
+    return { x, y, right: x + w, bottom: y + h };
+  };
+
+  it("makes room for a summary's label and a relationship's bow", () => {
+    const wide: MindMapDoc = {
+      ...doc,
+      links: [{ id: "l1", from: "r", to: "a", label: "far away", curve: -900 }],
+      boundaries: undefined,
+      summaries: [{ id: "s1", nodeIds: ["b"], label: "A summary with quite a long label on it" }],
+    };
+    const svg = buildFlowSvg(wide, rects, [], {});
+    const view = boundsOf(svg);
+    const labels = [...svg.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)"/g)];
+    expect(labels.length).toBeGreaterThan(1);
+    for (const [, x, y, w] of labels) {
+      expect(Number(x)).toBeGreaterThanOrEqual(view.x);
+      expect(Number(y)).toBeGreaterThanOrEqual(view.y);
+      expect(Number(x) + Number(w)).toBeLessThanOrEqual(view.right);
+    }
+  });
+
+  it("puts a relationship's label on its curve", () => {
+    const svg = buildFlowSvg(doc, rects, [], {});
+    const c = rects.get("c") as NodeRect;
+    const a = rects.get("a") as NodeRect;
+    const box = (r: NodeRect) => ({ ...r, cx: r.x + r.w / 2, cy: r.y + r.h / 2 });
+    const p = floatingPoints(box(a), box(c));
+    const { labelX } = crosslinkBezier(p.sx, p.sy, p.tx, p.ty);
+    expect(svg).toMatch(new RegExp(`<text x="${Math.round(labelX * 100) / 100}"[^>]*>depends on`));
+  });
+});

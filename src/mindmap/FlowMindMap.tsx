@@ -772,6 +772,7 @@ function FlowInner({
       }
       if (result.selectId !== undefined) {
         selectOnly(result.selectId);
+        if (result.selectId) clearOtherSelections(); // or Delete would still act on that object
         fireSelect(result.selectId);
         if (edit) {
           setEditSeed(null); // a new node seeds with its (empty) topic, not a leftover typed char
@@ -780,8 +781,28 @@ function FlowInner({
         }
       }
     },
-    [sync, fireSelect, selectOnly, reportHistory],
+    [sync, fireSelect, selectOnly, clearOtherSelections, reportHistory],
   );
+  // Where every topic sits, to seed free-canvas mode from. Drilled in, the canvas holds one branch laid
+  // out as if it were the map, so the whole map is laid out afresh instead.
+  const wholeMapPositions = useCallback(() => {
+    const live = getNodes();
+    const full = docRef.current;
+    const nodes =
+      drillIdRef.current && !full.meta?.freeform
+        ? buildFlowState({
+            doc: full,
+            palette: paletteRef.current,
+            numbered: numberedRef.current,
+            kind: directionRef.current,
+            measured: live,
+            selectedIds: new Set<string>(),
+            selectedEdgeId: null,
+            litIds: null,
+          }).nodes
+        : live;
+    return new Map(nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y }]));
+  }, [getNodes]);
   // Set / clear a main branch's pinned side. Back to Auto forgets where it was last drawn, so it is
   // balanced against the others rather than staying where the pin held it.
   const applySide = useCallback(
@@ -1144,10 +1165,11 @@ function FlowInner({
         if (changed(n, rich, plain)) apply(setTopicRich(docRef.current, id, rich, plain));
       },
       commitAndAdd: (id: string, html: string, what: "sibling" | "child") => {
-        let d = docRef.current;
-        const n = findAnyNode(d, id);
         const { rich, plain } = parse(html);
-        if (changed(n, rich, plain)) d = setTopicRich(d, id, rich, plain).doc;
+        // A step of its own: a new topic left empty is dropped together with its undo step.
+        if (changed(findAnyNode(docRef.current, id), rich, plain))
+          apply(setTopicRich(docRef.current, id, rich, plain));
+        const d = docRef.current;
         apply(what === "child" ? addChild(d, id) : addSibling(d, id), true);
       },
       toggleCollapse: (id: string) => apply(toggleCollapse(docRef.current, id), false, true),
@@ -1199,6 +1221,7 @@ function FlowInner({
       // Click the node's 📝 indicator → select it and ask the app to open the Notes tab.
       openNote: (id: string) => {
         selectOnly(id);
+        clearOtherSelections();
         fireSelect(id);
         onOpenNoteRef.current?.();
       },
@@ -1242,6 +1265,7 @@ function FlowInner({
           case "note":
             // No doc mutation — just select the node and open the inspector's Notes tab.
             selectOnly(id);
+            clearOtherSelections();
             fireSelect(id);
             onOpenNoteRef.current?.();
             return;
@@ -1296,6 +1320,7 @@ function FlowInner({
       spellcheck,
     };
   }, [
+    clearOtherSelections,
     editingId,
     editSeed,
     startEdit,
@@ -1754,6 +1779,8 @@ function FlowInner({
           break;
         }
         case "copyBranch": {
+          // Text selected on the page (in a panel, say) is what Ctrl/⌘+C means then.
+          if (window.getSelection()?.isCollapsed === false) return;
           // Multi-select copies every selected branch (minus any nested inside another); a single
           // selection copies just the anchor. Both land in the cross-map clipboard for paste.
           const sel = selectedIdsRef.current;
@@ -2093,17 +2120,14 @@ function FlowInner({
       setFreeform: (on) => {
         if (on) {
           // Seed each node's pos from where it currently sits, so the switch is seamless.
-          const positions = new Map<string, { x: number; y: number }>();
-          for (const n of getNodes()) positions.set(n.id, { x: n.position.x, y: n.position.y });
-          apply(setFreeform(docRef.current, true, positions));
+          apply(setFreeform(docRef.current, true, wholeMapPositions()));
         } else {
           apply(setFreeform(docRef.current, false));
         }
       },
       setBackdrop: (kind) => {
         // Add the frame and switch to free-canvas mode so topics drag into its regions (one undo).
-        const positions = new Map<string, { x: number; y: number }>();
-        for (const n of getNodes()) positions.set(n.id, { x: n.position.x, y: n.position.y });
+        const positions = wholeMapPositions();
         const withBackdrop = setBackdrop(docRef.current, kind).doc;
         apply({ doc: setFreeform(withBackdrop, true, positions).doc });
       },
@@ -2117,8 +2141,7 @@ function FlowInner({
         const centre = rect
           ? screenToFlowPosition({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
           : { x: 0, y: 0 };
-        const positions = new Map<string, { x: number; y: number }>();
-        for (const n of getNodes()) positions.set(n.id, { x: n.position.x, y: n.position.y });
+        const positions = wholeMapPositions();
         const res = addShape(docRef.current, kind, centre);
         apply({ doc: setFreeform(res.doc, true, positions).doc });
         if (res.selectId) selectShape(res.selectId);
@@ -2331,6 +2354,7 @@ function FlowInner({
     }),
     [
       fitView,
+      wholeMapPositions,
       applySide,
       flowStore,
       sync,
@@ -2902,14 +2926,7 @@ function FlowInner({
                   [t("canvas.menu.addChild"), () => apply(addChild(docRef.current, id), true)],
                   [t("canvas.menu.addSibling"), () => apply(addSibling(docRef.current, id), true)],
                   [t("common.rename"), () => startEdit(id)],
-                  [
-                    t("canvas.menu.addNote"),
-                    () => {
-                      selectOnly(id);
-                      fireSelect(id);
-                      onOpenNoteRef.current?.();
-                    },
-                  ],
+                  [t("canvas.menu.addNote"), () => editingApi.openNote(id)],
                   [t("canvas.menu.linkTo"), () => setLinkingFrom(id)],
                   [t("canvas.menu.addCallout"), () => apply(addCallout(docRef.current, id))],
                   [t("canvas.menu.groupInBoundary"), () => apply(groupBranch(docRef.current, id))],

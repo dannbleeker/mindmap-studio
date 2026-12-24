@@ -228,41 +228,57 @@ function emitBoundaries(doc: MindMapDoc, rects: Map<string, NodeRect>): string[]
   return out;
 }
 
-/** SVG for every summary bracket (a "[" / "]" spine + label beside a node subtree), sized to its
- *  members' rects and sided relative to the root — the same resolver the canvas uses (canvas == export). */
-function emitSummaries(doc: MindMapDoc, rects: Map<string, NodeRect>): string[] {
-  const out: string[] = [];
+interface SummaryBox {
+  color?: string;
+  label: string;
+  onLeft: boolean;
+  spineX: number;
+  y0: number;
+  y1: number;
+  /** The label's box: its left edge and width. */
+  lx: number;
+  lw: number;
+}
+
+/** Where each summary's bracket and label go: right of its topics, or left when they are left of the root. */
+function summaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>): SummaryBox[] {
+  const out: SummaryBox[] = [];
   const rootRect = rects.get(doc.root.id);
   const rootCenterX = rootRect ? rootRect.x + rootRect.w / 2 : 0;
   for (const s of doc.summaries ?? []) {
-    let sx = Number.POSITIVE_INFINITY;
-    let sy = Number.POSITIVE_INFINITY;
-    let sX = Number.NEGATIVE_INFINITY;
-    let sY = Number.NEGATIVE_INFINITY;
-    let found = 0;
-    for (const id of s.nodeIds) {
-      const r = rects.get(id);
-      if (!r) continue;
-      sx = Math.min(sx, r.x);
-      sy = Math.min(sy, r.y);
-      sX = Math.max(sX, r.x + r.w);
-      sY = Math.max(sY, r.y + r.h);
-      found += 1;
-    }
-    if (found === 0) continue;
+    const covered = s.nodeIds.map((id) => rects.get(id)).filter((r): r is NodeRect => !!r);
+    if (covered.length === 0) continue;
+    const sx = Math.min(...covered.map((r) => r.x));
+    const sX = Math.max(...covered.map((r) => r.x + r.w));
     const onLeft = (sx + sX) / 2 < rootCenterX;
-    const y0 = sy - SUMMARY_PAD;
-    const y1 = sY + SUMMARY_PAD;
     const spineX = onLeft ? sx - SUMMARY_GAP : sX + SUMMARY_GAP;
+    const label = summaryLabel(s.label);
+    const lw = widthUnits(label) * 7 + 12;
+    out.push({
+      color: s.color,
+      label,
+      onLeft,
+      spineX,
+      y0: Math.min(...covered.map((r) => r.y)) - SUMMARY_PAD,
+      y1: Math.max(...covered.map((r) => r.y + r.h)) + SUMMARY_PAD,
+      lx: onLeft ? spineX - 6 - lw : spineX + 6,
+      lw,
+    });
+  }
+  return out;
+}
+
+/** SVG for every summary bracket (a "[" / "]" spine + label beside a node subtree), sized to its
+ *  members' rects and sided relative to the root — the same resolver the canvas uses (canvas == export). */
+function emitSummaries(summaries: SummaryBox[]): string[] {
+  const out: string[] = [];
+  for (const { color, label, onLeft, spineX, y0, y1, lx, lw } of summaries) {
     const capX = onLeft ? spineX + SUMMARY_BRACKET_W : spineX - SUMMARY_BRACKET_W;
-    const ss = resolveSummaryStyle(s.color);
+    const ss = resolveSummaryStyle(color);
     out.push(
       `<path d="M ${r2(capX)} ${r2(y0)} L ${r2(spineX)} ${r2(y0)} L ${r2(spineX)} ${r2(y1)} L ${r2(capX)} ${r2(y1)}" fill="none" stroke="${esc(ss.stroke)}" stroke-width="2"/>`,
     );
-    const label = summaryLabel(s.label);
     const midY = (y0 + y1) / 2;
-    const lw = widthUnits(label) * 7 + 12;
-    const lx = onLeft ? spineX - 6 - lw : spineX + 6;
     out.push(
       `<rect x="${r2(lx)}" y="${r2(midY - 10)}" width="${r2(lw)}" height="20" rx="8" fill="${esc(ss.labelBg)}" stroke="${esc(ss.labelBorder)}"/>`,
       `<text x="${r2(lx + 6)}" y="${r2(midY + 4)}" font-family="sans-serif" font-size="12" font-weight="600" fill="${esc(ss.labelColor)}">${esc(label)}</text>`,
@@ -329,6 +345,9 @@ function emitCallouts(callouts: CalloutBox[]): string[] {
   return out;
 }
 
+/** The width of a relationship label's backing. */
+const linkLabelWidth = (label: string) => widthUnits(label) * 6.6 + 8;
+
 export function buildFlowSvg(
   doc: MindMapDoc,
   rects: Map<string, NodeRect>,
@@ -342,6 +361,7 @@ export function buildFlowSvg(
 ): string {
   const { nodes, edges } = project(doc, palette, numbered, kind);
   const callouts = collectCallouts(doc, rects);
+  const summaries = summaryBoxes(doc, rects);
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
   const nodeBg = cssVar["--bgcolor"] ?? "#ffffff";
   const color = cssVar["--color"] ?? "#2c2c2a";
@@ -349,7 +369,8 @@ export function buildFlowSvg(
   const rootColor = cssVar["--root-color"] ?? "#ffffff";
   const pageBg = doc.meta?.background || cssVar["--main-bgcolor"] || "#ffffff";
 
-  // Overall bounds (nodes + boundaries + callouts), padded.
+  // Overall bounds (nodes, callouts, summaries, relationships, shapes), padded. Boundaries stay within
+  // the padding.
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -365,6 +386,25 @@ export function buildFlowSvg(
     minY = Math.min(minY, c.y);
     maxX = Math.max(maxX, c.x + c.w);
     maxY = Math.max(maxY, c.y + c.h);
+  }
+  for (const s of summaries) {
+    minX = Math.min(minX, s.lx);
+    minY = Math.min(minY, s.y0);
+    maxX = Math.max(maxX, s.lx + s.lw);
+    maxY = Math.max(maxY, s.y1);
+  }
+  // A relationship can bow well clear of the topics: its label sits at the furthest point.
+  for (const e of edges) {
+    const sr = rects.get(e.source);
+    const tr = rects.get(e.target);
+    if (!e.data?.crosslink || !sr || !tr) continue;
+    const { sx, sy, tx, ty } = floatingPoints(boxOf(sr), boxOf(tr));
+    const { labelX, labelY } = crosslinkBezier(sx, sy, tx, ty, e.data.curve);
+    const half = typeof e.label === "string" ? linkLabelWidth(e.label) / 2 : 0;
+    minX = Math.min(minX, labelX - half);
+    minY = Math.min(minY, labelY);
+    maxX = Math.max(maxX, labelX + half);
+    maxY = Math.max(maxY, labelY);
   }
   if (bd && bd.shapes.length > 0) {
     minX = Math.min(minX, bd.bbox.x);
@@ -400,7 +440,7 @@ export function buildFlowSvg(
   // Boundaries (behind everything), then summary brackets — extracted emitters; the same geometry +
   // resolvers the canvas overlays use, so the bytes are identical (canvas == export).
   parts.push(...emitBoundaries(doc, rects));
-  parts.push(...emitSummaries(doc, rects));
+  parts.push(...emitSummaries(summaries));
 
   // Line-jumps: when on, every relationship line is drawn as its chord with semicircular hops cut
   // in at crossings — from the shared helper the canvas edge also uses (canvas == export). Build all
@@ -462,9 +502,8 @@ export function buildFlowSvg(
       // Hopped chord when line-jumps is on; otherwise the gentle S-bezier from the SAME helper the
       // canvas edge uses, so the relationship bows identically on screen and here (canvas == export).
       const self = lineJumps ? hopSegments.find((seg) => seg.id === e.id) : undefined;
-      const linePath = self
-        ? hopPath(self, hopSegments)
-        : crosslinkBezier(sx, sy, tx, ty, e.data?.curve).path;
+      const { path: bezier, labelX, labelY } = crosslinkBezier(sx, sy, tx, ty, e.data?.curve);
+      const linePath = self ? hopPath(self, hopSegments) : bezier;
       const dashAttr = dasharray ? ` stroke-dasharray="${dasharray}"` : "";
       parts.push(
         `<path d="${linePath}" fill="none" stroke="${esc(clColor)}" stroke-width="${clWidth}"${dashAttr}/>`,
@@ -478,8 +517,11 @@ export function buildFlowSvg(
         parts.push(`<path d="${arrowHeadPath(sx, sy, tx, ty, headSize)}" fill="${esc(clColor)}"/>`);
       const label = typeof e.label === "string" ? e.label : "";
       if (label) {
+        // Centred on the curve, on the same backing as the canvas edge's label.
+        const w = linkLabelWidth(label);
         parts.push(
-          `<text x="${r2((sx + tx) / 2)}" y="${r2((sy + ty) / 2 - 4)}" text-anchor="middle" font-family="sans-serif" font-size="12" fill="${esc(clColor)}">${esc(label)}</text>`,
+          `<rect x="${r2(labelX - w / 2)}" y="${r2(labelY - 9)}" width="${r2(w)}" height="18" rx="4" fill="${esc(nodeBg)}"/>`,
+          `<text x="${r2(labelX)}" y="${r2(labelY + 4)}" text-anchor="middle" font-family="sans-serif" font-size="12" fill="${esc(clColor)}">${esc(label)}</text>`,
         );
       }
     } else if (!braces) {

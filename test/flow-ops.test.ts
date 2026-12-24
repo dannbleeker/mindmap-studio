@@ -2244,3 +2244,57 @@ describe("a plain rename drops the old rich text", () => {
     expect(replaceTopics(rich(), "old", "new").doc.root.topicRich).toBeUndefined();
   });
 });
+
+describe("pasting into a free canvas", () => {
+  const free: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "R",
+    root: {
+      id: "r",
+      topic: "R",
+      pos: { x: 0, y: 0 },
+      children: [
+        {
+          id: "a",
+          topic: "A",
+          pos: { x: 100, y: 50 },
+          children: [{ id: "a1", topic: "A1", pos: { x: 200, y: 50 }, children: [] }],
+        },
+      ],
+    },
+  };
+
+  it("puts each copy clear of the original and of earlier copies, keeping its shape", () => {
+    const branch = free.root.children[0];
+    const once = pasteBranch(free, "r", branch).doc;
+    const twice = pasteBranch(once, null, branch).doc;
+    expect(once.root.children[1].pos).toEqual({ x: 124, y: 74 });
+    expect(once.root.children[1].children[0].pos).toEqual({ x: 224, y: 74 });
+    expect(twice.floatingTopics?.[0].pos).toEqual({ x: 148, y: 98 });
+    expect(addSubtree(free, "r", [branch]).doc.root.children[1].pos).toEqual({ x: 124, y: 74 });
+  });
+});
+
+describe("sortChildren by name", () => {
+  it("uses the same order as every other list: accents and numbers", () => {
+    const topics = ["zebra", "Émile", "item 10", "item 2", "eve"];
+    const d: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        children: topics.map((topic, i) => ({ id: `c${i}`, topic, children: [] })),
+      },
+    };
+    expect(sortChildren(d, "r", "alpha").doc.root.children.map((c) => c.topic)).toEqual([
+      "Émile",
+      "eve",
+      "item 2",
+      "item 10",
+      "zebra",
+    ]);
+  });
+});

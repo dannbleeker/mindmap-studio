@@ -98,7 +98,7 @@ export function tagTriggerAt(text: string, caret: number): TagTrigger | null {
   const prev = hashPos === 0 ? "" : before[hashPos - 1];
   if (!(hashPos === 0 || /\s/.test(prev))) return null; // `#` must start a word (not mid-word like a1#b)
   const seg = before.slice(hashPos + 1);
-  if (!/^[\w-]*$/.test(seg)) return null; // only tag chars between the `#` and the caret
+  if (!/^[\p{L}\p{M}\p{N}_-]*$/u.test(seg)) return null; // only tag chars between the `#` and the caret
   return { query: seg, start: hashPos, end: before.length };
 }
 

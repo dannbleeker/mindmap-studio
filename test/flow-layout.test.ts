@@ -417,3 +417,47 @@ describe("flow layout (band reservation → no box overlaps)", () => {
     expect(firstOverlap(rectsFor("right"))).toBeNull();
   });
 });
+
+describe("free canvas fallback positions", () => {
+  it("leaves room for the branches of new topics", () => {
+    const leaf = (id: string) => ({ id, topic: id, children: [] });
+    const { nodes, edges } = project({
+      ...doc,
+      root: {
+        id: "r",
+        topic: "R",
+        pos: { x: 0, y: 0 },
+        children: [
+          { ...leaf("a"), children: [leaf("a1"), leaf("a2"), leaf("a3")] },
+          { ...leaf("b"), children: [leaf("b1")] },
+        ],
+      },
+    });
+    const pos = computeLayout(nodes, edges, size, "freeform");
+    const spots = [...pos.values()].map((p) => `${p.x},${p.y}`);
+    expect(new Set(spots).size).toBe(spots.length);
+    expect(pos.get("b1")?.y).toBeGreaterThan(pos.get("a3")?.y ?? Number.NaN);
+  });
+});
+
+describe("a branch layout on a floating topic", () => {
+  it("lays the branch out in its own kind", () => {
+    const { nodes, edges } = project({
+      ...doc,
+      floatingTopics: [
+        {
+          id: "f",
+          topic: "F",
+          layout: "org-down",
+          children: [
+            { id: "f1", topic: "F1", children: [] },
+            { id: "f2", topic: "F2", children: [] },
+          ],
+        },
+      ],
+    });
+    const pos = computeLayout(nodes, edges, size);
+    expect(pos.get("f1")?.y).toBe(pos.get("f2")?.y);
+    expect(pos.get("f1")?.y).toBeGreaterThan(pos.get("f")?.y ?? Number.NaN);
+  });
+});

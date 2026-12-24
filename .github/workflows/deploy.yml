@@ -25,6 +25,9 @@ jobs:
     # On a workflow_run trigger, only deploy if the rebuild/stats run actually succeeded.
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read # configure-pages reads the site's settings
     steps:
       # Always deploy main's tip. A workflow_run trigger hands us the *triggering* commit, which
       # predates the bot's artifact commit, so pin the ref to main to publish the freshest binaries.

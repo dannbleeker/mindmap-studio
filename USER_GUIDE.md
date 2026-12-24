@@ -172,8 +172,8 @@ attachments, links) stay single-topic — select one topic to edit those. If the
 disagree on a field (progress, dates or priority), its control
 shows blank and is tagged **Mixed** — so a bulk edit never silently overwrites them all with one
 topic's value; set the control to apply a single value to the whole selection. A plain click clears
-the multi-selection. *(Because the canvas now box-selects on a
-left-drag, pan with the middle or right mouse button; scroll still zooms.)*
+the multi-selection. To box-select, hold **Shift** and drag
+over an empty part of the canvas (a plain drag pans it).
 
 **Map properties.** With nothing selected, the panel shows the **Map** — rename the map inline and
 set its **theme**, **layout**, **background colour / image**, **accent colour**, and **line-jumps**
@@ -474,7 +474,7 @@ combined, and combine as AND):
 | Operator | Matches |
 |---|---|
 | `tag:q3` | topics carrying that tag |
-| `marker:flag-red` (or `icon:`) | topics carrying that marker |
+| `marker:flag` (or `icon:`) | topics carrying that marker |
 | `priority:1` (or `p:1`) | task priority exactly that level (1–9) |
 | `due:dated` / `due:overdue` / `due:soon` | has any date / past due / due within ~7 days |
 | `has:note` / `has:attachment` / `has:link` / `has:task` / `has:image` | topic carries that field |
@@ -575,14 +575,12 @@ the quickest way to step a big map between an overview and full detail (MindMana
 
 ### Minimap & zoom
 
-A **minimap** in the bottom-right corner shows a shrunk overview of the whole map with a
-rectangle marking the part you're viewing. **Click or drag** inside it to pan the main canvas
-there. Below it, the zoom controls — **−**, a live **percentage**, **+**, and **⤢ fit** — give
-precise, stepped zoom (the mouse wheel zooms too). Handy for orienting on a large map and for
-lining one up before a screenshot or screen-share. When the overview is in the way, the
-**Minimap ▾** button collapses it (click **Minimap ▴** to bring it back); the choice is remembered.
+A **minimap** in the bottom-right corner shows a shrunk overview of the whole map with a rectangle
+marking the part you're viewing. **Click or drag** inside it to pan the main canvas there. It is off
+until you turn it on from the zoom menu: click the live **percentage** in the status bar, which also
+offers stepped zoom, 100% and fit (the mouse wheel zooms too). Your choice is remembered.
 A slim **status bar** along the bottom shows the topic count, how many topics are selected (click
-it to zoom to the selection), and the live zoom % (click it to reset to 100%) — plus a
+it to zoom to the selection), and the live zoom % (click it for the zoom menu) — plus a
 **Map / Outline / Board** switcher that flips between the three views of the same map in one click.
 Very large maps stay fluid automatically: above ~500 topics the canvas **virtualises**, rendering
 only what's on screen — no toggle, nothing to configure.
@@ -691,9 +689,10 @@ backdrop you see on the canvas. The second **✕** removes the image.
 ## Relationships, boundaries & callouts
 
 - **Relationships** — draw a labelled, **directional** arrow between two nodes: right-click the first
-  node → **Link to…**, then click the target (you'll be prompted for an optional label). You can also
+  node → **Link to…**, then click the target. The line's label opens for typing right on the canvas; press
+  **Enter** to leave it empty. You can also
   **drag the small round grip** on a topic's right edge (it appears on hover) straight onto another
-  topic — same result, same optional-label prompt — or press **Ctrl/⌘ + Shift + L** to start the link
+  topic (same result) or press **Ctrl/⌘ + Shift + L** to start the link
   from the keyboard (also in ⌘K as *Start a relationship from selected topic*). On a left-growing
   branch the grip mirrors to the topic's **left (outward) edge**, alongside the add-child ＋.
   **Click a relationship to select it** and the inspector becomes a connector editor — a
@@ -979,7 +978,7 @@ live map. Needs at least two saved versions.
 ### Backup & restore
 
 **⬇ Backup** saves your entire library — every map — into a single `mindmap-library.json`.
-To restore, just **Open** that file: all the maps come back. Great for moving your whole
+To restore, just **Open** or **Import** that file: all the maps come back. Great for moving your whole
 library to another machine or keeping a safe copy.
 
 ---

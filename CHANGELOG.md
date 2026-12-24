@@ -34,6 +34,25 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   longer clears redo; an interrupted touch drag no longer sticks.
 - Notes: a heading applies to the selected line instead of the whole note, a list no longer swallows a
   table, and additional web links open when clicked. A "Has relationship" rule keeps its type.
+- Leaving history playback, going Back to Start after a failed import, or restoring a backup of the open
+  map no longer brings an older state back onto the canvas. A failed import on Start stays there and says
+  why. Following a link inside a note no longer writes that note's text onto the topic it leads to.
+- Open accepts a library backup, as the guide says. The "unsaved to file" mark survives switching maps
+  and edits made during a save.
+- Exported HTML, decks and note appendices link remote note pictures instead of loading them, so opening
+  the file calls no server.
+- Notes: bullets, headings and code blocks applied across a list or table keep the order, code blocks keep
+  their line breaks, the heading and code buttons work in an empty note, links to mail addresses render,
+  and a click on a web link in the editor opens it.
+- Double-click to rename works on the first try: the path bar above the canvas no longer pushes the map
+  down on select. Arrow keys move through the `/`, `@` and `#` menus. Dragging a shape no longer pans the
+  canvas, a selected topic lets go of a selected shape, and undo and zoom keys work after a click on a
+  toolbar button. Undo refreshes the relationship and callout inspectors.
+- Search: `marker:flag` finds markers by name, and `-tag:x` excludes that text instead of every mention of
+  "x". Agenda and statistics treat a parent with finished tasks as finished, like the badge does.
+- Pasted prose with commas is no longer split into a table, and a multi-line spreadsheet cell stays whole.
+  Markdown fences close only on their own kind; Word text that was moved is imported once.
+- The guided walk ends when another map opens, and Undo of a deleted view restores it to its own map.
 - Statistics count floating topics; `priority:` finds number markers; file names avoid ones Windows
   refuses.
 - Import: files over 100 MB are refused with a clear "too large" message (also for the library-backup

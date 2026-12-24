@@ -210,7 +210,7 @@ back), and Replace has a **scope** -- *Topics*, *Notes*, or *Both* -- so renamin
 everywhere doesn't have to mean rewriting the prose behind the nodes, or vice versa.
 
 When the question is sharper than a word, the same box speaks **operators**: `tag:q3`,
-`marker:flag-red`, `priority:1`, `due:overdue`, `due:soon`, `has:note`, `has:attachment`,
+`marker:flag`, `priority:1`, `due:overdue`, `due:soon`, `has:note`, `has:attachment`,
 `level:>=2`, `-exclude`, `"exact phrase"` -- combinable, and understood by the across-maps search
 too. "Every overdue topic tagged `q3` that has a note" stops being a scan and becomes a query.
 

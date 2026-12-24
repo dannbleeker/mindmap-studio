@@ -148,6 +148,7 @@ function cspPlugin(): Plugin {
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
+    "form-action 'none'", // not covered by default-src; every form here is handled in script
   ].join("; ");
   return {
     name: "mindmap-csp",

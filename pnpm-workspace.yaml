@@ -25,3 +25,6 @@ overrides:
   # re-resolves the whole tree, so the pin is scoped to vulnerable 7.x only.
   # Drop once make-dir / istanbul resolve semver >=7.8.6 without it.
   'semver@>=7.0.0 <7.8.6': ^7.8.6
+  # GHSA-wp8c-jm64-5g84 (parse5 <8.1.1, high). Dev only: jsdom, used by the tests.
+  # Drop once jsdom resolves parse5 >=8.1.1 without it.
+  'parse5@>=8.0.0 <8.1.1': ^8.1.1

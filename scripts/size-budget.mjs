@@ -31,13 +31,13 @@ console.log(`\n✓ First-load JS within budget: ${initial.toFixed(1)} kB ≤ ${B
 // imported (src/mindmap/FlowMindMap.tsx -> "@xyflow/react/dist/style.css"). If that import is
 // ever dropped the JS still builds, but the canvas renders unstyled — nodes lose their absolute
 // positioning and the whole map collapses into inline text (this exact failure shipped once with
-// the mind-elixir CSS, undetected). `.react-flow` is a stable, engine-only selector the app never
-// authors itself.
+// the mind-elixir CSS, undetected). `.react-flow__edge-path` is a stable, engine-only selector: the
+// app styles plenty of other `.react-flow` classes, but never that one.
 const cssText = readdirSync(assetsDir)
   .filter((name) => name.endsWith(".css"))
   .map((name) => readFileSync(join(assetsDir, name), "utf8"))
   .join("\n");
-if (!cssText.includes(".react-flow")) {
+if (!cssText.includes(".react-flow__edge-path")) {
   console.error(
     '\n✗ React Flow core CSS missing from the bundle — the canvas would render unstyled.\n  Check that `import "@xyflow/react/dist/style.css"` is still in src/mindmap/FlowMindMap.tsx.',
   );

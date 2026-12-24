@@ -406,7 +406,7 @@
       }
 
       const days=[],idx={};
-      for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*86400000);const k=d.toISOString().slice(0,10);idx[k]=days.length;days.push({label:d.toLocaleDateString(undefined,{month:'short',day:'numeric'}),n:0});}
+      for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*86400000);const k=d.toISOString().slice(0,10);idx[k]=days.length;days.push({label:d.toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'}),n:0});}
       commits.forEach(cm=>{const k=(cdate(cm)||'').slice(0,10); if(k in idx) days[idx[k]].n++;});
       bar('activityChart',days.map(d=>d.label),days.map(d=>d.n),'#4f46e5');
 
@@ -443,7 +443,10 @@
         });
       }else clist.innerHTML='<li class="empty">No commits in the last 30 days.</li>';
 
-      await loadPRs(branch);
+      try{ await loadPRs(branch); }catch(err){
+        const e=document.getElementById('s-prs'); if(e&&e.textContent==='…')e.textContent='—';
+        document.getElementById('pr-list').innerHTML='<li class="empty">Could not load pull requests.</li>';
+      }
       fetchedEl.textContent='fetched '+new Date().toLocaleTimeString();
     }catch(err){
       fetchedEl.textContent='live fetch unavailable';
@@ -469,7 +472,7 @@
     document.getElementById('pr-sub').textContent='— '+merged.length+' merged total';
 
     const days=[],idx={};
-    for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*86400000);const k=d.toISOString().slice(0,10);idx[k]=days.length;days.push({label:d.toLocaleDateString(undefined,{month:'short',day:'numeric'}),n:0});}
+    for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*86400000);const k=d.toISOString().slice(0,10);idx[k]=days.length;days.push({label:d.toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'}),n:0});}
     merged.forEach(p=>{const k=(p.merged_at||'').slice(0,10); if(k in idx) days[idx[k]].n++;});
     bar('prChart',days.map(d=>d.label),days.map(d=>d.n),'#7c3aed');
 

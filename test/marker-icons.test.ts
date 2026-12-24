@@ -19,6 +19,12 @@ describe("marker vector icons", () => {
     }
   });
 
+  // Mood and Vote have their own pickers rather than palette slots, but are drawn the same way.
+  it("returns an SVG data: URL for every Status, Mood and Vote marker", () => {
+    for (const g of MARKER_GROUPS.filter((g) => g.id !== "priority"))
+      for (const m of g.members) expect(markerImage(m), m).toMatch(/^data:image\/svg\+xml,/);
+  });
+
   it("returns null for an unknown marker (→ render the literal character)", () => {
     expect(markerImage("🦄")).toBeNull();
     expect(markerImage("anything")).toBeNull();

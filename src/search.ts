@@ -1,4 +1,5 @@
 import type { MapNode, MindMapDoc } from "./model/types";
+import { nodePriority } from "./priority";
 import { progressMap } from "./progress";
 import { type HasField, type ParsedQuery, parseQuery } from "./queryParser";
 import { isDueSoon, isOverdue, todayISO } from "./taskDate";
@@ -96,7 +97,7 @@ function nodeMatchesParsed(
     return false;
   if (p.markers.length && !p.markers.some((mk) => n.icons?.some((x) => x.toLowerCase() === mk)))
     return false;
-  if (p.priority !== undefined && n.task?.priority !== p.priority) return false;
+  if (p.priority !== undefined && nodePriority(n) !== p.priority) return false;
   if (p.has.some((f) => !hasField(n, f))) return false;
   if (p.due === "dated" && !n.task?.due) return false;
   if (p.due === "overdue" && !isOverdue(n.task?.due, progress, today)) return false;

@@ -8,6 +8,7 @@ import {
   type CustomTheme,
   getCustomThemes,
   newCustomTheme,
+  parseCustomTheme,
   saveCustomThemes,
 } from "../store/customThemes";
 import { Dialog } from "./Dialog";
@@ -90,14 +91,12 @@ export function ThemeDesignerDialog({
   const importJson = async (file: File) => {
     if (file.size > 1024 * 1024) return; // a theme is a few hundred bytes: refuse anything big
     try {
-      const parsed = JSON.parse(await file.text()) as Partial<CustomTheme>;
-      if (!Array.isArray(parsed.palette)) return;
+      const parsed = JSON.parse(await file.text());
+      if (!Array.isArray(parsed?.palette)) return;
+      const blank = newCustomTheme("Imported");
       // Give the imported theme a fresh id so it doesn't clobber an existing one.
-      setDraft({
-        ...newCustomTheme(parsed.name ?? "Imported"),
-        ...parsed,
-        id: newCustomTheme("").id,
-      });
+      const theme = parseCustomTheme({ ...blank, ...parsed, id: blank.id });
+      if (theme) setDraft(theme);
     } catch {
       // ignore a non-theme file
     }

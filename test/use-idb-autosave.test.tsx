@@ -36,7 +36,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("useIdbAutosave — persist", () => {
   it("writes the doc, records last-opened, and refreshes the library", async () => {
-    const { result, deps } = setup();
+    const { result, deps } = setup(doc("m9"));
     await act(async () => {
       await result.current.persist(doc("m9"));
     });
@@ -45,6 +45,30 @@ describe("useIdbAutosave — persist", () => {
     expect(deps.refreshMaps).toHaveBeenCalledTimes(1);
     expect(deps.maybeSnapshot).not.toHaveBeenCalled(); // no snapshot unless asked
     expect(result.current.saveState).toBe("saved"); // badge can show "Saved locally" truthfully
+  });
+
+  it("doesn't make a map that was left meanwhile the last-opened one", async () => {
+    const { result } = setup(doc("open-now"));
+    await act(async () => {
+      await result.current.persist(doc("just-left"));
+    });
+    expect(mocked.saveMap).toHaveBeenCalledTimes(1);
+    expect(mocked.setLastOpened).not.toHaveBeenCalled();
+  });
+
+  it("flushPendingSave writes a debounced edit now; cancelPendingSave drops it", async () => {
+    vi.useFakeTimers();
+    const { result } = setup();
+    act(() => result.current.scheduleSave());
+    await act(async () => result.current.flushPendingSave());
+    expect(mocked.saveMap).toHaveBeenCalledTimes(1);
+    act(() => result.current.scheduleSave());
+    act(() => result.current.cancelPendingSave());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(mocked.saveMap).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it("feeds the version snapshot only on an edit-driven save (snapshot=true)", async () => {

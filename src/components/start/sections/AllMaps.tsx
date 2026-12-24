@@ -1,6 +1,6 @@
 import { t } from "../../../i18n/registry";
 import "../messages";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Input } from "../../../design/primitives";
 // `/i18n/registry`, not the barrel: this file is in the lazy Start chunk, and the barrel
 // side-effect-imports the EAGER core catalogue, which would drag every chrome string in with it.
@@ -29,6 +29,7 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
   const [list, setList] = useState(false);
   const [q, setQ] = useState("");
   // A themed name prompt for New / Rename folder, and the map being moved (its folder picker).
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const [namePrompt, setNamePrompt] = useState<{ id?: string; value: string } | null>(null);
   const [moveEntry, setMoveEntry] = useState<MapEntry | null>(null);
 
@@ -217,6 +218,7 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
       <Dialog
         open={namePrompt != null}
         onClose={() => setNamePrompt(null)}
+        onOpen={() => nameInputRef.current?.focus()}
         title={namePrompt?.id ? t("start.renameFolder") : t("start.newFolder")}
         style={{ width: "min(92vw, 320px)", padding: 20 }}
       >
@@ -227,6 +229,7 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
           }}
         >
           <Input
+            ref={nameInputRef}
             value={namePrompt?.value ?? ""}
             onChange={(e) => setNamePrompt((p) => (p ? { ...p, value: e.target.value } : p))}
             placeholder={t("start.folderName")}

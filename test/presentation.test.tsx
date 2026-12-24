@@ -174,4 +174,20 @@ describe("Presentation overlay", () => {
     fireEvent.click(within(aside).getByRole("button", { name: "Decrease budget" }));
     expect(within(aside).getByText("5 min")).toBeTruthy();
   });
+
+  it("keeps its keys from the editor behind, and leaves browser shortcuts and buttons alone", () => {
+    const onExit = vi.fn();
+    render(<Presentation doc={doc} onExit={onExit} />);
+    const behind = vi.fn();
+    document.addEventListener("keydown", behind);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(heading()).toBe("First branch");
+    expect(behind).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "w", ctrlKey: true });
+    expect(screen.queryByText(/White screen/)).toBeNull();
+    // Space on a focused button presses that button, not "next slide".
+    fireEvent.keyDown(screen.getByRole("button", { name: /Prev/ }), { key: " " });
+    expect(heading()).toBe("First branch");
+    document.removeEventListener("keydown", behind);
+  });
 });

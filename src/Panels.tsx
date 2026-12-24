@@ -148,12 +148,22 @@ export function NaturalDateInput({
   const [text, setText] = useState(mixed ? "" : value);
   const [err, setErr] = useState(false);
   const dateRef = useRef<HTMLInputElement>(null);
+  const shown = mixed ? "" : value;
+  const edited = useRef(false);
+  // Follow the model when it changes under the field (an undo, a drop on the board).
+  useEffect(() => {
+    edited.current = false;
+    setText(shown);
+  }, [shown]);
 
   const commit = () => {
+    // Tabbing through writes nothing: with mixed dates the empty field would erase them all.
+    if (!edited.current) return;
+    edited.current = false;
     const iso = parseNaturalDate(text, todayISO());
     if (iso === null) {
       setErr(true);
-      setText(mixed ? "" : value); // couldn't read it — leave the date unchanged
+      setText(shown); // couldn't read it — leave the date unchanged
       return;
     }
     setErr(false);
@@ -169,6 +179,7 @@ export function NaturalDateInput({
         value={text}
         placeholder={t("panel.dueDatePlaceholder")}
         onChange={(e) => {
+          edited.current = true;
           setText(e.target.value);
           if (err) setErr(false);
         }}
@@ -1688,7 +1699,7 @@ export function SlideDeckEditorPanel({
   /** Whether a custom deck is in effect (enables "Restore default"). */
   isCustom: boolean;
   /** Commit the edited deck (the full explicit slide list). */
-  onChange: (slides: SlideRef[]) => void;
+  onChange: (slides: SlideRef[], coalesceKey?: string) => void;
   /** Clear the custom deck back to the auto walk-through. */
   onRestoreDefault: () => void;
 }) {
@@ -1740,7 +1751,7 @@ export function SlideDeckEditorPanel({
             </div>
             <textarea
               value={row.ref.note ?? ""}
-              onChange={(e) => onChange(setSlideNote(refs, i, e.target.value))}
+              onChange={(e) => onChange(setSlideNote(refs, i, e.target.value), `slideNote:${i}`)}
               placeholder={t("panel.speakerNotePlaceholder")}
               aria-label={t("panel.speakerNoteFor", { name: row.heading })}
               rows={2}
@@ -2037,6 +2048,7 @@ export function FilterPanel({
                 type="button"
                 onClick={() => onDeleteFilter(f.id)}
                 title={t("panel.deleteNamed", { name: f.name })}
+                aria-label={t("panel.deleteNamed", { name: f.name })}
                 style={{
                   border: "none",
                   background: "transparent",
@@ -2308,7 +2320,7 @@ export function WalkBar({
         flexDirection: "column",
         gap: 6,
         padding: "8px 12px",
-        background: "rgba(255,255,255,0.97)",
+        background: "var(--ed-card)",
         border: `1px solid ${colors.playbackBorder}`,
         borderRadius: radius.xl,
         boxShadow: "0 6px 24px rgba(31,27,77,0.18)",
@@ -2431,6 +2443,9 @@ export function StylesPanel({
   // tag / marker / priority / textContains carry a value; completed / overdue / dueSoon / hasAttachment don't.
   const conditionNeedsValue = (k: RuleConditionKind) =>
     k === "tag" || k === "marker" || k === "priority" || k === "textContains";
+  // relationshipType's value is optional: blank means any relationship.
+  const conditionValue = (k: RuleConditionKind, v: string | undefined) =>
+    conditionNeedsValue(k) || k === "relationshipType" ? v?.trim() || undefined : undefined;
   const needsValue = conditionNeedsValue(kind);
   const add = () => {
     if (needsValue && !value.trim()) return;
@@ -2443,12 +2458,12 @@ export function StylesPanel({
     onAddRule({
       id: crypto.randomUUID(),
       kind,
-      value: needsValue ? value.trim() : undefined,
+      value: conditionValue(kind, value),
       negate: negate || undefined,
       also: also.length
         ? also.map((c) => ({
             kind: c.kind,
-            value: conditionNeedsValue(c.kind) ? c.value?.trim() : undefined,
+            value: conditionValue(c.kind, c.value),
             negate: c.negate || undefined,
           }))
         : undefined,
@@ -2616,6 +2631,7 @@ export function StylesPanel({
             <Button
               onClick={() => onDeleteRule(r.id)}
               title={t("panel.removeRule")}
+              aria-label={t("panel.removeRule")}
               style={{ padding: "0 6px", fontSize: fontSize.sm }}
             >
               ✕
@@ -2688,6 +2704,7 @@ export function StylesPanel({
               <Button
                 onClick={() => setAlso((rows) => rows.filter((_, ri) => ri !== i))}
                 title={t("panel.removeThisAnd")}
+                aria-label={t("panel.removeThisAnd")}
                 style={{ padding: "0 6px", fontSize: fontSize.sm }}
               >
                 ✕
@@ -2763,6 +2780,7 @@ export function StylesPanel({
             <Button
               onClick={() => onDeleteStyle(s.id)}
               title={t("panel.removeNamedStyle")}
+              aria-label={t("panel.removeNamedStyle")}
               style={{ padding: "0 6px", fontSize: fontSize.sm }}
             >
               ✕
@@ -2972,6 +2990,9 @@ export function InfoPanel({
   spellCheck?: boolean;
 }) {
   const [tagInput, setTagInput] = useState("");
+  // A half-typed tag belongs to the topic it was typed for.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on selection change only.
+  useEffect(() => setTagInput(""), [node?.id]);
   const [tab, setTab] = useState<InfoTab>(() => {
     // Restore the last-used inspector tab (best-effort) instead of always defaulting to Details.
     try {
@@ -3466,7 +3487,9 @@ export function InfoPanel({
                         onChange={(e) => setTagInput(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && tagInput.trim()) {
-                            onBulkToggleTag(tagInput.trim());
+                            // This field only adds; the chips above are the toggle.
+                            if (!bulkTags.all.includes(tagInput.trim()))
+                              onBulkToggleTag(tagInput.trim());
                             setTagInput("");
                           }
                         }}
@@ -3564,6 +3587,7 @@ export function InfoPanel({
                               <Button
                                 onClick={() => onRemoveAttachment(i)}
                                 title={t("panel.removeAttachment")}
+                                aria-label={t("panel.removeAttachment")}
                                 style={{ padding: "1px 6px", fontSize: fontSize.sm }}
                               >
                                 ✕
@@ -3601,7 +3625,7 @@ export function InfoPanel({
                         count={(link ? 1 : 0) + (node.hyperlinks?.length ?? 0)}
                       >
                         <Input
-                          key={`${node.id}:url`}
+                          key={`${node.id}:url:${webUrl}`}
                           defaultValue={webUrl}
                           onKeyDown={(e) => {
                             if (e.key === "Enter")
@@ -4114,6 +4138,7 @@ export function NotesPanel({
   const highlight = () => {
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+    if (!ref.current?.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
     const mark = document.createElement("mark");
     try {
       sel.getRangeAt(0).surroundContents(mark);

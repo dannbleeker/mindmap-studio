@@ -315,3 +315,33 @@ describe("formatBlock", () => {
     expect(htmlToNote(root.innerHTML)).toBe("# Title");
   });
 });
+
+describe("commands on part of a longer note", () => {
+  it("makes only the selected line a heading", () => {
+    root.innerHTML = "<div>one</div><div>two</div>";
+    const text = root.firstChild?.firstChild as Text;
+    const r = document.createRange();
+    r.setStart(text, 0);
+    r.setEnd(text, 3);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(r);
+    formatBlock(root, "h1");
+    expect(root.innerHTML).toBe("<h1>one</h1><div>two</div>");
+  });
+
+  it("leaves loose lines after a break, and a list, out of the heading", () => {
+    root.innerHTML = "one<br>two<ul><li>item</li></ul>";
+    selectSubstring("one");
+    formatBlock(root, "h1");
+    expect(root.querySelector("h1")?.textContent).toBe("one");
+    expect(root.querySelectorAll("ul > li")).toHaveLength(1);
+  });
+
+  it("doesn't nest an existing table inside a new list", () => {
+    root.innerHTML = "<div>a</div><table><tbody><tr><td>x</td></tr></tbody></table>";
+    selectAll();
+    toggleList(root, false);
+    expect(root.querySelector("li table")).toBeNull();
+    expect(root.querySelector("ul > li")?.textContent).toBe("a");
+  });
+});

@@ -277,15 +277,27 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
   }, [running]);
 
   useEffect(() => {
+    // Captured, and stopped once handled: the editor behind the overlay also listens for these keys.
     function onKey(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // the browser's (Ctrl+P, Ctrl+W …)
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("input, textarea, select") && e.key !== "Escape") return;
+      // Space presses a focused button or link.
+      if (e.key === " " && !blackout && target?.closest("button, a[href]")) return;
+      handleKey(e);
+      if (e.defaultPrevented) e.stopPropagation();
+    }
+    function handleKey(e: KeyboardEvent) {
       // While blacked/whited out, any key but Esc just resumes the slide (Esc still exits Present).
       if (blackout && e.key !== "Escape") {
         e.preventDefault();
         setBlackout(null);
         return;
       }
-      if (e.key === "Escape") onExit();
-      else if (e.key === "ArrowRight" || e.key === " ") {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onExit();
+      } else if (e.key === "ArrowRight" || e.key === " ") {
         e.preventDefault();
         next();
       } else if (e.key === "ArrowLeft") {
@@ -305,8 +317,8 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
         setBlackout("white");
       }
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [next, prev, onExit, togglePresenter, blackout]);
 
   const slide = slides[index];

@@ -37,7 +37,7 @@ export async function handleMapAction(
     case "duplicate": {
       const copy: MindMapDoc = { ...structuredClone(doc), id: crypto.randomUUID() };
       copy.title = `${doc.title} (copy)`;
-      copy.root = { ...copy.root, topic: copy.title };
+      copy.root = { ...copy.root, topic: copy.title, topicRich: undefined };
       await saveMap(copy);
       ctx.onLibraryChange();
       return;
@@ -60,6 +60,6 @@ export async function renameMapTitle(id: string, title: string): Promise<void> {
   const doc = await loadMap(id);
   if (!doc) return;
   doc.title = name;
-  doc.root = { ...doc.root, topic: name };
+  doc.root = { ...doc.root, topic: name, topicRich: undefined };
   await saveMap(doc);
 }

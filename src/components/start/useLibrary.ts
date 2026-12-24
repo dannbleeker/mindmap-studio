@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type Folder, getAllMaps, getFolders, listTrashedMaps } from "../../store/mapStore";
+import { type Folder, getFolders, getLibraryMaps, listTrashedMaps } from "../../store/mapStore";
 import type { MapEntry } from "./MapCard";
 import { branchSpokes, docNodeCount } from "./nodeStats";
 
@@ -13,21 +13,19 @@ export function useLibrary(rev: number): MapEntry[] {
   // biome-ignore lint/correctness/useExhaustiveDependencies: rev is the re-fetch signal, by design
   useEffect(() => {
     let alive = true;
-    getAllMaps()
+    getLibraryMaps() // trashed maps live in the Trash view, not the library
       .then((docs) => {
         if (!alive) return;
         setEntries(
-          docs
-            .filter((d) => !d.meta?.trashedAt) // trashed maps live in the Trash view, not the library
-            .map((d) => ({
-              id: d.id,
-              title: d.title,
-              nodeCount: docNodeCount(d),
-              updatedAt: d.meta?.updatedAt,
-              branches: branchSpokes(d),
-              pinned: d.meta?.pinned ?? false,
-              folderId: d.meta?.folderId,
-            })),
+          docs.map((d) => ({
+            id: d.id,
+            title: d.title,
+            nodeCount: docNodeCount(d),
+            updatedAt: d.meta?.updatedAt,
+            branches: branchSpokes(d),
+            pinned: d.meta?.pinned ?? false,
+            folderId: d.meta?.folderId,
+          })),
         );
       })
       .catch(() => {});

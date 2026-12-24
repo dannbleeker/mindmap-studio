@@ -7,7 +7,7 @@ import type { StartContext } from "../types";
 // Hands files to App's import pipeline via ctx.onImportFiles.
 
 const ACCEPT =
-  ".mmap,.mmp,.md,.markdown,.json,.opml,.mm,.mmd,.mermaid,.xmind,.smmx,.docx,.xlsx,.itmz,.mind,.mup,.textpack,.textbundle";
+  ".mmst,.mmap,.mmp,.md,.markdown,.json,.opml,.mm,.mmd,.mermaid,.xmind,.smmx,.docx,.xlsx,.itmz,.mind,.mup,.textpack,.textbundle";
 
 const FORMATS: { ext: string; name: string }[] = [
   { ext: ".mmap", name: "MindManager" },

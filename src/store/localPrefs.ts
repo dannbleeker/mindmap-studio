@@ -32,8 +32,17 @@ export const LOCAL_PREF_KEYS = [
   "mindmap-sticky-color",
 ] as const;
 
+/** Saved views from before they moved into the map, one key per map (see savedViews.ts). */
+const LEGACY_VIEWS_PREFIX = "mindmap-views:";
+
 /** Remove every app preference key from localStorage (best-effort — never throws). */
 export function clearAllLocalPreferences(): void {
+  try {
+    for (const k of Object.keys(localStorage))
+      if (k.startsWith(LEGACY_VIEWS_PREFIX)) localStorage.removeItem(k);
+  } catch {
+    // best-effort
+  }
   for (const k of LOCAL_PREF_KEYS) {
     try {
       localStorage.removeItem(k);

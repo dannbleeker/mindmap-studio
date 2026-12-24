@@ -371,4 +371,21 @@ describe("useDiskFile — scheduleFileSave (silent autosave-to-file)", () => {
     });
     expect(mocked.writeMapToHandle).not.toHaveBeenCalled();
   });
+
+  it("flushFileSave writes the pending edit before another map replaces the live doc", async () => {
+    mocked.pickSaveHandle.mockResolvedValue(fakeHandle());
+    const { result, deps } = setup();
+    await act(async () => {
+      await result.current.saveFileAs();
+    });
+    mocked.writeMapToHandle.mockClear();
+    act(() => result.current.scheduleFileSave());
+    act(() => result.current.flushFileSave());
+    deps.liveDocRef.current = { ...doc(), id: "other" };
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(mocked.writeMapToHandle).toHaveBeenCalledTimes(1);
+    expect(mocked.writeMapToHandle.mock.calls[0][1].id).toBe("m1");
+  });
 });

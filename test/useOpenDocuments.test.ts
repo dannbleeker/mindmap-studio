@@ -120,4 +120,14 @@ describe("useOpenDocuments", () => {
     act(() => result.current.reorder(0, 9)); // out of range → no-op
     expect(result.current.openIds).toEqual(["a", "b"]);
   });
+
+  it("pruneTabs drops the tabs of maps that are gone", () => {
+    const { result } = renderHook(() => useOpenDocuments());
+    act(() => {
+      result.current.ensureOpen("a");
+      result.current.ensureOpen("b");
+    });
+    act(() => result.current.pruneTabs(new Set(["b"])));
+    expect(result.current.openIds).toEqual(["b"]);
+  });
 });

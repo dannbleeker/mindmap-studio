@@ -31,6 +31,8 @@ interface Options {
   setDoc: (d: MindMapDoc) => void;
   refreshMaps: () => Promise<void> | void;
   showHint: (message: string) => void;
+  /** The live doc was replaced in place: a linked disk file is now behind. */
+  onRestored?: () => void;
 }
 
 /**
@@ -48,6 +50,7 @@ export function useVersionHistory({
   setDoc,
   refreshMaps,
   showHint,
+  onRestored,
 }: Options) {
   const [versions, setVersions] = useState<VersionMeta[]>([]);
   const [restoreRev, setRestoreRev] = useState(0);
@@ -102,11 +105,19 @@ export function useVersionHistory({
     if (!ok) return;
     try {
       await saveVersion(liveDocRef.current, Date.now()); // checkpoint current before replacing
-      const next: MindMapDoc = { ...structuredClone(v), id: liveDocRef.current.id };
+      // Where the map lives in the library isn't part of its content: restoring an old version must
+      // not move it back to a former folder, unpin it, or send it to the Trash.
+      const { folderId, pinned } = liveDocRef.current.meta ?? {};
+      const next: MindMapDoc = {
+        ...structuredClone(v),
+        id: liveDocRef.current.id,
+        meta: { ...structuredClone(v.meta), folderId, pinned, trashedAt: undefined },
+      };
       liveDocRef.current = next;
       setLiveDoc(next);
       setDoc(next);
       setRestoreRev((r) => r + 1); // remount the canvas (same map id won't otherwise re-init)
+      onRestored?.();
       lastSnapshotByMap.current.set(next.id, Date.now());
       await saveMap(next);
       await setLastOpened(next.id);

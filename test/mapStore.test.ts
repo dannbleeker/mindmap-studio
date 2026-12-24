@@ -12,6 +12,7 @@ import {
   getFolders,
   getInbox,
   getLastOpened,
+  getLibraryMaps,
   latestVersionDoc,
   listMaps,
   listRecentFiles,
@@ -359,6 +360,26 @@ describe("mapStore — library folders (C2)", () => {
     const orphaned = (await listMaps()).find((m) => m.id === "lm-filed");
     expect(orphaned?.folderName).toBeUndefined();
     expect(orphaned?.folderId).toBeUndefined();
+  });
+});
+
+describe("mapStore — references and the library view", () => {
+  it("finds a reference through a topic-level map link and an additional link, not from the Trash", async () => {
+    const linker = (id: string, over: object): MindMapDoc => {
+      const d = docOf(id, id);
+      Object.assign(d.root.children[0], over);
+      return d;
+    };
+    await saveMap(docOf("xref-target", "Target"));
+    await saveMap(linker("xref-topic", { hyperlink: "#map=xref-target&node=r" }));
+    await saveMap(linker("xref-extra", { hyperlinks: ["https://x.example", "#map=xref-target"] }));
+    await saveMap(linker("xref-trashed", { hyperlink: "#map=xref-target" }));
+    await softDeleteMap("xref-trashed");
+    const ids = (await findMapReferences("xref-target")).map((m) => m.id).sort();
+    expect(ids).toEqual(["xref-extra", "xref-topic"]);
+    const library = (await getLibraryMaps()).map((d) => d.id);
+    expect(library).toContain("xref-topic");
+    expect(library).not.toContain("xref-trashed");
   });
 });
 

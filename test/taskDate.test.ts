@@ -104,3 +104,9 @@ describe("parseNaturalDate", () => {
     expect(parseNaturalDate("42", TODAY)).toBeNull();
   });
 });
+
+describe("parseNaturalDate — out of range", () => {
+  it("refuses an offset no calendar date can hold", () => {
+    expect(parseNaturalDate("+999999999d", "2026-06-21")).toBeNull();
+  });
+});

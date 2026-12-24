@@ -25,6 +25,12 @@ const BLOCKS = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "
 const isBlockEl = (n: Node): boolean =>
   n.nodeType === 1 && BLOCKS.has((n as HTMLElement).tagName.toLowerCase());
 
+/** A list, table or rule: a unit of its own that can't be folded into a line. */
+const isStructure = (n: Node): boolean =>
+  n.nodeType === 1 && /^(ul|ol|table|hr)$/i.test((n as HTMLElement).tagName);
+
+const isLineBreak = (n: Node): boolean => n.nodeName === "BR";
+
 /** The live selection range, but only when it sits inside `root` (so a command can't reach out of the
  *  editor and mangle the rest of the page). Null when there's no usable selection. */
 export function rangeWithin(root: HTMLElement): Range | null {
@@ -171,7 +177,7 @@ export function createLink(range: Range, url: string): void {
  *
  * Finds the nearest block-level ancestor inside the editor and swaps its tag, preserving children.
  * When the selection sits in loose text with no block wrapper (the editor's default state), the
- * root's children are wrapped in the new block instead. Re-applying the same tag returns it to a
+ * covered line is wrapped in the new block instead. Re-applying the same tag returns it to a
  * plain paragraph, which is how the heading buttons toggle. */
 export function formatBlock(root: HTMLElement, tag: string): void {
   const range = rangeWithin(root);
@@ -187,8 +193,19 @@ export function formatBlock(root: HTMLElement, tag: string): void {
     while (block.firstChild) replacement.appendChild(block.firstChild);
     block.parentNode?.replaceChild(replacement, block);
   } else {
-    while (root.firstChild) replacement.appendChild(root.firstChild);
-    root.appendChild(replacement);
+    // Only the covered line(s): the rest of the note, and any list or table, keeps its format.
+    const units = coveredUnits(root, range).filter((unit) => !unit.some(isStructure));
+    if (units.length === 0) return;
+    root.insertBefore(replacement, units[0][0]);
+    units.forEach((unit, i) => {
+      if (i > 0) replacement.appendChild(document.createElement("br"));
+      for (const node of unit) {
+        if (isBlockEl(node)) {
+          while (node.firstChild) replacement.appendChild(node.firstChild);
+          (node as HTMLElement).remove();
+        } else replacement.appendChild(node);
+      }
+    });
   }
   selectContents(replacement);
 }
@@ -204,7 +221,9 @@ function coveredUnits(root: HTMLElement, range: Range): Node[][] {
   };
   for (const child of Array.from(root.childNodes)) {
     const hit = range.intersectsNode(child);
-    if (isBlockEl(child)) {
+    if (isLineBreak(child)) {
+      flush();
+    } else if (isBlockEl(child) || isStructure(child)) {
       flush();
       if (hit) units.push([child]);
     } else if (hit) {
@@ -265,7 +284,7 @@ export function toggleList(root: HTMLElement, ordered: boolean): void {
     return;
   }
 
-  const units = coveredUnits(root, range);
+  const units = coveredUnits(root, range).filter((unit) => !unit.some(isStructure));
   if (units.length === 0) return;
   const list = document.createElement(wanted);
   root.insertBefore(list, units[0][0]);

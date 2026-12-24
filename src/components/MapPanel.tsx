@@ -323,9 +323,9 @@ export function MapPanel({
             {t("panel.noNodeSelected")}
           </div>
           {/* Editable map title — commits on Enter/blur via renameMap (sets the root topic; the doc
-              title follows). Keyed on the doc so it resets when switching maps. */}
+              title follows). Keyed on the doc + title so it follows a map switch or an undo. */}
           <input
-            key={doc.id}
+            key={`${doc.id}:${doc.title}`}
             defaultValue={doc.title || ""}
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();

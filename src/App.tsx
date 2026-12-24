@@ -83,6 +83,7 @@ import { assertImportSize, parseImport } from "./io/importDispatch";
 import { parseLibraryFolders, serializeLibrary, tryParseLibrary } from "./io/library";
 import { toMarkdown } from "./io/markdown";
 import { mapToTsv } from "./io/tableExport";
+import { isDangerousUrl } from "./io/urlSafety";
 import {
   type CanvasSession,
   type LayoutKind,
@@ -124,8 +125,8 @@ import {
   type RecentFile,
   clearAllData,
   findMapReferences,
-  getAllMaps,
   getFolders,
+  getLibraryMaps,
   getTabSession,
   listMaps,
   listRecentFiles,
@@ -193,6 +194,9 @@ const MAX_SESSIONS = 5;
 // Cap the cached undo depth per tab so several tabs' histories don't balloon memory — the live canvas
 // keeps the full depth; only the stashed copy is trimmed.
 const CACHED_UNDO_DEPTH = 40;
+
+const importError = (err: unknown): string =>
+  t("app.importFailed", { error: err instanceof Error ? err.message : String(err) });
 
 // Shared chrome for the dismissible import banners (× close + "Show all" toggle). Inherit the banner's
 // own colour so they read as part of the alert/notes strip rather than separate controls.
@@ -369,7 +373,7 @@ export function App() {
   // Open-document tabs: which maps are open + which is active (persisted). The active map's state
   // still lives in the doc/liveDoc singletons below — this registry just follows it (load() calls
   // ensureOpen) and drives the tab strip; switching a tab reloads that map.
-  const { openIds, ensureOpen, closeTab, reorder, restoreSession } = useOpenDocuments();
+  const { openIds, ensureOpen, closeTab, reorder, pruneTabs, restoreSession } = useOpenDocuments();
   const [outlineFilter, setOutlineFilter] = useState("");
   // Memoised so the canvas only re-dims when the map or the criteria actually change. The deps stay
   // plain primitives/arrays (the individual filter fields), so a fresh `filter.criteria` object each
@@ -441,7 +445,7 @@ export function App() {
   useEffect(() => {
     if (!panels.infoOpen || !selected) return;
     let live = true;
-    void getAllMaps()
+    void getLibraryMaps()
       .then((all) => {
         if (live) setCrossMapDocs(all);
       })
@@ -605,7 +609,6 @@ export function App() {
   const [libDocs, setLibDocs] = useState<MindMapDoc[]>([]);
   const [libQuery, setLibQuery] = useState("");
   const pendingFocus = useRef<string | null>(null);
-  const selectedIdRef = useRef<string | null>(null);
   // Back/forward navigation history (map + focused node). One instance; the recording effect feeds it
   // and Alt+←/→ (or the ⌘K commands) walk it. `pendingNav` suppresses re-recording while we apply a
   // jump, so going back doesn't itself count as a new visit and wipe the forward history.
@@ -614,16 +617,14 @@ export function App() {
   const [navState, setNavState] = useState({ canBack: false, canForward: false });
 
   // Note editor (debounced draft + commit, and the "switch to Notes tab" nonce) — its own hook.
-  const { noteNonce, noteDraft, setNoteDraft, onNoteChange, flushNote, bumpNoteNonce } =
+  const { noteNonce, noteDraft, showNote, onNoteChange, flushNote, bumpNoteNonce } =
     useNoteEditor(mapRef);
+  const flushNoteRef = useRef(flushNote);
+  flushNoteRef.current = flushNote;
 
   function handleSelect(sel: SelectedNode | null) {
-    // Only reset the draft when the selected node actually changes — a note
-    // commit re-fires selection for the same node, which must not clobber typing.
-    const changed = sel?.id !== selectedIdRef.current;
-    selectedIdRef.current = sel?.id ?? null;
     setSelected(sel);
-    if (changed) setNoteDraft(sel?.note ?? "");
+    showNote(sel?.id ?? null, sel?.note ?? "");
   }
 
   // Format Painter (copy a topic's style → paste across a selection) — owned by useFormatPainter.
@@ -714,16 +715,26 @@ export function App() {
     restoreVersion,
     startPlayback,
     maybeSnapshot,
-  } = useVersionHistory({ liveDocRef, setLiveDoc, setDoc, refreshMaps, showHint });
+  } = useVersionHistory({
+    liveDocRef,
+    setLiveDoc,
+    setDoc,
+    refreshMaps,
+    showHint,
+    onRestored: () => markFileBehindRef.current(),
+  });
 
   // IndexedDB autosave (debounced write-through + the tab-close flush / beforeunload guards) — its own
   // hook. Wired after useVersionHistory (persist feeds maybeSnapshot) and before load (load calls it).
-  const { persist, scheduleSave, saveState } = useIdbAutosave({
+  const { persist, scheduleSave, flushPendingSave, cancelPendingSave, saveState } = useIdbAutosave({
     liveDocRef,
     dirtyRef,
     refreshMaps,
     maybeSnapshot,
   });
+  // The disk-file layer is wired after `load` (it calls it), so these reach it through refs.
+  const markFileBehindRef = useRef<() => void>(() => {});
+  const flushFileSaveRef = useRef<() => void>(() => {});
 
   // Ask the browser to make the local library persistent (exempt from eviction under storage
   // pressure) — best-effort, once on boot. A local-first app's whole pitch is "your work is safe
@@ -736,7 +747,15 @@ export function App() {
     (next: MindMapDoc, nextWarnings: string[] = []) => {
       // Stash the outgoing map's canvas session (viewport + undo/redo) so switching back to it is
       // lossless. Captured here, while the old canvas is still mounted, before the doc swaps.
+      if (liveDocRef.current.id !== next.id) flushNoteRef.current(); // typing goes to its own map
       const prev = liveDocRef.current;
+      // Edits still inside a save debounce belong to the outgoing map: write them before it's replaced.
+      // (Loading a newer state of the SAME map supersedes them instead.)
+      if (prev.id === next.id) cancelPendingSave();
+      else {
+        flushPendingSave();
+        flushFileSaveRef.current();
+      }
       if (prev && prev.id !== next.id && mapRef.current) {
         const session = mapRef.current.getSession();
         sessionCache.current.delete(prev.id); // re-insert to bump LRU recency
@@ -761,7 +780,7 @@ export function App() {
       ensureOpen(next.id); // register/activate this map's tab (the registry follows the active map)
       persist(next);
     },
-    [persist, ensureOpen],
+    [persist, ensureOpen, flushPendingSave, cancelPendingSave],
   );
 
   // "Paste text → map" dialog (parse a pasted outline → new map or under the selection) — own hook.
@@ -780,7 +799,16 @@ export function App() {
     saveFile,
     saveFileAs,
     scheduleFileSave,
+    flushFileSave,
   } = useDiskFile({ liveDocRef, load, setView, setFileName, setDirty, setError, showHint });
+  flushFileSaveRef.current = flushFileSave;
+  // The live map changed: if it's bound to a disk file, mark it unsaved-to-disk and write through.
+  const markFileBehind = useCallback(() => {
+    if (!handleCache.current.has(liveDocRef.current.id)) return;
+    setDirty(true);
+    scheduleFileSave();
+  }, [handleCache, scheduleFileSave]);
+  markFileBehindRef.current = markFileBehind;
 
   // Open-Recent list (disk files), refreshed when the active map changes / on entering the editor.
   const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
@@ -840,6 +868,10 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const k = e.key.toLowerCase();
+      if (e.repeat && (k === "s" || k === "o")) {
+        e.preventDefault(); // a held key must not stack up pickers or writes
+        return;
+      }
       if (k === "s") {
         e.preventDefault();
         void (e.shiftKey ? saveFileAs() : saveFile());
@@ -878,11 +910,12 @@ export function App() {
             await adoptOpenedFile(await readMapFromHandle(handle), handle);
           else await importForeignFile(handle);
         } catch (err) {
-          setError(err instanceof Error ? err.message : String(err));
+          setError(importError(err));
+          showHint(importError(err)); // the banner is part of the editor; the toast shows on Start too
         }
       })();
     });
-  }, [adoptOpenedFile, importForeignFile]);
+  }, [adoptOpenedFile, importForeignFile, showHint]);
 
   async function exportLibrary() {
     try {
@@ -917,7 +950,7 @@ export function App() {
         await assertImportSize(files[0]);
         text = await files[0].text();
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(importError(err));
         return;
       }
       const lib = tryParseLibrary(text);
@@ -950,7 +983,7 @@ export function App() {
           if (restored.length) load(restored[0], notes);
           else showHint(t("hint.nothingNewerRestored"));
         } catch (err) {
-          setError(err instanceof Error ? err.message : String(err));
+          setError(importError(err));
         }
         return;
       }
@@ -1006,7 +1039,7 @@ export function App() {
           : lastWarnings,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(importError(err));
     }
   }
 
@@ -1053,13 +1086,15 @@ export function App() {
   const switchMap = useCallback(
     async (id: string) => {
       if (id === liveDocRef.current.id) return;
-      if (!(await flushLiveMap())) return;
-      try {
-        const next = await loadMap(id);
-        if (next) load(next);
-      } catch {
-        // ignore
+      const next = (await flushLiveMap()) ? await loadMap(id).catch(() => null) : null;
+      if (next) {
+        load(next);
+        return;
       }
+      // Still on the same map: forget the topic a cross-map jump wanted, or the next map opened would
+      // try to focus it (and back/forward would stop recording).
+      pendingFocus.current = null;
+      pendingNav.current = null;
     },
     [load, flushLiveMap],
   );
@@ -1069,6 +1104,10 @@ export function App() {
     load(next);
     if (nextLayout) changeLayout(nextLayout as LayoutKind);
     setView("editor");
+    // Maps deleted on the start screen may still have tabs: drop those.
+    void listMaps()
+      .then((lib) => pruneTabs(new Set([next.id, ...lib.map((m) => m.id)])))
+      .catch(() => {});
   }
   async function importFromStart(files: File[]) {
     await processFiles(files);
@@ -1088,7 +1127,9 @@ export function App() {
       showHint(t("hint.noRollups"));
       return;
     }
-    load(res.doc);
+    // Through the canvas, as one undoable edit. The canvas owns the live doc once mounted, so loading
+    // the same map again would leave it showing (and next saving) the version without the roll-ups.
+    mapRef.current?.replaceDoc(res.doc);
     const miss = res.missing.length ? t("hint.rollupsMissing", { n: res.missing.length }) : "";
     showHint(t("hint.rollupsRefreshed", { n: res.count, missing: miss }));
   }
@@ -1097,7 +1138,7 @@ export function App() {
     const copy = structuredClone(liveDocRef.current);
     copy.id = crypto.randomUUID();
     copy.title = `${liveDocRef.current.title} (copy)`;
-    copy.root = { ...copy.root, topic: copy.title };
+    copy.root = { ...copy.root, topic: copy.title, topicRich: undefined };
     load(copy);
   }
 
@@ -1192,6 +1233,7 @@ export function App() {
       // reference scan is best-effort
     }
     try {
+      cancelPendingSave(); // or it would write the map back after the delete, un-trashing it
       await softDeleteMap(deleted.id); // to the Trash (recoverable), not destroyed
       sessionCache.current.delete(deleted.id); // its stashed canvas session goes with it
       // Drop its tab and prefer the adjacent open tab; only fall back to the library / a blank map
@@ -1202,6 +1244,7 @@ export function App() {
         const remaining = await listMaps();
         next = remaining.length > 0 ? await loadMap(remaining[0].id) : null;
       }
+      cancelPendingSave();
       load(next ?? buildTemplate("blank"));
       showToast("info", `Deleted “${deleted.title || "Untitled map"}”`, {
         action: {
@@ -1377,9 +1420,12 @@ export function App() {
   }, [selected?.id, view]);
 
   // Press "/" to open the Find & Replace overlay (ignored while typing in a field/node).
+  // Editor-only, and not under a modal or the presentation, where it would open behind them.
   useEffect(() => {
+    if (view !== "editor" || presentDoc) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
       const el = document.activeElement as HTMLElement | null;
       const editing =
         el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
@@ -1389,7 +1435,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [view, presentDoc]);
 
   // Dev-only hooks for browser verification: read the live model, and grab the raw
   // exported SVG straight off the canvas handle (so the export can be rendered outside
@@ -1445,6 +1491,8 @@ export function App() {
           if (link.nodeId) pendingFocus.current = link.nodeId;
           void switchMap(link.id);
         }
+      } else if (!isDangerousUrl(link.url)) {
+        window.open(link.url, "_blank", "noopener,noreferrer");
       }
     },
     [switchMap],
@@ -1867,7 +1915,7 @@ export function App() {
               borderBottom: "1px solid var(--ed-toast-error-border, #f7c1c1)",
             }}
           >
-            <span style={{ flex: 1 }}>{t("app.importFailed", { error })}</span>
+            <span style={{ flex: 1 }}>{error}</span>
             <button
               type="button"
               aria-label={t("app.dismissImportError")}
@@ -2142,7 +2190,7 @@ export function App() {
                       deck={deckRows(liveDoc)}
                       topics={outlineRows(liveDoc.root)}
                       isCustom={hasCustomDeck(liveDoc)}
-                      onChange={(slides) => mapRef.current?.setSlides(slides)}
+                      onChange={(slides, key) => mapRef.current?.setSlides(slides, key)}
                       onRestoreDefault={() => mapRef.current?.setSlides([])}
                     />
                   ),
@@ -2286,11 +2334,7 @@ export function App() {
                   liveDocRef.current = d;
                   setLiveDoc(d);
                   scheduleSave();
-                  // If this map is bound to a disk file, mark it unsaved-to-disk and write through.
-                  if (handleCache.current.has(d.id)) {
-                    setDirty(true);
-                    scheduleFileSave();
-                  }
+                  markFileBehind();
                   if (!firstRunSeen) dismissFirstRun(); // the first edit retires the tips card (#13)
                 }}
                 onSelect={handleSelect}
@@ -2643,7 +2687,7 @@ export function App() {
         onOpen={() => {
           (document.querySelector('input[aria-label="Search query"]') as HTMLInputElement)?.focus();
           (async () => {
-            const all = await getAllMaps().catch(() => [] as MindMapDoc[]);
+            const all = await getLibraryMaps().catch(() => [] as MindMapDoc[]);
             const live = liveDocRef.current;
             setLibDocs([live, ...all.filter((d) => d.id !== live.id)]);
           })();

@@ -28,7 +28,8 @@ export const CUSTOM_THEME_PREFIX = "custom-";
 
 /** Relative luminance of a #rrggbb colour (0 dark … 1 light); used to pick readable text on a fill. */
 function luminance(hex: string): number {
-  const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex.trim());
+  const full = hex.trim().replace(/^#?([\da-f])([\da-f])([\da-f])$/i, "#$1$1$2$2$3$3"); // #abc
+  const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(full);
   if (!m) return 1;
   const [r, g, b] = [m[1], m[2], m[3]].map((h) => Number.parseInt(h, 16) / 255);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -68,23 +69,42 @@ export function customToCanvasTheme(ct: CustomTheme): CanvasTheme {
   };
 }
 
+const BRANCH_GROWTHS: readonly BranchGrowth[] = ["fine", "regular", "bold"];
+
+/** A theme from storage or an imported file, or null when it isn't one. Optional knobs that are missing or
+ *  of the wrong type fall back to the defaults. Pure. */
+export function parseCustomTheme(raw: unknown): CustomTheme | null {
+  if (!raw || typeof raw !== "object") return null;
+  const t = raw as Record<string, unknown>;
+  const { id, name, background, nodeFill, palette, fontFamily, branchGrowth } = t;
+  if (
+    typeof id !== "string" ||
+    typeof name !== "string" ||
+    typeof background !== "string" ||
+    typeof nodeFill !== "string" ||
+    !Array.isArray(palette) ||
+    !palette.every((c) => typeof c === "string")
+  )
+    return null;
+  return {
+    id,
+    name,
+    background,
+    nodeFill,
+    palette,
+    fontFamily: typeof fontFamily === "string" ? fontFamily : "",
+    branchGrowth: BRANCH_GROWTHS.find((g) => g === branchGrowth) ?? "regular",
+  };
+}
+
 /** The saved custom themes, tolerant of a missing/corrupt entry (returns []). */
 export function getCustomThemes(): CustomTheme[] {
   try {
     const raw = localStorage.getItem(CUSTOM_THEMES_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as CustomTheme[];
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (t): t is CustomTheme =>
-        !!t &&
-        typeof t.id === "string" &&
-        typeof t.name === "string" &&
-        typeof t.background === "string" &&
-        typeof t.nodeFill === "string" &&
-        Array.isArray(t.palette) &&
-        t.palette.every((c) => typeof c === "string"),
-    );
+    return parsed.map(parseCustomTheme).filter((t) => t !== null);
   } catch {
     return [];
   }

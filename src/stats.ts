@@ -46,7 +46,7 @@ export function countWords(text: string): number {
   return t ? t.split(/\s+/).length : 0;
 }
 
-/** Compute a map's statistics in a single walk of the central tree (+ scalar doc tallies). Pure. */
+/** Compute a map's statistics in a single walk of every topic, floating ones included (+ scalar doc tallies). Pure. */
 export function mapStats(doc: MindMapDoc, today: string = todayISO()): MapStats {
   let topics = 0;
   let maxDepth = 0;
@@ -77,6 +77,7 @@ export function mapStats(doc: MindMapDoc, today: string = todayISO()): MapStats 
     for (const c of n.children) walk(c, depth + 1);
   };
   walk(doc.root, 0);
+  for (const f of doc.floatingTopics ?? []) walk(f, 0);
 
   return {
     topics,

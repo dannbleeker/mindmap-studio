@@ -18,7 +18,11 @@ interface Options {
 export function useNamedStyles({ selectedNode, showHint }: Options) {
   const [namedStyles, setNamedStyles] = useState<NamedStyle[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(KEY) ?? "[]");
+      const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+      if (!Array.isArray(raw)) return [];
+      return raw.filter(
+        (s) => typeof s?.name === "string" && s.style && typeof s.style === "object",
+      );
     } catch {
       return [];
     }

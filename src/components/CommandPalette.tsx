@@ -171,7 +171,7 @@ export function CommandPalette({
   }, [sections]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset highlight to top when the result set changes.
-  useEffect(() => setActive(0), [items.length]);
+  useEffect(() => setActive(0), [q, items.length]);
 
   // Keep the highlighted row scrolled into view — arrow/Home/End/Page nav can move `active` off-screen
   // in a long list (every export, layout, marker + a jump entry per topic), and aria-activedescendant

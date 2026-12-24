@@ -132,4 +132,14 @@ describe("useGuidedWalk", () => {
     const { hook } = setup();
     expect(hook.result.current.cinematic).toBe(true);
   });
+
+  it("leaves Escape to a focused text field", () => {
+    const { hook } = setup();
+    act(() => hook.result.current.start());
+    const input = document.body.appendChild(document.createElement("input"));
+    input.focus();
+    key("Escape");
+    expect(hook.result.current.index).toBe(0);
+    input.remove();
+  });
 });

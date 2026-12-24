@@ -87,36 +87,36 @@ export function useGuidedWalk(opts: {
   // cinematic mode the camera frames the topic's whole branch with an animated zoom (a Prezi-style
   // fly); otherwise it centres the single topic at 100%. (Reads the doc via liveDocRef so it re-runs
   // only when the step / mode changes, not on every edit.)
+  const walkId = walk == null ? undefined : walkOrder[walk];
   useEffect(() => {
-    if (walk == null) return;
-    const id = walkOrder[walk];
+    const id = walkId;
     const found = id ? findAnyNode(liveDocRef.current, id) : null;
-    if (!found) return;
+    if (!id || !found) return;
     setFocus({ id, topic: found.topic });
     requestAnimationFrame(() => {
       if (cinematic) mapRef.current?.frameBranch(id, { duration: 550 });
       else mapRef.current?.focusNode(id);
     });
-  }, [walk, walkOrder, liveDocRef, mapRef, setFocus, cinematic]);
+  }, [walkId, liveDocRef, mapRef, setFocus, cinematic]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement;
+      const typing =
+        el instanceof HTMLElement &&
+        (el.isContentEditable ||
+          el.tagName === "INPUT" ||
+          el.tagName === "TEXTAREA" ||
+          el.tagName === "SELECT");
+      if (typing) return; // the field's own key
       if (e.key === "Escape") {
         setFocus(null);
         setDrillId(null);
         setWalk(null);
         return;
       }
-      // While walking, ←/→ step through topics (ignored when typing in a field/editor).
+      // While walking, ←/→ step through topics.
       if (walk != null && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
-        const el = document.activeElement;
-        const typing =
-          el instanceof HTMLElement &&
-          (el.isContentEditable ||
-            el.tagName === "INPUT" ||
-            el.tagName === "TEXTAREA" ||
-            el.tagName === "SELECT");
-        if (typing) return;
         e.preventDefault();
         step(e.key === "ArrowRight" ? 1 : -1);
       }

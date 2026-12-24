@@ -57,7 +57,8 @@ interface PersistedPanels {
 
 function readPersistedPanels(): PersistedPanels {
   try {
-    return JSON.parse(localStorage.getItem(PANELS_KEY) ?? "{}");
+    const raw = JSON.parse(localStorage.getItem(PANELS_KEY) ?? "{}");
+    return raw && typeof raw === "object" ? raw : {};
   } catch {
     return {};
   }
@@ -65,7 +66,11 @@ function readPersistedPanels(): PersistedPanels {
 
 function readSavedFilters(): SavedFilter[] {
   try {
-    return JSON.parse(localStorage.getItem(SAVED_FILTERS_KEY) ?? "[]");
+    const raw = JSON.parse(localStorage.getItem(SAVED_FILTERS_KEY) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+      (f) => typeof f?.name === "string" && f.criteria && typeof f.criteria === "object",
+    );
   } catch {
     return [];
   }

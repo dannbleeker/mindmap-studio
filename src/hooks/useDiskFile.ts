@@ -109,7 +109,7 @@ export function useDiskFile({
       if (bound && !(await isSameFile(bound, handle))) opened.id = crypto.randomUUID();
       await bindFileHandle(opened.id, handle);
       await recordMtime(opened.id, handle); // baseline for later conflict detection
-      await noteRecentFile(opened.id, handle.name); // add to Open Recent
+      await noteRecentFile(opened.id, handle.name).catch(() => {}); // Open Recent is best-effort
       load(opened);
       setFileName(handle.name);
       setDirty(false);
@@ -173,7 +173,8 @@ export function useDiskFile({
       await writeMapToHandle(handle, d);
       await bindFileHandle(d.id, handle);
       await recordMtime(d.id, handle);
-      await noteRecentFile(d.id, handle.name); // Save As binds a (new) file → add to Open Recent
+      // Save As binds a (new) file → add to Open Recent (best-effort: the file itself is written)
+      await noteRecentFile(d.id, handle.name).catch(() => {});
       setDirty(false);
       showHint(`Saved ${handle.name}`);
     } catch (err) {
@@ -247,10 +248,8 @@ export function useDiskFile({
 
   // Background write-through after an edit — silent (never prompts): only writes when the browser still
   // holds write permission, so a denied/revoked grant simply leaves the IndexedDB copy as the record.
-  const scheduleFileSave = useCallback(() => {
-    if (fileSaveTimer.current) clearTimeout(fileSaveTimer.current);
-    fileSaveTimer.current = setTimeout(async () => {
-      const d = liveDocRef.current;
+  const writeThrough = useCallback(
+    async (d: MindMapDoc) => {
       const handle = handleCache.current.get(d.id);
       if (!handle) return;
       if (!(await ensureWritePermission(handle, false))) return; // don't prompt during autosave
@@ -270,8 +269,26 @@ export function useDiskFile({
       } catch {
         // best-effort; the IndexedDB autosave still holds the edit
       }
+    },
+    [liveDocRef, setDirty, diskChangedSince, recordMtime, showHint],
+  );
+
+  const scheduleFileSave = useCallback(() => {
+    if (fileSaveTimer.current) clearTimeout(fileSaveTimer.current);
+    fileSaveTimer.current = setTimeout(() => {
+      fileSaveTimer.current = null;
+      void writeThrough(liveDocRef.current);
     }, 1500);
-  }, [liveDocRef, setDirty, diskChangedSince, recordMtime, showHint]);
+  }, [liveDocRef, writeThrough]);
+
+  // Write a pending write-through now, before another map replaces the live doc: the timer reads
+  // `liveDocRef` when it fires, so this map's file would silently miss its last edits.
+  const flushFileSave = useCallback(() => {
+    if (!fileSaveTimer.current) return;
+    clearTimeout(fileSaveTimer.current);
+    fileSaveTimer.current = null;
+    void writeThrough(liveDocRef.current);
+  }, [liveDocRef, writeThrough]);
 
   return {
     handleCache,
@@ -283,5 +300,6 @@ export function useDiskFile({
     saveFile,
     saveFileAs,
     scheduleFileSave,
+    flushFileSave,
   };
 }

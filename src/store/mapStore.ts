@@ -1,5 +1,6 @@
 import { type DBSchema, type IDBPDatabase, deleteDB, openDB } from "idb";
 import { compareText } from "../i18n";
+import { classifyLink } from "../mindmap/contract";
 import { normalizeDoc } from "../model/normalize";
 import type { MapNode, MindMapDoc } from "../model/types";
 
@@ -57,6 +58,20 @@ function db(): Promise<IDBPDatabase<MindMapDB>> {
         if (!database.objectStoreNames.contains("recentFiles"))
           database.createObjectStore("recentFiles");
       },
+      // Another tab wants to upgrade or delete the database (Settings → clear all data): let go, or
+      // it hangs until this tab closes. The next call here reopens.
+      blocking(_current, _blocked, event) {
+        (event.target as IDBDatabase).close();
+        dbPromise = null;
+      },
+      // The browser dropped the connection (e.g. site data cleared): reopen on the next call.
+      terminated() {
+        dbPromise = null;
+      },
+    });
+    // A failed open must not be remembered, or every later save fails until a reload.
+    dbPromise.catch(() => {
+      dbPromise = null;
     });
   }
   return dbPromise;
@@ -184,20 +199,31 @@ export async function listMaps(): Promise<MapSummary[]> {
     .sort((a, b) => compareText(a.title, b.title));
 }
 
-// Every full map, for library-wide search. Read-all is fine for a personal library;
-// callers load them once (e.g. when the search dialog opens) and filter in memory.
+// Every full map, trashed ones included, salvaged like loadMap so one corrupt map can't take the
+// whole library view down. Read-all is fine for a personal library; callers load them once (e.g. when
+// the search dialog opens) and filter in memory.
 export async function getAllMaps(): Promise<MindMapDoc[]> {
-  return (await db()).getAll("maps");
+  return (await (await db()).getAll("maps")).map((d) => normalizeDoc(d as MindMapDoc));
+}
+
+/** Every full map in the library proper: what a search or a backlink may offer to open. */
+export async function getLibraryMaps(): Promise<MindMapDoc[]> {
+  return (await getAllMaps()).filter((d) => !d.meta?.trashedAt);
 }
 
 /** Maps (other than `targetId`) that reference it — via a roll-up binding (`node.rollup`) or an
- *  in-app map-link hyperlink (`#map=<id>`). Used to warn before deleting a map that others point at,
+ *  in-app map link (`#map=<id>`, with or without a `&node=` target). Used to warn before deleting a map that others point at,
  *  so a delete doesn't silently break cross-map references. */
 export async function findMapReferences(targetId: string): Promise<MapSummary[]> {
-  const mapLink = `#map=${targetId}`;
+  const linksToTarget = (url: string): boolean => {
+    const link = classifyLink(url);
+    return link.kind === "map" && link.id === targetId;
+  };
   const refsTarget = (n: MapNode): boolean =>
-    n.rollup === targetId || n.hyperlink === mapLink || (n.children ?? []).some(refsTarget);
-  const docs = await getAllMaps();
+    n.rollup === targetId ||
+    [n.hyperlink ?? "", ...(n.hyperlinks ?? [])].some(linksToTarget) ||
+    n.children.some(refsTarget);
+  const docs = await getLibraryMaps();
   return docs
     .filter((d) => d.id !== targetId)
     .filter((d) => refsTarget(d.root) || (d.floatingTopics ?? []).some(refsTarget))
@@ -246,7 +272,11 @@ export async function getTabSession(): Promise<TabSession | null> {
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as TabSession;
-      if (Array.isArray(parsed.openTabIds) && typeof parsed.activeTabId === "string") {
+      if (
+        Array.isArray(parsed.openTabIds) &&
+        parsed.openTabIds.every((id) => typeof id === "string") &&
+        typeof parsed.activeTabId === "string"
+      ) {
         return parsed;
       }
     } catch {

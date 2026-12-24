@@ -5,6 +5,7 @@ import {
   customToCanvasTheme,
   getCustomThemes,
   newCustomTheme,
+  parseCustomTheme,
   saveCustomThemes,
 } from "../src/store/customThemes";
 
@@ -66,5 +67,19 @@ describe("newCustomTheme (C3)", () => {
     expect(t.name).toBe("Mine");
     expect(t.palette).toHaveLength(6);
     expect(newCustomTheme("  ").name).toBe("My theme"); // blank falls back
+  });
+});
+
+describe("parseCustomTheme", () => {
+  it("rejects a wrong-typed theme and defaults the optional knobs", () => {
+    const ok = newCustomTheme("T");
+    expect(parseCustomTheme({ ...ok, nodeFill: 5 })).toBeNull();
+    expect(parseCustomTheme({ ...ok, fontFamily: {}, branchGrowth: "huge" })).toEqual(ok);
+  });
+
+  it("reads a three-digit hex as its real brightness", () => {
+    expect(customToCanvasTheme({ ...newCustomTheme("T"), background: "#111" }).theme.type).toBe(
+      "dark",
+    );
   });
 });

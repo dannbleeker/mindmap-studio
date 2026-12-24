@@ -446,10 +446,10 @@ describe("SlideDeckEditorPanel", () => {
       target: { value: "Hello" },
     });
     // Controlled component: each action operates on the original deck (no rerender between clicks).
-    expect(onChange).toHaveBeenLastCalledWith([
-      { nodeId: "overview", note: "Hello" },
-      { nodeId: "a" },
-    ]);
+    expect(onChange).toHaveBeenLastCalledWith(
+      [{ nodeId: "overview", note: "Hello" }, { nodeId: "a" }],
+      "slideNote:0", // typing folds into one undo step
+    );
     // Add Beta from the picker.
     fireEvent.change(screen.getByLabelText("Add a slide"), { target: { value: "b" } });
     fireEvent.click(screen.getByRole("button", { name: /\+ Add/ }));

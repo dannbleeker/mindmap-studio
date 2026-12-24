@@ -242,3 +242,19 @@ describe("findDocMatches — scoped/operator search", () => {
     expect(findDocMatches(doc, "level:>=2", TODAY)).toEqual(["d2"]);
   });
 });
+
+describe("priority: search", () => {
+  it("finds a priority that exists only as a number marker (an XMind import)", () => {
+    const doc: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        children: [{ id: "p", topic: "P", icons: ["1️⃣"], children: [] }],
+      },
+    };
+    expect(findDocMatches(doc, "priority:1")).toEqual(["p"]);
+  });
+});

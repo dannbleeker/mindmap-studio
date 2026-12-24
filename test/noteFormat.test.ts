@@ -183,3 +183,48 @@ describe("htmlToNote", () => {
     expect(htmlToNote("<div><br></div>")).toBe("");
   });
 });
+
+describe("renderNote attribute safety", () => {
+  const attributesOf = (md: string) => {
+    const div = document.createElement("div");
+    div.innerHTML = renderNote(md);
+    return [...div.querySelectorAll("*")].flatMap((el) => [...el.attributes].map((a) => a.name));
+  };
+
+  it("never lets nested link syntax break out of a generated attribute", () => {
+    const payloads = [
+      "![[t](https://a.invalid)](https://x/onerror=document.title=1//)",
+      "[x](https://a/[b)](#node=/onmouseover=document.title=1//)",
+      "[x](https://a/![b](https://c/onerror=1//))",
+      "[![a](https://i/[z)](https://b/onerror=1//)](https://c)",
+      '[`c`](https://a/`"onload=1`)',
+    ];
+    for (const md of payloads)
+      for (const name of attributesOf(md))
+        expect(["href", "src", "alt", "class", "target", "rel"]).toContain(name);
+  });
+
+  it("ignores placeholder characters smuggled in by the note itself", () => {
+    expect(renderNote("\uE0000\uE001 `a`")).toBe("<p>0 <code>a</code></p>");
+  });
+
+  it("leaves emphasis markers inside code spans and URLs alone", () => {
+    expect(renderNote("`**x**`")).toBe("<p><code>**x**</code></p>");
+    expect(renderNote("[x](https://a/*b*/c?d==e==f)")).toContain('href="https://a/*b*/c?d==e==f"');
+  });
+
+  it("still formats link labels, wraps links in emphasis and links a picture", () => {
+    expect(renderNote("**[a *b*](https://x)**")).toBe(
+      '<p><strong><a href="https://x" target="_blank" rel="noopener noreferrer">a <em>b</em></a></strong></p>',
+    );
+    expect(renderNote("[![p](https://i/p.png)](https://x)")).toBe(
+      '<p><a href="https://x" target="_blank" rel="noopener noreferrer"><img src="https://i/p.png" alt="p" /></a></p>',
+    );
+  });
+
+  it("round-trips a literal pipe in a table cell", () => {
+    const md = "| a | b |\n| --- | --- |\n| x \\| y | z |";
+    expect(renderNote(md)).toContain("<td>x | y</td><td>z</td>".replace("><td", ">\n<td"));
+    expect(htmlToNote(renderNote(md))).toBe(md);
+  });
+});

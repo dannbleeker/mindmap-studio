@@ -1180,3 +1180,27 @@ describe("PNG export fidelity", () => {
     expect(clear).not.toContain("xMidYMid slice");
   });
 });
+
+describe("buildFlowSvg — remote pictures", () => {
+  it("are left out: opening the export must not call out to another server", () => {
+    const remote = "https://tracker.example/p.png";
+    const map: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        children: [
+          { id: "a", topic: "A", image: { url: remote }, children: [] },
+          { id: "b", topic: "B", style: { fillImage: remote }, children: [] },
+        ],
+      },
+      meta: { backgroundImage: remote },
+    };
+    const rects = new Map(
+      ["r", "a", "b"].map((id, i) => [id, { x: i * 200, y: 0, w: 150, h: 60 }] as const),
+    );
+    expect(buildFlowSvg(map, rects, ["#123456"], {})).not.toContain("tracker.example");
+  });
+});

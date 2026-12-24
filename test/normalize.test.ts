@@ -237,3 +237,43 @@ describe("normalizeDoc", () => {
     expect(out.summaries).toEqual([]);
   });
 });
+
+describe("normalizeDoc — hostile or hand-edited fields", () => {
+  const load = (over: object, node: object = {}) =>
+    normalizeDoc({
+      schemaVersion: 1,
+      id: "d",
+      title: "T",
+      root: { id: "r", topic: "R", children: [{ id: "a", topic: "A", children: [], ...node }] },
+      ...over,
+    } as unknown as MindMapDoc);
+
+  it("gives a repeated topic id a new one, keeping the first", () => {
+    const d = load({ floatingTopics: [{ id: "a", topic: "Twin", children: [] }] });
+    expect(d.root.children[0].id).toBe("a");
+    expect(d.floatingTopics?.[0].id).not.toBe("a");
+  });
+
+  it("drops wrong-typed node fields instead of letting them reach the canvas", () => {
+    const a = load(
+      {},
+      {
+        topicRich: 5,
+        style: "red",
+        image: { url: 7 },
+        pos: { x: "1", y: 2 },
+        callouts: [{ id: "c", text: "ok", dx: '"><script>', dy: 1 }, { id: "bad" }],
+      },
+    ).root.children[0];
+    expect(a.topicRich).toBeUndefined();
+    expect(a.style).toBeUndefined();
+    expect(a.image).toBeUndefined();
+    expect(a.pos).toBeUndefined();
+    expect(a.callouts).toEqual([{ id: "c", text: "ok", dx: 0, dy: 0 }]);
+  });
+
+  it("returns the same list for well-formed callouts", () => {
+    const callouts = [{ id: "c", text: "ok", dx: 3, dy: 4 }];
+    expect(load({}, { callouts }).root.children[0].callouts).toEqual(callouts);
+  });
+});

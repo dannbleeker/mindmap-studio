@@ -64,6 +64,12 @@ const ROOT_PAD = 18;
  *  layer (BackgroundImage.tsx) so the screen and the export cover the same region — canvas == export. */
 export const EXPORT_MARGIN = 40;
 
+/** Only pictures embedded in the map go into an export: a remote URL (from a hand-made or hostile map
+ *  file) would make whoever opens the exported file call out to that server. */
+function inlineImage(url: unknown): string | undefined {
+  return typeof url === "string" && /^data:image\//i.test(url) ? url : undefined;
+}
+
 function esc(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -562,7 +568,7 @@ export function buildFlowSvg(
             : (st?.background ?? nodeBg);
     // Image fill: a picture covers the whole card (rounded-clipped), with a scrim so the title reads.
     const imageFill =
-      !d.isRoot && !isGeometric(shape) && !underlineLeaf ? st?.fillImage : undefined;
+      !d.isRoot && !isGeometric(shape) && !underlineLeaf ? inlineImage(st?.fillImage) : undefined;
     const textColor = d.isRoot
       ? rootColor
       : imageFill
@@ -614,13 +620,14 @@ export function buildFlowSvg(
     }
 
     let textTop = r.y + ins.top;
-    if (d.image) {
+    const imageUrl = inlineImage(d.image?.url);
+    if (d.image && imageUrl) {
       // Clamp to the same caps the canvas uses (max 200×140, and never wider than the box) so the
       // image renders at the same size on screen and in the export (canvas == export).
       const iw = Math.min(d.image.width ?? 120, 200, r.w - 2 * pad);
       const ih = Math.min(d.image.height ?? 120, 140);
       parts.push(
-        `<image x="${r2(r.x + pad)}" y="${r2(r.y + pad)}" width="${r2(iw)}" height="${r2(ih)}" href="${esc(d.image.url)}" preserveAspectRatio="xMidYMid meet"/>`,
+        `<image x="${r2(r.x + pad)}" y="${r2(r.y + pad)}" width="${r2(iw)}" height="${r2(ih)}" href="${esc(imageUrl)}" preserveAspectRatio="xMidYMid meet"/>`,
       );
       textTop = r.y + pad + ih;
     }
@@ -770,8 +777,9 @@ export function buildFlowSvg(
   // Per-map background image (a data: URL): an <image> covering the whole viewBox, on top of the
   // page-background rect but beneath every node/edge/boundary — mirrors the on-canvas layer so
   // png/svg/html/pdf all carry it. preserveAspectRatio "slice" = CSS object-fit:cover (canvas == export).
-  const bgImage = doc.meta?.backgroundImage
-    ? `<image x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" href="${esc(doc.meta.backgroundImage)}" preserveAspectRatio="xMidYMid slice"/>`
+  const bgUrl = inlineImage(doc.meta?.backgroundImage);
+  const bgImage = bgUrl
+    ? `<image x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" href="${esc(bgUrl)}" preserveAspectRatio="xMidYMid slice"/>`
     : "";
 
   // Map legend (top-left), drawn on top of everything when meta.legend is on — the same rows the

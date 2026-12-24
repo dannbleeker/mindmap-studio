@@ -22,33 +22,49 @@ function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
+// Private-use characters that stand in for already-generated HTML (and for an escaped table pipe)
+// while the remaining text is transformed. Stripped from the note first, so a note can't forge one.
+const SLOT_OPEN = "\uE000";
+const SLOT_CLOSE = "\uE001";
+const ESCAPED_PIPE = "\uE002";
+
+const IMAGE_URL = String.raw`https?:\/\/[^)\s]+|data:image\/[^)\s]+`;
+// One pass over everything that carries verbatim text or an attribute, leftmost match first:
+//   `code` · ![alt](url) · [label](http(s) url) · [label](#node=… / #map=…)
+// Only http(s), data:image and in-app targets match, so no javascript:/other-scheme injection. A link
+// label may hold an image (a linked picture), whose own `]` must not end the label.
+const TOKEN = new RegExp(
+  [
+    "`([^`]+)`",
+    String.raw`!\[([^\]]*)\]\((${IMAGE_URL})\)`,
+    String.raw`\[((?:!\[[^\]]*\]\((?:${IMAGE_URL})\)|[^\]])+)\]\((https?:\/\/[^)\s]+|#(?:node|map)=[^)\s]+)\)`,
+  ].join("|"),
+  "g",
+);
+
+// The generated tags are swapped for slots and put back last. Transforming them in place would let a
+// later pattern match *inside* an attribute (a link in an image's alt text used to close the alt="…"
+// and turn the rest of its URL into live attributes), and would mangle `*` / `==` in URLs and code.
 function inline(s: string): string {
-  return (
-    s
-      .replace(/`([^`]+)`/g, "<code>$1</code>")
-      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      .replace(/~~([^~]+)~~/g, "<del>$1</del>")
-      .replace(/==([^=]+)==/g, "<mark>$1</mark>")
-      .replace(/\*([^*]+)\*/g, "<em>$1</em>")
-      // ![alt](url) images — only http(s) or data:image URLs, so no javascript:/other-scheme
-      // injection. Runs BEFORE the link transform so the leading "!" isn't mistaken for link text.
-      .replace(
-        /!\[([^\]]*)\]\((https?:\/\/[^)\s]+|data:image\/[^)\s]+)\)/g,
-        '<img src="$2" alt="$1" />',
-      )
-      // [text](http(s)://url) — only http(s) links, so no javascript: injection
-      .replace(
-        /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
-        '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>',
-      )
-      // [text](#node=… / #map=…) — in-app links to a topic or another map. Marked with a class so the
-      // note view can intercept the click and route it through the canvas, not the browser. (`&` in a
-      // `#map=X&node=Y` target is `&amp;` after escaping; the DOM decodes it back on read.)
-      .replace(
-        /\[([^\]]+)\]\((#(?:node|map)=[^)\s]+)\)/g,
-        '<a href="$2" class="mm-inote-link">$1</a>',
-      )
-  );
+  const slots: string[] = [];
+  const keep = (html: string) => `${SLOT_OPEN}${slots.push(html) - 1}${SLOT_CLOSE}`;
+  return s
+    .replace(TOKEN, (_match, code, alt, src, label, href) => {
+      if (code !== undefined) return keep(`<code>${code}</code>`);
+      if (src !== undefined) return keep(`<img src="${src}" alt="${alt}" />`);
+      // An in-app link is marked with a class so the note view can intercept the click and route it
+      // through the canvas, not the browser. (`&` in a `#map=X&node=Y` target is `&amp;` after
+      // escaping; the DOM decodes it back on read.)
+      const attrs = href.startsWith("#")
+        ? 'class="mm-inote-link"'
+        : 'target="_blank" rel="noopener noreferrer"';
+      return keep(`<a href="${href}" ${attrs}>${inline(label)}</a>`);
+    })
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/~~([^~]+)~~/g, "<del>$1</del>")
+    .replace(/==([^=]+)==/g, "<mark>$1</mark>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+    .replace(/\uE000(\d+)\uE001/g, (_match, i) => slots[Number(i)]);
 }
 
 /** A `| a | b |` table row (after escaping). */
@@ -62,17 +78,19 @@ function isTableSeparator(line: string): boolean {
   return /^\|[\s:|-]+\|$/.test(t) && t.includes("-");
 }
 
-/** Split a `| a | b |` row into trimmed, inline-rendered cells. */
+/** Split a `| a | b |` row into trimmed, inline-rendered cells. `\\|` is a literal pipe (what
+ *  serializeTable writes), not a cell boundary. */
 function tableCells(line: string): string[] {
   return line
     .trim()
+    .replace(/\\\|/g, ESCAPED_PIPE)
     .replace(/^\||\|$/g, "")
     .split("|")
-    .map((c) => inline(c.trim()));
+    .map((c) => inline(c.trim().replaceAll(ESCAPED_PIPE, "|")));
 }
 
 export function renderNote(md: string): string {
-  const lines = escapeHtml(md).split(/\r?\n/);
+  const lines = escapeHtml(md.replace(/[\uE000-\uE002]/g, "")).split(/\r?\n/);
   const out: string[] = [];
   let listType: "ul" | "ol" | null = null;
   const closeList = () => {

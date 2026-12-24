@@ -16,16 +16,75 @@ function newId(): string {
     : `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** Coerce any value into a structurally-valid MapNode (recursively). Non-object children are dropped. */
-function normalizeNode(value: unknown): MapNode {
+const isObject = (x: unknown): x is Record<string, unknown> =>
+  !!x && typeof x === "object" && !Array.isArray(x);
+
+/** Keep only a list's usable entries: not an array → undefined, a clean list → the same array, so a
+ *  well-formed doc stays value-identical. */
+function cleanList<T>(list: T[] | undefined, ok: (x: Record<string, unknown>) => boolean) {
+  if (!Array.isArray(list)) return undefined;
+  const usable = (x: unknown) => isObject(x) && ok(x);
+  return list.every(usable) ? list : list.filter(usable);
+}
+
+/** Wrong-typed nested fields: everything downstream reads through these without re-checking. */
+function normalizeNested(node: MapNode): void {
+  if (node.topicRich !== undefined && typeof node.topicRich !== "string")
+    node.topicRich = undefined;
+  if (node.style !== undefined && !isObject(node.style)) node.style = undefined;
+  if (node.image !== undefined && !(isObject(node.image) && typeof node.image.url === "string"))
+    node.image = undefined;
+  if (node.callouts !== undefined)
+    node.callouts = cleanList(node.callouts, (c) => typeof c.text === "string")?.map((c) =>
+      // Written into the exported SVG as coordinates.
+      Number.isFinite(c.dx) && Number.isFinite(c.dy) ? c : { ...c, dx: 0, dy: 0 },
+    );
+  if (node.pos !== undefined && !(isObject(node.pos) && isPoint(node.pos))) node.pos = undefined;
+  if (node.task !== undefined) {
+    if (!isObject(node.task)) node.task = undefined;
+    else {
+      const t = { ...node.task };
+      let changed = false;
+      for (const key of ["start", "due"] as const)
+        if (t[key] !== undefined && typeof t[key] !== "string") {
+          t[key] = undefined;
+          changed = true;
+        }
+      for (const key of ["priority", "progress", "durationDays"] as const)
+        if (t[key] !== undefined && !Number.isFinite(t[key])) {
+          t[key] = undefined;
+          changed = true;
+        }
+      const names = t.resources as unknown;
+      if (
+        names !== undefined &&
+        !(Array.isArray(names) && names.every((r) => typeof r === "string"))
+      ) {
+        t.resources = Array.isArray(names) ? names.filter((r) => typeof r === "string") : undefined;
+        changed = true;
+      }
+      if (changed) node.task = t;
+    }
+  }
+}
+
+const isPoint = (p: Record<string, unknown>): boolean =>
+  Number.isFinite(p.x) && Number.isFinite(p.y);
+
+/** Coerce any value into a structurally-valid MapNode (recursively). Non-object children are dropped,
+ *  and an id already in `seen` is replaced: ids key the canvas, so a duplicate would hide a topic and
+ *  make edits hit the wrong one. References keep resolving to the first holder. */
+function normalizeNode(value: unknown, seen: Set<string>): MapNode {
   const o = (value && typeof value === "object" ? value : {}) as Partial<MapNode> &
     Record<string, unknown>;
+  const id = typeof o.id === "string" && o.id && !seen.has(o.id) ? o.id : newId();
+  seen.add(id);
   const children = Array.isArray(o.children)
-    ? o.children.filter((c) => c && typeof c === "object").map(normalizeNode)
+    ? o.children.filter((c) => c && typeof c === "object").map((c) => normalizeNode(c, seen))
     : [];
   const node = {
     ...o,
-    id: typeof o.id === "string" && o.id ? o.id : newId(),
+    id,
     topic: typeof o.topic === "string" ? o.topic : "",
     children,
   } as MapNode;
@@ -61,6 +120,7 @@ function normalizeNode(value: unknown): MapNode {
       (a) =>
         a &&
         typeof a === "object" &&
+        typeof a.name === "string" &&
         typeof a.dataUrl === "string" &&
         a.dataUrl.startsWith("data:"),
     );
@@ -69,30 +129,50 @@ function normalizeNode(value: unknown): MapNode {
     if (safe.length !== node.attachments.length)
       node.attachments = safe.length > 0 ? safe : undefined;
   }
+  normalizeNested(node);
   return node;
 }
 
-/** A doc-level list (links / boundaries / summaries) from untrusted JSON: not an array → undefined,
- *  else only its object entries (a null entry would throw in every `.filter` / `.some` over it). An
- *  already-clean list is returned as is, so a well-formed doc stays value-identical. */
-function objectList<T>(list: T[] | undefined): T[] | undefined {
-  if (!Array.isArray(list)) return undefined;
-  return list.every((x) => x && typeof x === "object")
-    ? list
-    : list.filter((x) => x && typeof x === "object");
+const hasNodeIds = (x: Record<string, unknown>): boolean =>
+  Array.isArray(x.nodeIds) && x.nodeIds.every((id) => typeof id === "string");
+
+function normalizeMeta(meta: MindMapDoc["meta"]): MindMapDoc["meta"] {
+  if (!isObject(meta)) return undefined;
+  const { savedViews, slides } = meta;
+  const views = cleanList(savedViews, (v) => isObject(v.viewport) && isPoint(v.viewport));
+  const refs = cleanList(slides, (s) => typeof s.nodeId === "string");
+  return views === savedViews && refs === slides
+    ? meta
+    : { ...meta, savedViews: views, slides: refs };
 }
 
 /** Make a loaded/parsed doc safe to project: guarantees `root` and every node carry a real children
  *  array (and a string id/topic). A well-formed doc is unchanged in value. Pure (returns a new graph). */
 export function normalizeDoc(doc: MindMapDoc): MindMapDoc {
+  const seen = new Set<string>();
   return {
     ...doc,
-    links: objectList(doc.links),
-    boundaries: objectList(doc.boundaries),
-    summaries: objectList(doc.summaries),
-    root: normalizeNode(doc.root),
+    id: typeof doc.id === "string" && doc.id ? doc.id : newId(),
+    title: typeof doc.title === "string" ? doc.title : "",
+    links: cleanList(doc.links, (l) => typeof l.from === "string" && typeof l.to === "string"),
+    boundaries: cleanList(doc.boundaries, hasNodeIds),
+    summaries: cleanList(doc.summaries, hasNodeIds),
+    rules: cleanList(doc.rules, (r) => isObject(r.style)),
+    shapes: cleanList(
+      doc.shapes,
+      (s) =>
+        isObject(s.pos) &&
+        isPoint(s.pos) &&
+        isObject(s.size) &&
+        Number.isFinite(s.size.w) &&
+        Number.isFinite(s.size.h),
+    ),
+    meta: normalizeMeta(doc.meta),
+    root: normalizeNode(doc.root, seen),
     floatingTopics: Array.isArray(doc.floatingTopics)
-      ? doc.floatingTopics.filter((f) => f && typeof f === "object").map(normalizeNode)
+      ? doc.floatingTopics
+          .filter((f) => f && typeof f === "object")
+          .map((f) => normalizeNode(f, seen))
       : undefined,
   };
 }

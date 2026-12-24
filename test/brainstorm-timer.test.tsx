@@ -31,6 +31,15 @@ describe("BrainstormTimer", () => {
     expect(screen.getByRole("button", { name: /time's up/i })).toBeTruthy();
   });
 
+  it("keeps to the clock when the tab gets few ticks", () => {
+    render(<BrainstormTimer />);
+    fireEvent.click(screen.getByRole("button", { name: /timer/i }));
+    fireEvent.click(screen.getByRole("button", { name: "3m" }));
+    vi.setSystemTime(Date.now() + 100_000); // time passes without a tick, as in a throttled tab
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByRole("button", { name: /1:19/ })).toBeTruthy();
+  });
+
   it("pauses and resets a running timer", () => {
     render(<BrainstormTimer />);
     fireEvent.click(screen.getByRole("button", { name: /timer/i }));

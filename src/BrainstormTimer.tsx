@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { controlStyle } from "./ui";
 
 // A tiny timeboxing widget for brainstorming sessions: pick a preset, count down, get a clear
@@ -13,29 +13,34 @@ export function BrainstormTimer() {
   const [left, setLeft] = useState(0);
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
-  const tick = useRef<number | null>(null);
+  /** When the running timer ends. Read off the clock, not counted: a hidden tab gets few ticks. */
+  const [endsAt, setEndsAt] = useState(0);
 
   useEffect(() => {
     if (!running) return;
-    tick.current = window.setInterval(() => {
-      setLeft((s) => {
-        if (s <= 1) {
-          setRunning(false);
-          setFinished(true);
-          return 0;
-        }
-        return s - 1;
-      });
-    }, 1000);
-    return () => {
-      if (tick.current) window.clearInterval(tick.current);
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setLeft(s);
+      if (s > 0) return;
+      setRunning(false);
+      setFinished(true);
     };
-  }, [running]);
+    const id = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [running, endsAt]);
 
-  const start = (min: number) => {
-    setLeft(min * 60);
-    setFinished(false);
+  const run = (seconds: number) => {
+    setLeft(seconds);
+    setEndsAt(Date.now() + seconds * 1000);
     setRunning(true);
+  };
+  const start = (min: number) => {
+    setFinished(false);
+    run(min * 60);
     setOpen(false);
   };
   const reset = () => {
@@ -108,7 +113,7 @@ export function BrainstormTimer() {
           ) : left > 0 && !finished ? (
             <button
               type="button"
-              onClick={() => setRunning(true)}
+              onClick={() => run(left)}
               style={{ ...controlStyle, padding: "2px 8px", fontSize: 12 }}
             >
               Resume

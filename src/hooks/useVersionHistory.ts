@@ -61,12 +61,18 @@ export function useVersionHistory({
   // doc, stepped/scrubbed via the PlaybackBar.
   const [playback, setPlayback] = useState<PlaybackState | null>(null);
   const lastSnapshotByMap = useRef<Map<string, number>>(new Map());
+  /** The map whose versions are listed: it lags the open one while a new list loads. */
+  const listedFor = useRef<string | null>(null);
   // Re-init the canvas from `doc` although the map id is unchanged.
   const remountCanvas = useCallback(() => setRestoreRev((r) => r + 1), []);
 
   const refreshVersions = useCallback(async () => {
+    const mapId = liveDocRef.current.id;
     try {
-      setVersions(await listVersions(liveDocRef.current.id));
+      const list = await listVersions(mapId);
+      if (liveDocRef.current.id !== mapId) return;
+      listedFor.current = mapId;
+      setVersions(list);
     } catch {
       // best-effort
     }
@@ -100,6 +106,9 @@ export function useVersionHistory({
   }
 
   async function restoreVersion(id: string) {
+    const mapId = liveDocRef.current.id;
+    // A version of another map would replace this one's content.
+    if (listedFor.current && listedFor.current !== mapId) return;
     const v = await loadVersion(id);
     if (!v) return;
     const ok = await editorConfirm({
@@ -107,7 +116,7 @@ export function useVersionHistory({
       body: t("app.yourCurrentMapIsSaved"),
       confirmText: t("common.restore"),
     });
-    if (!ok) return;
+    if (!ok || liveDocRef.current.id !== mapId) return;
     flushEdits?.();
     try {
       await saveVersion(liveDocRef.current, Date.now()); // checkpoint current before replacing
@@ -136,8 +145,10 @@ export function useVersionHistory({
   }
 
   async function startPlayback() {
+    const mapId = liveDocRef.current.id;
     try {
-      const snaps = await loadAllVersions(liveDocRef.current.id);
+      const snaps = await loadAllVersions(mapId);
+      if (liveDocRef.current.id !== mapId) return;
       if (snaps.length < 2) {
         showHint(t("app.saveAtLeastTwoVersions"));
         return;

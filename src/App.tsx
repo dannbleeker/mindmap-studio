@@ -5,11 +5,11 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { Kanban } from "./Kanban";
 import {
   AgendaPanel,
   FilterPanel,
@@ -187,6 +187,8 @@ const ThemeDesignerDialog = lazy(() =>
   import("./components/ThemeDesignerDialog").then((m) => ({ default: m.ThemeDesignerDialog })),
 );
 
+// The board is an overlay most sessions never open.
+const Kanban = lazy(() => import("./Kanban").then((m) => ({ default: m.Kanban })));
 const SettingsDialog = lazy(() =>
   import("./components/SettingsDialog").then((m) => ({ default: m.SettingsDialog })),
 );
@@ -742,6 +744,22 @@ export function App() {
     flushEdits: () => flushNoteRef.current(),
   });
 
+  // A new canvas mounts with nothing selected, and doesn't say so. Without this the inspector would keep
+  // the old canvas's topic, and typing there would write to whichever topic has that id now: every map's
+  // central topic is called "root".
+  const canvasKey = playback ? `pb:${playback.index}` : `${doc.id}:${restoreRev}`;
+  const handleSelectRef = useRef(handleSelect);
+  handleSelectRef.current = handleSelect;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the canvas's identity.
+  useLayoutEffect(() => {
+    handleSelectRef.current(null);
+    setSelectedCount(0);
+    setSelectionFields(null);
+    setSelectionMarkerTags(null);
+    setSelectedEdge(null);
+    setSelectedOverlay(null);
+  }, [canvasKey]);
+
   // IndexedDB autosave (debounced write-through + the tab-close flush / beforeunload guards) — its own
   // hook. Wired after useVersionHistory (persist feeds maybeSnapshot) and before load (load calls it).
   const { persist, scheduleSave, flushPendingSave, cancelPendingSave, saveState } = useIdbAutosave({
@@ -749,6 +767,7 @@ export function App() {
     dirtyRef,
     refreshMaps,
     maybeSnapshot,
+    flushEdits: () => flushNoteRef.current(),
   });
   // The disk-file layer is wired after `load` (it calls it), so these reach it through refs.
   const markFileBehindRef = useRef<() => void>(() => {});
@@ -795,13 +814,14 @@ export function App() {
       }
       liveDocRef.current = next;
       setLiveDoc(next);
+      setPlayback(null); // it was playing the outgoing map's history
       setWarnings(nextWarnings);
       setError(null);
       setDoc(next);
       ensureOpen(next.id); // register/activate this map's tab (the registry follows the active map)
       persist(next);
     },
-    [persist, ensureOpen, flushPendingSave, cancelPendingSave, remountCanvas],
+    [persist, ensureOpen, flushPendingSave, cancelPendingSave, remountCanvas, setPlayback],
   );
 
   // "Paste text → map" dialog (parse a pasted outline → new map or under the selection) — own hook.
@@ -855,10 +875,11 @@ export function App() {
     };
   }, [doc.id, view]);
 
-  // Refresh the history list whenever the panel opens.
+  // Refresh the history list whenever the panel opens, or another map does while it's open.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: doc.id is a re-fetch trigger, read by ref
   useEffect(() => {
     if (panels.historyOpen) refreshVersions();
-  }, [panels.historyOpen, refreshVersions]);
+  }, [panels.historyOpen, refreshVersions, doc.id]);
 
   // Reconnect the active map to its disk file (if any) when it changes: resolve the handle from the
   // in-memory cache or IndexedDB and show its name. `handle.name` needs no permission, so the title
@@ -1122,16 +1143,18 @@ export function App() {
     async (id: string) => {
       if (id === liveDocRef.current.id) return;
       const next = (await flushLiveMap()) ? await loadMap(id).catch(() => null) : null;
-      if (next) {
+      if (next && !next.meta?.trashedAt) {
         load(next);
         return;
       }
+      // A map in the Trash can still have a link or a tab, but edits to it would go when it's emptied.
+      if (next) showHint(t("hint.mapInTrash"));
       // Still on the same map: forget the topic a cross-map jump wanted, or the next map opened would
       // try to focus it (and back/forward would stop recording).
       pendingFocus.current = null;
       pendingNav.current = null;
     },
-    [load, flushLiveMap],
+    [load, flushLiveMap, showHint],
   );
 
   // Open a doc from the start screen in the editor (optionally applying its layout), and switch view.
@@ -1139,18 +1162,24 @@ export function App() {
     load(next);
     if (nextLayout) changeLayout(nextLayout as LayoutKind);
     setView("editor");
-    // Maps deleted on the start screen may still have tabs: drop those.
+    dropDeletedTabs();
+  }
+  // Maps deleted on the start screen may still have tabs: drop those.
+  function dropDeletedTabs() {
     void listMaps()
-      .then((lib) => pruneTabs(new Set([next.id, ...lib.map((m) => m.id)])))
+      .then((lib) => pruneTabs(new Set([liveDocRef.current.id, ...lib.map((m) => m.id)])))
       .catch(() => {});
   }
   async function importFromStart(files: File[]) {
-    if (await processFiles(files)) setView("editor");
+    if (!(await processFiles(files))) return;
+    setView("editor");
+    dropDeletedTabs();
   }
   // Return to the start screen, flushing the current map first so Recent reflects the latest edit.
   async function goHome() {
     if (!(await flushLiveMap())) return;
     setDoc(liveDocRef.current); // the canvas unmounts: should it come back, it comes back current
+    setPlayback(null);
     setView("start");
   }
 
@@ -2349,10 +2378,10 @@ export function App() {
           <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
             <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
               <MindMap
-                key={playback ? `pb:${playback.index}` : `${doc.id}:${restoreRev}`}
+                key={canvasKey}
                 ref={mapRef}
                 doc={playback ? playback.snaps[playback.index].doc : doc}
-                readOnly={viewOnly}
+                readOnly={viewOnly || !!playback} // a snapshot under review isn't the live map
                 // Restore this tab's stashed viewport + undo/redo on a switch-back (never during
                 // history playback). Consumed one-shot by the effect below so a later version-restore
                 // remount starts fresh, not from a stale session.
@@ -2435,8 +2464,16 @@ export function App() {
                     descendants > 0
                       ? ` and ${descendants} sub-topic${descendants === 1 ? "" : "s"}`
                       : "";
+                  const after = liveDocRef.current;
                   showToast("info", `Deleted “${topic}”${detail}`, {
-                    action: { label: t("cmd.undo"), run: () => mapRef.current?.undo() },
+                    action: {
+                      label: t("cmd.undo"),
+                      // Undo takes back the newest edit, which by now may be another one.
+                      run: () =>
+                        liveDocRef.current === after
+                          ? mapRef.current?.undo()
+                          : showHint(t("hint.undoStale")),
+                    },
                   });
                 }}
                 onHint={showHint}
@@ -2451,18 +2488,20 @@ export function App() {
               {/* Kanban board overlays the canvas (the map stays mounted underneath). */}
               {panels.boardOpen && (
                 <div style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-                  <Kanban
-                    doc={liveDoc}
-                    onPick={(id) => {
-                      panels.setBoardOpen(false);
-                      mapRef.current?.focusNode(id);
-                    }}
-                    onRetag={(id, tags) => mapRef.current?.setNodeTags(id, tags)}
-                    onSetMarkers={(id, icons) => mapRef.current?.setNodeMarkers(id, icons)}
-                    onSetPriority={(id, p) => mapRef.current?.setNodePriority(id, p)}
-                    onSetDue={(id, due) => mapRef.current?.setNodeDue(id, due)}
-                    onClose={() => panels.setBoardOpen(false)}
-                  />
+                  <Suspense fallback={null}>
+                    <Kanban
+                      doc={liveDoc}
+                      onPick={(id) => {
+                        panels.setBoardOpen(false);
+                        mapRef.current?.focusNode(id);
+                      }}
+                      onRetag={(id, tags) => mapRef.current?.setNodeTags(id, tags)}
+                      onSetMarkers={(id, icons) => mapRef.current?.setNodeMarkers(id, icons)}
+                      onSetPriority={(id, p) => mapRef.current?.setNodePriority(id, p)}
+                      onSetDue={(id, due) => mapRef.current?.setNodeDue(id, due)}
+                      onClose={() => panels.setBoardOpen(false)}
+                    />
+                  </Suspense>
                 </div>
               )}
               {/* Version-history timeline playback overlay (the canvas above shows the snapshot). */}

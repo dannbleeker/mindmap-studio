@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { t } from "./i18n";
 import { downloadBlob } from "./io/download";
+import { safeFileStem } from "./io/fileName";
 import { buildPrintDoc, wrapSvgHtml } from "./io/html";
 import { serializeDoc } from "./io/json";
 import { toMarkdown } from "./io/markdown";
@@ -103,9 +104,9 @@ export function useMapExports(
    *  live-canvas SVG render. Returns null/undefined for the whole map. */
   scopeId?: () => string | null | undefined,
 ): MapExports {
-  const baseName = () => getDoc().title || "mindmap";
+  const baseName = () => safeFileStem(getDoc().title);
   // The renderer-backed formats (png/svg/html/pdf) need a live canvas; when there isn't one (e.g. the
-  // command runs while the Board overlay is open, or before the canvas mounts) the SVG is null and the
+  // command runs before the canvas mounts) the SVG is null and the
   // export used to no-op silently. Tell the user instead of doing nothing.
   const noCanvas = () => onHint?.(t("app.openAMapOnThe"));
 
@@ -121,7 +122,7 @@ export function useMapExports(
   // Live-map slides (item 1): render each deck slide's branch to its own clean SVG from the live canvas
   // — the overview slide is the whole map, each branch slide its subtree framed to its bounds — keyed by
   // slideKey so the deck/PPTX builders can match a slide to its image. Returns undefined when there's no
-  // live canvas (no map open, or the Board overlay is up), so the exports degrade to the bullet deck.
+  // live canvas (no map open), so the exports degrade to the bullet deck.
   const renderDeckSvgs = async (): Promise<Map<string, string> | undefined> => {
     if (!mapRef.current) return undefined;
     const slides = resolveSlides(getDoc());

@@ -488,6 +488,11 @@ describe("App (integration)", () => {
     const openId = () => new URL(window.location.href).searchParams.get("map");
     await waitFor(() => expect(openId()).toBeTruthy());
     const id = openId();
+    act(() => {
+      fireEvent.click(container.querySelector(".react-flow__node") as Element);
+    });
+    const topicInUrl = () => new URL(window.location.href).searchParams.get("node");
+    await waitFor(() => expect(topicInUrl()).toBeTruthy());
     await user.click(screen.getAllByRole("button", { name: "More" })[0]);
     await waitFor(() => expect(document.querySelector("#mmap-input")).toBeTruthy());
     const backup = JSON.stringify({
@@ -513,5 +518,7 @@ describe("App (integration)", () => {
     await waitFor(() =>
       expect(container.querySelector(".react-flow")?.textContent).toContain("From the backup"),
     );
+    // The topic selected on the old canvas is let go, or a note typed now would land on another one.
+    await waitFor(() => expect(topicInUrl()).toBeNull());
   });
 });

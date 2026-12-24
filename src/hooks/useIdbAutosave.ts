@@ -24,9 +24,19 @@ interface Options {
   refreshMaps: () => Promise<void> | void;
   /** Edit-driven saves feed the throttled version-history snapshot. */
   maybeSnapshot: (doc: MindMapDoc) => void;
+  /** Commit any debounced typing to the live doc, so a flush on leaving the page includes it. */
+  flushEdits?: () => void;
 }
 
-export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapshot }: Options) {
+export function useIdbAutosave({
+  liveDocRef,
+  dirtyRef,
+  refreshMaps,
+  maybeSnapshot,
+  flushEdits,
+}: Options) {
+  const flushEditsRef = useRef(flushEdits);
+  flushEditsRef.current = flushEdits;
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   // Mirror of "the last IndexedDB save failed", readable from the beforeunload handler.
@@ -99,7 +109,9 @@ export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapsho
   // IndexedDB copy stays the record of truth.
   useEffect(() => {
     const onHidden = () => {
-      if (document.visibilityState === "hidden") flushPendingSave();
+      if (document.visibilityState !== "hidden") return;
+      flushEditsRef.current?.();
+      flushPendingSave();
     };
     document.addEventListener("visibilitychange", onHidden);
     return () => document.removeEventListener("visibilitychange", onHidden);

@@ -103,6 +103,21 @@ describe("useVersionHistory", () => {
     expect(hook.result.current.restoreRev).toBe(rev0 + 1);
   });
 
+  it("restoreVersion refuses a version listed for a map that has since been left", async () => {
+    store.listVersions.mockResolvedValue([{ id: "v1", at: 1 } as never]);
+    store.loadVersion.mockResolvedValue(doc({ title: "Of the first map" }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { hook, liveDocRef, setDoc } = setup(doc({ id: "first" }));
+    await act(async () => {
+      await hook.result.current.refreshVersions();
+    });
+    liveDocRef.current = doc({ id: "second" });
+    await act(async () => {
+      await hook.result.current.restoreVersion("v1");
+    });
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+
   it("restoreVersion aborts when the user cancels the confirm", async () => {
     store.loadVersion.mockResolvedValue(doc({ title: "X" }));
     vi.spyOn(window, "confirm").mockReturnValue(false);

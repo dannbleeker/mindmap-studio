@@ -11,6 +11,7 @@ import {
 import { examples } from "../examples";
 import type { SaveState } from "../hooks/useIdbAutosave";
 import { t } from "../i18n";
+import { IMPORT_ACCEPT } from "../io/importAccept";
 import { MAP_PARTS, buildMapPart } from "../mapParts";
 import type { LayoutKind, MindMapHandle, SelectedNode } from "../mindmap";
 import { STICKY_NOTE_COLORS, type StickyNoteColor } from "../mindmap/flow/ops";
@@ -764,7 +765,7 @@ export function Toolbar({
                   ref={importInputRef}
                   id="mmap-input"
                   type="file"
-                  accept=".mmst,.mmap,.mmp,.md,.markdown,.json,.opml,.mm,.mmd,.mermaid,.xmind,.smmx,.docx,.xlsx,.itmz,.mind,.mup,.textpack,.textbundle"
+                  accept={IMPORT_ACCEPT}
                   multiple
                   onChange={(e) => {
                     io.handleFile(e);

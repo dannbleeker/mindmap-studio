@@ -169,3 +169,33 @@ describe("useIdbAutosave — beforeunload guard", () => {
     expect(fire()).toBe(true); // dirty → blocked
   });
 });
+
+describe("useIdbAutosave — leaving the page", () => {
+  it("commits debounced typing first, so the flush includes it", async () => {
+    const liveDocRef = { current: doc() };
+    const deps = {
+      liveDocRef,
+      dirtyRef: { current: false },
+      refreshMaps: vi.fn(async () => {}),
+      maybeSnapshot: vi.fn(),
+    };
+    const typed = { ...doc(), title: "Typed" };
+    const { result } = renderHook(() => {
+      const hook = useIdbAutosave({
+        ...deps,
+        flushEdits: () => {
+          liveDocRef.current = typed;
+          hook.scheduleSave();
+        },
+      });
+      return hook;
+    });
+    expect(result.current.saveState).toBe("idle");
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(mocked.saveMap).toHaveBeenCalledWith(typed);
+    vi.restoreAllMocks();
+  });
+});

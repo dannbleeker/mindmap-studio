@@ -22,6 +22,8 @@ vi.mock("../src/store/mapStore", () => ({
   saveMapHandle: vi.fn(async () => {}),
   noteRecentFile: vi.fn(async () => {}),
   loadMapHandle: vi.fn(async () => null),
+  loadMap: vi.fn(async () => null),
+  saveVersion: vi.fn(async () => {}),
 }));
 const { editorConfirmMock } = vi.hoisted(() => ({ editorConfirmMock: vi.fn() }));
 vi.mock("../src/components/editorDialogs", () => ({ editorConfirm: editorConfirmMock }));
@@ -328,18 +330,43 @@ describe("useDiskFile — open / import", () => {
     expect(deps.setError).toHaveBeenCalledWith("boom");
   });
 
-  it("Open clicks the import <input> when the File System Access API is absent", async () => {
+  it("Open asks for files with an <input> when the File System Access API is absent", async () => {
     mocked.supportsFileSystemAccess.mockReturnValue(false);
-    const input = document.createElement("input");
-    input.id = "mmap-input";
-    document.body.appendChild(input);
-    const click = vi.spyOn(input, "click").mockImplementation(() => {});
-    const { result } = setup();
+    const picked = new File(["{}"], "a.mmst");
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (
+      this: HTMLInputElement,
+    ) {
+      Object.defineProperty(this, "files", { value: [picked] });
+      this.onchange?.(new Event("change"));
+    });
+    const { result, deps } = setup();
     await act(async () => {
       await result.current.openFile();
     });
     expect(click).toHaveBeenCalledTimes(1);
-    input.remove();
+    expect(deps.importFiles).toHaveBeenCalledWith([picked]);
+  });
+
+  it("Open keeps the library's copy as a version when the file differs from it", async () => {
+    const mine = { ...doc(), root: { id: "r", topic: "Edited here", children: [] } };
+    mockedStore.loadMap.mockResolvedValue(mine);
+    mocked.openMapFile.mockResolvedValue({ kind: "native", doc: doc(), handle: fakeHandle() });
+    const { result, deps } = setup({ ...doc(), id: "another" });
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(mockedStore.saveVersion).toHaveBeenCalledWith(mine, expect.any(Number));
+    expect(deps.load).toHaveBeenCalled();
+
+    // The same content (whatever the key order or library folder) is not worth a version.
+    mockedStore.saveVersion.mockClear();
+    const { root, ...rest } = doc();
+    mockedStore.loadMap.mockResolvedValue({ root, ...rest, meta: { updatedAt: 5, folderId: "f" } });
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(mockedStore.saveVersion).not.toHaveBeenCalled();
+    mockedStore.loadMap.mockResolvedValue(null);
   });
 });
 

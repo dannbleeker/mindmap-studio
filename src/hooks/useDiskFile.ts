@@ -11,9 +11,16 @@ import {
   supportsFileSystemAccess,
   writeMapToHandle,
 } from "../io/fileSystem";
+import { pickImportFiles } from "../io/importAccept";
 import { parseImport } from "../io/importDispatch";
 import type { MindMapDoc } from "../model/types";
-import { loadMapHandle, noteRecentFile, saveMapHandle } from "../store/mapStore";
+import {
+  loadMap,
+  loadMapHandle,
+  noteRecentFile,
+  saveMapHandle,
+  saveVersion,
+} from "../store/mapStore";
 
 // Disk-file binding (open / save / save-as / silent autosave-to-file) via the File System Access API.
 // The IndexedDB library is always the safety net; this layer adds real `.mmst` files on disk. On a
@@ -45,6 +52,17 @@ async function isSameFile(a: FileSystemFileHandle, b: FileSystemFileHandle): Pro
   } catch {
     return true;
   }
+}
+
+/** A map's content in a comparable form: whatever the key order, and without where and when the library
+ *  keeps it. */
+function contentOf(doc: MindMapDoc): string {
+  const { updatedAt, folderId, pinned, trashedAt, ...meta } = doc.meta ?? {};
+  return JSON.stringify({ ...doc, meta }, (_key, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value,
+  );
 }
 
 export function useDiskFile({
@@ -120,6 +138,11 @@ export function useDiskFile({
       const bound =
         handleCache.current.get(opened.id) ?? (await loadMapHandle(opened.id).catch(() => null));
       if (bound && !(await isSameFile(bound, handle))) opened.id = crypto.randomUUID();
+      // The library's copy of this map may hold edits that never reached the file: keep it as a version.
+      const live = liveDocRef.current;
+      const mine = live.id === opened.id ? live : await loadMap(opened.id).catch(() => null);
+      const kept = !!mine && contentOf(mine) !== contentOf(opened);
+      if (kept) await saveVersion(mine, Date.now());
       await bindFileHandle(opened.id, handle);
       await recordMtime(opened.id, handle); // baseline for later conflict detection
       await noteRecentFile(opened.id, handle.name).catch(() => {}); // Open Recent is best-effort
@@ -127,9 +150,9 @@ export function useDiskFile({
       setFileName(handle.name);
       setDirty(opened.id, false);
       setView("editor");
-      showHint(`Opened ${handle.name}`);
+      showHint(`Opened ${handle.name}${kept ? t("hint.keptAsVersion") : ""}`);
     },
-    [bindFileHandle, recordMtime, load, setFileName, setDirty, setView, showHint],
+    [liveDocRef, bindFileHandle, recordMtime, load, setFileName, setDirty, setView, showHint],
   );
 
   // Open a foreign file (a MindManager `.mmap`) as a one-way import: convert its bytes into a fresh
@@ -157,8 +180,8 @@ export function useDiskFile({
 
   const openFile = useCallback(async () => {
     if (!supportsFileSystemAccess()) {
-      // No native picker — reuse the import <input>, which already accepts .mmst/.json/.mmap and more.
-      document.getElementById("mmap-input")?.click();
+      // No native picker: a file input, which takes .mmst/.json/.mmap and the other import formats.
+      pickImportFiles((files) => void importFiles(files));
       return;
     }
     try {

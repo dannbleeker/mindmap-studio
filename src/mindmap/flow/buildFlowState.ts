@@ -41,6 +41,8 @@ export interface BuildFlowStateArgs {
   hideUnmatched?: boolean;
   /** Find-result set: these nodes get a highlight ring. null = no active search. */
   highlightIds?: ReadonlySet<string> | null;
+  /** Library map titles by id, for the label on a roll-up topic. */
+  rollupTitles?: ReadonlyMap<string, string>;
 }
 
 export function buildFlowState(args: BuildFlowStateArgs): {
@@ -52,7 +54,7 @@ export function buildFlowState(args: BuildFlowStateArgs): {
   // "Hide" filter mode: when on, non-lit nodes/edges are removed from the canvas (React Flow `hidden`)
   // instead of dimmed. Matches keep their layout positions, so the map reads as a spotlight.
   const hideUnmatched = !!args.hideUnmatched && !!litIds;
-  const proj = project(doc, palette, numbered, kind);
+  const proj = project(doc, palette, numbered, kind, args.rollupTitles);
   const est = estimateSizeOf(proj.nodes);
   // Index the live nodes by id ONCE; sizeOf is called a multiple of N times per layout pass.
   const measuredById = new Map(measured.map((n) => [n.id, n]));

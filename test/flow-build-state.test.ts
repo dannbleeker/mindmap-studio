@@ -161,4 +161,11 @@ describe("buildFlowState", () => {
     const pb = without.nodes.find((n) => n.id === "a1")?.position;
     expect(pa).not.toEqual(pb);
   });
+
+  it("labels a roll-up topic with its source map's title", () => {
+    const d = doc();
+    d.root.children[0].rollup = "src";
+    const { nodes } = build({ doc: d, rollupTitles: new Map([["src", "Source map"]]) });
+    expect(nodes.find((n) => n.id === "a")?.data.rollupTitle).toBe("Source map");
+  });
 });

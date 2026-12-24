@@ -114,8 +114,7 @@ export interface MindMapHandle {
   setNodeImage: (id: string, image: MapImage) => boolean;
   /** Attach a file to a specific node by id (the drag-a-file-onto-a-topic path); false if not found. */
   addNodeAttachment: (id: string, attachment: MapAttachment) => boolean;
-  /** Set the note on the currently-selected node; false if nothing is selected. */
-  /** By id, not selection: a debounced note edit can land after the selection has moved on. */
+  /** Set a node's note. By id, not selection: a debounced note edit can land after the selection has moved on. */
   setNote: (id: string, note: string) => void;
   /** Toggle a marker icon on the selected node; false if nothing is selected. */
   toggleSelectedIcon: (icon: string) => boolean;
@@ -241,8 +240,8 @@ export interface MindMapHandle {
   setLegend: (on: boolean) => void;
   /** Replace the map's conditional-formatting rules (empty array clears them). */
   setRules: (rules: ConditionalRule[]) => void;
-  /** Replace the custom presentation deck (`meta.slides`); empty array clears it back to the auto deck. */
-  /** `coalesceKey` folds a run of same-key calls (typing a speaker note) into one undo step. */
+  /** Replace the custom presentation deck (`meta.slides`); empty array clears it back to the auto deck.
+   *  `coalesceKey` folds a run of same-key calls (typing a speaker note) into one undo step. */
   setSlides: (slides: SlideRef[], coalesceKey?: string) => void;
   /** Replace the tags on the selected node (empty array clears); false if nothing is selected. */
   setSelectedTags: (tags: string[]) => boolean;

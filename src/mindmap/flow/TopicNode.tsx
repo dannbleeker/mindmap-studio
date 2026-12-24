@@ -111,6 +111,10 @@ function markRelateHintSeen() {
 
 // Plain-text caret offset within a contentEditable (how many characters precede the caret). Used to
 // locate the `[[`/`@` link-autocomplete trigger. Returns the end of the text when there's no selection.
+function menuState(el: HTMLElement): string {
+  return `${caretOffset(el)}:${el.textContent ?? ""}`;
+}
+
 function caretOffset(el: HTMLElement): number {
   const sel = typeof window !== "undefined" ? window.getSelection() : null;
   const end = el.textContent?.length ?? 0;
@@ -511,9 +515,11 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
   const dismissedRef = useRef<string | null>(null);
   // Recompute both menus from the editor's current text (+ caret for the link one). Slash wins: a
   // leading "/" and a mid-text "[["/"@" can't sensibly coexist, so only one menu is ever open.
+  const syncedAt = useRef("");
   const syncMenus = useCallback(() => {
     const el = editRef.current;
     const text = el?.textContent ?? "";
+    syncedAt.current = el ? menuState(el) : "";
     if (dismissedRef.current !== null) {
       // Stay dismissed until the text actually changes from what was Escaped.
       if (dismissedRef.current === text) {
@@ -994,7 +1000,11 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                 // Also re-sync on keyup/click so the link menu tracks caret moves (arrow keys, clicks),
                 // not just text changes — onInput alone misses a caret that moves without editing.
                 onInput={syncMenus}
-                onKeyUp={syncMenus}
+                // Only if this key moved the caret or changed the text: a sync also puts the highlight
+                // back on the first row, which would undo the arrow key that just moved it.
+                onKeyUp={(e) => {
+                  if (menuState(e.currentTarget) !== syncedAt.current) syncMenus();
+                }}
                 onClick={syncMenus}
                 onKeyDown={(e) => {
                   // An open menu owns Arrow/Enter/Tab/Escape; anything else falls through to normal

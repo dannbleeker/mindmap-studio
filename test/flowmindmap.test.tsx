@@ -1543,3 +1543,51 @@ describe("FlowMindMap canvas", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("FlowMindMap selection and menus", () => {
+  it("slash menu: the arrow keys move the highlight, and releasing the key keeps it", () => {
+    const { container } = mount();
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    run(() => fireEvent.keyDown(document, { key: "/" }));
+    const editable = container.querySelector('[contenteditable="true"]') as HTMLElement;
+    const selected = () =>
+      [...container.querySelectorAll(".mm-slash-item")].findIndex(
+        (el) => el.getAttribute("aria-pressed") === "true",
+      );
+    expect(selected()).toBe(0);
+    run(() => fireEvent.keyDown(editable, { key: "ArrowDown" }));
+    run(() => fireEvent.keyUp(editable, { key: "ArrowDown" }));
+    expect(selected()).toBe(1);
+  });
+
+  it("undo refreshes the inspector of the selected relationship", () => {
+    const onSelectEdge = vi.fn();
+    const doc = baseDoc();
+    doc.links = [{ id: "l1", from: "a", to: "b", label: "old" }];
+    const { h, container } = mount(doc, { onSelectEdge });
+    run(() =>
+      fireEvent.click(container.querySelector('.react-flow__edge[data-id="l1"]') as Element),
+    );
+    run(() => h.setLinkLabel("new"));
+    expect(onSelectEdge).toHaveBeenLastCalledWith(expect.objectContaining({ label: "new" }));
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    expect(onSelectEdge).toHaveBeenLastCalledWith(expect.objectContaining({ label: "old" }));
+  });
+
+  it("selecting a topic lets go of a selected shape, so Delete removes the topic only", () => {
+    const doc = baseDoc();
+    doc.shapes = [{ id: "s1", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 100, h: 80 } }];
+    const { h, container, onChange } = mount(doc);
+    const hit = container.querySelector(".nodrag.nopan[fill=transparent]") as Element;
+    expect(hit).toBeTruthy();
+    run(() => fireEvent.pointerDown(hit));
+    run(() => fireEvent.pointerUp(window));
+    expect(screen.getByLabelText("Delete shape")).toBeTruthy();
+    run(() => h.focusNode("b"));
+    expect(screen.queryByLabelText("Delete shape")).toBeNull();
+    run(() => fireEvent.keyDown(document, { key: "Delete" }));
+    const last = onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    expect(findAnyNode(last, "b")).toBeNull();
+    expect(JSON.stringify(last)).toContain('"s1"');
+  });
+});

@@ -1357,7 +1357,7 @@ export function setCalloutText(
   const next = structuredClone(doc);
   const node = findAnyNode(next, nodeId);
   const callout = node?.callouts?.find((c) => c.id === calloutId);
-  if (!node || !callout) return { doc };
+  if (!node || !callout || callout.text === text) return { doc };
   callout.text = text;
   touch(node, opsClock());
   return { doc: next };
@@ -1406,7 +1406,8 @@ export function addLink(doc: MindMapDoc, from: string, to: string, label?: strin
 
 /** Set (or clear, with "") a cross-link's label — preserving its style fields. */
 export function setLinkLabel(doc: MindMapDoc, id: string, label: string): OpResult {
-  if (!(doc.links ?? []).some((l) => l.id === id)) return { doc };
+  const link = doc.links?.find((l) => l.id === id);
+  if (!link || (link.label ?? "") === label) return { doc };
   const next = structuredClone(doc);
   next.links = (next.links ?? []).map((l) => {
     if (l.id !== id) return l;
@@ -1534,7 +1535,8 @@ export function groupSummary(doc: MindMapDoc, id: string): OpResult {
 
 /** Set (or clear, with "") a summary's label by id. */
 export function setSummaryLabel(doc: MindMapDoc, id: string, label: string): OpResult {
-  if (!(doc.summaries ?? []).some((s) => s.id === id)) return { doc };
+  const summary = doc.summaries?.find((s) => s.id === id);
+  if (!summary || (summary.label ?? "") === label.trim()) return { doc };
   const next = structuredClone(doc);
   next.summaries = (next.summaries ?? []).map((s) =>
     s.id === id ? { ...s, label: label.trim() || undefined } : s,
@@ -1553,7 +1555,8 @@ export function deleteSummary(doc: MindMapDoc, id: string): OpResult {
 
 /** Set (or clear, with "") a boundary's label by id. */
 export function setBoundaryLabel(doc: MindMapDoc, id: string, label: string): OpResult {
-  if (!(doc.boundaries ?? []).some((b) => b.id === id)) return { doc };
+  const boundary = doc.boundaries?.find((b) => b.id === id);
+  if (!boundary || (boundary.label ?? "") === label.trim()) return { doc };
   const next = structuredClone(doc);
   next.boundaries = (next.boundaries ?? []).map((b) =>
     b.id === id ? { ...b, label: label.trim() || undefined } : b,

@@ -301,7 +301,8 @@ function ShapeLayer({
             fill="#fff"
             stroke="var(--ed-accent, #4f46e5)"
             strokeWidth={2}
-            style={{ cursor: `${corner}-resize`, pointerEvents: "all" }}
+            className="nodrag nopan"
+            style={{ cursor: `${corner}-resize`, pointerEvents: "all", touchAction: "none" }}
             onPointerDown={(e) => beginDrag(e, shape, corner)}
           />
         );
@@ -320,14 +321,16 @@ function ShapeLayer({
             }}
           >
             <title>{t("canvas.shapeTitle", { kind: shapeKindLabel(shape.kind) })}</title>
-            {/* An invisible hit-rect over the whole box: click to select, drag the body to move. */}
+            {/* An invisible hit-rect over the whole box: click to select, drag the body to move.
+                nopan + touch-action keep that drag from panning the canvas as well. */}
             <rect
               x={bbox.x}
               y={bbox.y}
               width={bbox.w}
               height={bbox.h}
               fill="transparent"
-              style={{ pointerEvents: "all", cursor: "move" }}
+              className="nodrag nopan"
+              style={{ pointerEvents: "all", cursor: "move", touchAction: "none" }}
               onPointerDown={(e) => beginDrag(e, shape, "move")}
             />
             {prims.map(primEl)}

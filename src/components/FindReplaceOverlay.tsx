@@ -72,7 +72,7 @@ export function FindReplaceOverlay({ find, onClose }: { find: ToolbarFind; onClo
           aria-label={t("panel.findNode")}
           title={
             "Find by text, or use operators:\n" +
-            'tag:foo  marker:flag-red  priority:1  due:overdue  has:note  level:>=2  -exclude  "exact phrase"'
+            'tag:foo  marker:flag  priority:1  due:overdue  has:note  level:>=2  -exclude  "exact phrase"'
           }
         />
         <datalist id="mm-search-history">

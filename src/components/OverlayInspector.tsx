@@ -117,7 +117,7 @@ export function OverlayInspector({
         <div style={fieldLabel}>{labelTitle}</div>
         {isCallout ? (
           <textarea
-            key={`${overlay.kind}:${overlay.id}`}
+            key={`${overlay.kind}:${overlay.id}:${overlay.label}`}
             defaultValue={overlay.label}
             rows={3}
             onBlur={(e) => {
@@ -129,7 +129,7 @@ export function OverlayInspector({
           />
         ) : (
           <input
-            key={`${overlay.kind}:${overlay.id}`}
+            key={`${overlay.kind}:${overlay.id}:${overlay.label}`}
             defaultValue={overlay.label}
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();

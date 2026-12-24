@@ -56,7 +56,8 @@ export interface KeyEventLike {
   target: { tagName?: string; isContentEditable?: boolean } | null;
 }
 
-const FIELD = /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/;
+const FIELD = /^(INPUT|TEXTAREA|SELECT)$/;
+const CONTROL = /^(BUTTON|A)$/;
 
 /** Map a keydown to the editor intent it triggers (or null for "ignore"). All `kind`s except the two
  *  `clear*` ones are dispatched with preventDefault by the caller. Order matters: Escape is handled
@@ -79,6 +80,9 @@ export function keyIntent(e: KeyEventLike, state: KeyState): KeyIntent {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "-") return { kind: "zoomOut" };
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === "0")
     return { kind: "zoomReset" };
+  // A focused button or link has its own Enter / Space; the shortcuts above still work from one (the
+  // focus stays on a toolbar button after a click).
+  if (t?.tagName && CONTROL.test(t.tagName)) return null;
   const id = state.selectedId;
   if (!id) return null;
   // While drawing a relationship, Enter links the source to the currently-selected target (Esc cancels,

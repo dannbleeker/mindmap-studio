@@ -288,4 +288,18 @@ describe("keyIntent on real keyboards", () => {
   it("leaves Space alone: as a typed seed it would blank the topic", () => {
     expect(keyIntent(ev({ key: " " }), st())).toBeNull();
   });
+
+  it("undo and zoom work from a focused button, but not its own keys or a text field's", () => {
+    const button = { tagName: "BUTTON" };
+    expect(keyIntent(ev({ key: "z", ctrlKey: true, target: button }), st())).toEqual({
+      kind: "undo",
+    });
+    expect(keyIntent(ev({ key: "0", ctrlKey: true, target: button }), st())).toEqual({
+      kind: "zoomReset",
+    });
+    expect(keyIntent(ev({ key: "Enter", target: button }), st())).toBeNull();
+    expect(
+      keyIntent(ev({ key: "z", ctrlKey: true, target: { tagName: "INPUT" } }), st()),
+    ).toBeNull();
+  });
 });

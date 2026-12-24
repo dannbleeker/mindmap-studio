@@ -347,6 +347,10 @@ function FlowInner({
   // the full doc unchanged when not drilled, so the normal path is untouched; edits still run on the
   // full doc (docRef), making drilling a pure view transform.
   const viewOf = useMemo(() => viewDoc(doc, drillId), [doc, drillId]);
+  const rollupTitles = useMemo(
+    () => new Map(libraryMaps.map((m) => [m.id, m.title])),
+    [libraryMaps],
+  );
   const projected = useMemo(
     () =>
       project(
@@ -354,9 +358,9 @@ function FlowInner({
         palette,
         numbered,
         viewOf.meta?.freeform ? "freeform" : direction,
-        new Map(libraryMaps.map((m) => [m.id, m.title])),
+        rollupTitles,
       ),
-    [viewOf, palette, numbered, direction, libraryMaps],
+    [viewOf, palette, numbered, direction, rollupTitles],
   );
   const initialNodes = useMemo(() => {
     const pos = computeLayout(
@@ -484,6 +488,7 @@ function FlowInner({
   // without re-creating. (docRef/historyRef/mountSession are NOT mirrors — they hold their own state.)
   const paletteRef = useLatestRef(palette);
   const directionRef = useLatestRef(direction);
+  const rollupTitlesRef = useLatestRef(rollupTitles);
   const drillIdRef = useLatestRef(drillId);
   const numberedRef = useLatestRef(numbered);
   const litIdsRef = useLatestRef(litIds);
@@ -573,6 +578,7 @@ function FlowInner({
         litIds: litIdsRef.current,
         hideUnmatched: hideUnmatchedRef.current,
         highlightIds: highlightIdsRef.current,
+        rollupTitles: rollupTitlesRef.current,
       });
       sideHintRef.current = recordSides(sideHintRef.current, view, nodes);
       // Edges follow the live node positions, so set them once up front; the nodes either snap or tween.
@@ -672,6 +678,13 @@ function FlowInner({
     }
   }, []);
 
+  // A topic selection excludes the other three kinds (edge, overlay, shape).
+  const clearOtherSelections = useCallback(() => {
+    clearEdgeSelection();
+    clearOverlaySelection();
+    setSelectedShapeId(null);
+  }, [clearEdgeSelection, clearOverlaySelection]);
+
   // Collapse the selection to a single anchor (the single-select path), or clear it (id = null).
   const selectOnly = useCallback((id: string | null) => {
     setSelectedId(id);
@@ -702,10 +715,7 @@ function FlowInner({
       const cur = selectedIdsRef.current;
       if (ids.size === cur.size && [...ids].every((x) => cur.has(x))) return;
       if (ids.size > 0) {
-        // node selection is mutually exclusive with edge + overlay + shape
-        clearEdgeSelection();
-        clearOverlaySelection();
-        setSelectedShapeId(null);
+        clearOtherSelections();
       }
       setSelectedIds(ids);
       // Keep the anchor if it's still selected, else adopt the most-recently-selected node.
@@ -716,7 +726,7 @@ function FlowInner({
       setSelectedId(anchor);
       fireSelect(anchor);
     },
-    [fireSelect, clearEdgeSelection, clearOverlaySelection],
+    [fireSelect, clearOtherSelections],
   );
 
   // Push the current undo/redo depths up so the Row-1 undo/redo buttons can live-enable/disable (#8).
@@ -810,9 +820,29 @@ function FlowInner({
       // the StatusBar count, and the next keyboard op would all stay on the pre-undo node.
       selectOnly(snap.anchor);
       fireSelect(snap.anchor);
+      if (snap.anchor) clearOtherSelections();
+      else {
+        // A selected relationship / boundary / summary / callout keeps its selection, and its inspector
+        // must show the restored values (or close, when the step took the object away).
+        if (selectedEdgeIdRef.current) {
+          if (snap.doc.links?.some((l) => l.id === selectedEdgeIdRef.current))
+            fireSelectEdge(selectedEdgeIdRef.current);
+          else clearEdgeSelection();
+        }
+        const overlay = selectedOverlayRef.current;
+        if (overlay) fireSelectOverlay(resolveSelectedOverlay(snap.doc, overlay) ? overlay : null);
+      }
       onChangeRef.current?.(snap.doc);
     },
-    [sync, selectOnly, fireSelect],
+    [
+      sync,
+      selectOnly,
+      fireSelect,
+      clearOtherSelections,
+      clearEdgeSelection,
+      fireSelectEdge,
+      fireSelectOverlay,
+    ],
   );
   const undoAction = useCallback(() => {
     if (readOnlyRef.current) return; // View mode: history is frozen with the map
@@ -1020,6 +1050,7 @@ function FlowInner({
     (id: string) => {
       const n = getNodes().find((m) => m.id === id);
       if (!n) return;
+      clearOtherSelections();
       selectOnly(id);
       fireSelect(id);
       const w = n.measured?.width ?? 0;
@@ -1029,7 +1060,7 @@ function FlowInner({
         duration: reducedMotionRef.current ? 0 : motion.dur.fit,
       });
     },
-    [getNodes, fireSelect, setCenter, selectOnly],
+    [getNodes, fireSelect, setCenter, selectOnly, clearOtherSelections],
   );
 
   // Cinematic framing: animate the camera to fit a node's whole SUBTREE (zoom + pan), the building
@@ -1039,6 +1070,7 @@ function FlowInner({
     (id: string, opts?: { duration?: number; padding?: number }) => {
       const node = findAnyNode(docRef.current, id);
       if (!node) return;
+      clearOtherSelections();
       selectOnly(id);
       fireSelect(id);
       const ids = [...subtreeIds(node)].map((nid) => ({ id: nid }));
@@ -1048,7 +1080,7 @@ function FlowInner({
         padding: opts?.padding ?? 0.2,
       });
     },
-    [fitView, selectOnly, fireSelect],
+    [fitView, selectOnly, fireSelect, clearOtherSelections],
   );
 
   // Editing API for the topic nodes. Commits arrive as raw contenteditable HTML; sanitise to a
@@ -1928,8 +1960,7 @@ function FlowInner({
   // ContextMenu primitive clamps to the viewport, so a node near an edge still opens on-screen.
   const openNodeMenuAt = useCallback(
     (id: string) => {
-      clearEdgeSelection();
-      clearOverlaySelection();
+      clearOtherSelections();
       selectOnly(id);
       fireSelect(id);
       // Compared, not put in the selector: an id from an imported file can hold any character.
@@ -1939,7 +1970,7 @@ function FlowInner({
       if (!rect) return;
       setMenu({ x: rect.left + rect.width / 2, y: rect.top, id });
     },
-    [clearEdgeSelection, clearOverlaySelection, selectOnly, fireSelect],
+    [clearOtherSelections, selectOnly, fireSelect],
   );
   const handleSelectBoundary = useCallback(
     (id: string) => selectOverlay({ kind: "boundary", id }),
@@ -2524,8 +2555,7 @@ function FlowInner({
               }
               setLinkingFrom(null);
               setMenu(null);
-              clearEdgeSelection();
-              clearOverlaySelection();
+              clearOtherSelections();
               // A modified click extends the selection — React Flow toggles it and we mirror the
               // result via onSelectionChange; a plain click is a single (anchor) select.
               if (ev.shiftKey || ev.metaKey || ev.ctrlKey) return;

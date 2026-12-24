@@ -40,11 +40,10 @@ import { InspectorRail } from "./components/InspectorRail";
 import { InstallButton } from "./components/InstallButton";
 import { MapPanel } from "./components/MapPanel";
 import { MobileSheetScrim } from "./components/MobileSheetScrim";
+import { OnceOpened } from "./components/OnceOpened";
 import { OverlayInspector } from "./components/OverlayInspector";
 import { type DockEntry, PanelDock } from "./components/PanelDock";
 import { SearchResults } from "./components/SearchResults";
-import { SettingsDialog } from "./components/SettingsDialog";
-import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { ToastBar } from "./components/ToastBar";
 import { Toolbar, type ToolbarProps } from "./components/Toolbar";
 import { buildEditorCommands } from "./components/editorCommands";
@@ -114,7 +113,7 @@ import {
 import { deckRows, hasCustomDeck } from "./present/slides";
 import { checkForUpdate, initPwaUpdateToast } from "./pwa/pwaUpdate";
 import { refreshRollups } from "./rollup";
-import { useSavedViews } from "./savedViews";
+import { addView, setSavedViews, useSavedViews } from "./savedViews";
 import { type LibraryHit, findDocMatches, searchLibrary } from "./search";
 import { selectionCrumbs, selectionInfo } from "./selectionInfo";
 import { stickerImage } from "./stickers";
@@ -188,6 +187,13 @@ const ThemeDesignerDialog = lazy(() =>
   import("./components/ThemeDesignerDialog").then((m) => ({ default: m.ThemeDesignerDialog })),
 );
 
+const SettingsDialog = lazy(() =>
+  import("./components/SettingsDialog").then((m) => ({ default: m.SettingsDialog })),
+);
+const ShortcutsDialog = lazy(() =>
+  import("./components/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })),
+);
+
 // How many recently-used document tabs keep their canvas session (viewport + undo/redo) cached for
 // lossless switching; beyond this the least-recently-used session is dropped (that tab reopens fresh).
 const MAX_SESSIONS = 5;
@@ -233,6 +239,14 @@ export function App() {
   // True when the linked file is behind the in-memory edits (the IndexedDB copy is always current; this
   // tracks only the disk file, gating the title-bar ● marker and the unsaved-changes unload guard).
   const [dirty, setDirty] = useState(false);
+  // Maps whose linked disk file is behind. `dirty` is this for the open map; the set keeps the others'
+  // answer, so switching away and back doesn't make an unsaved file look saved.
+  const dirtyMaps = useRef<Set<string>>(new Set());
+  const setMapDirty = useCallback((id: string, behind: boolean) => {
+    if (behind) dirtyMaps.current.add(id);
+    else dirtyMaps.current.delete(id);
+    if (id === liveDocRef.current.id) setDirty(behind);
+  }, []);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
   const mapRef = useRef<MindMapHandle>(null);
@@ -617,10 +631,12 @@ export function App() {
   const [navState, setNavState] = useState({ canBack: false, canForward: false });
 
   // Note editor (debounced draft + commit, and the "switch to Notes tab" nonce) — its own hook.
-  const { noteNonce, noteDraft, showNote, onNoteChange, flushNote, bumpNoteNonce } =
+  const { noteNonce, noteDraft, showNote, onNoteChange, flushNote, discardNote, bumpNoteNonce } =
     useNoteEditor(mapRef);
   const flushNoteRef = useRef(flushNote);
   flushNoteRef.current = flushNote;
+  const discardNoteRef = useRef(discardNote);
+  discardNoteRef.current = discardNote;
 
   function handleSelect(sel: SelectedNode | null) {
     setSelected(sel);
@@ -708,6 +724,7 @@ export function App() {
   const {
     versions,
     restoreRev,
+    remountCanvas,
     playback,
     setPlayback,
     refreshVersions,
@@ -722,6 +739,7 @@ export function App() {
     refreshMaps,
     showHint,
     onRestored: () => markFileBehindRef.current(),
+    flushEdits: () => flushNoteRef.current(),
   });
 
   // IndexedDB autosave (debounced write-through + the tab-close flush / beforeunload guards) — its own
@@ -751,8 +769,11 @@ export function App() {
       const prev = liveDocRef.current;
       // Edits still inside a save debounce belong to the outgoing map: write them before it's replaced.
       // (Loading a newer state of the SAME map supersedes them instead.)
-      if (prev.id === next.id) cancelPendingSave();
-      else {
+      if (prev.id === next.id) {
+        cancelPendingSave();
+        discardNoteRef.current();
+        remountCanvas(); // the canvas reads `doc` only when it mounts, and it is keyed by map id
+      } else {
         flushPendingSave();
         flushFileSaveRef.current();
       }
@@ -780,7 +801,7 @@ export function App() {
       ensureOpen(next.id); // register/activate this map's tab (the registry follows the active map)
       persist(next);
     },
-    [persist, ensureOpen, flushPendingSave, cancelPendingSave],
+    [persist, ensureOpen, flushPendingSave, cancelPendingSave, remountCanvas],
   );
 
   // "Paste text → map" dialog (parse a pasted outline → new map or under the selection) — own hook.
@@ -800,14 +821,23 @@ export function App() {
     saveFileAs,
     scheduleFileSave,
     flushFileSave,
-  } = useDiskFile({ liveDocRef, load, setView, setFileName, setDirty, setError, showHint });
+  } = useDiskFile({
+    liveDocRef,
+    load,
+    setView,
+    setFileName,
+    setDirty: setMapDirty,
+    importFiles: importFromStart,
+    setError,
+    showHint,
+  });
   flushFileSaveRef.current = flushFileSave;
   // The live map changed: if it's bound to a disk file, mark it unsaved-to-disk and write through.
   const markFileBehind = useCallback(() => {
     if (!handleCache.current.has(liveDocRef.current.id)) return;
-    setDirty(true);
+    setMapDirty(liveDocRef.current.id, true);
     scheduleFileSave();
-  }, [handleCache, scheduleFileSave]);
+  }, [handleCache, scheduleFileSave, setMapDirty]);
   markFileBehindRef.current = markFileBehind;
 
   // Open-Recent list (disk files), refreshed when the active map changes / on entering the editor.
@@ -835,7 +865,7 @@ export function App() {
   // bar fills in without a prompt; reading/writing re-checks permission on demand.
   useEffect(() => {
     let cancelled = false;
-    setDirty(false);
+    setDirty(dirtyMaps.current.has(doc.id));
     (async () => {
       let handle = handleCache.current.get(doc.id) ?? null;
       if (!handle) {
@@ -940,9 +970,15 @@ export function App() {
     await processFiles(files);
   }
 
-  /** Import a set of files (shared by the file <input> and the start screen's drop zone). */
-  async function processFiles(files: File[]) {
-    if (files.length === 0) return;
+  /** Import a set of files (shared by the file <input>, Open and the start screen's drop zone).
+   *  Returns whether a map was opened. */
+  async function processFiles(files: File[]): Promise<boolean> {
+    if (files.length === 0) return false;
+    const fail = (message: string) => {
+      setError(message);
+      showHint(message); // the banner is part of the editor; the toast shows on Start too
+      return false;
+    };
     // A single .json that is a whole-library backup restores every map at once.
     if (files.length === 1 && files[0].name.toLowerCase().endsWith(".json")) {
       let text: string;
@@ -950,8 +986,7 @@ export function App() {
         await assertImportSize(files[0]);
         text = await files[0].text();
       } catch (err) {
-        setError(importError(err));
-        return;
+        return fail(importError(err));
       }
       const lib = tryParseLibrary(text);
       if (lib) {
@@ -982,10 +1017,10 @@ export function App() {
           // the newer one.
           if (restored.length) load(restored[0], notes);
           else showHint(t("hint.nothingNewerRestored"));
+          return restored.length > 0;
         } catch (err) {
-          setError(importError(err));
+          return fail(importError(err));
         }
-        return;
       }
     }
     // Code-split: load the .mmap importer (fast-xml-parser, fflate) once, on demand.
@@ -1020,8 +1055,7 @@ export function App() {
       }
       if (!lastDoc) {
         // Nothing parsed — surface the first failure rather than returning silently.
-        setError(t("hint.importFailed", { error: firstError || t("hint.noReadableMaps") }));
-        return;
+        return fail(t("hint.importFailed", { error: firstError || t("hint.noReadableMaps") }));
       }
       // Render the last good import; lead with a one-line summary that owns up to any failures.
       const ok = files.length - failed;
@@ -1038,8 +1072,9 @@ export function App() {
             ]
           : lastWarnings,
       );
+      return true;
     } catch (err) {
-      setError(importError(err));
+      return fail(importError(err));
     }
   }
 
@@ -1110,12 +1145,12 @@ export function App() {
       .catch(() => {});
   }
   async function importFromStart(files: File[]) {
-    await processFiles(files);
-    setView("editor");
+    if (await processFiles(files)) setView("editor");
   }
   // Return to the start screen, flushing the current map first so Recent reflects the latest edit.
   async function goHome() {
     if (!(await flushLiveMap())) return;
+    setDoc(liveDocRef.current); // the canvas unmounts: should it come back, it comes back current
     setView("start");
   }
 
@@ -1477,7 +1512,7 @@ export function App() {
 
   // Follow an in-app link from a note body (`#node=…` / `#map=…[&node=…]`) through the canvas: focus
   // the topic, or switch maps and focus the target once it mounts (the pendingFocus path). External
-  // links inside notes already render as real http anchors, so they don't reach here.
+  // links open in a new tab (a click on one inside the note editor would otherwise do nothing).
   const followInAppLink = useCallback(
     (url: string) => {
       const link = classifyLink(url);
@@ -1736,16 +1771,27 @@ export function App() {
         // small views list doesn't permanently destroy a captured viewport/filter/drill state.
         const v = savedViews.list.find((x) => x.id === id);
         savedViews.remove(id);
+        const mapId = liveDocRef.current.id;
         if (v)
           showToast("info", t("hint.viewDeleted", { name: v.name }), {
             action: {
               label: t("cmd.undo"),
-              run: () =>
-                savedViews.add(v.name, {
-                  viewport: v.viewport,
-                  drillId: v.drillId,
-                  criteria: v.criteria,
-                }),
+              run: async () => {
+                if (liveDocRef.current.id === mapId) {
+                  savedViews.add(v.name, {
+                    viewport: v.viewport,
+                    drillId: v.drillId,
+                    criteria: v.criteria,
+                  });
+                  return;
+                }
+                // Another map is open by now: put the view back on the one it was deleted from.
+                const from = await loadMap(mapId).catch(() => null);
+                if (from)
+                  await saveMap(setSavedViews(from, addView(from.meta?.savedViews ?? [], v))).catch(
+                    () => {},
+                  );
+              },
             },
           });
       },
@@ -2039,17 +2085,17 @@ export function App() {
           </div>
         )}
 
-        {crumbs.length > 1 && (
-          <Breadcrumb
-            crumbs={crumbs}
-            // While drilled, the breadcrumb is the drill navigator: click an ancestor to re-root there,
-            // or the map root to exit. Otherwise a crumb just centres that node.
-            onPick={(id) => {
-              if (drillId) setDrillId(id === liveDoc.root.id ? null : id);
-              else mapRef.current?.focusNode(id);
-            }}
-          />
-        )}
+        {/* Always there: were it to appear on select, it would push the canvas down between the two
+            clicks of a double-click, and the second would miss the topic. */}
+        <Breadcrumb
+          crumbs={crumbs.length > 0 ? crumbs : [{ id: liveDoc.root.id, topic: liveDoc.root.topic }]}
+          // While drilled, the breadcrumb is the drill navigator: click an ancestor to re-root there,
+          // or the map root to exit. Otherwise a crumb just centres that node.
+          onPick={(id) => {
+            if (drillId) setDrillId(id === liveDoc.root.id ? null : id);
+            else mapRef.current?.focusNode(id);
+          }}
+        />
 
         <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
           {mobileSheetOpen && <MobileSheetScrim onClose={() => closeMobileSheets(panels)} />}
@@ -2719,7 +2765,7 @@ export function App() {
           // The operator list stays literal: `tag:`, `marker:`, `due:overdue` are SYNTAX the user
           // types, not prose — the same reasoning that keeps physical key names literal in the cheat
           // sheet. Only the sentence introducing them is a message.
-          title={`${t("search.operatorsHelp")}\ntag:foo  marker:flag-red  priority:1  due:overdue  has:note  level:>=2  -exclude  "exact phrase"`}
+          title={`${t("search.operatorsHelp")}\ntag:foo  marker:flag  priority:1  due:overdue  has:note  level:>=2  -exclude  "exact phrase"`}
           style={{ ...inputStyle, width: "100%", boxSizing: "border-box" }}
           aria-label={t("search.queryLabel")}
         />
@@ -2831,7 +2877,9 @@ export function App() {
       </Dialog>
 
       {/* Keyboard shortcuts cheat-sheet (#2) — opened from the icon-rail (?) and ⌘K. */}
-      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <OnceOpened open={shortcutsOpen}>
+        <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      </OnceOpened>
 
       {/* "Export this branch…" format picker (B4), scoped to the chosen subtree. Lazy: only mounted
           (and fetched) once a branch export is chosen, so it stays out of the entry bundle. */}
@@ -2862,71 +2910,75 @@ export function App() {
           canvas + panels in place of native window.prompt/confirm. */}
       <DialogHost />
 
-      <SettingsDialog
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        appearance={appearance}
-        setAppearance={setAppearance}
-        motionPref={motionPref}
-        setMotionPref={setMotionPref}
-        contrastPref={contrastPref}
-        setContrastPref={setContrastPref}
-        infoAutoOpen={panels.infoAutoOpen}
-        setInfoAutoOpen={(on) => panels.setInfoAutoOpen(on)}
-        onReShowGettingStarted={reShowFirstRun}
-        onClearRecents={() => {
-          clearRecents();
-          showHint(t("hint.commandHistoryCleared"));
-        }}
-        onClearBranchClipboard={() => {
-          clearBranch();
-          showHint(t("hint.branchClipboardCleared"));
-        }}
-        onExportSettings={() => {
-          const file = collectSettings(new Date().toISOString());
-          const keys = settingsKeysIn(file);
-          if (keys.length === 0) {
-            showHint(t("settings.prefsFile.nothingToExport"));
-            return;
-          }
-          downloadBlob(
-            new Blob([serializeSettings(file)], { type: "application/json" }),
-            "mindmap-studio-preferences.json",
-          );
-          showHint(
-            t("settings.prefsFile.exported", { count: t("count.preferences", { n: keys.length }) }),
-          );
-        }}
-        onImportSettings={(f) => {
-          void (async () => {
-            let parsed: SettingsFile;
-            try {
-              parsed = parseSettingsFile(await f.text());
-            } catch (err) {
-              setError(err instanceof Error ? err.message : t("settings.prefsFile.unreadable"));
-              return;
-            }
-            const keys = settingsKeysIn(parsed);
+      <OnceOpened open={settingsOpen}>
+        <SettingsDialog
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          appearance={appearance}
+          setAppearance={setAppearance}
+          motionPref={motionPref}
+          setMotionPref={setMotionPref}
+          contrastPref={contrastPref}
+          setContrastPref={setContrastPref}
+          infoAutoOpen={panels.infoAutoOpen}
+          setInfoAutoOpen={(on) => panels.setInfoAutoOpen(on)}
+          onReShowGettingStarted={reShowFirstRun}
+          onClearRecents={() => {
+            clearRecents();
+            showHint(t("hint.commandHistoryCleared"));
+          }}
+          onClearBranchClipboard={() => {
+            clearBranch();
+            showHint(t("hint.branchClipboardCleared"));
+          }}
+          onExportSettings={() => {
+            const file = collectSettings(new Date().toISOString());
+            const keys = settingsKeysIn(file);
             if (keys.length === 0) {
-              setError(t("settings.prefsFile.unusable"));
+              showHint(t("settings.prefsFile.nothingToExport"));
               return;
             }
-            // Preferences are read at mount, so applying them needs a reload to take effect —
-            // confirm first, and say exactly how many are being replaced.
-            const ok = await editorConfirm({
-              title: t("settings.prefsFile.confirmTitle"),
-              body: t("settings.prefsFile.confirmBody", {
+            downloadBlob(
+              new Blob([serializeSettings(file)], { type: "application/json" }),
+              "mindmap-studio-preferences.json",
+            );
+            showHint(
+              t("settings.prefsFile.exported", {
                 count: t("count.preferences", { n: keys.length }),
               }),
-              confirmText: t("settings.prefsFile.confirmAction"),
-            });
-            if (!ok) return;
-            applySettings(parsed);
-            location.reload();
-          })();
-        }}
-        onClearAllData={clearAllLocalData}
-      />
+            );
+          }}
+          onImportSettings={(f) => {
+            void (async () => {
+              let parsed: SettingsFile;
+              try {
+                parsed = parseSettingsFile(await f.text());
+              } catch (err) {
+                setError(err instanceof Error ? err.message : t("settings.prefsFile.unreadable"));
+                return;
+              }
+              const keys = settingsKeysIn(parsed);
+              if (keys.length === 0) {
+                setError(t("settings.prefsFile.unusable"));
+                return;
+              }
+              // Preferences are read at mount, so applying them needs a reload to take effect —
+              // confirm first, and say exactly how many are being replaced.
+              const ok = await editorConfirm({
+                title: t("settings.prefsFile.confirmTitle"),
+                body: t("settings.prefsFile.confirmBody", {
+                  count: t("count.preferences", { n: keys.length }),
+                }),
+                confirmText: t("settings.prefsFile.confirmAction"),
+              });
+              if (!ok) return;
+              applySettings(parsed);
+              location.reload();
+            })();
+          }}
+          onClearAllData={clearAllLocalData}
+        />
+      </OnceOpened>
 
       {/* Paste text → map — controlled <Dialog>; focus the textarea on open. (No drop shadow here —
           the original Paste dialog had none, so cancel the shared base shadow.) */}

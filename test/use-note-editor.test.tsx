@@ -82,4 +82,14 @@ describe("useNoteEditor", () => {
     act(() => result.current.bumpNoteNonce());
     expect(result.current.noteNonce).toBe(2);
   });
+
+  it("discardNote drops typing meant for a map state that was replaced", () => {
+    const { result, setNote } = setup();
+    act(() => result.current.onNoteChange("old"));
+    act(() => result.current.discardNote());
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => result.current.showNote("n1", "new"));
+    expect(setNote).not.toHaveBeenCalled();
+    expect(result.current.noteDraft).toBe("new");
+  });
 });

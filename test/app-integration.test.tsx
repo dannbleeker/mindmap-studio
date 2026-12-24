@@ -272,8 +272,7 @@ describe("App (integration)", () => {
     await flush();
     await openEditor(user, container);
     await user.click(screen.getByRole("button", { name: /^settings$/i }));
-    await flush();
-    expect(screen.getByText("Local data")).toBeTruthy();
+    expect(await screen.findByText("Local data")).toBeTruthy(); // the dialog is code-split
     // Re-show getting-started clears the one-way first-run flag + closes the dialog.
     await user.click(screen.getByRole("button", { name: /getting-started tips/i }));
     await flush();
@@ -460,5 +459,59 @@ describe("App (integration)", () => {
     expect(await screen.findByText(/Nothing restored/)).toBeTruthy();
     expect(saveSpy.mock.calls.some(([d]) => d.id === "restore-me")).toBe(false);
     vi.restoreAllMocks();
+  });
+
+  it("stays on Start and says why when an import there fails", async () => {
+    const user = userEvent.setup();
+    cleanup();
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    await user.click(screen.getByLabelText("Back to Start"));
+    await flush();
+    await user.click((await screen.findAllByRole("button", { name: /Import/ }))[0]);
+    const zone = await screen.findByText(/Drop a file here/);
+    await act(async () => {
+      fireEvent.drop(zone, { dataTransfer: { files: [new File(["not json"], "broken.json")] } });
+      await flush();
+    });
+    expect(await screen.findByText(/broken\.json/)).toBeTruthy();
+    expect(container.querySelector(".mm-editor")).toBeNull();
+  });
+
+  it("shows the restored state when a backup replaces the map that is open", async () => {
+    const user = userEvent.setup();
+    cleanup();
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    const openId = () => new URL(window.location.href).searchParams.get("map");
+    await waitFor(() => expect(openId()).toBeTruthy());
+    const id = openId();
+    await user.click(screen.getAllByRole("button", { name: "More" })[0]);
+    await waitFor(() => expect(document.querySelector("#mmap-input")).toBeTruthy());
+    const backup = JSON.stringify({
+      schemaVersion: 1,
+      kind: "mindmap-library",
+      maps: [
+        {
+          schemaVersion: 1,
+          id,
+          title: "From the backup",
+          root: { id: "r", topic: "From the backup", children: [] },
+          meta: { updatedAt: Date.now() + 1_000_000 },
+        },
+      ],
+      folders: [],
+    });
+    await act(async () => {
+      fireEvent.change(document.querySelector("#mmap-input") as HTMLInputElement, {
+        target: { files: [new File([backup], "backup.json")] },
+      });
+      await flush();
+    });
+    await waitFor(() =>
+      expect(container.querySelector(".react-flow")?.textContent).toContain("From the backup"),
+    );
   });
 });

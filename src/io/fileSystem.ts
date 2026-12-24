@@ -14,6 +14,7 @@ import type { MindMapDoc } from "../model/types";
 import { downloadBlob } from "./download";
 import { safeFileStem } from "./fileName";
 import { parseDoc, serializeDoc } from "./json";
+import { tryParseLibrary } from "./library";
 
 /** Native file extension (a custom extension is what lets Windows associate the PWA with it). */
 export const NATIVE_EXT = ".mmst";
@@ -87,11 +88,13 @@ export async function ensureWritePermission(
 /**
  * The picker can return either kind of file, known only after the user picks:
  * - `native`  — `.mmst`/`.json`: parsed losslessly here, and the handle is bound for save-back.
+ * - `library` — a whole-library backup (also `.json`): the caller restores it, nothing is bound.
  * - `import`  — `.mmap`/`.mmp`: a one-way MindManager import; the caller converts the handle's bytes
  *   into a new library map (no save-back binding). Parsing is deferred so the importer stays lazy.
  */
 export type OpenResult =
   | { kind: "native"; doc: MindMapDoc; handle: FileSystemFileHandle }
+  | { kind: "library"; handle: FileSystemFileHandle }
   | { kind: "import"; handle: FileSystemFileHandle };
 
 /** Open the system file picker and classify the chosen file. Returns null if the user cancels. */
@@ -110,7 +113,9 @@ export async function openMapFile(): Promise<OpenResult | null> {
   }
   if (!handle) return null;
   if (!isNativeExt(handle.name)) return { kind: "import", handle };
-  return { kind: "native", doc: await readMapFromHandle(handle), handle };
+  const text = await (await handle.getFile()).text();
+  if (tryParseLibrary(text)) return { kind: "library", handle };
+  return { kind: "native", doc: parseDoc(text), handle };
 }
 
 /** "Save As" — pick a destination and return its handle (caller then writes + remembers it). */

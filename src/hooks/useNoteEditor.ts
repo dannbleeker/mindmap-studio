@@ -28,6 +28,13 @@ export function useNoteEditor(mapRef: RefObject<MindMapHandle | null>) {
     if (edit) mapRef.current?.setNote(edit.id, edit.note);
   };
 
+  /** Forget uncommitted typing: a newer state of the same map is replacing the one it was typed into. */
+  const discardNote = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    pending.current = null;
+  };
+
   /** Typing in the editor: update the draft, and debounce the write so it doesn't commit per keystroke. */
   const onNoteChange = (note: string) => {
     setNoteDraft(note);
@@ -47,5 +54,5 @@ export function useNoteEditor(mapRef: RefObject<MindMapHandle | null>) {
 
   const bumpNoteNonce = () => setNoteNonce((n) => n + 1);
 
-  return { noteNonce, noteDraft, showNote, onNoteChange, flushNote, bumpNoteNonce };
+  return { noteNonce, noteDraft, showNote, onNoteChange, flushNote, discardNote, bumpNoteNonce };
 }

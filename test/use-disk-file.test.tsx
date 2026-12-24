@@ -52,6 +52,7 @@ function setup(d: MindMapDoc = doc()) {
     setView: vi.fn(),
     setFileName: vi.fn(),
     setDirty: vi.fn(),
+    importFiles: vi.fn(async () => true),
     setError: vi.fn(),
     showHint: vi.fn(),
   };
@@ -75,7 +76,7 @@ describe("useDiskFile — save / save-as", () => {
     });
     expect(mocked.writeMapToHandle).toHaveBeenCalledTimes(1);
     expect(deps.setFileName).toHaveBeenCalledWith("plan.mmst"); // bindFileHandle reflects the name
-    expect(deps.setDirty).toHaveBeenCalledWith(false);
+    expect(deps.setDirty).toHaveBeenCalledWith("m1", false);
     expect(deps.showHint).toHaveBeenCalledWith("Saved plan.mmst");
   });
 
@@ -387,5 +388,34 @@ describe("useDiskFile — scheduleFileSave (silent autosave-to-file)", () => {
     });
     expect(mocked.writeMapToHandle).toHaveBeenCalledTimes(1);
     expect(mocked.writeMapToHandle.mock.calls[0][1].id).toBe("m1");
+  });
+});
+
+describe("useDiskFile — unsaved state and backups", () => {
+  it("stays unsaved when the map was edited while the file was being written", async () => {
+    mocked.pickSaveHandle.mockResolvedValue(fakeHandle("plan.mmst"));
+    const { result, deps } = setup();
+    mocked.writeMapToHandle.mockImplementationOnce(async () => {
+      deps.liveDocRef.current = { ...doc(), title: "Edited meanwhile" };
+    });
+    await act(async () => {
+      await result.current.saveFileAs();
+    });
+    expect(deps.setDirty).toHaveBeenLastCalledWith("m1", true);
+  });
+
+  it("Open hands a library backup to the import path instead of rejecting it", async () => {
+    const file = new File(["{}"], "mindmap-library.json");
+    const handle = {
+      name: file.name,
+      getFile: async () => file,
+    } as unknown as FileSystemFileHandle;
+    mocked.openMapFile.mockResolvedValue({ kind: "library", handle });
+    const { result, deps } = setup();
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(deps.importFiles).toHaveBeenCalledWith([file]);
+    expect(deps.load).not.toHaveBeenCalled();
   });
 });

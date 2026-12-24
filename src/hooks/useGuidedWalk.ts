@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { MindMapHandle } from "../mindmap";
@@ -49,6 +50,7 @@ export function useGuidedWalk(opts: {
 }): UseGuidedWalk {
   const { liveDoc, liveDocRef, mapRef, setFocus, setDrillId } = opts;
   const [walk, setWalk] = useState<number | null>(null);
+  const walkedMap = useRef<string | null>(null); // the map `walk` is a position in
   const [cinematic, setCinematic] = useState<boolean>(() => {
     try {
       return localStorage.getItem(CINEMATIC_KEY) === "on";
@@ -71,8 +73,9 @@ export function useGuidedWalk(opts: {
   const node = walk != null ? findAnyNode(liveDoc, walkOrder[walk] ?? "") : null;
 
   const start = useCallback(() => {
+    walkedMap.current = liveDocRef.current.id;
     if (walkOrder.length > 0) setWalk(0);
-  }, [walkOrder.length]);
+  }, [walkOrder.length, liveDocRef]);
   const exit = useCallback(() => {
     setWalk(null);
     setFocus(null);
@@ -83,11 +86,15 @@ export function useGuidedWalk(opts: {
     [walkOrder.length],
   );
 
+  // Opening another map ends the walk.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: liveDoc.id is the trigger, not read in the effect
+  useEffect(() => exit(), [liveDoc.id, exit]);
+
   // On each step: spotlight the topic (reuse the focus dim pipeline) and move the camera to it. In
   // cinematic mode the camera frames the topic's whole branch with an animated zoom (a Prezi-style
   // fly); otherwise it centres the single topic at 100%. (Reads the doc via liveDocRef so it re-runs
   // only when the step / mode changes, not on every edit.)
-  const walkId = walk == null ? undefined : walkOrder[walk];
+  const walkId = walk == null || walkedMap.current !== liveDoc.id ? undefined : walkOrder[walk];
   useEffect(() => {
     const id = walkId;
     const found = id ? findAnyNode(liveDocRef.current, id) : null;

@@ -143,3 +143,29 @@ describe("useGuidedWalk", () => {
     input.remove();
   });
 });
+
+describe("useGuidedWalk across maps", () => {
+  it("ends the walk when another map opens", () => {
+    const setFocus = vi.fn();
+    const mapRef = {
+      current: { focusNode: vi.fn(), frameBranch: vi.fn() } as unknown as MindMapHandle,
+    } as RefObject<MindMapHandle | null>;
+    const { result, rerender } = renderHook(
+      ({ d }) =>
+        useGuidedWalk({
+          liveDoc: d,
+          liveDocRef: { current: d },
+          mapRef,
+          setFocus,
+          setDrillId: vi.fn(),
+        }),
+      { initialProps: { d: doc } },
+    );
+    act(() => result.current.start());
+    rerender({ d: { ...doc, title: "Edited" } });
+    expect(result.current.index).toBe(0); // an edit doesn't end it
+    rerender({ d: { ...doc, id: "other" } });
+    expect(result.current.index).toBeNull();
+    expect(setFocus).toHaveBeenLastCalledWith(null);
+  });
+});

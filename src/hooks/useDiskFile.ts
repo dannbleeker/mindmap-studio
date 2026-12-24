@@ -28,7 +28,10 @@ interface Options {
   load: (doc: MindMapDoc, warnings?: string[]) => void;
   setView: (view: "editor") => void;
   setFileName: (name: string | null) => void;
-  setDirty: (dirty: boolean) => void;
+  /** Whether this map has edits its disk file doesn't. */
+  setDirty: (id: string, dirty: boolean) => void;
+  /** Import files through the same path as the import <input>: it also restores library backups. */
+  importFiles: (files: File[]) => Promise<unknown>;
   setError: (message: string | null) => void;
   showHint: (message: string) => void;
 }
@@ -50,6 +53,7 @@ export function useDiskFile({
   setView,
   setFileName,
   setDirty,
+  importFiles,
   setError,
   showHint,
 }: Options) {
@@ -85,6 +89,15 @@ export function useDiskFile({
     }
   }, []);
 
+  // `written` is on disk. Edits made while the write was running are not.
+  const markWritten = useCallback(
+    (written: MindMapDoc) => {
+      const live = liveDocRef.current;
+      setDirty(written.id, live.id === written.id && live !== written);
+    },
+    [liveDocRef, setDirty],
+  );
+
   // Bind a map to a file handle: cache it, mirror to IndexedDB, and reflect it in the title bar.
   const bindFileHandle = useCallback(
     async (id: string, handle: FileSystemFileHandle) => {
@@ -112,7 +125,7 @@ export function useDiskFile({
       await noteRecentFile(opened.id, handle.name).catch(() => {}); // Open Recent is best-effort
       load(opened);
       setFileName(handle.name);
-      setDirty(false);
+      setDirty(opened.id, false);
       setView("editor");
       showHint(`Opened ${handle.name}`);
     },
@@ -136,11 +149,10 @@ export function useDiskFile({
         : t("app.importedSavedToLibrary");
       load(next, [lead, ...warnings]);
       setFileName(null); // library-only: not bound to a disk file
-      setDirty(false);
       setView("editor");
       showHint(t("hint.importedUseSaveAs", { name: handle.name }));
     },
-    [load, setFileName, setDirty, setView, showHint],
+    [load, setFileName, setView, showHint],
   );
 
   const openFile = useCallback(async () => {
@@ -152,12 +164,13 @@ export function useDiskFile({
     try {
       const res = await openMapFile();
       if (!res) return;
-      if (res.kind === "import") await importForeignFile(res.handle);
+      if (res.kind === "library") await importFiles([await res.handle.getFile()]);
+      else if (res.kind === "import") await importForeignFile(res.handle);
       else await adoptOpenedFile(res.doc, res.handle);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [adoptOpenedFile, importForeignFile, setError]);
+  }, [adoptOpenedFile, importForeignFile, importFiles, setError]);
 
   // "Save As" — pick a destination, write it, and remember the handle for plain Saves afterwards.
   const saveFileAs = useCallback(async () => {
@@ -175,12 +188,12 @@ export function useDiskFile({
       await recordMtime(d.id, handle);
       // Save As binds a (new) file → add to Open Recent (best-effort: the file itself is written)
       await noteRecentFile(d.id, handle.name).catch(() => {});
-      setDirty(false);
+      markWritten(d);
       showHint(`Saved ${handle.name}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [liveDocRef, bindFileHandle, recordMtime, setDirty, setError, showHint]);
+  }, [liveDocRef, bindFileHandle, recordMtime, markWritten, setError, showHint]);
 
   // Re-open a file from the Open-Recent list: re-bind its persisted handle (re-prompting for permission,
   // which the menu-click gesture allows), read it, and adopt it as the active map.
@@ -239,12 +252,12 @@ export function useDiskFile({
       }
       await writeMapToHandle(handle, d);
       await recordMtime(d.id, handle);
-      setDirty(false);
+      markWritten(d);
       showHint(`Saved ${handle.name}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [liveDocRef, saveFileAs, diskChangedSince, recordMtime, setDirty, setError, showHint]);
+  }, [liveDocRef, saveFileAs, diskChangedSince, recordMtime, markWritten, setError, showHint]);
 
   // Background write-through after an edit — silent (never prompts): only writes when the browser still
   // holds write permission, so a denied/revoked grant simply leaves the IndexedDB copy as the record.
@@ -265,12 +278,12 @@ export function useDiskFile({
       try {
         await writeMapToHandle(handle, d);
         await recordMtime(d.id, handle);
-        if (d.id === liveDocRef.current.id) setDirty(false);
+        markWritten(d);
       } catch {
         // best-effort; the IndexedDB autosave still holds the edit
       }
     },
-    [liveDocRef, setDirty, diskChangedSince, recordMtime, showHint],
+    [markWritten, diskChangedSince, recordMtime, showHint],
   );
 
   const scheduleFileSave = useCallback(() => {

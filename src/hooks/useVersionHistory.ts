@@ -33,6 +33,8 @@ interface Options {
   showHint: (message: string) => void;
   /** The live doc was replaced in place: a linked disk file is now behind. */
   onRestored?: () => void;
+  /** Commit any debounced typing to the live doc, before the canvas it would go to is replaced. */
+  flushEdits?: () => void;
 }
 
 /**
@@ -51,6 +53,7 @@ export function useVersionHistory({
   refreshMaps,
   showHint,
   onRestored,
+  flushEdits,
 }: Options) {
   const [versions, setVersions] = useState<VersionMeta[]>([]);
   const [restoreRev, setRestoreRev] = useState(0);
@@ -58,6 +61,8 @@ export function useVersionHistory({
   // doc, stepped/scrubbed via the PlaybackBar.
   const [playback, setPlayback] = useState<PlaybackState | null>(null);
   const lastSnapshotByMap = useRef<Map<string, number>>(new Map());
+  // Re-init the canvas from `doc` although the map id is unchanged.
+  const remountCanvas = useCallback(() => setRestoreRev((r) => r + 1), []);
 
   const refreshVersions = useCallback(async () => {
     try {
@@ -103,6 +108,7 @@ export function useVersionHistory({
       confirmText: t("common.restore"),
     });
     if (!ok) return;
+    flushEdits?.();
     try {
       await saveVersion(liveDocRef.current, Date.now()); // checkpoint current before replacing
       // Where the map lives in the library isn't part of its content: restoring an old version must
@@ -116,7 +122,7 @@ export function useVersionHistory({
       liveDocRef.current = next;
       setLiveDoc(next);
       setDoc(next);
-      setRestoreRev((r) => r + 1); // remount the canvas (same map id won't otherwise re-init)
+      remountCanvas();
       onRestored?.();
       lastSnapshotByMap.current.set(next.id, Date.now());
       await saveMap(next);
@@ -136,6 +142,10 @@ export function useVersionHistory({
         showHint(t("app.saveAtLeastTwoVersions"));
         return;
       }
+      // Leaving playback mounts a new canvas from `doc`, which is otherwise only set when a map loads:
+      // without this it would come back as it was then, and the next edit would save that over the rest.
+      flushEdits?.();
+      setDoc(liveDocRef.current);
       setPlayback({ snaps, index: 0, playing: true });
     } catch {
       showHint(t("app.couldnTLoadTheHistory"));
@@ -168,6 +178,7 @@ export function useVersionHistory({
   return {
     versions,
     restoreRev,
+    remountCanvas,
     playback,
     setPlayback,
     refreshVersions,

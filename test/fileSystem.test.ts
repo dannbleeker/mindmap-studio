@@ -14,6 +14,7 @@ import {
   writeMapToHandle,
 } from "../src/io/fileSystem";
 import { serializeDoc } from "../src/io/json";
+import { serializeLibrary } from "../src/io/library";
 import type { MindMapDoc } from "../src/model/types";
 
 const docOf = (title: string, id = "m1"): MindMapDoc => ({
@@ -167,6 +168,14 @@ describe("openMapFile / pickSaveHandle", () => {
     if (res?.kind !== "import") throw new Error("expected import");
     expect(res.handle.name).toBe("legacy.mmap");
     expect(res).not.toHaveProperty("doc"); // parsing/import is deferred to the caller
+  });
+
+  it("openMapFile recognises a whole-library backup", async () => {
+    const { handle } = fakeHandle("mindmap-library.json", {
+      content: serializeLibrary([docOf("One")], []),
+    });
+    window.showOpenFilePicker = vi.fn(async () => [handle]);
+    expect((await openMapFile())?.kind).toBe("library");
   });
 
   it("openMapFile returns null when the user cancels", async () => {

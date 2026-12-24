@@ -147,4 +147,15 @@ describe("useVersionHistory", () => {
     // at the last frame it stops playing (doesn't loop)
     expect(hook.result.current.playback?.playing).toBe(false);
   });
+
+  it("startPlayback hands the canvas the live doc, so leaving playback doesn't bring back an old one", async () => {
+    store.loadAllVersions.mockResolvedValue([{ at: 1 } as never, { at: 2 } as never]);
+    const { hook, liveDocRef, setDoc } = setup();
+    const edited = doc({ title: "Edited since it was opened" });
+    liveDocRef.current = edited;
+    await act(async () => {
+      await hook.result.current.startPlayback();
+    });
+    expect(setDoc).toHaveBeenCalledWith(edited);
+  });
 });

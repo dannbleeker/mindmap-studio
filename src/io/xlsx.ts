@@ -173,6 +173,7 @@ function cellValue(c: Xml, sharedStrings: string[]): string {
   // Fallback: plain <v> (numbers, untyped strings from some exporters)
   const v = c?.v;
   if (v == null) return "";
+  if (type === "b") return Number(v) ? "TRUE" : "FALSE";
   return String(v);
 }
 

@@ -81,3 +81,10 @@ describe("parseMdShorthand", () => {
     });
   });
 });
+
+describe("parseMdShorthand asterisks", () => {
+  it("drops emphasis markers but not multiplication signs", () => {
+    expect(parseMdShorthand("an *important* one").topic).toBe("an important one");
+    expect(parseMdShorthand("2 * 3 * 4").topic).toBe("2 * 3 * 4");
+  });
+});

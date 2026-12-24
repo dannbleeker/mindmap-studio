@@ -288,3 +288,15 @@ describe("fromXlsx inline rich text", () => {
     expect(doc.root.topic).toBe("Hello world");
   });
 });
+
+describe("fromXlsx – booleans", () => {
+  it("reads a boolean cell as Excel shows it", () => {
+    const sheet =
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Root</t></is></c></row>' +
+      '<row r="2"><c r="B2" t="b"><v>1</v></c></row><row r="3"><c r="B3" t="b"><v>0</v></c></row>' +
+      "</sheetData></worksheet>";
+    const { root } = fromXlsx(makeXlsx(sheet));
+    expect(JSON.stringify(root)).toMatch(/"TRUE".*"FALSE"/);
+  });
+});

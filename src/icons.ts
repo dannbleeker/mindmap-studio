@@ -226,6 +226,7 @@ export function mindManagerIconToEmoji(name: string): string {
 export function markerAnswersTo(marker: string, typed: string): boolean {
   const plain = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, "");
   const wanted = plain(typed);
+  if (!wanted) return false; // or it would match every marker that has no name
   return (
     plain(marker) === wanted ||
     plain(markerName(marker) ?? "") === wanted ||

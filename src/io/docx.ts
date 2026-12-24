@@ -133,6 +133,7 @@ function paraText(rawParagraph: string): string {
       if (skipping > 0) return;
       if (tag === "#text") out += inText ? text : "";
       else if (tag === "w:t") inText = true;
+      else if (tag === "w:noBreakHyphen") out += "-";
       else if (tag === "w:tab" || tag === "w:br" || tag === "w:cr") out += " ";
     },
     (tag) => {
@@ -150,7 +151,8 @@ function isAllItalic(p: Xml): boolean {
   return runs.every((r: Xml) => {
     const rPr = r?.["w:rPr"];
     // fast-xml-parser collapses a self-closing tag to `""` or `true` or an empty object.
-    return rPr != null && (rPr["w:i"] !== undefined || rPr["w:i/"] !== undefined);
+    const i = rPr?.["w:i"] ?? rPr?.["w:i/"];
+    return i !== undefined && !/^(0|false|off)$/.test(String(i?.["@_w:val"] ?? ""));
   });
 }
 

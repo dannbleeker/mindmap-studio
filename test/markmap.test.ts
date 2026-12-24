@@ -83,3 +83,11 @@ describe("markmap io", () => {
     expect(shape(fromMarkmap(body).root)).toEqual(shape(fromMarkdown(body).root));
   });
 });
+
+describe("markmap without frontmatter", () => {
+  it("doesn't take a longer rule for the start of frontmatter", () => {
+    const doc = fromMarkmap("----\n# Kept\n- a\n\n---\n- b\n");
+    expect(doc.root.topic).toBe("Kept");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["a", "b"]);
+  });
+});

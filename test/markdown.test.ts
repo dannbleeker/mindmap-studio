@@ -158,3 +158,12 @@ describe("fromMarkdown list dialects", () => {
     expect(outline(fromMarkdown("# R\n```npm install```\n- a").root)).toContainEqual(["a"]);
   });
 });
+
+describe("fromMarkdown code in a list item", () => {
+  it("skips a fence that opens right after the list marker", () => {
+    const { root } = fromMarkdown(
+      "# R\n- a\n- ```js\n  # not a heading\n  - not a bullet\n  ```\n- b",
+    );
+    expect(root.children.map((c) => c.topic)).toEqual(["a", "b"]);
+  });
+});

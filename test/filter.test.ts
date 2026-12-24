@@ -316,3 +316,17 @@ describe("has-relationship filter (B3)", () => {
     expect(describeCriteria(crit({ relDir: "out", relType: "causes" }))).toContain("→ causes");
   });
 });
+
+describe("filterToDoc edge cases", () => {
+  it("extracts matches that are only among floating topics, under a retitled root", () => {
+    const d: MindMapDoc = {
+      ...doc,
+      root: { ...doc.root, topicRich: "<b>Root</b>" },
+      floatingTopics: [{ id: "f", topic: "Loose", children: [] }],
+    };
+    const out = filterToDoc(d, new Set(["f"]), "new");
+    expect(out?.floatingTopics?.map((f) => f.topic)).toEqual(["Loose"]);
+    expect(out?.root.children).toEqual([]);
+    expect(out?.root.topicRich).toBeUndefined();
+  });
+});

@@ -17,7 +17,7 @@ export interface ParsedQuery {
   tags: string[];
   /** Node must carry at least one of these markers (`marker:` / `icon:`). */
   markers: string[];
-  /** task.priority must equal this (`priority:N`, 1..9). */
+  /** The priority must equal this (`priority:N`, 1..9): the task's, else a 1️⃣–9️⃣ marker's. */
   priority?: number;
   /** Due-date mode (`due:dated|overdue|soon`). */
   due?: DueMode;

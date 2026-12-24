@@ -224,3 +224,17 @@ describe("fromDocx run text", () => {
     expect(doc.root.children[0].topic).toBe("moved");
   });
 });
+
+describe("fromDocx run details", () => {
+  it("keeps a non-breaking hyphen", () => {
+    const p = "<w:p><w:r><w:t>co</w:t><w:noBreakHyphen/><w:t>op</w:t></w:r></w:p>";
+    expect(fromDocx(makeDocx(wrapDoc(p))).root.topic).toBe("co-op");
+  });
+
+  it("doesn't take text with italics switched off for a note", () => {
+    const off = indentPara(360, "Child").replace("<w:r>", '<w:r><w:rPr><w:i w:val="0"/></w:rPr>');
+    const { root } = fromDocx(makeDocx(wrapDoc(indentPara(0, "Root") + off)));
+    expect(root.note).toBeUndefined();
+    expect(root.children.map((c) => c.topic)).toEqual(["Child"]);
+  });
+});

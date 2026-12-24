@@ -164,7 +164,7 @@ export function filterToDoc(
   lit: ReadonlySet<string>,
   newId: string,
 ): MindMapDoc | null {
-  if (lit.size === 0 || !lit.has(doc.root.id)) return null;
+  if (lit.size === 0) return null; // (the root is kept even when only floating topics matched)
   const title = `${doc.title} (filtered)`;
   const prune = (n: MapNode): MapNode => ({
     ...n,
@@ -175,7 +175,7 @@ export function filterToDoc(
     ...doc,
     id: newId,
     title,
-    root: { ...prune(doc.root), topic: title },
+    root: { ...prune(doc.root), topic: title, topicRich: undefined },
     links: (doc.links ?? []).filter(both),
     boundaries: (doc.boundaries ?? [])
       .map((b) => ({ ...b, nodeIds: b.nodeIds.filter((id) => lit.has(id)) }))

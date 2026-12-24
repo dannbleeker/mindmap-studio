@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeMarkers, mindManagerIconToEmoji } from "../src/icons";
+import { markerAnswersTo, mergeMarkers, mindManagerIconToEmoji } from "../src/icons";
 
 describe("mindManagerIconToEmoji", () => {
   it("maps common stock-icon names to emoji (case-insensitive)", () => {
@@ -23,5 +23,14 @@ describe("mergeMarkers", () => {
   });
   it("lets the last of several grouped extras win", () => {
     expect(mergeMarkers([], ["🔴", "🟢"])).toEqual(["🟢"]);
+  });
+});
+
+describe("markerAnswersTo", () => {
+  it("matches a marker by itself or by name, and nothing by punctuation alone", () => {
+    expect(markerAnswersTo("⭐", "⭐")).toBe(true);
+    expect(markerAnswersTo("🚩", "flag")).toBe(true);
+    expect(markerAnswersTo("🫥", "-")).toBe(false);
+    expect(markerAnswersTo("🫥", "")).toBe(false);
   });
 });

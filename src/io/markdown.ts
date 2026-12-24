@@ -58,7 +58,7 @@ export function fromMarkdown(md: string): MindMapDoc {
       continue;
     }
     // (A backtick in what follows a ``` makes the line inline code, not a fence.)
-    fence = raw.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/)?.[1] ?? null;
+    fence = raw.match(/^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}(?=[^`]*$)|~{3,})/)?.[1] ?? null;
     if (fence || !raw.trim()) continue;
 
     const heading = raw.match(/^(#{1,6})\s+(.*)$/);

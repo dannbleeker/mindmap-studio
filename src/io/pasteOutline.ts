@@ -18,7 +18,7 @@ function nextId(): string {
 // Inline-markdown shorthand on a single outline line (after the heading/list marker is stripped):
 //   - `[ ] task` / `[x] done`  → a task at 0% / 100% (the leading `- ` was already removed upstream)
 //   - `[text](url)` spanning the whole line → topic text + a hyperlink (safe http(s)/mailto/tel only)
-//   - `**bold**` / `_italic_` / `` `code` `` → captured as plain topic text (markers dropped)
+//   - `**bold**` / `*italic*` / `` `code` `` → captured as plain topic text (markers dropped)
 // Pure; keeps the paste path forgiving without a full markdown parser.
 export function parseMdShorthand(body: string): {
   topic: string;
@@ -41,7 +41,7 @@ export function parseMdShorthand(body: string): {
   topic = topic
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/__([^_]+)__/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/\*(?!\s)([^*]+?)(?<!\s)\*/g, "$1") // not the signs in "2 * 3 * 4"
     .replace(/`([^`]+)`/g, "$1");
   return { topic, hyperlink, task };
 }

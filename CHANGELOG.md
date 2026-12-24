@@ -6,6 +6,36 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- Security: a note's link text could smuggle an attribute into the rendered HTML (script injection in
+  exported HTML and decks, which have no content policy). Notes are now rendered in a single pass that
+  escapes everything, and `*` or `==` inside a URL or code span is left alone.
+- Security: exported SVG / HTML embeds only pictures stored in the map. A remote picture URL in a crafted
+  map made whoever opened the export call out to that server.
+- Edits no longer get lost or land in the wrong place: a note typed just before selecting another topic
+  went to that other topic; the last half second of edits before switching maps was dropped (library and
+  linked file); inline edits, menu actions and links on floating topics did nothing; tabbing through a
+  "Mixed" date field erased every date; a failed write to a linked file truncated it.
+- Import: Word, Excel, FreeMind, OPML, XMind, SimpleMind, iThoughts and MindManager text keeps its reading
+  order, numeric character references, links and inserted text; MindManager JPEG pictures come through;
+  Markdown nests by relative indent, reads `1.` and `+` lists and ignores fenced code. Pasted CSV honours
+  quoted cells, and Mermaid reads bang and cloud shapes and round-trips entities.
+- A map with repeated topic ids or wrong-typed fields is repaired on load instead of misbehaving.
+- Library: other tabs no longer block "clear all data", a failed database open is retried, one corrupt
+  map can't take the library view down, trashed maps stay out of search and backlinks, and deleting a
+  map also warns about links that target one of its topics.
+- Restoring a version keeps the map's folder and pin, and marks a linked file as behind.
+- Renaming a topic (outline, Find & Replace, map title) replaces its formatted text too; before, the canvas
+  kept showing the old words.
+- Keys: `Ctrl/⌘+Shift+1…9` works on real keyboards; the outline, menus, dialogs and presentation no
+  longer drive the canvas behind them; Space presses a focused button and no longer blanks a topic; Enter,
+  Escape and Tab belong to the input method while composing Japanese, Chinese or Korean text.
+- Moving, indenting or outdenting several topics keeps their order, also inside floating topics.
+- Dragging a colour or the wrap slider, and typing a speaker note, is one undo step; clicking a shape no
+  longer clears redo; an interrupted touch drag no longer sticks.
+- Notes: a heading applies to the selected line instead of the whole note, a list no longer swallows a
+  table, and additional web links open when clicked. A "Has relationship" rule keeps its type.
+- Statistics count floating topics; `priority:` finds number markers; file names avoid ones Windows
+  refuses.
 - Import: files over 100 MB are refused with a clear "too large" message (also for the library-backup
   path), and an archive that unpacks past 64 MB says so instead of "not a valid file".
 - Back to Start, closing a tab and switching maps no longer proceed when the library save fails:
@@ -37,6 +67,9 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   the marker bar exposes a "mixed" state.
 
 ### Changed
+- Security: `parse5` pinned to >=8.1.1 (GHSA-wp8c-jm64-5g84, tests only); the mail action in the book
+  workflow is pinned to a commit; only the deploy job may publish to Pages; forms are blocked by the
+  content policy.
 - Security: `vite` 8.1.6 → 8.4.5, direct range raised to `^8.4.5` (GHSA-p4f5-76q4-ffq7, critical,
   patched in 8.1.7; dev server and build only). `semver` 7.8.4 → 7.8.6 through a scoped override
   `semver@>=7.0.0 <7.8.6` in `pnpm-workspace.yaml` (GHSA-rfgr-cjwv-66j6, moderate, ReDoS; dev only,

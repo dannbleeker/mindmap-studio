@@ -56,32 +56,31 @@ your maps and the main actions, then Enter to go.
 
 ## The toolbar
 
-Left to right:
+Two rows. The top row is about the document:
 
 | Control | What it does |
 |---|---|
-| **☰ Outline** | Toggle the [outline panel](#outline-panel) |
-| **📑 Index** | Toggle the [marker & tag index](#marker--tag-index) |
-| **🎚 Filter** | Toggle the [Power Filter](#power-filter) (dim non-matching topics) |
-| **🕔 History** | Toggle [version history](#version-history) — restore an earlier snapshot |
-| **+ New…** | Create a map from a [template](#templates) (Blank, Brainstorm, SWOT, Project, 5 Whys, Decision, Retrospective, Meeting, Pre-mortem) |
+| **Home** | Back to the Start screen |
+| **Undo / Redo** | Step back and forward through your edits |
 | **(map dropdown)** | Switch between maps in your [library](#the-map-library) |
-| **Delete** | Delete the current map |
-| **▶ Present** | Start [presentation mode](#presentation-mode) |
-| **Fit** | Scale + center the map in the viewport |
-| **⊟ / ⊞** | [Collapse / expand all](#collapse--expand) branches |
-| **1. Numbering** | Toggle [outline numbering](#auto-numbering) (1, 1.2, …) on every topic |
-| **⌒ Line jumps** | Toggle [line-jumps](#relationships-boundaries--callouts) — a hop where two relationship arrows cross |
-| **◎ Focus** | [Focus the selected branch](#focus-a-branch) — dim everything else (Esc exits) |
-| **Canvas** | **Free layout (whiteboard)** toggle + **Theme, design presets & backdrop…** — which opens the [Map panel](#topic-info-panel), where the whole per-map look lives (theme, background, design presets, connectors, typography) |
-| **ℹ Info** | Toggle the [topic info panel](#topic-info-panel) — note, markers, tags, style, links for the selected node |
+| **+ New…** | Create a map from a [template](#templates) or an example |
+| **Search all maps** | Search the whole library |
+| **View only** | Look around without changing anything (folding still works) |
+| **Full screen** | Hide the browser around the app |
 | **🔍 Find** | Open [Find & Replace](#find--replace) — a top-right overlay to search and replace topics & notes (`Ctrl/⌘+F` or `/`) |
-| **Layout** | [Layout direction](#layout): Both sides / Right / Left |
-| **⬆ Export…** | Save the map in any format — see [Exporting](#exporting) |
-| **⬇ Backup** | [Back up](#backup--restore) the whole library to one file |
-| **Open files** | [Import](#importing) one or many files |
+| **Export** | Save the map in any format — see [Exporting](#exporting) |
+| **More** | Open and save files, [present](#presentation-mode), duplicate or delete the map, paste an outline, copy, [back up](#backup--restore) the library, settings, shortcuts |
 
-Related controls are grouped into labelled **menus** (Panels, Insert, Canvas, Export, More). Every
+The second row is about the canvas:
+
+| Menu | What it holds |
+|---|---|
+| **Panels** | The side panels: [outline](#outline-panel), maps, [topic info](#topic-info-panel), note, [index](#marker--tag-index), [Power Filter](#power-filter), styles, relationships, statistics, [history](#version-history), agenda, inbox, board, slide deck |
+| **View** | Fit, full screen, balance, [collapse / expand](#collapse--expand), [focus](#focus-a-branch), drill in, isolate, guided walk, align & distribute, [numbering](#auto-numbering), [line jumps](#relationships-boundaries--callouts), legend, saved views |
+| **Insert** | Sticky notes, groups, summaries, map parts, templates, shapes, roll-up sources |
+| **Canvas** | **Free layout (whiteboard)** toggle + **Theme, design presets & backdrop…** — which opens the [Map panel](#topic-info-panel), where the whole per-map look lives (theme, [layout](#layout), background, design presets, connectors, typography) |
+
+Every
 menu is fully **keyboard-navigable** — open with the mouse or **↓**, move with **↑ ↓ Home End**, run
 with **Enter**, and close with **Esc** (focus returns where it was). On phones the menus open as a
 full-width **bottom sheet**. And anywhere in the editor, press **⌘K** (Ctrl-K) for a **command
@@ -307,7 +306,7 @@ Click **Image**, pick a picture, and it's attached to the selected node. Images 
 downscaled and stored inside the map (as a data URL), so they stay offline and travel with a
 `.json` export.
 
-Don't have a file handy? The **ℹ Info** panel's **Stickers** grid offers 20 built-in inline-SVG
+Don't have a file handy? The **ℹ Info** panel's **Stickers** grid offers 25 built-in inline-SVG
 illustrations (see [Markers / Stickers](#topic-info-panel) above). A sticker *is* the node's image —
 same render, same exports — so it's the quickest way to add a touch of visual meaning without
 supplying your own picture. A node holds one image at a time, so a new image or sticker replaces it.
@@ -350,7 +349,7 @@ Three triggers work while you're typing a topic, all driven by the same ↑ ↓ 
 Per-topic styling restyles the *whole* node; rich text formats *part* of the topic. While
 editing a topic, a small **format bar** appears above it with **B / I / U** buttons and a row of
 text-colour swatches — or use the keyboard: **Ctrl + B**, **Ctrl + I**, **Ctrl + U** to bold, italic,
-or underline. Select the characters first, or toggle the format on and keep typing. The
+or underline. Select the characters first. The
 formatting is saved with the map and travels in the `.json` export. The plain text is always
 kept alongside it, so the outline, Find, and the Markdown/Office exports stay clean and readable.
 

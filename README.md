@@ -217,7 +217,7 @@ pnpm build       # production build
 ```
 
 `pnpm gate` is the "green before done" check: typecheck → lint/format (Biome) → dead-code
-(knip) → tests → build → bundle-size budget (entry chunk), fail-fast. CI
+(knip) → feature-coverage → tests → build → bundle-size budget (first-load JS), fail-fast. CI
 (`.github/workflows/ci.yml`) runs the same command. See `USER_GUIDE.md` for how to use the
 app, `CLAUDE.md` for how we build, `CHANGELOG.md` for what's shipped, and `NEXT_STEPS.md` for
 open work.
@@ -242,8 +242,8 @@ gap-closing effort (19-tool survey), and the 2026 review programmes (the UX + fe
 two UI reviews, and the MindManager-inspired review — all tiers shipped). The app is **live** at
 <https://mindmap-studio.struktureretsundfornuft.dk/> (GitHub Pages, custom domain, redeployed on
 every push to `main`). Documentation coverage is complete (the user manual covers 100% of the feature
-catalogue) and the review backlog closed on 2026-07-26; what remains is two small deliberate
-residuals — see `NEXT_STEPS.md`.
+catalogue) and the review backlog closed on 2026-07-26; what is still open is in
+`NEXT_STEPS.md`.
 Scope intentionally excludes the task / Gantt / resource PM layer and real-time collaboration —
 recorded decisions, not gaps.
 

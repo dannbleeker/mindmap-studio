@@ -54,7 +54,7 @@ Both editors (the Notes panel and the inline topic editor) run on selection/Rang
 - Natural-language dates skip month-name forms ("Mar 14") and relative weeks/months.
 - `markerSuggest` cue words are English-only. (Also noted under the deferred i18n analysis in
   `NEXT_STEPS.md` — same underlying gap.)
-- Flat vector markers cover 21 of 46 glyphs; the rest fall back to platform emoji, which weakens the
+- Flat vector markers cover 25 of 49 glyphs; the rest fall back to platform emoji, which weakens the
   identical-everywhere rendering guarantee.
 
 ## Files / IO

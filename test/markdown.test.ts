@@ -148,4 +148,13 @@ describe("fromMarkdown list dialects", () => {
     const md = "# R\n1. one\n2) two\n+ three\n```sh\n# not a heading\n- not a bullet\n```\n- four";
     expect(outline(fromMarkdown(md).root)).toEqual(["R", ["one"], ["two"], ["three"], ["four"]]);
   });
+
+  it("closes a fence only on a bare fence of the same kind, at least as long", () => {
+    const md = "# R\n````\n```\n# code\n```\n~~~\n````\n- a\n~~~js\n```\n- code\n~~~\n- b";
+    expect(outline(fromMarkdown(md).root)).toEqual(["R", ["a"], ["b"]]);
+  });
+
+  it("doesn't take inline code in triple backticks for a fence", () => {
+    expect(outline(fromMarkdown("# R\n```npm install```\n- a").root)).toContainEqual(["a"]);
+  });
 });

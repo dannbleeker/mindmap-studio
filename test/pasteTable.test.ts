@@ -27,6 +27,30 @@ describe("parseTable", () => {
   });
 });
 
+describe("parseTable on what isn't, or isn't simply, a table", () => {
+  it("doesn't take prose or bullets with commas for CSV", () => {
+    expect(parseTable("Hello, world")).toBeNull();
+    expect(parseTable("1,000 users\nand, by the way, more")).toBeNull(); // uneven columns
+    expect(parseTable("- red, green\n- blue, black")).toBeNull();
+    expect(parseTable("  red, green\n  blue, black")).toBeNull();
+  });
+
+  it("keeps a quoted multi-line cell in its row", () => {
+    expect(parseTable('Name\tNote\nA\t"line1\r\nline ""2"" x"\nB\tx')).toEqual([
+      ["Name", "Note"],
+      ["A", 'line1\nline "2" x'],
+      ["B", "x"],
+    ]);
+  });
+
+  it("reads a quote that never closes as text", () => {
+    expect(parseTable('"A\t1\nB\t2')).toEqual([
+      ['"A', "1"],
+      ["B", "2"],
+    ]);
+  });
+});
+
 describe("tableToForest", () => {
   it("uses headers to label note lines and split a Tags column", () => {
     const rows = [

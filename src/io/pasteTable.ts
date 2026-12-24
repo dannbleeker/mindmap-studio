@@ -14,44 +14,49 @@ function nextId(): string {
   return `t${pid}`;
 }
 
-/** One line's cells, trimmed. A quoted cell may hold the delimiter, and "" inside it is a literal quote. */
-function splitCells(line: string, delim: string): string[] {
-  const cells: string[] = [];
+const isBlank = (row: string[]) => row.every((c) => !c);
+
+/** Rows of trimmed cells, blank rows dropped. A cell in double quotes may hold the delimiter, line
+ *  breaks, and "" for a literal quote (how spreadsheets copy a multi-line cell); a quote that never
+ *  closes, or closes mid-cell, is ordinary text. */
+function splitRows(text: string, delim: string): string[][] {
+  const quoted = new RegExp(
+    `[^\\S\\n\\t]*"([^"]*(?:""[^"]*)*)"[^\\S\\n\\t]*(?=${delim}|\\n|$)`,
+    "y",
+  );
+  const plain = new RegExp(`[^${delim}\\n]*`, "y");
+  const rows: string[][] = [];
+  let row: string[] = [];
   let i = 0;
-  while (i <= line.length) {
-    const quoted = /^\s*"((?:[^"]|"")*)"\s*$/;
-    let end = line.indexOf(delim, i);
-    if (end < 0) end = line.length;
-    // Extend over delimiters inside an open quote, as long as the quote does close.
-    if (/^\s*"/.test(line.slice(i, end))) {
-      let probe = end;
-      while (probe < line.length && !quoted.test(line.slice(i, probe))) {
-        const next = line.indexOf(delim, probe + 1);
-        probe = next < 0 ? line.length : next;
-      }
-      if (quoted.test(line.slice(i, probe))) end = probe;
+  while (true) {
+    quoted.lastIndex = plain.lastIndex = i;
+    const q = quoted.exec(text);
+    const cell = q ?? (plain.exec(text) as RegExpExecArray); // `plain` also matches an empty cell
+    row.push((q ? q[1].replace(/""/g, '"') : cell[0]).trim());
+    i += cell[0].length;
+    if (text[i] !== delim) {
+      if (!isBlank(row)) rows.push(row);
+      row = [];
+      if (i >= text.length) return rows;
     }
-    const cell = line.slice(i, end);
-    const m = quoted.exec(cell);
-    cells.push((m ? m[1].replace(/""/g, '"') : cell).trim());
-    i = end + 1;
+    i++;
   }
-  return cells;
 }
 
 /** Rows × cells from a pasted table block, or null when it doesn't look tabular. Prefers TAB (how
- *  spreadsheets copy); falls back to comma only when every non-empty line has the same ≥2 columns. */
+ *  spreadsheets copy). Commas are also how prose is written, so they count only over several unindented,
+ *  unbulleted lines that all have the same ≥2 columns. */
 export function parseTable(text: string): string[][] | null {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length === 0) return null;
+  const block = text.replace(/\r\n?/g, "\n");
   // Interior tab = a column separator (a leading-indent tab, for outlines, has only whitespace before).
-  const hasInteriorTab = lines.some((l) => /\S\t/.test(l));
-  const delim = hasInteriorTab ? "\t" : lines.every((l) => l.includes(",")) ? "," : null;
-  if (!delim) return null;
-  const rows = lines.map((l) => splitCells(l, delim));
-  const cols = Math.max(...rows.map((r) => r.length));
-  if (cols < 2) return null; // a single column is just an outline
-  return rows;
+  if (/\S\t/.test(block)) {
+    const rows = splitRows(block, "\t");
+    return rows.some((r) => r.length > 1) ? rows : null;
+  }
+  if (/^[ \t]+\S|^[-*+•]\s|^\d+[.)]\s/m.test(block)) return null;
+  const rows = splitRows(block, ",");
+  const cols = rows[0]?.length ?? 0;
+  return rows.length > 1 && cols > 1 && rows.every((r) => r.length === cols) ? rows : null;
 }
 
 const HEADER_RE = /^(topic|name|title|note|notes|tag|tags)$/i;
@@ -76,7 +81,7 @@ export function tableToForest(rows: string[][]): MapNode[] {
   const out: MapNode[] = [];
   for (const row of data) {
     if (!row.some((c) => c)) continue;
-    const topic = (row[topicCol] ?? row[0] ?? "").trim();
+    const topic = (row[topicCol] ?? row[0] ?? "").replace(/\s*\n\s*/g, " ").trim();
     const noteParts: string[] = [];
     const tags: string[] = [];
     row.forEach((cell, i) => {

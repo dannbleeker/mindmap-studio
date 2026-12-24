@@ -64,7 +64,7 @@ const BLOCK_TAG = /^(p|div|br|li|tr|h[1-6]|blockquote|ul|ol|table)$/i;
 export function xhtmlToText(fragment: string): string {
   let out = "";
   walkOrdered(
-    parseXmlOrdered(fragment.replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, "")),
+    parseXmlOrdered(fragment.replace(/<(head|style|script)\b[^>]*(?<!\/)>[\s\S]*?<\/\1>/gi, "")),
     (tag, text) => {
       if (tag === "#text") out += text.replace(/[ \t\r\n]+/g, " ");
       else if (BLOCK_TAG.test(tag.replace(/^.*:/, ""))) out += "\n";

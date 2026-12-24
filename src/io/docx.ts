@@ -116,9 +116,12 @@ function asList<T>(x: T | T[] | undefined | null): T[] {
   return Array.isArray(x) ? x : [x];
 }
 
+// A text box is anchored in a paragraph without being part of it; <w:moveFrom> is the old place of text
+// that a tracked change moved, which is also at its new place.
+const SKIPPED_IN_PARA = new Set(["w:txbxContent", "w:moveFrom"]);
+
 /** A paragraph's text in reading order, wherever its runs sit: Word wraps them in <w:hyperlink>,
- *  <w:ins> (a tracked insertion), content controls and so on. Tabs and line breaks become a space. A
- *  text box anchored in the paragraph is skipped, as is its legacy fallback copy. */
+ *  <w:ins> (a tracked insertion), content controls and so on. Tabs and line breaks become a space. */
 function paraText(rawParagraph: string): string {
   let out = "";
   let inText = false;
@@ -126,14 +129,14 @@ function paraText(rawParagraph: string): string {
   walkOrdered(
     parseXmlOrdered(rawParagraph),
     (tag, text) => {
-      if (tag === "w:txbxContent") skipping += 1;
+      if (SKIPPED_IN_PARA.has(tag)) skipping += 1;
       if (skipping > 0) return;
       if (tag === "#text") out += inText ? text : "";
       else if (tag === "w:t") inText = true;
       else if (tag === "w:tab" || tag === "w:br" || tag === "w:cr") out += " ";
     },
     (tag) => {
-      if (tag === "w:txbxContent") skipping -= 1;
+      if (SKIPPED_IN_PARA.has(tag)) skipping -= 1;
       if (tag === "w:t") inText = false;
     },
   );

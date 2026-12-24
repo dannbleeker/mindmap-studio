@@ -213,4 +213,14 @@ describe("fromDocx run text", () => {
     );
     expect(doc.root.topic).toBe("Main");
   });
+
+  it("reads moved text once, at its new place", () => {
+    const doc = fromDocx(
+      docx(
+        "<w:p><w:r><w:t>Stays</w:t></w:r><w:moveFrom><w:r><w:t> moved</w:t></w:r></w:moveFrom></w:p><w:p><w:moveTo><w:r><w:t>moved</w:t></w:r></w:moveTo></w:p>",
+      ),
+    );
+    expect(doc.root.topic).toBe("Stays");
+    expect(doc.root.children[0].topic).toBe("moved");
+  });
 });

@@ -47,15 +47,19 @@ export function fromMarkdown(md: string): MindMapDoc {
   // The open bullets within the section, outermost first. Nesting compares indents rather than
   // dividing by a fixed step, because files use 2, 3 or 4 spaces (or tabs) per level.
   let bullets: { node: MapNode; indent: number }[] = [];
-  let inFence = false;
+  let fence: string | null = null; // the open code fence's marker
 
   for (const raw of md.split(/\r?\n/)) {
     // A fenced code block's lines are code: a "# comment" in one is not a heading.
-    if (/^\s*(```|~~~)/.test(raw)) {
-      inFence = !inFence;
+    if (fence) {
+      // Closed only by a bare fence of the same character, at least as long.
+      const close = raw.match(/^\s*(`{3,}|~{3,})\s*$/)?.[1];
+      if (close && close[0] === fence[0] && close.length >= fence.length) fence = null;
       continue;
     }
-    if (inFence || !raw.trim()) continue;
+    // (A backtick in what follows a ``` makes the line inline code, not a fence.)
+    fence = raw.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/)?.[1] ?? null;
+    if (fence || !raw.trim()) continue;
 
     const heading = raw.match(/^(#{1,6})\s+(.*)$/);
     if (heading) {

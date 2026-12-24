@@ -2,7 +2,7 @@
 /**
  * Build a fixed-layout A4 PDF of *Thinking in Maps* from docs/guide/*.md.
  *
- *   Output: docs/guide/Thinking-in-Maps.pdf
+ *   Output: public/Thinking-in-Maps.pdf
  *
  * Pure Node — pdf-lib for the document, marked's lexer for the manuscript. No
  * Chromium / Playwright (TP Studio's book uses a headless browser; this project

@@ -359,7 +359,7 @@ kept alongside it, so the outline, Find, and the Markdown/Office exports stay cl
 
 ### Breadcrumb bar
 
-Select a topic and a thin **breadcrumb** appears above the canvas showing its path from the root
+A thin **breadcrumb** above the canvas shows the selected topic's path from the root
 (Root › Branch › …). Click any crumb to centre that ancestor — a quick way to climb back up a deep
 branch without scrolling.
 
@@ -391,7 +391,7 @@ or **outline / legal** (I, A, 1, a, i by level).
 
 ### Marker & tag index
 
-**📑 Index** opens a side panel that gathers every [marker](#markers) and [tag](#markers) used
+**📑 Index** opens a side panel that gathers every [marker](#topic-info-panel) and [tag](#topic-info-panel) used
 anywhere in the map, grouped by marker/tag with a count and the list of topics carrying it. Click
 any topic to centre and select it on the canvas. It's the read-only counterpart to the **Markers**
 palette: the palette *applies* markers to a node, the index *finds* every node that already has one
@@ -475,7 +475,7 @@ combined, and combine as AND):
 |---|---|
 | `tag:q3` | topics carrying that tag |
 | `marker:flag` (or `icon:`) | topics carrying that marker |
-| `priority:1` (or `p:1`) | task priority exactly that level (1–9) |
+| `priority:1` (or `p:1`) | priority exactly that level (1–9), by task priority or a 1️⃣–9️⃣ marker |
 | `due:dated` / `due:overdue` / `due:soon` | has any date / past due / due within ~7 days |
 | `has:note` / `has:attachment` / `has:link` / `has:task` / `has:image` | topic carries that field |
 | `level:2`, `level:>=2`, `level:<3` (or `depth:`) | outline depth (root = 0) |
@@ -1041,7 +1041,7 @@ under or over you are, so pacing is a glance, not arithmetic.
 Click **Presenter view** in the control bar (or press **P**) to turn on a presenter sidebar
 beside the live slide — what *you* see while the audience still sees only the slide. It shows:
 
-- **Speaker notes** — the current branch's [note](#notes), rendered as Markdown (or a quiet
+- **Speaker notes** — the current branch's [note](#topic-info-panel), rendered as Markdown (or a quiet
   "No notes for this slide." when there isn't one). Write your talking points in the note and
   they're waiting for you here.
 - **Next up** — the heading of the slide you're about to advance to (or "End of map" on the last

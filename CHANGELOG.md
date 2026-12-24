@@ -55,6 +55,26 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The guided walk ends when another map opens, and Undo of a deleted view restores it to its own map.
 - Statistics count floating topics; `priority:` finds number markers; file names avoid ones Windows
   refuses.
+- Switching maps, restoring a version or leaving history playback no longer keeps the old topic in the
+  inspector, where typing a note wrote it onto the new map's central topic. The History panel follows the
+  open map and refuses another map's version. A snapshot under playback can't be edited.
+- Opening a file whose map is also in the library keeps the library's differing copy as a version. A link
+  or tab to a map in the Trash says so instead of opening it. A note being typed is saved when the page is
+  hidden.
+- Notes: formatting or linking several lines at once no longer eats their text or list items; several lists
+  can be switched together and one item turned off in place; code blocks keep their language and a fence
+  inside them; URLs with parentheses and labels with brackets work. Pictures on a server show as links, in
+  the app too, since its content policy blocks them.
+- Canvas: Delete no longer removes a relationship after its selection moved to a topic; undo after Enter
+  keeps the rename; pasted branches sit clear of the original on a free canvas, and new branches there don't
+  overlap; free canvas switched on inside a branch places the whole map; a branch layout works on floating
+  topics. Exports leave room for summary and relationship labels.
+- "Undo" on a deleted topic's message only undoes that deletion. The brainstorm timer keeps time in a
+  background tab. Open works in Firefox and Safari. A `#` tag can hold any letter, and sorting topics by
+  name follows the language.
+- Import: Excel true/false cells, Word non-breaking hyphens and switched-off italics, `2 * 3 * 4` in pasted
+  text, and Markmap files that start with a rule come through right. Matches among floating topics only can
+  be extracted to a new map.
 - Import: files over 100 MB are refused with a clear "too large" message (also for the library-backup
   path), and an archive that unpacks past 64 MB says so instead of "not a valid file".
 - Back to Start, closing a tab and switching maps no longer proceed when the library save fails:

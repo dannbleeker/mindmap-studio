@@ -127,3 +127,25 @@ describe("markdown io", () => {
     expect(doc.root.children.map((c) => c.topic)).toEqual(["orphan"]);
   });
 });
+
+describe("fromMarkdown list dialects", () => {
+  const outline = (n: MapNode): unknown[] => [n.topic, ...n.children.map(outline)];
+
+  it("nests by relative indent, so 3- and 4-space lists keep their depth", () => {
+    expect(outline(fromMarkdown("# R\n- a\n    - b\n        - c\n- d").root)).toEqual([
+      "R",
+      ["a", ["b", ["c"]]],
+      ["d"],
+    ]);
+    expect(outline(fromMarkdown("# R\n1. a\n   - b\n2. c").root)).toEqual([
+      "R",
+      ["a", ["b"]],
+      ["c"],
+    ]);
+  });
+
+  it("reads ordered and + bullets, and ignores fenced code", () => {
+    const md = "# R\n1. one\n2) two\n+ three\n```sh\n# not a heading\n- not a bullet\n```\n- four";
+    expect(outline(fromMarkdown(md).root)).toEqual(["R", ["one"], ["two"], ["three"], ["four"]]);
+  });
+});

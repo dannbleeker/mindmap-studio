@@ -62,3 +62,21 @@ describe("opml I/O", () => {
     expect(result.root.children.map((c) => c.topic)).toEqual([""]); // neither attr → empty
   });
 });
+
+describe("OPML text fidelity", () => {
+  it("decodes numeric references and keeps numeric-looking titles as typed", () => {
+    const doc = fromOpml(
+      '<opml><head><title>1.50</title></head><body><outline text="K&#xf8;b &#230;g &amp;lt;"/><outline text="007"/></body></opml>',
+    );
+    expect(doc.title).toBe("1.50");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["Køb æg &lt;", "007"]);
+  });
+
+  it("writes line breaks as references, so other readers keep them", () => {
+    const doc = { ...fromOpml('<opml><body><outline text="x"/></body></opml>') };
+    doc.root = { ...doc.root, topic: "a\nb", note: "l1\nl2" };
+    const xml = toOpml(doc);
+    expect(xml).toContain('text="a&#10;b" _note="l1&#10;l2"');
+    expect(fromOpml(xml).root).toMatchObject({ topic: "a\nb", note: "l1\nl2" });
+  });
+});

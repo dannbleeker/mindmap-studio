@@ -36,3 +36,15 @@ describe("safeFileStem", () => {
     expect(safeFileStem("", "map")).toBe("map");
   });
 });
+
+describe("safeFileStem — names Windows would change or refuse", () => {
+  it.each([
+    ["CON", "_CON"],
+    ["nul.txt", "_nul.txt"],
+    ["Plan v1.", "Plan v1"],
+    ["a\u0007b", "ab"],
+    [`${"x".repeat(79)}😀`, "x".repeat(79)],
+  ])("%j becomes %j", (title, stem) => {
+    expect(safeFileStem(title)).toBe(stem);
+  });
+});

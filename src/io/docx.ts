@@ -22,10 +22,10 @@ import "./messages";
 // stripped from child topics.  Styling, images, hyperlinks, and rich text are
 // intentionally not imported — only the plain-text topic tree + notes.
 
-import { XMLParser } from "fast-xml-parser";
 import { strFromU8 } from "fflate";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { escapeXml, zipOoxml } from "./ooxml";
+import { parseXml, parseXmlOrdered, walkOrdered } from "./parseXml";
 import { unzipOrThrow } from "./zip";
 
 const TWIPS_PER_LEVEL = 360; // 0.25" of left indent per outline level
@@ -116,18 +116,28 @@ function asList<T>(x: T | T[] | undefined | null): T[] {
   return Array.isArray(x) ? x : [x];
 }
 
-/** Coerce a w:t value (string, or `{ "#text": "…", "@_xml:space": "preserve" }`) to string. */
-function wText(t: Xml): string {
-  if (t == null) return "";
-  if (typeof t === "string" || typeof t === "number") return String(t);
-  return String(t["#text"] ?? "");
-}
-
-/** Concatenate all w:t text across all w:r runs in a paragraph element. */
-function paraText(p: Xml): string {
-  return asList(p?.["w:r"])
-    .map((r: Xml) => asList(r?.["w:t"]).map(wText).join(""))
-    .join("");
+/** A paragraph's text in reading order, wherever its runs sit: Word wraps them in <w:hyperlink>,
+ *  <w:ins> (a tracked insertion), content controls and so on. Tabs and line breaks become a space. A
+ *  text box anchored in the paragraph is skipped, as is its legacy fallback copy. */
+function paraText(rawParagraph: string): string {
+  let out = "";
+  let inText = false;
+  let skipping = 0;
+  walkOrdered(
+    parseXmlOrdered(rawParagraph),
+    (tag, text) => {
+      if (tag === "w:txbxContent") skipping += 1;
+      if (skipping > 0) return;
+      if (tag === "#text") out += inText ? text : "";
+      else if (tag === "w:t") inText = true;
+      else if (tag === "w:tab" || tag === "w:br" || tag === "w:cr") out += " ";
+    },
+    (tag) => {
+      if (tag === "w:txbxContent") skipping -= 1;
+      if (tag === "w:t") inText = false;
+    },
+  );
+  return out;
 }
 
 /** True when ALL runs in the paragraph carry <w:i/> (i.e. the note-paragraph style we emit). */
@@ -181,21 +191,22 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
   const xmlEntry = files["word/document.xml"];
   if (!xmlEntry) throw new Error(t("io.err.docxNoDocument"));
 
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
-  const tree = parser.parse(strFromU8(xmlEntry));
+  // Paragraphs are kept as raw markup and parsed one by one: their text needs document order.
+  const tree = parseXml(strFromU8(xmlEntry), { stopNodes: ["*.w:p"] });
 
   // Navigate to w:body paragraphs.
-  const body =
-    tree?.["w:document"]?.["w:body"] ?? tree?.["w:document"]?.["w:body"] ?? tree?.document?.body;
+  const body = tree?.["w:document"]?.["w:body"] ?? tree?.document?.body;
   const rawParas = asList(body?.["w:p"] ?? null);
 
   if (rawParas.length === 0) throw new Error(t("io.err.docxNoParagraphs"));
 
   // Build (text, depth, indent, italic) rows — skip empty paragraphs.
   const rows: ParaRow[] = [];
-  for (const p of rawParas) {
-    const text = paraText(p).trim();
+  for (const rawPara of rawParas) {
+    const markup = typeof rawPara === "string" ? rawPara : String(rawPara?.["#text"] ?? "");
+    const text = paraText(markup).trim();
     if (!text) continue;
+    const p = parseXml(`<p>${markup}</p>`)?.p;
     const indent = paraIndent(p);
     const sd = styleDepth(p);
     const depth = sd >= 0 ? sd : Math.round(indent / TWIPS_PER_LEVEL);

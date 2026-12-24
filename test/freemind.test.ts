@@ -71,3 +71,23 @@ describe("FreeMind .mm round-trip", () => {
     expect(() => fromFreemind("<html></html>")).toThrow();
   });
 });
+
+describe("FreeMind text fidelity", () => {
+  it("decodes the numeric references FreeMind writes for non-ASCII text", () => {
+    expect(fromFreemind('<map><node TEXT="K&#xf8;b &#xe6;g"/></map>').root.topic).toBe("Køb æg");
+  });
+
+  it("reads a formatted topic, which has rich content instead of TEXT", () => {
+    const doc = fromFreemind(
+      '<map><node TEXT="R"><node><richcontent TYPE="NODE"><html><head><style>p{}</style></head><body><p>Long <b>formatted</b> topic</p></body></html></richcontent></node></node></map>',
+    );
+    expect(doc.root.children[0].topic).toBe("Long formatted topic");
+  });
+
+  it("keeps a note's inline formatting in reading order and its numbers as typed", () => {
+    const doc = fromFreemind(
+      '<map><node TEXT="R"><richcontent TYPE="NOTE"><html><body>\n  <p>007</p>\n  <p>one <b>two</b> three</p></body></html></richcontent></node></map>',
+    );
+    expect(doc.root.note).toBe("007\none two three");
+  });
+});

@@ -44,11 +44,18 @@ export function fromMarkdown(md: string): MindMapDoc {
   headings[1] = root;
   // `section` is the node bullets currently hang under (the deepest heading, or the root).
   let section: MapNode = root;
-  // bulletStack[d] = the node whose children receive a bullet at depth d+1, within the section.
-  let bulletStack: MapNode[] = [root];
+  // The open bullets within the section, outermost first. Nesting compares indents rather than
+  // dividing by a fixed step, because files use 2, 3 or 4 spaces (or tabs) per level.
+  let bullets: { node: MapNode; indent: number }[] = [];
+  let inFence = false;
 
   for (const raw of md.split(/\r?\n/)) {
-    if (!raw.trim()) continue;
+    // A fenced code block's lines are code: a "# comment" in one is not a heading.
+    if (/^\s*(```|~~~)/.test(raw)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence || !raw.trim()) continue;
 
     const heading = raw.match(/^(#{1,6})\s+(.*)$/);
     if (heading) {
@@ -60,7 +67,7 @@ export function fromMarkdown(md: string): MindMapDoc {
         if (text) root.topic = text;
         headings.length = 2; // keep [_, root]
         section = root;
-        bulletStack = [root];
+        bullets = [];
         continue;
       }
       // Any other heading becomes a node under the nearest shallower heading.
@@ -71,20 +78,18 @@ export function fromMarkdown(md: string): MindMapDoc {
       headings[level] = node;
       headings.length = level + 1; // forget any deeper headings
       section = node;
-      bulletStack = [node];
+      bullets = [];
       continue;
     }
 
-    const bullet = raw.match(/^(\s*)[-*]\s+(.*)$/);
+    const bullet = raw.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/);
     if (!bullet) continue;
 
-    const indent = bullet[1].replace(/\t/g, "  ").length;
-    const depth = Math.floor(indent / 2) + 1; // top-level bullets sit under the current section
+    const indent = bullet[1].replace(/\t/g, "    ").length;
     const node: MapNode = { id: nextId(), topic: bullet[2].trim(), children: [] };
-    const parent = bulletStack[depth - 1] ?? section;
-    parent.children.push(node);
-    bulletStack[depth] = node;
-    bulletStack.length = depth + 1; // forget anything deeper than the current line
+    while (bullets.length > 0 && bullets[bullets.length - 1].indent >= indent) bullets.pop();
+    (bullets[bullets.length - 1]?.node ?? section).children.push(node);
+    bullets.push({ node, indent });
   }
 
   return {

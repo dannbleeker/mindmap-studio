@@ -238,6 +238,7 @@ const SCRIPT = `
   });
   scroll.addEventListener('pointermove', function (e) { if (dragging) { tx = e.clientX - sx; ty = e.clientY - sy; apply(); } });
   scroll.addEventListener('pointerup', function () { dragging = false; });
+  scroll.addEventListener('pointercancel', function () { dragging = false; });
   document.getElementById('reset').addEventListener('click', function () { scale = 1; tx = 0; ty = 0; apply(); });
 })();
 `;

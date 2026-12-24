@@ -1,7 +1,7 @@
 import { t } from "../i18n/registry";
 import "./messages";
-import { XMLParser } from "fast-xml-parser";
 import type { MapNode, MindMapDoc } from "../model/types";
+import { parseXml } from "./parseXml";
 import { escapeXmlAttr as escapeXml } from "./xml";
 
 // OPML <-> canonical model. OPML is the common outline-interchange format
@@ -46,12 +46,11 @@ let opmlId = 0;
 
 export function fromOpml(text: string): MindMapDoc {
   opmlId = 0;
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
-  const tree = parser.parse(text);
+  const tree = parseXml(text);
   const opml = tree?.opml;
   if (!opml || opml.body === undefined) throw new Error(t("io.err.notOpml"));
 
-  const title = String(opml.head?.title ?? t("io.title.importedOutline"));
+  const title = String(opml.head?.title || t("io.title.importedOutline"));
   const toNode = (o: Xml): MapNode => {
     opmlId += 1;
     const node: MapNode = {

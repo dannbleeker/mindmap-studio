@@ -1094,3 +1094,41 @@ describe("parseMmap — real-export robustness (bin resolution + ImageSize)", ()
     expect(warnings).toEqual([]); // a clean, fully-imported multi-feature map logs nothing lost
   });
 });
+
+describe("mmap — pictures, notes and references", () => {
+  const map = (topic: string) =>
+    strToU8(
+      `<?xml version="1.0"?><ap:Map xmlns:ap="http://schemas.mindjet.com/MindManager/Application/2003"><ap:OneTopic>${topic}</ap:OneTopic></ap:Map>`,
+    );
+
+  it("round-trips a JPEG and escapes task attributes", () => {
+    const url = `data:image/jpeg;base64,${btoa("\xff\xd8\xff\xe0jpeg")}`;
+    const src: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        image: { url },
+        task: { progress: 0.5, start: '2026-01-01" x="<' },
+        children: [],
+      },
+    };
+    const { doc } = parseMmap(toMmap(src));
+    expect(doc.root.topic).toBe("R"); // still well-formed
+    expect(doc.root.image?.url).toBe(url);
+  });
+
+  it("keeps note text in reading order and decodes numeric references", () => {
+    const { doc } = parseMmap(
+      zipSync({
+        "Document.xml": map(
+          `<ap:Topic OId="1"><ap:Text PlainText="Caf&#233;" /><ap:NotesGroup><ap:NotesXhtmlData><html xmlns="http://www.w3.org/1999/xhtml"><p>one <b>two</b> three</p></html></ap:NotesXhtmlData></ap:NotesGroup></ap:Topic>`,
+        ),
+      }),
+    );
+    expect(doc.root.topic).toBe("Café");
+    expect(doc.root.note).toBe("one two three");
+  });
+});

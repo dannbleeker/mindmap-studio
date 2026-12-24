@@ -1,8 +1,8 @@
 import { t } from "../i18n/registry";
 import "./messages";
-import { XMLParser } from "fast-xml-parser";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import type { CrossLink, MapNode, MindMapDoc } from "../model/types";
+import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { escapeXmlAttr as escapeXml } from "./xml";
 import { unzipOrThrow } from "./zip";
@@ -40,7 +40,7 @@ function guid(): string {
 
 function noteOf(t: Xml): string {
   const n = asList(t?.note)[0];
-  if (typeof n === "string" || typeof n === "number") return String(n).trim();
+  if (typeof n === "string") return n.trim();
   if (n && typeof n === "object") return String(n["#text"] ?? n["@_text"] ?? "").trim();
   return "";
 }
@@ -57,8 +57,7 @@ export function fromSmmx(bytes: Uint8Array): MindMapDoc {
   const files = unzipOrThrow(bytes, ".smmx");
   const xml = files[MINDMAP_PATH];
   if (!xml) throw new Error(`Unsupported .smmx: no ${MINDMAP_PATH}`);
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
-  const tree = parser.parse(strFromU8(xml));
+  const tree = parseXml(strFromU8(xml));
   const mindmap = asList(tree?.["simplemind-mindmaps"]?.mindmap ?? tree?.mindmap)[0];
   const topics = asList(mindmap?.topics?.topic);
   if (topics.length === 0) throw new Error(t("io.err.smmxNoTopics"));

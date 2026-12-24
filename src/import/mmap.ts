@@ -1,8 +1,8 @@
 import { t } from "../i18n/registry";
 import "../io/messages";
-import { XMLParser } from "fast-xml-parser";
 import { strFromU8 } from "fflate";
 import { mindManagerIconToEmoji } from "../icons";
+import { parseXml, xhtmlToText } from "../io/parseXml";
 import { isDangerousUrl } from "../io/urlSafety";
 import { unzipOrThrow } from "../io/zip";
 import type {
@@ -95,41 +95,12 @@ function argbToHex(v: unknown): string | undefined {
   return `#${hex.slice(2)}`;
 }
 
-const BLOCK_TAG = /^(p|div|br|li|tr|h[1-6]|blockquote|ul|ol|table)$/i;
-
-/** Flatten a parsed XHTML notes subtree to plain text, breaking lines on block-level elements. */
-function collectXhtmlText(node: Xml): string {
-  if (node == null) return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(collectXhtmlText).join("");
-  let out = "";
-  for (const [key, value] of Object.entries(node)) {
-    if (key.startsWith(ATTR)) continue; // attributes carry no note text
-    if (key === "#text") {
-      out += String(value);
-      continue;
-    }
-    // Repeated tags collapse to an array (e.g. several <p>); break each as its own block.
-    for (const item of Array.isArray(value) ? value : [value]) {
-      const text = collectXhtmlText(item);
-      out += BLOCK_TAG.test(key) ? `\n${text}` : text;
-    }
-  }
-  return out;
-}
-
 function extractNote(topic: Xml): string | undefined {
   const xhtml = topic?.NotesGroup?.NotesXhtmlData;
   // The full note body is an inline XHTML subtree; @PreviewPlainText is only a truncated preview.
   // Prefer the full body so long notes import whole, then fall back to the preview, then legacy shapes.
-  if (xhtml && typeof xhtml === "object") {
-    const body = collectXhtmlText(xhtml.html ?? xhtml)
-      .replace(/ /g, " ") // nbsp → space
-      .replace(/[ \t]+\n/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-    if (body) return body;
-  }
+  const body = xhtmlToText(String((typeof xhtml === "string" ? xhtml : xhtml?.["#text"]) ?? ""));
+  if (body) return body;
   const preview = xhtml?.[`${ATTR}PreviewPlainText`];
   if (preview) return String(preview);
   const legacy = topic?.Notes?.CDATA?.[`${ATTR}Text`] ?? topic?.Notes?.["#text"];
@@ -254,7 +225,11 @@ function mimeFromName(name: string): string {
 }
 
 // Browser-renderable raster image types (Metafile = EMF/WMF can't render in a browser).
-const IMAGE_MIME: Record<string, string> = { PngImage: "image/png", IconImage: "image/png" };
+const IMAGE_MIME: Record<string, string> = {
+  PngImage: "image/png",
+  IconImage: "image/png",
+  JpegImage: "image/jpeg",
+};
 
 /** Embedded topic image: Topic>OneImage>Image>ImageData>cor:Uri (mmarch://bin/…), with a raster
  *  AlternateImageData fallback for vector primaries. Optional ImageSize (mm) → capped display px. */
@@ -586,12 +561,8 @@ export function parseMmap(zipBytes: Uint8Array): MmapImportResult {
   }
 
   const xml = strFromU8(files[entryName]);
-  const parser = new XMLParser({
-    ignoreAttributes: false,
-    attributeNamePrefix: ATTR,
-    removeNSPrefix: true,
-  });
-  const tree = parser.parse(xml);
+  // Note bodies are kept as raw markup, so xhtmlToText can read them in document order.
+  const tree = parseXml(xml, { removeNSPrefix: true, stopNodes: ["*.NotesXhtmlData"] });
 
   const map = tree?.Map;
   if (!map) throw new Error(t("io.err.mmapNoMapRoot"));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePaste, parseTable, tableToForest } from "../src/io/pasteTable";
+import { parsePaste, parseTable, tableToForest, urlToTitle } from "../src/io/pasteTable";
 
 // parseTable detects a spreadsheet block (interior tab / consistent commas) without hijacking an
 // indented outline; tableToForest maps rows → topics (+ note / tags); parsePaste routes between the
@@ -96,5 +96,29 @@ describe("parsePaste", () => {
     // A dangerous scheme is never linkified.
     const bad = parsePaste("javascript:alert(1)");
     expect(bad[0].hyperlink).toBeUndefined();
+  });
+});
+
+describe("urlToTitle", () => {
+  it("capitalises words, not the letters after a Danish one", () => {
+    expect(urlToTitle("https://x.dk/sm%C3%B8rrebr%C3%B8d-p%C3%A5-%C3%A6g")).toBe(
+      "Smørrebrød På Æg",
+    );
+  });
+});
+
+describe("quoted CSV cells", () => {
+  it("keeps the delimiter and doubled quotes inside a quoted cell", () => {
+    expect(parseTable('"Smith, John",Sales\n"say ""hi""",x')).toEqual([
+      ["Smith, John", "Sales"],
+      ['say "hi"', "x"],
+    ]);
+  });
+
+  it("treats an unclosed quote as plain text", () => {
+    expect(parseTable('"a,b\nc,d')).toEqual([
+      ['"a', "b"],
+      ["c", "d"],
+    ]);
   });
 });

@@ -11,7 +11,11 @@ import type { MapNode, MindMapDoc } from "../model/types";
 // topic tree round-trips — Mermaid mindmap carries no notes/links/styling.
 
 function escapeMermaid(t: string): string {
-  return t.replace(/\r?\n/g, " ").replace(/"/g, "&quot;");
+  // The ampersand of an existing entity is escaped too, or a topic reading `&quot;` comes back as `"`.
+  return t
+    .replace(/\r?\n/g, " ")
+    .replace(/&(?=(?:amp|quot|#\d+);)/g, "&amp;")
+    .replace(/"/g, "&quot;");
 }
 
 export function toMermaid(doc: MindMapDoc): string {
@@ -26,7 +30,7 @@ export function toMermaid(doc: MindMapDoc): string {
   return `${lines.join("\n")}\n`;
 }
 
-// Unwrap a node line's shape + quotes to its plain text. Handles ((circle)), {{hexagon}},
+// Unwrap a node line's shape + quotes to its plain text. Handles ((circle)), {{hexagon}}, ))bang((, )cloud(,
 // [square], (round) and a leading optional id, then strips surrounding quotes and decodes
 // the &quot; we (and Mermaid) use for embedded double-quotes.
 function parseNodeText(line: string): string {
@@ -34,13 +38,15 @@ function parseNodeText(line: string): string {
   const shape =
     t.match(/^[\w-]*\(\(([\s\S]*)\)\)$/) ||
     t.match(/^[\w-]*\{\{([\s\S]*)\}\}$/) ||
+    t.match(/^[\w-]*\)\)([\s\S]*)\(\($/) || // ))bang((
+    t.match(/^[\w-]*\)([\s\S]*)\($/) || // )cloud(
     t.match(/^[\w-]*\[([\s\S]*)\]$/) ||
     t.match(/^[\w-]*\(([\s\S]*)\)$/);
   let inner = shape ? shape[1] : t;
   inner = inner.trim().replace(/^"([\s\S]*)"$/, "$1");
   return inner
-    .replace(/&quot;/g, '"')
-    .replace(/&#34;/g, '"')
+    .replace(/&quot;|&#34;/g, '"')
+    .replace(/&amp;/g, "&") // last, so an escaped entity stays text
     .trim();
 }
 

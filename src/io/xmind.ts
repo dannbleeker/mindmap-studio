@@ -1,8 +1,8 @@
 import { t } from "../i18n/registry";
 import "./messages";
-import { XMLParser } from "fast-xml-parser";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import type { CrossLink, MapNode, MindMapDoc, NodeStyle } from "../model/types";
+import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { unzipOrThrow } from "./zip";
 
@@ -339,8 +339,7 @@ function fromXmindXml(xmlBytes: Uint8Array): MindMapDoc {
   // The xlink namespace declaration is harmless after this substitution.
   xmlText = xmlText.replace(/xlink:href=/g, "href=");
 
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
-  const tree = parser.parse(xmlText);
+  const tree = parseXml(xmlText);
 
   // Root element is <xmap-content>; fast-xml-parser keys it as "xmap-content".
   const xmapContent = tree?.["xmap-content"];

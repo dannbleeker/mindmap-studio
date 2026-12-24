@@ -275,3 +275,16 @@ describe("fromXlsx — shared-string fidelity", () => {
     expect(doc.root.children.map((c) => c.topic)).toEqual(["Level 2"]);
   });
 });
+
+describe("fromXlsx inline rich text", () => {
+  it("joins the runs of a formatted inline string", () => {
+    const doc = fromXlsx(
+      zipSync({
+        "xl/worksheets/sheet1.xml": strToU8(
+          '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><r><t>Hello </t></r><r><t>world</t></r></is></c></row></sheetData></worksheet>',
+        ),
+      }),
+    );
+    expect(doc.root.topic).toBe("Hello world");
+  });
+});

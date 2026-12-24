@@ -17,10 +17,10 @@ import "./messages";
 // whose first non-empty cell matches /^Level \d+$/ (or "Level 1") is treated as a header
 // and skipped. A stack-based outline builder reconstructs the tree.
 
-import { XMLParser } from "fast-xml-parser";
 import { strFromU8 } from "fflate";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { escapeXml, zipOoxml } from "./ooxml";
+import { parseXml } from "./parseXml";
 import { unzipOrThrow } from "./zip";
 
 const NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -149,12 +149,21 @@ function tText(t: Xml): string {
   return "";
 }
 
+// A rich string (<si> in the shared table, <is> inline in a cell): plain text is one <t>; formatted
+// text is a list of runs, <r><t>…</t></r>.
+function richString(s: Xml): string {
+  if (s?.t != null) return tText(s.t);
+  return asList(s?.r)
+    .map((r: Xml) => tText(r?.t))
+    .join("");
+}
+
 // Read a cell's text value from a parsed <c> element, given the shared-strings table.
 function cellValue(c: Xml, sharedStrings: string[]): string {
   const type: string = c?.["@_t"] ?? "";
   if (type === "inlineStr") {
     // <c t="inlineStr"><is><t>…</t></is></c>
-    return tText(c?.is?.t);
+    return richString(c?.is);
   }
   if (type === "s") {
     // <c t="s"><v>index</v></c>
@@ -183,33 +192,14 @@ interface ParsedRow {
 
 /** Parse xl/sharedStrings.xml into a plain string array (index -> value). */
 function parseSharedStrings(xml: string): string[] {
-  // parseTagValue:false keeps "007" / "1.50" as typed instead of coercing them to numbers.
-  const parser = new XMLParser({
-    ignoreAttributes: false,
-    attributeNamePrefix: "@_",
-    parseTagValue: false,
-    trimValues: false, // rich-text runs carry significant spaces
-  });
-  const tree = parser.parse(xml);
+  const tree = parseXml(xml, { trimValues: false }); // rich-text runs carry significant spaces
   const sst = tree?.sst ?? tree;
-  // A plain string is <si><t>; Excel writes formatted text as runs, <si><r><t>…</t></r>…</si>.
-  return asList(sst?.si).map((si: Xml) =>
-    si?.t != null
-      ? tText(si.t)
-      : asList(si?.r)
-          .map((r: Xml) => tText(r?.t))
-          .join(""),
-  );
+  return asList(sst?.si).map(richString);
 }
 
 /** Parse xl/worksheets/sheet1.xml rows into (depth, topic, note?) tuples. */
 function parseRows(xml: string, sharedStrings: string[]): ParsedRow[] {
-  const parser = new XMLParser({
-    ignoreAttributes: false,
-    attributeNamePrefix: "@_",
-    parseTagValue: false,
-  });
-  const tree = parser.parse(xml);
+  const tree = parseXml(xml, { trimValues: false });
   const sheetData = tree?.worksheet?.sheetData ?? tree?.sheetData;
   const allRows = asList(sheetData?.row);
 

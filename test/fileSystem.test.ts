@@ -231,3 +231,19 @@ describe("downloadMapFile (no-picker fallback)", () => {
     }
   });
 });
+
+describe("writeMapToHandle — a failed write", () => {
+  it("aborts, so the file on disk keeps its old content", async () => {
+    const writable = {
+      write: vi.fn(async () => {
+        throw new Error("disk full");
+      }),
+      close: vi.fn(async () => {}),
+      abort: vi.fn(async () => {}),
+    };
+    const handle = { createWritable: async () => writable } as unknown as FileSystemFileHandle;
+    await expect(writeMapToHandle(handle, docOf("X"))).rejects.toThrow("disk full");
+    expect(writable.abort).toHaveBeenCalled();
+    expect(writable.close).not.toHaveBeenCalled();
+  });
+});

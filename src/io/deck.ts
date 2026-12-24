@@ -92,8 +92,12 @@ const DECK_SCRIPT = `
     }
     prev.addEventListener('click', function () { show(i - 1); });
     next.addEventListener('click', function () { show(i + 1); });
-    document.getElementById('stage').addEventListener('click', function () { show(i + 1); });
+    document.getElementById('stage').addEventListener('click', function (e) {
+      if (!e.target.closest('a')) show(i + 1);
+    });
     window.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === ' ' && e.target.closest && e.target.closest('button, a')) return;
       if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(i + 1); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(i - 1); }
       else if (e.key === 'Home') { e.preventDefault(); show(0); }

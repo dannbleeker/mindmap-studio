@@ -181,3 +181,36 @@ describe("fromDocx – error cases", () => {
     expect(() => fromDocx(new Uint8Array([1, 2, 3, 4]))).toThrow();
   });
 });
+
+describe("fromDocx run text", () => {
+  const docx = (body: string) =>
+    zipSync({
+      "word/document.xml": strToU8(`<w:document><w:body>${body}</w:body></w:document>`),
+    });
+
+  it("keeps the spaces between runs and the text inside links and insertions", () => {
+    const doc = fromDocx(
+      docx(
+        '<w:p><w:r><w:t xml:space="preserve">See </w:t></w:r><w:hyperlink r:id="r1"><w:r><w:t>the plan</w:t></w:r></w:hyperlink><w:ins><w:r><w:t xml:space="preserve"> now</w:t></w:r></w:ins><w:r><w:br/><w:t>please</w:t></w:r></w:p>',
+      ),
+    );
+    expect(doc.root.topic).toBe("See the plan now please");
+  });
+
+  it("keeps numeric-looking text as typed", () => {
+    const doc = fromDocx(
+      docx("<w:p><w:r><w:t>007</w:t></w:r></w:p><w:p><w:r><w:t>1.50</w:t></w:r></w:p>"),
+    );
+    expect(doc.root.topic).toBe("007");
+    expect(doc.root.children[0].topic).toBe("1.50");
+  });
+
+  it("does not splice an anchored text box into the paragraph", () => {
+    const doc = fromDocx(
+      docx(
+        "<w:p><w:r><w:t>Main</w:t></w:r><w:r><w:pict><w:txbxContent><w:p><w:r><w:t>boxed</w:t></w:r></w:p></w:txbxContent></w:pict></w:r></w:p>",
+      ),
+    );
+    expect(doc.root.topic).toBe("Main");
+  });
+});

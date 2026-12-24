@@ -1,8 +1,8 @@
 import { t } from "../i18n/registry";
 import "./messages";
-import { XMLParser } from "fast-xml-parser";
 import { strFromU8 } from "fflate";
 import type { CrossLink, MapNode, MindMapDoc } from "../model/types";
+import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { unzipOrThrow } from "./zip";
 
@@ -99,8 +99,7 @@ export function fromIthoughts(bytes: Uint8Array): MindMapDoc {
   const xmlBytes = files[MAPDATA_PATH];
   if (!xmlBytes) throw new Error(t("io.err.itmzNoMapdata"));
 
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
-  const tree = parser.parse(strFromU8(xmlBytes));
+  const tree = parseXml(strFromU8(xmlBytes));
 
   // The root XML element may be <iThoughts> (containing <topics>) or bare <topics>.
   const root = tree?.iThoughts ?? tree;

@@ -133,12 +133,17 @@ export async function writeMapToHandle(
   handle: FileSystemFileHandle,
   doc: MindMapDoc,
 ): Promise<void> {
+  // Serialise before touching the file, and commit (close) only after a complete write: closing after a
+  // failure would replace the file with a truncated or empty one. Abort leaves it as it was.
+  const text = serializeDoc(doc);
   const writable = await handle.createWritable();
   try {
-    await writable.write(serializeDoc(doc));
-  } finally {
-    await writable.close();
+    await writable.write(text);
+  } catch (err) {
+    await writable.abort().catch(() => {});
+    throw err;
   }
+  await writable.close();
 }
 
 /** Fallback download (browsers without the save picker): emit the doc as a `.mmst` download. */

@@ -259,11 +259,12 @@ function topicXml(
   if (node.task) {
     const t = node.task;
     const attrs: string[] = [];
-    if (t.priority !== undefined) attrs.push(`TaskPriority="urn:mindjet:Prio${t.priority}"`);
+    if (t.priority !== undefined)
+      attrs.push(`TaskPriority="urn:mindjet:Prio${esc(String(t.priority))}"`);
     if (t.progress !== undefined)
       attrs.push(`TaskPercentage="${Math.round(Math.max(0, Math.min(1, t.progress)) * 100)}"`);
-    if (t.start) attrs.push(`StartDate="${t.start}T00:00:00"`);
-    if (t.due) attrs.push(`DeadlineDate="${t.due}T00:00:00"`);
+    if (t.start) attrs.push(`StartDate="${esc(t.start)}T00:00:00"`);
+    if (t.due) attrs.push(`DeadlineDate="${esc(t.due)}T00:00:00"`);
     if (t.resources?.length) attrs.push(`Resources="${esc(t.resources.join(","))}"`);
     if (attrs.length) parts.push(`<ap:Task ${attrs.join(" ")}/>`);
   }

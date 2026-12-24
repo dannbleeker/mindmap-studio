@@ -100,3 +100,21 @@ describe("Mermaid mindmap round-trip", () => {
     expect(() => fromMermaid("mindmap\n")).toThrow();
   });
 });
+
+describe("mermaid — entities and shapes", () => {
+  it("round-trips a topic that contains an entity", () => {
+    const topic = 'A &quot; b & "c" &amp; d';
+    const doc: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: topic,
+      root: { id: "r", topic, children: [] },
+    };
+    expect(fromMermaid(toMermaid(doc)).root.topic).toBe(topic);
+  });
+
+  it("unwraps the bang and cloud shapes", () => {
+    const doc = fromMermaid("mindmap\n  root\n    a))bang((\n    b)cloud(\n");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["bang", "cloud"]);
+  });
+});

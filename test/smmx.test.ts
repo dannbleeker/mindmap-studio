@@ -250,3 +250,11 @@ describe.skipIf(!realFile)("fromSmmx — real .smmx (SMMX_FILE)", () => {
     expect(doc.meta?.source).toBe("smmx");
   });
 });
+
+describe("smmx text fidelity", () => {
+  it("round-trips multi-line topics and numeric-looking notes", () => {
+    const root: MapNode = { id: "r", topic: "a\nb", note: "1.50", children: [] };
+    const doc: MindMapDoc = { schemaVersion: 1, id: "d", title: "t", root };
+    expect(fromSmmx(toSmmx(doc)).root).toMatchObject({ topic: "a\nb", note: "1.50" });
+  });
+});

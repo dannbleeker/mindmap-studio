@@ -258,3 +258,26 @@ describe("priority: search", () => {
     expect(findDocMatches(doc, "priority:1")).toEqual(["p"]);
   });
 });
+
+describe("marker: by name", () => {
+  it("finds an emoji marker by its catalogue name or MindManager name", () => {
+    const doc: MindMapDoc = {
+      schemaVersion: 1,
+      id: "m",
+      title: "M",
+      root: {
+        id: "r",
+        topic: "M",
+        children: [
+          { id: "f", topic: "F", icons: ["🚩"], children: [] },
+          { id: "t", topic: "T", icons: ["👍"], children: [] },
+        ],
+      },
+    };
+    expect(findDocMatches(doc, "marker:flag")).toEqual(["f"]);
+    expect(findDocMatches(doc, "marker:flag-red")).toEqual(["f"]);
+    expect(findDocMatches(doc, "marker:thumbs-up")).toEqual(["t"]);
+    expect(findDocMatches(doc, "marker:👍")).toEqual(["t"]);
+    expect(findDocMatches(doc, "marker:star")).toEqual([]);
+  });
+});

@@ -74,7 +74,9 @@ export function parseQuery(query: string): ParsedQuery {
     if (quoted !== undefined) out.scoped = true; // an explicit phrase is itself an operator
     if (neg) {
       out.scoped = true;
-      if (value) out.exclude.push(value.toLowerCase());
+      // Operators can't be negated: `-tag:foo` excludes that text as typed, not every mention of "foo".
+      const term = rawKey ? `${rawKey}:${value}` : value;
+      if (value) out.exclude.push(term.toLowerCase());
       continue;
     }
     const key = rawKey?.toLowerCase();

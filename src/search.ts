@@ -1,3 +1,4 @@
+import { markerAnswersTo } from "./icons";
 import type { MapNode, MindMapDoc } from "./model/types";
 import { nodePriority } from "./priority";
 import { progressMap } from "./progress";
@@ -95,7 +96,7 @@ function nodeMatchesParsed(
   if (p.exclude.some((t) => hay.includes(t))) return false;
   if (p.tags.length && !p.tags.some((t) => n.tags?.some((x) => x.toLowerCase() === t)))
     return false;
-  if (p.markers.length && !p.markers.some((mk) => n.icons?.some((x) => x.toLowerCase() === mk)))
+  if (p.markers.length && !p.markers.some((mk) => n.icons?.some((x) => markerAnswersTo(x, mk))))
     return false;
   if (p.priority !== undefined && nodePriority(n) !== p.priority) return false;
   if (p.has.some((f) => !hasField(n, f))) return false;

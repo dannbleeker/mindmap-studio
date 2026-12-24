@@ -46,9 +46,9 @@ describe("mapStats", () => {
     expect(s.maxDepth).toBe(2); // a1
     expect(s.floating).toBe(1);
     expect(s.tasks).toBe(2); // a, a1
-    expect(s.completed).toBe(1); // a
-    expect(s.overdue).toBe(1); // a1 (past due, 50%)
-    expect(s.completion).toBeCloseTo(0.5);
+    expect(s.completed).toBe(0); // a says 100% itself, but its task a1 is at 50%
+    expect(s.overdue).toBe(2); // a and a1 (past due, 50%)
+    expect(s.completion).toBe(0);
     expect(s.notes).toBe(1);
     expect(s.attachments).toBe(1);
     expect(s.tags).toBe(2); // x, y

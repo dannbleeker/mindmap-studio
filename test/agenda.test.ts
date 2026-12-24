@@ -65,4 +65,18 @@ describe("agendaBuckets", () => {
     expect(agendaIsEmpty(b)).toBe(true);
     expect(agendaIsEmpty(agendaBuckets(doc, TODAY))).toBe(false);
   });
+
+  it("leaves out a parent whose tasks are all finished, as the canvas badge does", () => {
+    const parent: MindMapDoc = {
+      ...doc,
+      root: {
+        id: "p",
+        topic: "P",
+        task: { due: "2020-01-01" },
+        children: [{ id: "c", topic: "C", task: { progress: 1 }, children: [] }],
+      },
+      floatingTopics: [],
+    };
+    expect(agendaIsEmpty(agendaBuckets(parent, TODAY))).toBe(true);
+  });
 });

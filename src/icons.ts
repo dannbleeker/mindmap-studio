@@ -221,6 +221,18 @@ export function mindManagerIconToEmoji(name: string): string {
   return MM_ICON_MAP[name.trim().toLowerCase()] ?? name;
 }
 
+/** Whether a marker answers to a name somebody types (`marker:flag`): the glyph itself, its catalogue
+ *  name, or a MindManager icon name. Case, spaces and hyphens don't count. */
+export function markerAnswersTo(marker: string, typed: string): boolean {
+  const plain = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, "");
+  const wanted = plain(typed);
+  return (
+    plain(marker) === wanted ||
+    plain(markerName(marker) ?? "") === wanted ||
+    MM_ICON_MAP[wanted] === marker
+  );
+}
+
 // Curated inverse for the `.mmap` writer: emoji -> a single canonical MindManager IconType (PascalCase,
 // as MindManager emits `urn:mindjet:<Name>`). MM_ICON_MAP is many-to-one (🚩 has 6 source names, ✅ has
 // 4), so the inverse must pick one canonical name per emoji — a colour-flag variant collapses to `Flag`,

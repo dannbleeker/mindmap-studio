@@ -49,4 +49,9 @@ describe("parseQuery", () => {
     expect(p.scoped).toBe(true);
     expect(p.tags).toEqual(["red team"]);
   });
+
+  it("excludes a negated operator as typed, not every mention of its value", () => {
+    expect(parseQuery("-has:note")).toMatchObject({ exclude: ["has:note"], has: [] });
+    expect(parseQuery('-"two words" -plain')).toMatchObject({ exclude: ["two words", "plain"] });
+  });
 });

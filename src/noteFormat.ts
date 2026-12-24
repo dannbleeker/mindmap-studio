@@ -30,14 +30,14 @@ const ESCAPED_PIPE = "\uE002";
 
 const IMAGE_URL = String.raw`https?:\/\/[^)\s]+|data:image\/[^)\s]+`;
 // One pass over everything that carries verbatim text or an attribute, leftmost match first:
-//   `code` · ![alt](url) · [label](http(s) url) · [label](#node=… / #map=…)
-// Only http(s), data:image and in-app targets match, so no javascript:/other-scheme injection. A link
+//   `code` · ![alt](url) · [label](http(s) or mailto url) · [label](#node=… / #map=…)
+// Only http(s), mailto, data:image and in-app targets match, so no javascript:/other-scheme injection. A link
 // label may hold an image (a linked picture), whose own `]` must not end the label.
 const TOKEN = new RegExp(
   [
     "`([^`]+)`",
     String.raw`!\[([^\]]*)\]\((${IMAGE_URL})\)`,
-    String.raw`\[((?:!\[[^\]]*\]\((?:${IMAGE_URL})\)|[^\]])+)\]\((https?:\/\/[^)\s]+|#(?:node|map)=[^)\s]+)\)`,
+    String.raw`\[((?:!\[[^\]]*\]\((?:${IMAGE_URL})\)|[^\]])+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+|#(?:node|map)=[^)\s]+)\)`,
   ].join("|"),
   "g",
 );
@@ -45,20 +45,28 @@ const TOKEN = new RegExp(
 // The generated tags are swapped for slots and put back last. Transforming them in place would let a
 // later pattern match *inside* an attribute (a link in an image's alt text used to close the alt="…"
 // and turn the rest of its URL into live attributes), and would mangle `*` / `==` in URLs and code.
-function inline(s: string): string {
+function inlineHtml(s: string, remoteImages: "embed" | "link" | "name"): string {
   const slots: string[] = [];
   const keep = (html: string) => `${SLOT_OPEN}${slots.push(html) - 1}${SLOT_CLOSE}`;
   return s
     .replace(TOKEN, (_match, code, alt, src, label, href) => {
       if (code !== undefined) return keep(`<code>${code}</code>`);
-      if (src !== undefined) return keep(`<img src="${src}" alt="${alt}" />`);
+      if (src !== undefined) {
+        if (remoteImages === "embed" || src.startsWith("data:"))
+          return keep(`<img src="${src}" alt="${alt}" />`);
+        const name = `🖼 ${alt || src}`;
+        if (remoteImages === "name") return keep(name);
+        return keep(`<a href="${src}" target="_blank" rel="noopener noreferrer">${name}</a>`);
+      }
       // An in-app link is marked with a class so the note view can intercept the click and route it
       // through the canvas, not the browser. (`&` in a `#map=X&node=Y` target is `&amp;` after
       // escaping; the DOM decodes it back on read.)
       const attrs = href.startsWith("#")
         ? 'class="mm-inote-link"'
         : 'target="_blank" rel="noopener noreferrer"';
-      return keep(`<a href="${href}" ${attrs}>${inline(label)}</a>`);
+      // A link can't hold another link, so a remote picture in the label is only named.
+      const inner = inlineHtml(label, remoteImages === "embed" ? "embed" : "name");
+      return keep(`<a href="${href}" ${attrs}>${inner}</a>`);
     })
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/~~([^~]+)~~/g, "<del>$1</del>")
@@ -80,7 +88,7 @@ function isTableSeparator(line: string): boolean {
 
 /** Split a `| a | b |` row into trimmed, inline-rendered cells. `\\|` is a literal pipe (what
  *  serializeTable writes), not a cell boundary. */
-function tableCells(line: string): string[] {
+function tableCells(line: string, inline: (s: string) => string): string[] {
   return line
     .trim()
     .replace(/\\\|/g, ESCAPED_PIPE)
@@ -89,7 +97,14 @@ function tableCells(line: string): string[] {
     .map((c) => inline(c.trim().replaceAll(ESCAPED_PIPE, "|")));
 }
 
-export function renderNote(md: string): string {
+export interface RenderNoteOptions {
+  /** What an http(s) image becomes. "link" is for files that leave the app: an embedded one would call
+   *  its server each time somebody opens the file. */
+  remoteImages?: "embed" | "link";
+}
+
+export function renderNote(md: string, { remoteImages = "embed" }: RenderNoteOptions = {}): string {
+  const inline = (s: string) => inlineHtml(s, remoteImages);
   const lines = escapeHtml(md.replace(/[\uE000-\uE002]/g, "")).split(/\r?\n/);
   const out: string[] = [];
   let listType: "ul" | "ol" | null = null;
@@ -125,14 +140,14 @@ export function renderNote(md: string): string {
     // number of body rows. Consumed as a block here (it spans lines, unlike the inline transforms).
     if (isTableRow(line) && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
       closeList();
-      const headCells = tableCells(line);
+      const headCells = tableCells(line, inline);
       out.push("<table><thead><tr>");
       for (const c of headCells) out.push(`<th>${c}</th>`);
       out.push("</tr></thead><tbody>");
       i += 2; // skip the header + separator rows
       while (i < lines.length && isTableRow(lines[i].trimEnd())) {
         out.push("<tr>");
-        for (const c of tableCells(lines[i].trimEnd())) out.push(`<td>${c}</td>`);
+        for (const c of tableCells(lines[i].trimEnd(), inline)) out.push(`<td>${c}</td>`);
         out.push("</tr>");
         i++;
       }
@@ -239,6 +254,7 @@ function serializeNode(node: Node): string {
   if (el.tagName.toLowerCase() === "table") return serializeTable(el);
   // A code block: take the raw text (don't recurse — the inner <code> would become inline `code`).
   if (el.tagName.toLowerCase() === "pre") {
+    for (const br of Array.from(el.querySelectorAll("br"))) br.replaceWith("\n"); // textContent skips them
     const text = (el.textContent ?? "").replace(/\n+$/, "");
     return text.trim() ? `\`\`\`\n${text}\n\`\`\`\n\n` : "";
   }
@@ -261,11 +277,11 @@ function serializeNode(node: Node): string {
     case "a":
       return `[${inner}](${el.getAttribute("href") ?? ""})`;
     case "h1":
-      return `# ${inner}\n\n`;
+      return inner.trim() ? `# ${inner}\n\n` : "";
     case "h2":
-      return `## ${inner}\n\n`;
+      return inner.trim() ? `## ${inner}\n\n` : "";
     case "h3":
-      return `### ${inner}\n\n`;
+      return inner.trim() ? `### ${inner}\n\n` : "";
     case "ul":
       return `${serializeList(el, false)}\n`;
     case "ol":

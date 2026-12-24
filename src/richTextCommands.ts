@@ -43,10 +43,16 @@ export function rangeWithin(root: HTMLElement): Range | null {
 /** Put the selection around `node`'s contents — keeps the just-formatted text selected, so pressing
  *  bold then italic applies both, the way the native command did. */
 function selectContents(node: Node): void {
+  selectAcross(node, node);
+}
+
+/** The same, from the start of `first` to the end of `last`. */
+function selectAcross(first: Node, last: Node): void {
   const sel = window.getSelection();
   if (!sel) return;
   const r = document.createRange();
-  r.selectNodeContents(node);
+  r.setStart(first, 0);
+  r.setEnd(last, last.childNodes.length);
   sel.removeAllRanges();
   sel.addRange(r);
 }
@@ -176,9 +182,10 @@ export function createLink(range: Range, url: string): void {
 /** Retag the block containing the selection, mirroring `execCommand("formatBlock", …)`.
  *
  * Finds the nearest block-level ancestor inside the editor and swaps its tag, preserving children.
- * When the selection sits in loose text with no block wrapper (the editor's default state), the
- * covered line is wrapped in the new block instead. Re-applying the same tag returns it to a
- * plain paragraph, which is how the heading buttons toggle. */
+ * When the selection sits in loose text with no block wrapper (the editor's default state) or spans
+ * blocks, each covered line becomes such a block; for `pre`, adjacent lines share one. With nothing
+ * there yet, an empty block is inserted for the text to come. Re-applying the same tag returns a block
+ * to a plain paragraph, which is how the heading buttons toggle. */
 export function formatBlock(root: HTMLElement, tag: string): void {
   const range = rangeWithin(root);
   if (!range) return;
@@ -186,28 +193,71 @@ export function formatBlock(root: HTMLElement, tag: string): void {
   const block = closestWithin(range.commonAncestorContainer, root, (el) =>
     BLOCKS.has(el.tagName.toLowerCase()),
   );
-  const replacement = document.createElement(
-    block && block.tagName.toLowerCase() === wanted ? "p" : wanted,
-  );
+  const isWanted = (n: Node) => n.nodeName.toLowerCase() === wanted;
   if (block) {
-    while (block.firstChild) replacement.appendChild(block.firstChild);
-    block.parentNode?.replaceChild(replacement, block);
-  } else {
-    // Only the covered line(s): the rest of the note, and any list or table, keeps its format.
-    const units = coveredUnits(root, range).filter((unit) => !unit.some(isStructure));
-    if (units.length === 0) return;
-    root.insertBefore(replacement, units[0][0]);
-    units.forEach((unit, i) => {
-      if (i > 0) replacement.appendChild(document.createElement("br"));
-      for (const node of unit) {
-        if (isBlockEl(node)) {
-          while (node.firstChild) replacement.appendChild(node.firstChild);
-          (node as HTMLElement).remove();
-        } else replacement.appendChild(node);
-      }
-    });
+    const replacement = document.createElement(isWanted(block) ? "p" : wanted);
+    block.before(replacement);
+    moveContents(block, replacement);
+    selectContents(replacement);
+    return;
   }
-  selectContents(replacement);
+  const units = coveredUnits(root, range);
+  if (units.length === 0) {
+    const empty = document.createElement(wanted);
+    empty.appendChild(document.createElement("br")); // gives the empty block a line to type on
+    range.insertNode(empty);
+    selectContents(empty);
+    window.getSelection()?.collapseToStart();
+    return;
+  }
+  const groups = lineRuns(units); // the rest of the note, and any list or table, keeps its format
+  if (groups.length === 0) return;
+  const target = groups.flat(2).every(isWanted) ? "p" : wanted;
+  const made: HTMLElement[] = [];
+  for (const group of groups) {
+    for (const [i, unit] of group.entries()) {
+      if (i === 0 || target !== "pre") {
+        const el = document.createElement(target);
+        root.insertBefore(el, unit[0]);
+        made.push(el);
+      } else made[made.length - 1].appendChild(document.createElement("br"));
+      moveUnit(unit, made[made.length - 1]);
+    }
+  }
+  selectAcross(made[0], made[made.length - 1]);
+}
+
+/** Move a block's contents to `target` and drop the block. Code leaves its `<pre>` as plain lines: the
+ *  inline <code> it holds can't span them. */
+function moveContents(block: HTMLElement, target: HTMLElement): void {
+  if (block.tagName === "PRE" && target.tagName !== "PRE") {
+    for (const br of Array.from(block.querySelectorAll("br"))) br.replaceWith("\n");
+    const lines = (block.textContent ?? "").replace(/\n+$/, "").split("\n");
+    for (const [i, line] of lines.entries()) {
+      if (i > 0) target.appendChild(document.createElement("br"));
+      target.append(line);
+    }
+  } else while (block.firstChild) target.appendChild(block.firstChild);
+  block.remove();
+}
+
+/** Move one covered line into `target`, without its block wrapper if it has one. */
+function moveUnit(unit: Node[], target: HTMLElement): void {
+  for (const node of unit) {
+    if (isBlockEl(node)) moveContents(node as HTMLElement, target);
+    else target.appendChild(node);
+  }
+}
+
+/** Covered units as runs of adjacent lines, split at the lists and tables between them, so what is made
+ *  of each run can take its place without anything changing order. */
+function lineRuns(units: Node[][]): Node[][][] {
+  const runs: Node[][][] = [[]];
+  for (const unit of units) {
+    if (unit.some(isStructure)) runs.push([]);
+    else runs[runs.length - 1].push(unit);
+  }
+  return runs.filter((run) => run.length > 0);
 }
 
 /** The root-level units a range covers: each block-level child is its own unit, and a run of loose
@@ -216,7 +266,8 @@ function coveredUnits(root: HTMLElement, range: Range): Node[][] {
   const units: Node[][] = [];
   let run: Node[] = [];
   const flush = () => {
-    if (run.length > 0) units.push(run);
+    // Not the bare line breaks between the blocks of rendered HTML: they aren't lines of the note.
+    if (run.some((n) => n.nodeType !== 3 || /\S/.test(n.textContent ?? ""))) units.push(run);
     run = [];
   };
   for (const child of Array.from(root.childNodes)) {
@@ -284,23 +335,18 @@ export function toggleList(root: HTMLElement, ordered: boolean): void {
     return;
   }
 
-  const units = coveredUnits(root, range).filter((unit) => !unit.some(isStructure));
-  if (units.length === 0) return;
-  const list = document.createElement(wanted);
-  root.insertBefore(list, units[0][0]);
-  for (const unit of units) {
-    const li = document.createElement("li");
-    for (const node of unit) {
-      if (isBlockEl(node)) {
-        // Lift the block's contents into the item — an <li> wrapping a <div> serialises with a stray
-        // blank line, and the markdown subset has no use for the wrapper.
-        while (node.firstChild) li.appendChild(node.firstChild);
-        (node as HTMLElement).remove();
-      } else {
-        li.appendChild(node); // moves it out of the root
-      }
+  const lists: HTMLElement[] = [];
+  for (const run of lineRuns(coveredUnits(root, range))) {
+    const list = document.createElement(wanted);
+    root.insertBefore(list, run[0][0]);
+    for (const unit of run) {
+      // Without the block wrapper: an <li> wrapping a <div> serialises with a stray blank line, and the
+      // markdown subset has no use for it.
+      const li = document.createElement("li");
+      moveUnit(unit, li);
+      list.appendChild(li);
     }
-    list.appendChild(li);
+    lists.push(list);
   }
-  selectContents(list);
+  if (lists.length > 0) selectAcross(lists[0], lists[lists.length - 1]);
 }

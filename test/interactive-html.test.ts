@@ -152,4 +152,13 @@ describe("buildInteractiveHtml", () => {
     expect(html).toContain('id="tree"');
     expect(html).toMatch(/setMode/); // the runtime toggle logic
   });
+
+  it("doesn't load remote note images when the file is opened", () => {
+    const html = buildInteractiveHtml({
+      ...doc,
+      root: { id: "r", topic: "R", note: "![p](https://x.test/p.png)", children: [] },
+    });
+    expect(html).not.toMatch(/<img[^>]+https?:/);
+    expect(html).toContain('href="https://x.test/p.png"');
+  });
 });

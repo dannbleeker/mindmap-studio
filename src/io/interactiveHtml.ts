@@ -38,7 +38,9 @@ function nodeHtml(node: MapNode): string {
     node.hyperlink && /^(?:https?:|mailto:)/i.test(node.hyperlink.trim())
       ? ` <a class="link" href="${escapeHtml(node.hyperlink.trim())}" target="_blank" rel="noopener noreferrer">↗</a>`
       : "";
-  const note = node.note?.trim() ? `<div class="note">${renderNote(node.note)}</div>` : "";
+  const note = node.note?.trim()
+    ? `<div class="note">${renderNote(node.note, { remoteImages: "link" })}</div>`
+    : "";
   const children = hasKids
     ? `<ul class="children">${node.children.map(nodeHtml).join("")}</ul>`
     : "";

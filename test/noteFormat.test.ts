@@ -228,3 +228,23 @@ describe("renderNote attribute safety", () => {
     expect(htmlToNote(renderNote(md))).toBe(md);
   });
 });
+
+describe("renderNote link and image targets", () => {
+  it("links a mail address", () => {
+    expect(renderNote("[me](mailto:a@x.test)")).toContain('<a href="mailto:a@x.test"');
+  });
+
+  it("can link remote images instead of loading them, for exported files", () => {
+    const html = renderNote("![pic](https://x.test/p.png) ![in](data:image/png;base64,AA==)", {
+      remoteImages: "link",
+    });
+    expect(html).not.toContain('<img src="https:');
+    expect(html).toContain('<a href="https://x.test/p.png"');
+    expect(html).toContain('<img src="data:image/png;base64,AA=="');
+    const linked = renderNote("[![pic](https://x.test/p.png)](https://x.test/)", {
+      remoteImages: "link",
+    });
+    expect(linked.match(/<a /g)).toHaveLength(1);
+    expect(linked).not.toContain("<img");
+  });
+});

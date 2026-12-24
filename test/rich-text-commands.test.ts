@@ -345,3 +345,60 @@ describe("commands on part of a longer note", () => {
     expect(root.querySelector("ul > li")?.textContent).toBe("a");
   });
 });
+
+describe("blocks around structures and empty notes", () => {
+  /** Put the caret (nothing selected) at child index `i` of the root. */
+  const caretAt = (i: number) => {
+    const r = document.createRange();
+    r.setStart(root, i);
+    r.collapse(true);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(r);
+  };
+
+  it("keeps the order when the selection spans a list", () => {
+    root.innerHTML = "<p>one</p>\n<ul><li>item</li></ul>\n<p>two</p>";
+    selectAll();
+    formatBlock(root, "h2");
+    expect(htmlToNote(root.innerHTML)).toBe("## one\n\n- item\n\n## two");
+    root.innerHTML = "<p>one</p>\n<table><tbody><tr><td>x</td></tr></tbody></table>\n<p>two</p>";
+    selectAll();
+    toggleList(root, true);
+    expect(Array.from(root.children, (c) => c.tagName)).toEqual(["OL", "TABLE", "OL"]);
+  });
+
+  it("makes no empty items or headings from the line breaks between blocks", () => {
+    root.innerHTML = "<p>one</p>\n<p>two</p>";
+    selectAll();
+    toggleList(root, false);
+    expect(htmlToNote(root.innerHTML)).toBe("- one\n- two");
+  });
+
+  it("puts several lines in one code block, on their own lines, and back", () => {
+    root.innerHTML = "<p>one</p>\n<p>two</p>";
+    selectAll();
+    formatBlock(root, "pre");
+    expect(htmlToNote(root.innerHTML)).toBe("```\none\ntwo\n```");
+    root.innerHTML = "<pre><code>one\ntwo</code></pre>";
+    selectAll(root.querySelector("code") as Node);
+    formatBlock(root, "pre");
+    expect(htmlToNote(root.innerHTML)).toBe("one\ntwo");
+  });
+
+  it("starts a block in an empty note, which stays empty until typed in", () => {
+    root.innerHTML = "";
+    caretAt(0);
+    formatBlock(root, "h1");
+    const h1 = root.querySelector("h1") as HTMLElement;
+    expect(h1).toBeTruthy();
+    expect(h1.contains(window.getSelection()?.anchorNode ?? null)).toBe(true);
+    expect(htmlToNote(root.innerHTML)).toBe("");
+  });
+
+  it("starts a block at a caret between blocks", () => {
+    root.innerHTML = "<p>one</p><p>two</p>";
+    caretAt(1);
+    formatBlock(root, "pre");
+    expect(Array.from(root.children, (c) => c.tagName)).toEqual(["P", "PRE", "P"]);
+  });
+});

@@ -1229,6 +1229,37 @@ describe("NotesPanel (paste hardening, F2)", () => {
   });
 });
 
+describe("NotesPanel (links and selection)", () => {
+  const panel = (id: string, value: string, onOpenLink = vi.fn()) => (
+    <NotesPanel
+      selected={{ id, topic: id, note: value }}
+      value={value}
+      onChange={() => {}}
+      onBlur={() => {}}
+      onOpenLink={onOpenLink}
+    />
+  );
+
+  it("shows the new topic's note even while the editor has the focus", () => {
+    const { rerender } = render(panel("a", "note of a"));
+    const editor = screen.getByLabelText("Node note");
+    editor.focus();
+    rerender(panel("a", "changed outside")); // same topic, focused: typing is not disturbed
+    expect(editor.textContent).toBe("note of a");
+    rerender(panel("b", "note of b"));
+    expect(editor.textContent).toBe("note of b");
+  });
+
+  it("opens web links as well as in-app ones", () => {
+    const onOpenLink = vi.fn();
+    render(panel("a", "[site](https://x.test/) and [topic](#node=b)", onOpenLink));
+    fireEvent.click(screen.getByText("site"));
+    expect(onOpenLink).toHaveBeenLastCalledWith("https://x.test/");
+    fireEvent.click(screen.getByText("topic"));
+    expect(onOpenLink).toHaveBeenLastCalledWith("#node=b");
+  });
+});
+
 describe("WalkBar", () => {
   it("shows the current topic, position, note, and steps via the controls", async () => {
     const onNext = vi.fn();

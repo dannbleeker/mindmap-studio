@@ -132,7 +132,11 @@ export function buildDeckHtml(doc: MindMapDoc, branchSvgs?: Map<string, string>)
       // A per-slide SlideRef note (custom deck) overrides the topic's own note — same resolution as the
       // presenter view. Markdown → sanitised HTML via renderNote.
       const noteMd = (slide.note ?? slide.node.note ?? "").trim();
-      return slideHtml(slide.heading, body, noteMd ? renderNote(noteMd) : "");
+      return slideHtml(
+        slide.heading,
+        body,
+        noteMd ? renderNote(noteMd, { remoteImages: "link" }) : "",
+      );
     })
     .join("\n");
 

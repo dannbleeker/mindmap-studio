@@ -4035,15 +4035,19 @@ export function NotesPanel({
   spellCheck?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const shownFor = useRef<string | undefined>(undefined);
 
   // The editor is an uncontrolled contentEditable: set its HTML imperatively only when the note
-  // arrives from elsewhere (a different node / external edit) AND the editor isn't focused — writing
-  // innerHTML while typing would reset the caret. On input we serialise HTML→markdown and report up,
+  // arrives from elsewhere: always for a different node (following a link in a note keeps the focus, and
+  // typing on would write this note's text to that node), but for the same node only while the editor
+  // isn't focused — writing innerHTML while typing would reset the caret. On input we serialise HTML→markdown and report up,
   // but never push that back into the DOM while focused.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-sync only on note/selection change
   useEffect(() => {
     const el = ref.current;
-    if (!el || document.activeElement === el) return;
+    if (!el) return;
+    const sameNode = shownFor.current === selected?.id;
+    shownFor.current = selected?.id;
+    if (sameNode && document.activeElement === el) return;
     const html = renderNote(value);
     if (el.innerHTML !== html) el.innerHTML = html;
   }, [value, selected?.id]);
@@ -4113,7 +4117,8 @@ export function NotesPanel({
         placeholder: "https://… or mailto:…",
       })
     )?.trim();
-    if (!url || !/^(https?:\/\/|mailto:|#)/i.test(url)) return;
+    // The link targets renderNote accepts: any other would come back as literal markdown.
+    if (!url || !/^(https?:\/\/|mailto:|#(node|map)=)[^)\s]+$/i.test(url)) return;
     ref.current?.focus();
     if (hasText && range) {
       const s = window.getSelection();
@@ -4298,7 +4303,7 @@ export function NotesPanel({
               {t("panel.rt.table")}
             </Button>
           </div>
-          {/* biome-ignore lint/a11y/useKeyWithClickEvents: contentEditable note editor — the onClick only reroutes in-app links through the canvas; the same targets stay keyboard-reachable via the inspector's Links section + the Outline jumps. */}
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: contentEditable note editor — the onClick only opens links (web ones in a new tab, in-app ones through the canvas); in-app targets stay keyboard-reachable via the inspector's Links section + the Outline jumps. */}
           <div
             ref={ref}
             className="mm-note-editor"
@@ -4314,9 +4319,9 @@ export function NotesPanel({
             onPaste={onPaste}
             onBlur={onBlur}
             onClick={(e) => {
-              // Follow an in-app note link through the canvas (a topic jump / cross-map link) rather
-              // than letting the browser navigate. getAttribute keeps the decoded `#…` form.
-              const a = (e.target as HTMLElement).closest?.("a.mm-inote-link");
+              // Follow a note link: inside a contentEditable the browser wouldn't. The app routes in-app
+              // ones through the canvas and opens the rest in a new tab. getAttribute keeps the `#…` form.
+              const a = (e.target as HTMLElement).closest?.("a[href]");
               if (a && onOpenLink) {
                 e.preventDefault();
                 onOpenLink(a.getAttribute("href") ?? "");

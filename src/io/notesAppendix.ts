@@ -18,7 +18,9 @@ export function buildNotesAppendix(doc: MindMapDoc): string {
     if (n.note?.trim()) {
       const num = numbers.get(n.id);
       const heading = `${num ? `${escapeHtml(num)} ` : ""}${escapeHtml(n.topic || t("common.untitled"))}`;
-      items.push(`<article><h3>${heading}</h3>${renderNote(n.note)}</article>`);
+      items.push(
+        `<article><h3>${heading}</h3>${renderNote(n.note, { remoteImages: "link" })}</article>`,
+      );
     }
     for (const c of n.children) visit(c);
   };

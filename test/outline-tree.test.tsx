@@ -93,3 +93,30 @@ describe("OutlinePanel accessible tree", () => {
     }
   });
 });
+
+describe("OutlinePanel dragging", () => {
+  it("moves a row, but not when text is dragged out of a field in it", () => {
+    const onMove = vi.fn();
+    render(
+      <OutlinePanel
+        root={root}
+        filter=""
+        selectedId={null}
+        onFilterChange={() => {}}
+        onPick={() => {}}
+        onMove={onMove}
+        onRename={() => {}}
+      />,
+    );
+    const row = (id: string) => document.querySelector(`[data-outline-id="${id}"]`) as HTMLElement;
+    const inner = document.createElement("input");
+    row("b").append(inner);
+    const dataTransfer = {};
+    fireEvent.dragStart(inner, { dataTransfer });
+    fireEvent.drop(row("a"), { dataTransfer });
+    expect(onMove).not.toHaveBeenCalled();
+    fireEvent.dragStart(row("b"), { dataTransfer });
+    fireEvent.drop(row("a"), { dataTransfer });
+    expect(onMove).toHaveBeenCalledWith("b", "a", "child");
+  });
+});

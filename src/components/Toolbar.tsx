@@ -1521,8 +1521,8 @@ export function Toolbar({
               title={t("toolbar.typeATopicAndPress")}
               // One line is all the field can hold: several go straight in, as an outline.
               onPaste={(e) => {
-                const text = e.clipboardData.getData("text/plain").trim();
-                if (!text.includes("\n")) return;
+                const text = e.clipboardData.getData("text/plain");
+                if (!text.trim().includes("\n")) return;
                 e.preventDefault();
                 m()?.quickAdd(text);
               }}

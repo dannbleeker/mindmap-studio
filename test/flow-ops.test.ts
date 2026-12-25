@@ -2357,3 +2357,40 @@ it("sorts by the priority a marker shows, not only the task's", () => {
   const sorted = sortChildren(d, d.root.id, "priority").doc.root.children.map((c) => c.id);
   expect(sorted).toEqual(["one", "two", "none"]);
 });
+
+describe("flow ops — replacing by pattern around a picture in a note", () => {
+  const picture = "![shot](data:image/png;base64,iVBORw0KGgo=)";
+  const replaced = (note: string, find: string, to: string) => {
+    const root = { id: "r", topic: "Root", note, children: [] };
+    const d: MindMapDoc = { schemaVersion: 1, id: "d", title: "T", root };
+    return replaceTopics(d, find, to, { notes: true, topics: false, regex: true }).doc.root.note;
+  };
+
+  it("never drops the picture's data, unless the whole picture goes", () => {
+    expect(replaced(`caf\u00e9 ${picture}`, "[^\\x00-\\x7F]", "e")).toBe(`cafe ${picture}`);
+    expect(replaced(`a ${picture} b`, "!\\[.*?\\]\\(.*?\\) ", "")).toBe("a b");
+    expect(replaced(`a ${picture}`, "a", "\ue000")).toBe(`\ue000 ${picture}`);
+  });
+
+  it("fills in groups as String.replace does", () => {
+    expect(replaced("ab", "(a)(b)?(?<n>c)?", "$2$1$$$&$11$3$9")).toBe(
+      "ab".replace(/(a)(b)?(c)?/, "$2$1$$$&$11$3$9"),
+    );
+    expect(replaced("one two", "(?<x>\\w+) (?<y>\\w+)", "$<y> $<x>")).toBe("two one");
+    expect(replaced("abc", "b", "[$`|$']")).toBe("a[a|c]c");
+  });
+});
+
+describe("flow ops — aligning topics in free layout", () => {
+  it("takes a topic without a position from where it is drawn", () => {
+    const d = base();
+    d.meta = { ...d.meta, freeform: true };
+    const a = findNode(d, "a") as MapNode;
+    a.pos = { x: 10, y: 0 };
+    const sizes = { a: { w: 10, h: 10, x: 10, y: 0 }, b: { w: 10, h: 10, x: 90, y: 50 } };
+    const { doc } = alignNodes(d, ["a", "b"], "left", sizes);
+    expect(findNode(doc, "b")?.pos).toEqual({ x: 10, y: 50 });
+    d.meta.freeform = undefined;
+    expect(alignNodes(d, ["a", "b"], "left", sizes).doc).toBe(d);
+  });
+});

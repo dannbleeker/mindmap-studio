@@ -1766,3 +1766,9 @@
   ) {
   display: none !important;
 }
+
+/* React Flow covers a box selection with a rectangle of its own, which would take the clicks, right-clicks
+   and drags meant for the topics under it. */
+.react-flow .react-flow__nodesselection-rect {
+  pointer-events: none;
+}

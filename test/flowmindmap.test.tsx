@@ -1912,3 +1912,56 @@ describe("round 5: drilled in, read-only and filtered", () => {
     );
   });
 });
+
+describe("round 10: what is selected", () => {
+  const press = (init: KeyboardEventInit) => run(() => fireEvent.keyDown(document, init));
+  const selected = (onSelect: { mock: { lastCall?: unknown[] } }) =>
+    (onSelect.mock.lastCall?.[0] as { id: string } | null)?.id ?? null;
+
+  it("lets go of a topic that the filter hides, so Delete can't take it", () => {
+    const props = { onChange: vi.fn(), onSelect: vi.fn() };
+    const doc = baseDoc();
+    const { container, rerender } = render(<FlowMindMap doc={doc} {...props} />);
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    expect(selected(props.onSelect)).toBe("b");
+    rerender(
+      <FlowMindMap doc={doc} {...props} hideUnmatched litIds={new Set(["root", "a", "a1"])} />,
+    );
+    expect(selected(props.onSelect)).toBeNull();
+    press({ key: "Delete" });
+    expect(props.onChange).not.toHaveBeenCalled();
+  });
+
+  it("selects a floating topic again when its deletion is undone", () => {
+    const d = baseDoc();
+    d.floatingTopics = [{ id: "f", topic: "Floating", pos: { x: 0, y: 200 }, children: [] }];
+    const { container, onSelect } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "f")));
+    press({ key: "Delete" });
+    press({ key: "z", ctrlKey: true });
+    expect(selected(onSelect)).toBe("f");
+  });
+
+  it("selects the topic pressed on, when ending an edit moved it from under the pointer", () => {
+    const { container, onSelect } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    press({ key: "F2" });
+    expect(container.querySelector("[contenteditable=true]")).not.toBeNull();
+    run(() => fireEvent.pointerDown(nodeEl(container, "a"), { button: 0 }));
+    run(() => fireEvent.click(container.querySelector(".react-flow__pane") as Element));
+    expect(selected(onSelect)).toBe("a");
+  });
+
+  it("offers no fold on the top topic of a branch drilled into", () => {
+    const { container } = mount(baseDoc(), { drillId: "a" });
+    expect(nodeEl(container, "a").querySelector(".mm-collapse-toggle")).toBeNull();
+    expect(mount(baseDoc()).container.querySelector(".mm-collapse-toggle")).not.toBeNull();
+  });
+
+  it("keeps the first line's indentation of an outline given to Quick add", () => {
+    const { h, onChange } = mount(baseDoc());
+    run(() => h.quickAdd("  One\n    Two\n  Three"));
+    const added = (onChange.mock.lastCall?.[0] as MindMapDoc).root.children.slice(2);
+    expect(added.map((n) => n.children.length)).toEqual([1, 0]);
+  });
+});

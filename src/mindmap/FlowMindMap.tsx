@@ -12,6 +12,8 @@ import {
 } from "@xyflow/react";
 import {
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -629,6 +631,10 @@ function FlowInner({
         rollupTitles: rollupTitlesRef.current,
       });
       sideHintRef.current = recordSides(sideHintRef.current, view, nodes);
+      // The top topic of a drilled-in branch is always shown open: no toggle on it.
+      if (view !== newDoc)
+        for (const n of nodes)
+          if (n.id === view.root.id) n.data = { ...n.data, hasChildren: false };
       // Edges follow the live node positions, so set them once up front; the nodes either snap or tween.
       setEdges(edges);
       const from = animate ? new Map(getNodes().map((n) => [n.id, n.position])) : null;
@@ -955,9 +961,14 @@ function FlowInner({
   const restore = useCallback(
     ({ doc, anchor }: DocSnapshot) => {
       // What it selects gets the next key: not a topic outside the drilled-in branch or the filter.
-      const shown = !!anchor && !!findNode(viewDoc(doc, drillIdRef.current), anchor);
+      const shown = !!anchor && !!findAnyNode(viewDoc(doc, drillIdRef.current), anchor);
+      // The filter hasn't been put to a topic that this brings back.
       const filtered = hideUnmatchedRef.current && !!litIdsRef.current;
-      const visible = shown && (!filtered || litIdsRef.current?.has(anchor));
+      const hidden =
+        filtered &&
+        !litIdsRef.current?.has(anchor ?? "") &&
+        !!findAnyNode(docRef.current, anchor ?? "");
+      const visible = shown && !hidden;
       const snap = { doc, anchor: visible ? anchor : null };
       sync(snap.doc, snap.anchor);
       // selectOnly drives the React selection STATE (not just the imperative ref sync writes) — without
@@ -1198,6 +1209,27 @@ function FlowInner({
     [applyInView, apply, sync, findDropTarget, snapFor, getNodes],
   );
 
+  // Pressing on a topic ends the edit in another one, which can lay the map out anew and move the
+  // pressed topic away before the button is up. The click is still meant for the topic that was pressed.
+  const pressedRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const notePress = (e: ReactPointerEvent) => {
+    const el = e.target as Element;
+    const id = el.closest(".react-flow__node")?.getAttribute("data-id");
+    const plain = e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+    const ends = editingRef.current && id !== editingRef.current && !el.closest("button, a");
+    pressedRef.current = id && plain && ends ? { id, x: e.clientX, y: e.clientY } : null;
+  };
+  const clickPressed = (e: ReactMouseEvent) => {
+    const pressed = pressedRef.current;
+    pressedRef.current = null;
+    if (!pressed || Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 5) return; // a drag
+    const hit = (e.target as Element).closest(".react-flow__node")?.getAttribute("data-id");
+    if (hit === pressed.id || !findAnyNode(docRef.current, pressed.id)) return;
+    e.stopPropagation();
+    clearOtherSelections();
+    selectOnly(pressed.id);
+    fireSelect(pressed.id);
+  };
   // React Flow drops a drag when a second finger comes down, without saying so: put the topic back once the
   // last finger is up. A drag that did end has been handled by the time the timer runs.
   const handleTouchEnd = useCallback(
@@ -1672,9 +1704,24 @@ function FlowInner({
   // brace-map's own hidden ribbons, so it can't be done in place — a full rebuild gets it right. We
   // also rebuild on the frame hide turns OFF (wasHideRef) so stale `hidden` flags clear cleanly.
   const wasHideRef = useRef(false);
+  // A topic that the filter hides is no longer selected: Delete must not take what can't be seen.
+  const dropHiddenSelection = useCallback(() => {
+    const lit = hideUnmatchedRef.current ? litIdsRef.current : null;
+    const cur = selectedIdsRef.current;
+    const ids = new Set([...cur].filter((id) => !lit || lit.has(id) || id === editingRef.current));
+    if (ids.size === cur.size) return;
+    const was = selectedRef.current;
+    const anchor = was && ids.has(was) ? was : ([...ids].at(-1) ?? null);
+    selectedIdsRef.current = ids;
+    selectedRef.current = anchor;
+    setSelectedIds(ids);
+    setSelectedId(anchor);
+    fireSelect(anchor);
+  }, [fireSelect]);
   useEffect(() => {
     if (hideUnmatched || wasHideRef.current) {
       wasHideRef.current = hideUnmatched;
+      dropHiddenSelection();
       sync(docRef.current);
       return;
     }
@@ -1695,7 +1742,7 @@ function FlowInner({
           : { ...e, data: { ...(e.data as EdgeData), dimmed } };
       }),
     );
-  }, [litIds, highlightIds, hideUnmatched, sync, setNodes, setEdges]);
+  }, [litIds, highlightIds, hideUnmatched, sync, setNodes, setEdges, dropHiddenSelection]);
 
   // Reflect the live drag-to-reparent target as a node-data flag so TopicNode rings it (#11). Only
   // the target's `data` changes (the equality guard skips the rest); cleared when the drag ends.
@@ -2103,7 +2150,7 @@ function FlowInner({
   const measuredSizes = useCallback((): NodeSizes => {
     const out: NodeSizes = {};
     for (const n of getNodes())
-      out[n.id] = { w: n.measured?.width ?? 0, h: n.measured?.height ?? 0 };
+      out[n.id] = { w: n.measured?.width ?? 0, h: n.measured?.height ?? 0, ...n.position };
     return out;
   }, [getNodes]);
 
@@ -2508,7 +2555,8 @@ function FlowInner({
         // Burst capture: a pasted MULTI-line outline becomes a whole subtree (indentation/headings →
         // nesting) in one undo step. A single line is captured verbatim — parseOutline would strip a
         // leading bullet/number/heading from a lone topic (e.g. "1. Intro" → "Intro"). addSubtree re-ids.
-        const parsed = t.includes("\n") ? parseOutline(t) : [];
+        // From `text`: the first line's indentation counts.
+        const parsed = t.includes("\n") ? parseOutline(text) : [];
         const nodes = parsed.length ? parsed : [{ id: "q", topic: t, children: [] }];
         // Apply without a selectId so the parent stays selected — rapid entry adds siblings.
         const res = addSubtree(docRef.current, parentId, nodes);
@@ -2688,6 +2736,8 @@ function FlowInner({
             const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
             apply(newFreeTopic(topic, link, at));
           }}
+          onPointerDownCapture={notePress}
+          onClickCapture={clickPressed}
           onTouchEndCapture={handleTouchEnd}
           onTouchCancelCapture={handleTouchEnd}
           // Double-click the empty canvas to drop a new floating topic and edit it straight away (#6).
@@ -2912,6 +2962,7 @@ function FlowInner({
               editingId={editingId}
               doc={renderDoc}
               onToggleCollapse={(id) => apply(toggleCollapse(docRef.current, id))}
+              canCollapse={selectedId !== drilledRoot()}
               onOpenNote={editingApi.openNote}
               onSetPriority={(id, p) => apply(setPriority(docRef.current, id, p))}
               onSetGroupMarker={(id, group, marker) =>
@@ -3160,10 +3211,12 @@ function FlowInner({
                     t("canvas.menu.pasteBranches", { n: clips.length }),
                     () => apply(addSubtree(docRef.current, id, clips)),
                   ]);
-                items.push([
-                  t("canvas.menu.collapseExpand"),
-                  () => apply(toggleCollapse(docRef.current, id)),
-                ]);
+                // Drilled into, a branch is always shown open.
+                if (id !== drilledRoot())
+                  items.push([
+                    t("canvas.menu.collapseExpand"),
+                    () => apply(toggleCollapse(docRef.current, id)),
+                  ]);
                 items.push([
                   findAnyNode(docRef.current, id)?.locked
                     ? t("canvas.menu.unlockPosition")

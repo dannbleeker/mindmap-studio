@@ -468,15 +468,15 @@ export function sortChildren(doc: MindMapDoc, id: string, by: SortKey): OpResult
  *  Order-preserving. Used by the multi-branch clipboard. */
 export function maximalBranchIds(doc: MindMapDoc, ids: string[]): string[] {
   // Drop the central root first so it can't swallow every other selection (it contains them all).
-  const candidates = ids.filter((id) => id !== doc.root.id);
-  return candidates.filter(
-    (id) =>
-      !candidates.some((other) => {
-        if (other === id) return false;
-        const on = findAnyNode(doc, other);
-        return on ? isDescendant(on, id) : false;
-      }),
-  );
+  const candidates = new Set(ids.filter((id) => id !== doc.root.id));
+  const nested = new Set<string>();
+  const walk = (n: MapNode, inside: boolean): void => {
+    if (inside) nested.add(n.id);
+    for (const c of n.children) walk(c, inside || candidates.has(n.id));
+  };
+  walk(doc.root, false);
+  for (const f of doc.floatingTopics ?? []) walk(f, false);
+  return ids.filter((id) => candidates.has(id) && !nested.has(id));
 }
 
 /** Remove a node's subtree; prune dangling links/boundaries; select a neighbour. Works on a central-tree
@@ -1671,19 +1671,48 @@ export function setSummaryColor(doc: MindMapDoc, id: string, color: string): OpR
   return { doc: next };
 }
 
-/** `edit` applied to a note, with the data of each picture stored in it held back as one character (from
- *  Unicode's private range, and not in the note). */
-function replaceProse(note: string, edit: (text: string) => string): string {
+/** What `replacement` stands for in one match of a regex, whose `replace` arguments `args` are. */
+function expandReplacement(replacement: string, args: unknown[]): string {
+  const named = typeof args.at(-1) === "object" ? (args.at(-1) as Record<string, string>) : null;
+  const at = args.findIndex((a) => typeof a === "number") as number;
+  const groups = args.slice(1, at) as (string | undefined)[];
+  const [match, offset, text] = [args[0], args[at], args[at + 1]] as [string, number, string];
+  return replacement.replace(/\$(?:([$&`'])|(\d\d?)|<([^>]*)>)/g, (whole, sign, digits, name) => {
+    if (sign === "$") return "$";
+    if (sign === "&") return match;
+    if (sign === "`") return text.slice(0, offset);
+    if (sign === "'") return text.slice(offset + match.length);
+    if (name !== undefined) return named ? (named[name] ?? "") : whole;
+    // "$12" is group 12, or else group 1 followed by a 2.
+    if (+digits >= 1 && +digits <= groups.length) return groups[+digits - 1] ?? "";
+    const first = +digits[0];
+    return digits.length === 2 && first >= 1 && first <= groups.length
+      ? (groups[first - 1] ?? "") + digits[1]
+      : whole;
+  });
+}
+
+/** `note` with what `pattern` finds put through `replacement`. The data of each picture stored in the note
+ *  is held back as one character (from Unicode's private range, in neither text), and a match that takes
+ *  in that character without the whole picture is left alone: it would drop the picture's data. */
+function replaceProse(note: string, pattern: RegExp, replacement: string | (() => string)): string {
   const held = new Map<string, string>();
+  const taken = note + (typeof replacement === "string" ? replacement : replacement());
   let code = 0xe000;
   const text = note.replace(/(\]\()(data:[^\s)]*)/g, (whole, open, data) => {
-    while (code <= 0xf8ff && note.includes(String.fromCharCode(code))) code++;
+    while (code <= 0xf8ff && taken.includes(String.fromCharCode(code))) code++;
     if (code > 0xf8ff) return whole;
     const stand = String.fromCharCode(code++);
     held.set(stand, data);
     return open + stand;
   });
-  return edit(text).replace(/[\ue000-\uf8ff]/g, (c) => held.get(c) ?? c);
+  const hasHeld = (s: string) => /[\ue000-\uf8ff]/.test(s) && [...s].some((c) => held.has(c));
+  const edited = text.replace(pattern, (...args) => {
+    const match: string = args[0];
+    if (hasHeld(match.replace(/!?\[[^[\]]*\]\([\ue000-\uf8ff][^()]*\)/g, ""))) return match;
+    return typeof replacement === "string" ? expandReplacement(replacement, args) : replacement();
+  });
+  return edited.replace(/[\ue000-\uf8ff]/g, (c) => held.get(c) ?? c);
 }
 
 /** Replace `query` (case-insensitive) in every topic; returns the doc + count changed. */
@@ -1724,7 +1753,7 @@ export function replaceTopics(
       }
     }
     if (inNotes && n.note) {
-      const replaced = replaceProse(n.note, (s) => s.replace(re(), repl as string));
+      const replaced = replaceProse(n.note, re(), repl);
       if (replaced !== n.note) {
         n.note = replaced;
         count += 1;
@@ -1815,8 +1844,8 @@ export function setNodePositions(
 /** Edge/centre to align free-canvas nodes to. */
 export type AlignMode = "left" | "hcenter" | "right" | "top" | "vmiddle" | "bottom";
 /** Measured on-canvas size of a node (from the renderer), keyed by id — needed for centre/right
- *  alignment + distribution. */
-export type NodeSizes = Record<string, { w: number; h: number }>;
+ *  alignment + distribution — and where it is drawn, for a topic that has no position of its own yet. */
+export type NodeSizes = Record<string, { w: number; h: number; x?: number; y?: number }>;
 
 interface ArrangeBox {
   node: MapNode;
@@ -1829,8 +1858,11 @@ function arrangeBoxes(doc: MindMapDoc, ids: Iterable<string>, sizes: NodeSizes):
   const out: ArrangeBox[] = [];
   for (const id of ids) {
     const node = findAnyNode(doc, id);
-    if (!node?.pos || node.locked) continue; // only free-canvas, un-pinned nodes can be arranged
+    if (!node || node.locked) continue; // pinned
     const s = sizes[id] ?? { w: 0, h: 0 };
+    if (!node.pos && doc.meta?.freeform && s.x !== undefined && s.y !== undefined)
+      node.pos = { x: s.x, y: s.y };
+    if (!node.pos) continue; // only free-canvas nodes can be arranged
     out.push({ node, x: node.pos.x, y: node.pos.y, w: s.w, h: s.h });
   }
   return out;

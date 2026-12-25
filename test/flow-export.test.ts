@@ -1399,3 +1399,13 @@ describe("topic details match the canvas", () => {
     expect(svg).toMatch(/>a tag with a name[^<]*…<\/text>/);
   });
 });
+
+describe("corner radius in the export", () => {
+  it("is a half circle at most, as on the canvas", () => {
+    const pill = structuredClone(doc);
+    pill.root.children[2].style = { borderRadius: "999px" };
+    const out = buildFlowSvg(pill, rects, palette, cssVar);
+    expect(out).toContain('rx="25"'); // half of the topic's height of 50
+    expect(out).not.toContain('rx="999"');
+  });
+});

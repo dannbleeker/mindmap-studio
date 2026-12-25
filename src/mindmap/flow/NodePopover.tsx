@@ -90,6 +90,7 @@ export function NodePopover({
   editingId,
   doc,
   onToggleCollapse,
+  canCollapse,
   onOpenNote,
   onSetPriority,
   onSetGroupMarker,
@@ -107,6 +108,8 @@ export function NodePopover({
   /** Open the inspector for the selection (it no longer opens on every click). */
   onOpenInfo: () => void;
   onToggleCollapse: (id: string) => void;
+  /** False for the top topic of a drilled-in branch, which is always shown open. */
+  canCollapse: boolean;
   onOpenNote: (id: string) => void;
   /** The ⚑ categories panel: set / clear the topic's priority (keeping a 1️⃣–9️⃣ marker in step)… */
   onSetPriority: (id: string, priority: number | undefined) => void;
@@ -176,7 +179,7 @@ export function NodePopover({
             onClick={() => setCategoriesFor(categoriesOpen ? null : sid)}
           />
           <PopBtn icon="link" label={t("canvas.menu.linkTo")} onClick={() => onStartLink(sid)} />
-          {hasKids ? (
+          {hasKids && canCollapse ? (
             <PopBtn
               icon="minus"
               label={t("canvas.menu.collapseExpand")}

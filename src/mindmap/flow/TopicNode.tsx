@@ -589,12 +589,17 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
     (tag: string) => {
       const el = editRef.current;
       if (!el || !tagTrigger) return;
+      // At the end of the title, the space before the tag goes too.
+      const before = (el.textContent ?? "").slice(0, tagTrigger.start);
+      const last = !el.textContent?.slice(tagTrigger.end).trim();
+      const start = last ? before.trimEnd().length : tagTrigger.start;
       if (el.children.length === 0) {
-        const { text, caret } = applyLinkSelection(el.textContent ?? "", tagTrigger, "");
+        const all = el.textContent ?? "";
+        const { text, caret } = applyLinkSelection(all, { ...tagTrigger, start }, "");
         el.textContent = text;
         placeCaret(el, caret);
       } else {
-        replaceTokenRange(el, tagTrigger.start, tagTrigger.end, "");
+        replaceTokenRange(el, start, tagTrigger.end, "");
       }
       editing?.addNodeTag(id, tag);
       setTagTrigger(null);

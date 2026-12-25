@@ -679,7 +679,12 @@ export function buildFlowSvg(
       : imageFill
         ? (st?.color ?? "#ffffff")
         : (st?.color ?? tf?.text ?? (filledMain ? readableTextOn(d.branchColor) : color));
-    const radius = d.isRoot ? 16 : underlineLeaf ? 0 : cornerRadius(st?.borderRadius);
+    // Never past a half circle, as CSS has it: SVG would turn a pill into an ellipse.
+    const radius = Math.min(
+      d.isRoot ? 16 : underlineLeaf ? 0 : cornerRadius(st?.borderRadius),
+      r.w / 2,
+      r.h / 2,
+    );
     const border = st?.border
       ? (parseBorder(st.border) ??
         (geom ? { width: Number.parseFloat(st.border) || 2, color: d.branchColor } : null))

@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   type ClipboardEvent as ReactClipboardEvent,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
@@ -82,6 +83,7 @@ import {
   createLink,
   formatBlock,
   insertText as insertPlainText,
+  rangeWithin,
   toggleInline,
   toggleList,
 } from "./richTextCommands";
@@ -1056,7 +1058,7 @@ export function OutlinePanel({
                 borderBottom:
                   dropHere === "after" ? "2px solid var(--ed-accent)" : "2px solid transparent",
               }}
-              draggable={canDrag}
+              draggable={canDrag && !isEditing}
               // Touch drag-reorder (A6) — long-press to pick up, slide, lift to drop (mouse ignores these
               // and uses the HTML5 handlers below).
               onPointerDown={(e) => onRowPointerDown(e, row.id, canDrag)}
@@ -1064,6 +1066,7 @@ export function OutlinePanel({
               onPointerUp={onRowPointerUp}
               onPointerCancel={cancelTouchDrag}
               onDragStart={(e) => {
+                if (e.target !== e.currentTarget) return; // text, dragged out of a field in the row
                 dragId.current = row.id;
                 e.dataTransfer.effectAllowed = "move";
               }}
@@ -1076,12 +1079,13 @@ export function OutlinePanel({
               }}
               onDragLeave={() => setDrop((d) => (d?.id === row.id ? null : d))}
               onDrop={(e) => {
-                e.preventDefault();
                 const src = dragId.current;
+                if (!src) return;
+                e.preventDefault();
                 dragId.current = null;
                 const d = drop;
                 setDrop(null);
-                if (src && src !== row.id && onMove) onMove(src, row.id, d?.where ?? "child");
+                if (src !== row.id && onMove) onMove(src, row.id, d?.where ?? "child");
               }}
               onDragEnd={() => {
                 dragId.current = null;
@@ -4077,6 +4081,22 @@ export function NotesPanel({
     if (ref.current) insertPlainText(ref.current, text);
     serialize();
   };
+  // Dropped text goes in the same way, but text dragged about within the note keeps its formatting.
+  const ownDrag = useRef(false);
+  const onDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+    const text = e.dataTransfer.getData("text/plain");
+    if (ownDrag.current || !text) return;
+    e.preventDefault();
+    const at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    ref.current?.focus();
+    if (at) {
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(at);
+    }
+    if (ref.current) insertPlainText(ref.current, text);
+    serialize();
+  };
   // Inline formats emit semantic tags directly (<b>/<i>/<s>), which is what the old
   // execCommand("styleWithCSS", false, "false") was asking the browser for — so the serialiser below
   // still sees the tag family it understands.
@@ -4119,9 +4139,7 @@ export function NotesPanel({
   // captured + restored because opening the prompt dialog drops it. The renderer already round-trips links —
   // this just gives the capability a button (matching image/table) instead of hand-typed markdown.
   const insertLink = async () => {
-    const sel = window.getSelection();
-    const range =
-      sel && sel.rangeCount > 0 && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
+    const range = ref.current && rangeWithin(ref.current)?.cloneRange();
     const hasText = !!range && range.toString().trim().length > 0;
     const url = (
       await editorPrompt({
@@ -4317,6 +4335,13 @@ export function NotesPanel({
             data-placeholder="Add a note… headings, highlight, code, lists, links, images & tables"
             onInput={serialize}
             onPaste={onPaste}
+            onDragStart={() => {
+              ownDrag.current = true;
+            }}
+            onDragEnd={() => {
+              ownDrag.current = false;
+            }}
+            onDrop={onDrop}
             onBlur={onBlur}
             onClick={(e) => {
               // Follow a note link: inside a contentEditable the browser wouldn't. The app routes in-app

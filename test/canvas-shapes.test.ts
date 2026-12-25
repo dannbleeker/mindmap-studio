@@ -269,6 +269,8 @@ describe("smart containers — capture + move (item 22)", () => {
     const [top, under] = posOf(placeBranch(d, "a", at, taken, size));
     expect(top?.y).toBeGreaterThanOrEqual(50 + 8);
     expect(under).toEqual({ x: 510, y: (top?.y ?? 0) + 70 });
+    a.pos = undefined; // what is under it was placed in another map
+    expect(posOf(placeBranch(d, "a", at, [], size))).toEqual([at, undefined]);
   });
 
   it("a plain (non-container) shape moves alone, capturing nothing", () => {

@@ -1033,8 +1033,9 @@ function FlowInner({
         const here = findAnyNode(docRef.current, id);
         return here?.topic === topic && here.pos?.x === pos?.x && here.pos?.y === pos?.y;
       };
+      const hasSpot = (n: MapNode): boolean => !!n.pos || n.children.some(hasSpot);
       for (const [i, copy] of copies.entries())
-        if (point || (copy.pos && !isHere(clips[i])))
+        if (point || (hasSpot(copy) && !isHere(clips[i])))
           doc = placeBranch(doc, copy.id, at, boxes, sizeOf);
       return { ...pasted, doc };
     },
@@ -2546,6 +2547,7 @@ function FlowInner({
       switch (intent.kind) {
         case "clearLinking":
           setLinkingFrom(null);
+          onHintRef.current?.("");
           break;
         case "startLinking":
           setLinkingFrom(intent.id);
@@ -2553,6 +2555,7 @@ function FlowInner({
           break;
         case "completeLink": {
           const from = linkingFromRef.current;
+          onHintRef.current?.("");
           if (from && from !== intent.id) relate(from, intent.id);
           setLinkingFrom(null);
           break;

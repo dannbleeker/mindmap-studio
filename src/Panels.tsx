@@ -2098,8 +2098,10 @@ export function InfoPanel({
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && tagInput.trim()) {
                             // This field only adds; the chips above are the toggle.
-                            if (!bulkTags.all.includes(tagInput.trim()))
-                              onBulkToggleTag(tagInput.trim());
+                            const typed = tagInput.trim().toLowerCase();
+                            const same = (tag: string) => tag.toLowerCase() === typed;
+                            if (!bulkTags.all.some(same))
+                              onBulkToggleTag(bulkTags.some.find(same) ?? tagInput.trim());
                             setTagInput("");
                           }
                         }}

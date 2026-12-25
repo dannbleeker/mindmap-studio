@@ -967,6 +967,11 @@ export function placeBranch(
   const next = copyOf(doc);
   const top = findAnyNode(next, id);
   if (!top) return doc;
+  // What lies under a top topic without a place of its own has one from elsewhere: it is laid out anew.
+  if (!top.pos)
+    walkTree(top, (n) => {
+      n.pos = undefined;
+    });
   const from = top.pos ?? at;
   top.pos = { ...from };
   const boxes: Box[] = [];

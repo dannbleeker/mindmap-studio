@@ -3008,7 +3008,8 @@ export function App() {
                 noteReadOnly={viewOnly || !!playback}
                 onAddTag={(t) => {
                   const cur = selectedNode?.tags ?? [];
-                  if (!cur.includes(t)) mapRef.current?.setSelectedTags([...cur, t]);
+                  if (!cur.some((x) => x.toLowerCase() === t.toLowerCase()))
+                    mapRef.current?.setSelectedTags([...cur, t]);
                 }}
                 onRemoveTag={(t) =>
                   mapRef.current?.setSelectedTags((selectedNode?.tags ?? []).filter((x) => x !== t))

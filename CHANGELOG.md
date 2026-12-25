@@ -445,6 +445,9 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A guided walk shows the whole map again when a branch was shown alone on the way.
 - The Heart sticker is even, and the Fire sticker is no longer cut off.
 - Priority, progress and date chips on small topics are in place in exports.
+- Adding a tag in the inspector no longer gives a topic the same tag twice in different case.
+- A branch pasted into a map in Free layout stays together when only some of its topics had been placed before.
+- The hint about linking goes away when the link is made or cancelled.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

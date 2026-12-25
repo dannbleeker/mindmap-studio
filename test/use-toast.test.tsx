@@ -39,6 +39,8 @@ describe("useToast", () => {
     const { result } = renderHook(() => useToast());
     act(() => result.current.showHint("first"));
     act(() => vi.advanceTimersByTime(3000));
+    act(() => result.current.showHint("")); // takes it away
+    expect(result.current.toast).toBeNull();
     act(() => result.current.showHint("second")); // resets the 4s clock
     act(() => vi.advanceTimersByTime(3000));
     expect(result.current.toast).toMatchObject({ message: "second" }); // not dismissed yet

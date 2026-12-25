@@ -764,6 +764,11 @@ describe("InfoPanel", () => {
     expect(screen.getByText("risk ✕")).toBeTruthy();
     await userEvent.click(screen.getByText("wip +"));
     expect(onTag).toHaveBeenCalledWith("wip");
+    // Typed in another case, they are the same tags.
+    onTag.mockClear();
+    const add = screen.getByLabelText("Add a tag to all selected");
+    await userEvent.type(add, "RISK{Enter}WIP{Enter}");
+    expect(onTag.mock.calls).toEqual([["wip"]]);
     // The partial 🚩 marker is on Details (not the Style tab); clicking it adds it to all.
     await userEvent.click(screen.getByRole("button", { name: "🚩" }));
     expect(onMarker).toHaveBeenCalledWith("🚩");

@@ -802,7 +802,8 @@ Two inverse moves keep a growing library well-factored (both in **⌘K**):
   and opens it. Non-destructive: the source map keeps its branch, and no link is created. For the
   branch that has outgrown its map.
 - **Insert map as branch: *map*** — the reverse: grafts another library map's whole tree under the
-  selected topic (re-numbered, so ids never clash). For consolidating small maps into one.
+  selected topic (re-numbered, so ids never clash), with its floating topics, relationships, boundaries and
+  summaries. For consolidating small maps into one.
 
 ### Copying a branch between maps
 

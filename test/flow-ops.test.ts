@@ -337,6 +337,7 @@ describe("flow ops — structural", () => {
   it("groupBranch wraps a node + its whole subtree in a new boundary (PREP-A pin)", () => {
     const { doc, selectId } = groupBranch(base(), "a");
     expect(selectId).toBe("a");
+    expect(doc.links?.some((l) => l.id === "gone" || l.to === "elsewhere")).toBe(false);
     expect(doc.boundaries?.at(-1)?.nodeIds).toEqual(["a", "a1", "a2"]);
   });
 
@@ -2101,6 +2102,25 @@ describe("flow ops — floating topics are first-class structurally", () => {
     const { doc } = deleteNode(withFloats(), "f1a");
     expect(findAnyNode(doc, "f1a")).toBeNull();
     expect(achildren(doc, "f1")).toEqual([]);
+  });
+
+  it("addSubtree brings what is drawn between the topics along, under their new ids", () => {
+    const [x, y] = ["x", "y"].map((id) => ({ id, topic: id, children: [] }));
+    const { doc } = addSubtree(withFloats(), "f2", [x, y], {
+      links: [
+        { id: "l", from: "x", to: "y", label: "leads to" },
+        { id: "gone", from: "x", to: "elsewhere" },
+      ],
+      boundaries: [{ id: "b", nodeIds: ["y"] }],
+    });
+    const [nx, ny] =
+      findAnyNode(doc, "f2")
+        ?.children.slice(-2)
+        .map((n) => n.id) ?? [];
+    expect(doc.links?.slice(-1)).toEqual([
+      { id: expect.not.stringMatching(/^l$/), from: nx, to: ny, label: "leads to" },
+    ]);
+    expect(doc.boundaries?.at(-1)?.nodeIds).toEqual([ny]);
   });
 
   it("addSubtree grafts a forest under a floating topic", () => {

@@ -904,8 +904,11 @@ export function setNote(doc: MindMapDoc, id: string, note: string): OpResult {
 
 /** Deep-clone subtrees with fresh ids (so grafted/pasted nodes never collide with existing ones). Links
  *  between their topics lead to the copies, for others see `relinkTopics`. */
-function reIdAll(nodes: MapNode[], elsewhere?: (id: string) => string): MapNode[] {
-  const ids = new Map<string, string>();
+function reIdAll(
+  nodes: MapNode[],
+  elsewhere?: (id: string) => string,
+  ids = new Map<string, string>(),
+): MapNode[] {
   const copies = nodes.map((n) => reId(n, ids));
   relinkTopics(copies, (id) => ids.get(id), elsewhere);
   return copies;
@@ -999,17 +1002,34 @@ export function placeBranch(
 }
 
 /** Graft a forest of nodes (e.g. parsed from pasted text) as children of a node; expands it.
- *  The nodes are re-id'd, so the same parsed forest can be pasted repeatedly without id clashes. */
-export function addSubtree(doc: MindMapDoc, parentId: string, nodes: MapNode[]): OpResult {
+ *  The nodes are re-id'd, so the same parsed forest can be pasted repeatedly without id clashes. `drawn`: the
+ *  relationships, boundaries and summaries that belong to them. */
+export function addSubtree(
+  doc: MindMapDoc,
+  parentId: string,
+  nodes: MapNode[],
+  drawn: Pick<MindMapDoc, "links" | "boundaries" | "summaries"> = {},
+): OpResult {
   if (nodes.length === 0) return { doc };
   const next = copyOf(doc);
   const parent = findAnyNode(next, parentId);
   if (!parent) return { doc };
-  const grafted = reIdAll(nodes);
+  const ids = new Map<string, string>();
+  const grafted = reIdAll(nodes, undefined, ids);
   for (const branch of grafted) shiftClear(next, branch);
   parent.children.push(...grafted);
   parent.collapsed = false;
-  return { doc: regroup(doc, next), selectId: grafted[0]?.id };
+  const out = regroup(doc, next);
+  const to = (id: string) => ids.get(id) ?? [];
+  for (const { from, to: end, ...link } of drawn.links ?? []) {
+    const [a, b] = [ids.get(from), ids.get(end)];
+    if (a && b) out.links = [...(out.links ?? []), { ...link, id: makeId(), from: a, to: b }];
+  }
+  const copies = <T extends { nodeIds: string[] }>(groups: T[] = []) =>
+    groups.map((g) => ({ ...g, id: makeId(), nodeIds: g.nodeIds.flatMap(to) }));
+  if (drawn.boundaries) out.boundaries = [...(out.boundaries ?? []), ...copies(drawn.boundaries)];
+  if (drawn.summaries) out.summaries = [...(out.summaries ?? []), ...copies(drawn.summaries)];
+  return { doc: out, selectId: grafted[0]?.id };
 }
 
 /** Build a brand-new standalone map document from a node's branch ("New map from topic") — the subtree

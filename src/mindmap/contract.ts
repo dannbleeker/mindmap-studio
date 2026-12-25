@@ -297,8 +297,11 @@ export interface MindMapHandle {
   /** Remove the attachment at `index` from the selected node; false if nothing is selected. */
   removeSelectedAttachment: (index: number) => boolean;
   /** Graft a forest of nodes (e.g. parsed from pasted text) under the selected node; false if none, or if
-   *  the map is read-only. */
-  addSubtreeToSelected: (nodes: MapNode[]) => boolean;
+   *  the map is read-only. `drawn`: the relationships, boundaries and summaries between them. */
+  addSubtreeToSelected: (
+    nodes: MapNode[],
+    drawn?: Pick<MindMapDoc, "links" | "boundaries" | "summaries">,
+  ) => boolean;
   /** Add a sticky note — a free-floating topic styled as an amber note card. */
   /** Add a sticky note (default amber, or a named colour from the sticky palette). */
   addStickyNote: (color?: StickyNoteColor) => void;

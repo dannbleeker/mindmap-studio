@@ -1456,7 +1456,11 @@ export function App() {
         showHint(t("hint.mapLoadFailed"));
         return;
       }
-      const ok = mapRef.current?.addSubtreeToSelected([src.root]);
+      const root = {
+        ...src.root,
+        children: [...src.root.children, ...(src.floatingTopics ?? [])],
+      };
+      const ok = mapRef.current?.addSubtreeToSelected([root], src);
       showHint(ok ? `Merged "${src.title}" under the selection.` : t("hint.selectTopicFirst"));
     } catch {
       showHint(t("hint.mergeFailed"));

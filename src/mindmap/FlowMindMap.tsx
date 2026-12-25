@@ -3217,8 +3217,8 @@ function FlowInner({
         withSelected((id) => apply(addAttachment(docRef.current, id, attachment))),
       removeSelectedAttachment: (index) =>
         withSelected((id) => apply(removeAttachment(docRef.current, id, index))),
-      addSubtreeToSelected: (nodes) =>
-        withSelected((id) => apply(addSubtree(docRef.current, id, nodes))),
+      addSubtreeToSelected: (nodes, drawn) =>
+        withSelected((id) => apply(addSubtree(docRef.current, id, nodes, drawn))),
       addStickyNote: (color) => {
         // In Free layout: beside the central topic, or the first free place below that.
         const at = { x: 40, y: 40 };

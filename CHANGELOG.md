@@ -434,6 +434,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Branch lines reach star, parallelogram and trapezoid topics, on the canvas and in exports.
 - Ctrl+Shift+Up/Down on the top topic of the branch drilled into no longer reorders the map out of sight.
 - Formatting in a note that ends in a space is kept, and more lists of amounts paste as topics ("$1,200 - $1,500").
+- Shaped topics (parallelogram, trapezoid, octagon, hexagon, callout) look the same on the canvas as in exports:
+  the sides no longer cut through the text of a wide topic, and lines reach them, in a brace map too.
+- "Insert map as branch" brings the other map's floating topics, relationships, boundaries and summaries along.
+- A picture on a topic is as large and as high up in exports as on the canvas.
+- Rows such as "SKU-1,250" or "2026-01-15,250 kr" paste as a table again.
+- The menu button of a map card stays beside a long title on a narrow screen.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

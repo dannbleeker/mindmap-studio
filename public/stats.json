@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-24T22:58:04.050Z",
-  "commit": "0b4fbcf",
+  "generatedAt": "2026-12-25T07:11:23.098Z",
+  "commit": "b0d1b47",
   "headline": {
-    "linesTsJs": 88338,
-    "tests": 2373,
-    "lineCoveragePct": 86.52,
-    "commits": 1301,
+    "linesTsJs": 98274,
+    "tests": 2797,
+    "lineCoveragePct": 88.24,
+    "commits": 1409,
     "ageDays": 196,
-    "trackedFiles": 553,
+    "trackedFiles": 577,
     "featureManualPct": 100,
     "featureBookPct": 96.9,
     "featureExamplePct": 58.6
@@ -15,23 +15,23 @@
   "code": [
     {
       "category": "App code (src)",
-      "files": 251,
-      "lines": 51440
+      "files": 267,
+      "lines": 55927
     },
     {
       "category": "Unit tests",
-      "files": 225,
-      "lines": 34282
+      "files": 233,
+      "lines": 39692
     },
     {
       "category": "Build scripts",
       "files": 13,
-      "lines": 2616
+      "lines": 2655
     },
     {
       "category": "Styles (CSS)",
       "files": 4,
-      "lines": 2797
+      "lines": 2834
     },
     {
       "category": "Docs (Markdown)",
@@ -41,60 +41,60 @@
   ],
   "coverage": {
     "lines": {
-      "pct": 86.52,
-      "covered": 11078,
-      "total": 12803
+      "pct": 88.24,
+      "covered": 13081,
+      "total": 14823
     },
     "statements": {
-      "pct": 84.8,
-      "covered": 12729,
-      "total": 15009
+      "pct": 86.47,
+      "covered": 15166,
+      "total": 17539
     },
     "functions": {
-      "pct": 79.79,
-      "covered": 3222,
-      "total": 4038
+      "pct": 81.44,
+      "covered": 3771,
+      "total": 4630
     },
     "branches": {
-      "pct": 77.9,
-      "covered": 8621,
-      "total": 11066
+      "pct": 79.96,
+      "covered": 10564,
+      "total": 13211
     }
   },
   "tests": {
-    "unit": 2373,
+    "unit": 2797,
     "e2e": 0,
-    "durationMs": 97597,
+    "durationMs": 122034,
     "slowest": [
       {
         "file": "test/flowmindmap.test.tsx",
-        "ms": 25702
+        "ms": 46355
       },
       {
         "file": "test/app-integration.test.tsx",
-        "ms": 23263
+        "ms": 27544
       },
       {
         "file": "test/panels.test.tsx",
-        "ms": 10000
+        "ms": 10747
+      },
+      {
+        "file": "test/mmap.test.ts",
+        "ms": 8975
       },
       {
         "file": "test/toolbar.test.tsx",
-        "ms": 8209
-      },
-      {
-        "file": "test/textbundle.test.ts",
-        "ms": 5833
+        "ms": 8725
       }
     ]
   },
   "domain": {
-    "components": 76,
-    "hooks": 28,
-    "ioModules": 40,
+    "components": 79,
+    "hooks": 29,
+    "ioModules": 45,
     "canvasThemes": 4,
     "markers": 15,
-    "templates": 21,
+    "templates": 16,
     "exportFormats": 18
   },
   "footprint": {
@@ -103,23 +103,23 @@
     "biggestFiles": [
       {
         "name": "Panels.tsx",
-        "lines": 4494
+        "lines": 4397
       },
       {
         "name": "mindmap/FlowMindMap.tsx",
-        "lines": 3327
+        "lines": 4038
       },
       {
         "name": "App.tsx",
-        "lines": 2980
+        "lines": 3349
       },
       {
         "name": "mindmap/flow/ops.ts",
-        "lines": 2034
+        "lines": 2344
       },
       {
         "name": "components/Toolbar.tsx",
-        "lines": 1524
+        "lines": 1550
       }
     ]
   },
@@ -132,53 +132,48 @@
       },
       {
         "file": "components/InspectorResizer.tsx",
-        "pct": 16.66
+        "pct": 15
       },
       {
-        "file": "mindmap/flow/ShapeLayer.tsx",
-        "pct": 21.33
+        "file": "components/CanvasBars.tsx",
+        "pct": 28.57
       },
       {
         "file": "components/start/useLibrary.ts",
-        "pct": 33.33
+        "pct": 38.46
       },
       {
         "file": "App.tsx",
-        "pct": 47.65
+        "pct": 50.95
       }
     ],
     "churnHotspots": [
       {
         "file": "mindmap/FlowMindMap.tsx",
-        "commits": 6
-      },
-      {
-        "file": "Kanban.tsx",
-        "commits": 4
-      },
-      {
-        "file": "mindmap/flow/ops.ts",
-        "commits": 4
-      },
-      {
-        "file": "icons.ts",
-        "commits": 3
+        "commits": 32
       },
       {
         "file": "App.tsx",
-        "commits": 3
+        "commits": 26
+      },
+      {
+        "file": "mindmap/flow/ops.ts",
+        "commits": 22
+      },
+      {
+        "file": "Panels.tsx",
+        "commits": 20
+      },
+      {
+        "file": "mindmap/flow/exportSvg.ts",
+        "commits": 20
       }
     ],
     "risky": [
       {
-        "file": "mindmap/FlowMindMap.tsx",
-        "pct": 66.53,
-        "commits": 6
-      },
-      {
         "file": "App.tsx",
-        "pct": 47.65,
-        "commits": 3
+        "pct": 50.95,
+        "commits": 26
       }
     ]
   },
@@ -189,23 +184,23 @@
     "anyCount": 7,
     "tsIgnore": 0,
     "tsExpectError": 0,
-    "biomeIgnore": 52,
+    "biomeIgnore": 68,
     "nonNull": 3
   },
   "bundle": {
-    "jsGzipKb": 550.3,
-    "cssGzipKb": 10.6,
-    "totalGzipKb": 560.9,
-    "entryGzipKb": 184.2,
-    "firstLoadGzipKb": 184.2,
+    "jsGzipKb": 582.6,
+    "cssGzipKb": 11.1,
+    "totalGzipKb": 593.7,
+    "entryGzipKb": 183.8,
+    "firstLoadGzipKb": 183.8,
     "budgetKb": 187,
     "withinBudget": true
   },
   "docs": {
-    "bookWords": 26925,
+    "bookWords": 26958,
     "chapters": 12,
-    "appLoc": 51440,
-    "docToCodeRatio": 0.52
+    "appLoc": 55927,
+    "docToCodeRatio": 0.48
   },
   "featureCoverage": {
     "total": 256,
@@ -326,8 +321,8 @@
   "git": {
     "born": "2026-06-11T20:30:20+02:00",
     "ageDays": 196,
-    "commits": 1301,
-    "commits7d": 6,
+    "commits": 1409,
+    "commits7d": 114,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
@@ -335,11 +330,11 @@
       },
       {
         "name": "github-actions[bot]",
-        "count": 584
+        "count": 585
       },
       {
         "name": "Claude",
-        "count": 79
+        "count": 184
       },
       {
         "name": "Marc-André Tremblay",
@@ -359,8 +354,8 @@
       }
     ],
     "churn30d": {
-      "added": 2997,
-      "removed": 1173
+      "added": 17600,
+      "removed": 5441
     },
     "changelogEntries": 473
   }

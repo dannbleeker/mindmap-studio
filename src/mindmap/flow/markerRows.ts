@@ -25,8 +25,7 @@ export function markerRows(
     const guess = isWordMarker(icon) ? estimateLabelWidth(icon, 13) : 14;
     const w = Math.min(room, drawn?.length === icons.length ? drawn[i] : guess);
     let row = rows.at(-1);
-    // The browser gives whole pixels, so a few of them mustn't start a row the canvas lacks.
-    if (!row || row.w + GAP + w > room + (drawn ? 4 : 0)) {
+    if (!row || row.w + GAP + w > room + 0.1) {
       row = { w: -GAP, items: [] };
       rows.push(row);
     }

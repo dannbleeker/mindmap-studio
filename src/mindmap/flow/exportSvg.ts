@@ -74,6 +74,8 @@ import type { FlowEdge, TopicNode } from "./types";
 export type NodeRect = Rect & {
   labelLines?: string[];
   tagWidths?: number[];
+  /** The lines of each tag: one too long for a narrow topic wraps within its chip. */
+  tagLines?: (string[] | undefined)[];
   chipWidths?: number[];
   markerWidths?: number[];
   /** The width that the rows of these have there. */
@@ -86,8 +88,9 @@ const PAD = 12;
 /** The height one line of a topic's task info takes. */
 const INFO_LINE = 15;
 const ROOT_PAD = 18;
-/** The height one row of tag chips takes. */
-const TAG_ROW = 19;
+/** The height of one line in a tag chip, and the gap between their rows. */
+const TAG_LINE = 15;
+const TAG_GAP = 4;
 const CHIP_ROW = 22;
 const LEGEND_INSET = 12;
 const LEGEND_ROW = 17;
@@ -140,6 +143,9 @@ function parseBorder(border: string | undefined): { width: number; color: string
   return color ? { width, color } : null;
 }
 
+const weightAttr = (weight?: string) =>
+  weight && weight !== "400" && weight !== "normal" ? ` font-weight="${esc(weight)}"` : "";
+
 /** A multi-line <text> centred vertically between top..bottom; left-aligned at x, or centred on x
  *  when `anchor` is "middle" (used for the root topic, whose label is horizontally centred). */
 function textBlock(
@@ -161,10 +167,8 @@ function textBlock(
   const lineHeight = Math.max(fontSize * 1.2, Math.min(fontSize * 1.35, room));
   const centre = (top + bottom) / 2 + fontSize * 0.34;
   const firstBaseline = centre - ((lines.length - 1) * lineHeight) / 2;
-  const w =
-    weight && weight !== "400" && weight !== "normal" ? ` font-weight="${esc(weight)}"` : "";
   const anchorAttr = anchor === "middle" ? ` text-anchor="middle"` : "";
-  const attrs = `x="${r2(x)}"${anchorAttr} font-family="${esc(fontFamily || "sans-serif")}" font-size="${fontSize}" fill="${esc(color)}"${w}${decoration ? ` text-decoration="${esc(decoration)}"` : ""}`;
+  const attrs = `x="${r2(x)}"${anchorAttr} font-family="${esc(fontFamily || "sans-serif")}" font-size="${fontSize}" fill="${esc(color)}"${weightAttr(weight)}${decoration ? ` text-decoration="${esc(decoration)}"` : ""}`;
   // A leading outline number is de-emphasised (matches the canvas span at opacity 0.55).
   const lead = dimPrefix ? `<tspan opacity="0.55">${esc(dimPrefix)} </tspan>` : "";
   if (lines.length === 1) {
@@ -804,6 +808,10 @@ export function buildFlowSvg(
 
     const hpad = underlineLeaf ? 8 : pad;
     const contentW = Math.max(16, r.w - 2 * hpad - ins.left - ins.right);
+    const weight = st?.fontWeight ?? (d.isRoot ? "700" : filledMain ? "600" : undefined);
+    const family = st?.fontFamily ?? d.fontFamily;
+    // The tags, dates and task info are in the topic's font there, as its title is.
+    const font = `font-family="${esc(family || "sans-serif")}"${weightAttr(weight)}`;
     // What the canvas puts side by side has to fit within the border too. A guessed width is on the wide
     // side, so there a row may reach into the padding rather than start one that the box has no room for.
     const rowW = r.rowWidth ?? contentW - (geom ? 0 : 2 * (border?.width ?? 0));
@@ -826,7 +834,7 @@ export function buildFlowSvg(
         } else {
           parts.push(
             overPicture(
-              `<text x="${r2(mx + w / 2)}" y="${r2(my + 12)}" font-family="sans-serif" font-size="13" text-anchor="middle" fill="${esc(textColor)}">${esc(w < rowW - 4 ? ic : fitLabel(ic, w, 13, estimateLabelWidth))}</text>`,
+              `<text x="${r2(mx + w / 2)}" y="${r2(my + 12)}" ${font} font-size="13" text-anchor="middle" fill="${esc(textColor)}">${esc(w < rowW - 4 ? ic : fitLabel(ic, w, 13, estimateLabelWidth))}</text>`,
             ),
           );
         }
@@ -850,18 +858,19 @@ export function buildFlowSvg(
     // the wrap width is the same and a leaf label doesn't break a line earlier in the export.
     // The tag chips wrap along the bottom edge, under everything else.
     const tagLeft = r.x + hpad + ins.left;
-    const tags: { tag: string; x: number; w: number; row: number }[] = [];
+    const tags: { lines: string[]; x: number; w: number; row: number }[] = [];
+    const tagRows: number[] = []; // the height of each
     let tagX = 0;
-    let tagRow = 0;
     const guessed = (d.tags ?? []).map((tag) => widthUnits(tag) * 5.5 + 12);
     const drawnTags = r.tagWidths?.length === guessed.length ? r.tagWidths : null;
     for (const [i, tag] of (d.tags ?? []).entries()) {
       const w = Math.min(contentW, (drawnTags ?? guessed)[i]);
-      if (tagX > 0 && !fits(tagX, w, !!drawnTags)) {
-        tagX = 0;
-        tagRow += 1;
-      }
-      tags.push({ tag, x: tagLeft + tagX, w, row: tagRow });
+      if (tagX > 0 && !fits(tagX, w, !!drawnTags)) tagX = 0;
+      if (tagX === 0) tagRows.push(0);
+      const lines = r.tagLines?.[i] ?? (w >= contentW - 1 ? wrapText(tag, w - 12, 11) : [tag]);
+      const row = tagRows.length - 1;
+      tagRows[row] = Math.max(tagRows[row], lines.length * TAG_LINE);
+      tags.push({ lines, x: tagLeft + tagX, w, row });
       tagX += w + 4;
     }
     // So do the task chips, on rows of their own above the tags.
@@ -882,7 +891,7 @@ export function buildFlowSvg(
         `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="16" rx="5" fill="${bg}"/>`,
         (bold ? (svg: string) => svg : overPicture)(
           // the priority is a button there, which has no shadow
-          `<text x="${r2(x + inset)}" y="${r2(y + 12)}" font-family="sans-serif" font-size="10.5"${bold} fill="${ink}">${esc(label)}</text>`,
+          `<text x="${r2(x + inset)}" y="${r2(y + 12)}" ${bold ? 'font-family="sans-serif"' : font} font-size="10.5"${bold} fill="${ink}">${esc(label)}</text>`,
         ),
       ]);
     if (d.priority) {
@@ -905,18 +914,21 @@ export function buildFlowSvg(
     }
     // From the bottom up, each with the canvas's gap above it: tags, task info, chips. Then the title.
     const floor = r.y + r.h - ins.bottom - padBottom;
-    const tagTop = floor - (tagRow + 1) * TAG_ROW + 4;
+    const tagTop = floor - tagRows.reduce((sum, h) => sum + h + TAG_GAP, -TAG_GAP);
     const infoLines = taskInfo ? (r.infoLines ?? wrapText(taskInfo, contentW, INFO_FONT)) : [];
     const infoTop = (tags.length ? tagTop - 4 : floor) - infoLines.length * INFO_LINE;
     const chipBottom = infoLines.length ? infoTop - 3 : infoTop;
     const chipTop = chipBottom - chipRows * CHIP_ROW + 6;
     const bottom = chipRows ? chipTop - 4 : chipBottom;
-    for (const { tag, x, w, row } of tags) {
-      const y = tagTop + row * TAG_ROW;
+    for (const { lines, x, w, row } of tags) {
+      const y = tagTop + tagRows.slice(0, row).reduce((sum, h) => sum + h + TAG_GAP, 0);
+      const [at, anchor] = lines.length > 1 ? [x + w / 2, ' text-anchor="middle"'] : [x + 6, ""];
       parts.push(
-        `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="15" rx="6" fill="rgba(0,0,0,0.06)"/>`,
-        overPicture(
-          `<text x="${r2(x + 6)}" y="${r2(y + 11)}" font-family="sans-serif" font-size="11" fill="${esc(textColor)}">${esc(tag)}</text>`,
+        `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${tagRows[row]}" rx="6" fill="rgba(0,0,0,0.06)"/>`,
+        ...lines.map((line, i) =>
+          overPicture(
+            `<text x="${r2(at)}" y="${r2(y + 11 + i * TAG_LINE)}"${anchor} ${font} font-size="11" fill="${esc(textColor)}">${esc(line)}</text>`,
+          ),
         ),
       );
     }
@@ -964,8 +976,8 @@ export function buildFlowSvg(
             bottom,
             fontSize,
             textColor,
-            st?.fontWeight ?? (d.isRoot ? "700" : filledMain ? "600" : undefined),
-            st?.fontFamily ?? d.fontFamily,
+            weight,
+            family,
             "middle",
             numberPrefix,
             st?.textDecoration,
@@ -981,7 +993,7 @@ export function buildFlowSvg(
       const y = infoTop + 11 + i * INFO_LINE;
       parts.push(
         overPicture(
-          `<text x="${r2(r.x + r.w / 2)}" y="${r2(y)}" text-anchor="middle" font-family="sans-serif" font-size="${INFO_FONT}" fill="${esc(textColor)}" opacity="0.65">${esc(line)}</text>`,
+          `<text x="${r2(r.x + r.w / 2)}" y="${r2(y)}" text-anchor="middle" ${font} font-size="${INFO_FONT}" fill="${esc(textColor)}" opacity="0.65">${esc(line)}</text>`,
         ),
       );
     }

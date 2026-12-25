@@ -87,6 +87,7 @@ import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
 import {
   EXPORT_INFO_ATTR,
+  EXPORT_TAG_ATTR,
   EXPORT_TOPIC_ATTR,
   chipWidths,
   labelLines,
@@ -3019,7 +3020,10 @@ function FlowInner({
         const range = document.createRange();
         const inside = new Map<
           string,
-          Pick<NodeRect, "tagWidths" | "chipWidths" | "markerWidths" | "rowWidth" | "infoLines">
+          Pick<
+            NodeRect,
+            "tagWidths" | "tagLines" | "chipWidths" | "markerWidths" | "rowWidth" | "infoLines"
+          >
         >();
         const drawn = relay
           ? []
@@ -3032,6 +3036,9 @@ function FlowInner({
           if (id)
             inside.set(id, {
               tagWidths: tagWidths(node),
+              tagLines: Array.from(node.querySelectorAll(`[${EXPORT_TAG_ATTR}]`), (tag) =>
+                labelLines(tag, range),
+              ),
               chipWidths: chipWidths(node),
               markerWidths: markerWidths(node),
               rowWidth: rowWidth(node),

@@ -14,6 +14,7 @@ import {
   insertText,
   rangeWithin,
   splitItem,
+  tidyChecklist,
   toggleInline,
   toggleList,
 } from "../src/richTextCommands";
@@ -720,6 +721,26 @@ it("recolours a word that had a colour of its own", () => {
   applyColor(root, "blue");
   expect(root.querySelectorAll("span")).toHaveLength(1);
   expect(root.querySelector("span")?.textContent).toBe("one two");
+});
+
+describe("typing in a checklist", () => {
+  const typed = (html: string) => {
+    const el = document.createElement("div");
+    el.innerHTML = html;
+    el.addEventListener("input", tidyChecklist);
+    el.dispatchEvent(new Event("input"));
+    return el.innerHTML;
+  };
+  const box = '<input type="checkbox">';
+
+  it("keeps one box, in front", () => {
+    expect(typed(`<ul><li>${box} Milk${box}<span> Eggs</span></li></ul>`)).toBe(
+      `<ul><li>${box} Milk<span> Eggs</span></li></ul>`,
+    );
+    expect(typed(`<ul><li>un${box} paid</li></ul>`)).toBe(`<ul><li>${box} unpaid</li></ul>`);
+    const fine = `<ul><li>${box} Milk<ul><li>${box} Oat</li></ul></li><li>Plain</li></ul>`;
+    expect(typed(fine)).toBe(fine);
+  });
 });
 
 describe("Enter in a checklist", () => {

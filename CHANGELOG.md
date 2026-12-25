@@ -448,6 +448,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Adding a tag in the inspector no longer gives a topic the same tag twice in different case.
 - A branch pasted into a map in Free layout stays together when only some of its topics had been placed before.
 - The hint about linking goes away when the link is made or cancelled.
+- In a fishbone, lines no longer run through topic names when the line style is elbow, curved or straight.
+- Joining two checklist items in a note leaves one checkbox, and text typed before the box goes after it.
+- A map inserted or pasted from a map in Free layout finds free space when Free layout is turned on later.
+- Opening a Markdown file says that text outside headings and lists is left out.
+- The linking hint goes away when the link is made with the mouse, and the drop zone on Start uses the app's font.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

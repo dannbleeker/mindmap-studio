@@ -396,6 +396,23 @@ const BOX = ':scope > input[type="checkbox"]';
 
 export const isTask = (li: HTMLElement) => !!li.querySelector(BOX);
 
+/** Typing can bring a second checkbox into an item (two joined into one), or text before its box. For the
+ *  editor's `input`. */
+export function tidyChecklist(e: Event): void {
+  const root = e.currentTarget as HTMLElement;
+  for (const li of root.querySelectorAll("li")) {
+    const [box, ...more] = [...li.querySelectorAll('input[type="checkbox"]')].filter(
+      (b) => b.closest("li") === li,
+    );
+    for (const b of more) b.remove();
+    if (!box || li.firstChild === box) continue;
+    const after = box.nextSibling;
+    // The space between the box and the words goes along with it.
+    if (after?.nodeType === 3 && /^\s/.test((after as Text).data)) (after as Text).deleteData(0, 1);
+    li.prepend(box, " ");
+  }
+}
+
 /** An item of the same kind as `li`, still to be ticked off. */
 function itemLike(li: HTMLElement): HTMLElement {
   const next = document.createElement("li");

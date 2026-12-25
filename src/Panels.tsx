@@ -67,6 +67,7 @@ import {
   itemAtCaret,
   rangeWithin,
   splitItem,
+  tidyChecklist,
   toggleInline,
   toggleList,
 } from "./richTextCommands";
@@ -2679,8 +2680,10 @@ export function NotesPanel({
     const html = renderNote(value);
     if (sameNode && el.innerHTML === html) return;
     el.innerHTML = html;
+    // The same ones again are ignored. Tidied before the history takes note of it.
+    el.addEventListener("input", tidyChecklist);
     startHistory(el);
-    el.addEventListener("beforeinput", continueList); // the same one again is ignored
+    el.addEventListener("beforeinput", continueList);
   }, [value, selected?.id]);
 
   const serialize = () => {

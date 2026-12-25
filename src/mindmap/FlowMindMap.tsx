@@ -3104,6 +3104,10 @@ function FlowInner({
       setSavedViews: (views) => apply({ doc: setSavedViews(docRef.current, views) }),
       setConnectorStyle: (style) => apply(setConnectorStyle(docRef.current, style)),
       setBranchGrowth: (growth) => apply(setBranchGrowth(docRef.current, growth)),
+      setDesign: ({ accentColor, connectorStyle, branchGrowth }) => {
+        const lined = setConnectorStyle(docRef.current, connectorStyle).doc;
+        return apply(setAccentColor(setBranchGrowth(lined, branchGrowth).doc, accentColor));
+      },
       setNumberStyle: (style) => apply(setNumberStyle(docRef.current, style)),
       setFontFamily: (family) => apply(setFontFamily(docRef.current, family)),
       setFontScale: (scale) => apply(setFontScale(docRef.current, scale)),
@@ -3187,7 +3191,10 @@ function FlowInner({
         const nodes = parsed.length ? parsed : [{ id: "q", topic: t, children: [] }];
         // Apply without a selectId so the parent stays selected — rapid entry adds siblings.
         const res = addSubtree(docRef.current, parentId, nodes);
-        return apply({ doc: res.doc });
+        if (!apply({ doc: res.doc })) return false;
+        const added = findAnyNode(docRef.current, parentId)?.children.at(-1);
+        if (added) tellIfHidden(added.id);
+        return true;
       },
       addChildToSelected: () => withSelected((id) => apply(addChild(docRef.current, id), true)),
       // Start drawing a relationship FROM the selected topic (the ⌘K / command path for the keyboard
@@ -3225,6 +3232,7 @@ function FlowInner({
         apply(setBackdropColor(docRef.current, color), false, false, "backdropColor"),
     }),
     [
+      tellIfHidden,
       fireSelect,
       applyPlaced,
       deleteSelectedLink,
@@ -4130,9 +4138,20 @@ function FlowInner({
                     // topic), folded into one undo step.
                     const parent = drilledRoot();
                     const at = screenToFlowPosition({ x: paneMenu.x, y: paneMenu.y });
-                    apply(
-                      placePasted(pasteBranches(docRef.current, parent, clips), parent, clips, at),
-                    );
+                    if (
+                      !apply(
+                        placePasted(
+                          pasteBranches(docRef.current, parent, clips),
+                          parent,
+                          clips,
+                          at,
+                        ),
+                      )
+                    )
+                      return;
+                    const now = docRef.current;
+                    const added = parent ? findAnyNode(now, parent)?.children : now.floatingTopics;
+                    if (added?.length) tellIfHidden(added[added.length - 1].id);
                   }}
                 />
               ) : null}

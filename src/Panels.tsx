@@ -16,6 +16,7 @@ import { type AgendaItem, agendaBuckets, agendaIsEmpty } from "./agenda";
 import { CategoryPicker } from "./components/CategoryPicker";
 import { InspectorResizer } from "./components/InspectorResizer";
 import { editorPrompt } from "./components/editorDialogs";
+import { keepFocus } from "./design/keepFocus";
 import {
   Button,
   FileButton,
@@ -760,6 +761,7 @@ export function StyleBar({
             color: "",
             fontWeight: "",
             fontFamily: "",
+            fontSize: "",
             textDecoration: "",
             fillImage: "",
             maxWidth: "",
@@ -2085,7 +2087,12 @@ export function InfoPanel({
     );
   };
   const aside = (
-    <aside className="mm-inspector" aria-label={t("panel.topicInfo")} style={{ width }}>
+    <aside
+      className="mm-inspector"
+      aria-label={t("panel.topicInfo")}
+      style={{ width }}
+      onKeyDownCapture={keepFocus}
+    >
       <InspectorResizer width={width} onResize={onResize} />
       <div className="mm-inspector-head">
         <div
@@ -2995,6 +3002,7 @@ export function NoteEditorPanel({
 /** Enter in a checklist item of a note, where the browser would make the next one a plain bullet, and
  *  Shift+Enter in any item: a note has no lines inside those. */
 function continueList(e: InputEvent) {
+  if (e.inputType === "formatUnderline") e.preventDefault(); // markdown has none, so it wouldn't last
   const el = e.currentTarget as HTMLElement;
   const li = itemAtCaret(el);
   if (!li || !(e.inputType === "insertParagraph" ? isTask(li) : e.inputType === "insertLineBreak"))

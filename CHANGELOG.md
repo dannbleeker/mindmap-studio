@@ -370,6 +370,14 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The History panel no longer says that saving a version keeps it for good.
 - Maps with very many boundaries or summaries open faster, and typing in a very long note is quicker.
 - "Grow the map" on the start screen stays on one line.
+- Taking bold, italic or another format off one word leaves it on the rest of the run, and the word selected.
+- After Enter in a panel's field, or on a chip's ✕, the focus stays in the panel. Backspace deleted the topic.
+- Word files from Word for the web, whose main part has another name, can be imported.
+- Attached files in an XMind map no longer come in as links that lead nowhere.
+- Choosing a design is one undo step, and a locked map takes none of it.
+- Quick add and Paste branch say so when the filter hides what they added.
+- An export keeps a topic's link and note icons in its box, and the outline number of a picture without text.
+- Ctrl+U in a note no longer shows an underline that isn't kept. **Reset** takes off an imported font size too.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

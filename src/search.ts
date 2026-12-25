@@ -22,6 +22,8 @@ const searchableParts = (node: MapNode): string[] => [
   ...(node.task?.resources ?? []),
 ];
 
+const NOTE_PART = 1; // where the note is in those
+
 /** All of them joined into one lowercased haystack. */
 export const searchableText = (node: MapNode): string =>
   searchableParts(node).join(" ").toLowerCase();
@@ -184,11 +186,14 @@ function plainHits(
 
 function patternHits(doc: MindMapDoc, pattern: RegExp | null): NodeHit[] {
   const hits: NodeHit[] = [];
+  if (!pattern) return hits;
   const walk = (n: MapNode, ancestors: string[]) => {
-    for (const part of pattern ? searchableParts(n) : []) {
-      const found = part.match(pattern ?? "");
+    for (const [i, part] of searchableParts(n).entries()) {
+      pattern.lastIndex = 0;
+      const found = pattern.exec(part);
       if (!found) continue;
-      hits.push(hitOf(n, ancestors, found[0].toLowerCase()));
+      const snippet = i === NOTE_PART ? around(part, found.index, found[0].length) : undefined;
+      hits.push({ nodeId: n.id, topic: n.topic, path: ancestors, snippet });
       break;
     }
     for (const c of n.children) walk(c, [...ancestors, n.topic]);
@@ -248,8 +253,13 @@ function noteSnippet(stored: string | undefined, q: string): string | undefined 
   const note = picturesToCaptions(stored);
   const i = note.toLowerCase().indexOf(q);
   if (i < 0) return undefined;
+  return around(note, i, q.length);
+}
+
+/** What is in `note` from `i` on, `length` long, with a little of the text on either side. */
+function around(note: string, i: number, length: number): string {
   const start = Math.max(0, i - 30);
-  const end = Math.min(note.length, i + q.length + 30);
+  const end = Math.min(note.length, i + length + 30);
   return `${start > 0 ? "…" : ""}${note.slice(start, end).trim()}${end < note.length ? "…" : ""}`;
 }
 

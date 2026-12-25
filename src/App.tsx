@@ -1886,10 +1886,8 @@ export function App() {
   const applyDesign = (id: string) => {
     const design = designById(id);
     if (!design) return;
+    if (!mapRef.current?.setDesign(design)) return; // a locked map takes none of it
     setThemeId(design.themeId); // canvas theme (React state)
-    mapRef.current?.setConnectorStyle(design.connectorStyle); // map-wide connector (undoable)
-    mapRef.current?.setBranchGrowth(design.branchGrowth); // map-wide branch weight (undoable)
-    mapRef.current?.setAccentColor(design.accentColor); // relationship + boundary accent (undoable)
     showHint(t("hint.designApplied", { name: design.name }));
   };
 

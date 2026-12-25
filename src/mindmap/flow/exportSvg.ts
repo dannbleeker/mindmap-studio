@@ -897,9 +897,14 @@ export function buildFlowSvg(
     // "has a note / link" cue it used to drop.
     const ind = `${d.hyperlink ? " 🔗" : ""}${d.note?.trim() ? " 📝" : ""}`;
     if (ind) {
-      if (text.length > 0) text[text.length - 1] += ind;
-      else text.push(ind.trim());
+      // As on the canvas, on a line of their own where the last one is full.
+      const last = text.length > 0 ? text[text.length - 1] : null;
+      const room = (text.length + 1) * fontSize * 1.2 <= bottom - chipRow - textTop;
+      if (last === null || (room && estimateTextWidth(last + ind, fontSize) > contentW))
+        text.push(ind.trim());
+      else text[text.length - 1] += ind;
     }
+    if (numberPrefix && text.length === 0) text.push("");
     if (text.length > 0) {
       parts.push(
         textBlock(

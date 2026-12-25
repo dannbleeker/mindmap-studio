@@ -321,3 +321,15 @@ describe("findDocHits with the box's switches on", () => {
     );
   });
 });
+
+it("shows the note around the match itself when case counts", () => {
+  const note = `the alpha version came long before anybody had thought of it, and then ${"x".repeat(40)} Alpha`;
+  const doc: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "T",
+    root: { id: "r", topic: "alpha plan", note, children: [] },
+  };
+  const [hit] = findDocHits(doc, "Alpha", undefined, { matchCase: true });
+  expect(hit.snippet).toMatch(/^….*Alpha$/);
+});

@@ -1554,3 +1554,35 @@ describe("what a branch line and a summary take", () => {
     expect(svg.indexOf(">Sum</text>")).toBeGreaterThan(svg.lastIndexOf(">c</"));
   });
 });
+
+describe("flow exportSvg: what stands with a topic's text", () => {
+  const svgOf = (node: Partial<MapNode>, w: number, h: number) =>
+    buildFlowSvg(
+      {
+        schemaVersion: 1,
+        id: "d",
+        title: "R",
+        root: { id: "r", topic: "R", children: [{ id: "a", topic: "", children: [], ...node }] },
+      },
+      new Map([
+        ["r", { x: 0, y: 0, w: 80, h: 30 }],
+        ["a", { x: 120, y: 0, w, h }],
+      ]),
+      palette,
+      cssVar,
+      true,
+    );
+
+  it("puts the link and note icons on their own line where the last one is full", () => {
+    const topic = "Write the press release about our new flagship";
+    const out = svgOf({ topic, hyperlink: "https://example.com", note: "n" }, 180, 90);
+    expect(out).toMatch(/>\s*🔗 📝\s*</);
+    const wide = svgOf({ topic: "Short", hyperlink: "https://example.com" }, 180, 90);
+    expect(wide).toContain("Short 🔗");
+  });
+
+  it("keeps the outline number of a picture without text", () => {
+    const image = { url: "data:image/png;base64,AAAA", width: 60, height: 40 };
+    expect(svgOf({ image }, 100, 90)).toMatch(/>1\s*</);
+  });
+});

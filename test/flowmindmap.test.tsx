@@ -1219,6 +1219,21 @@ describe("FlowMindMap canvas", () => {
     expect(last().meta?.background).toBeUndefined();
   });
 
+  it("sets a whole design in one undo step", () => {
+    const { ref, onChange } = mount();
+    const last = () => onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    const design = {
+      connectorStyle: "elbow",
+      branchGrowth: "bold",
+      accentColor: "#7c83ff",
+    } as const;
+    run(() => expect(ref.current?.setDesign(design)).toBe(true));
+    expect(last().meta).toMatchObject(design);
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    expect(last().meta?.connectorStyle).toBeUndefined();
+    expect(last().meta?.accentColor).toBeUndefined();
+  });
+
   it("toggles the minimap, follows in-map / map links, and edits a relationship edge", () => {
     const doc: MindMapDoc = {
       schemaVersion: 1,

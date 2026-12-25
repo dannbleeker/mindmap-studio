@@ -88,7 +88,7 @@ export function boundaryPath(
  *  Shared by the live node's geometric-shape stroke (TopicNode) + the SVG exporter's parseBorder, so
  *  the same border colour resolves identically on canvas and in export. */
 export function matchBorderColor(border: string | undefined): string | null {
-  return border?.match(/#[0-9a-f]{3,8}|rgba?\([^)]+\)/i)?.[0] ?? null;
+  return border?.match(/#[0-9a-f]{3,8}|rgba?\([^()]+\)/i)?.[0] ?? null;
 }
 
 /** The width in a CSS border shorthand; 2 when it names none. */

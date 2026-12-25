@@ -192,6 +192,17 @@ const sharedSheet1Xml = [
 describe("fromXlsx — shared-strings fixture", () => {
   const getDoc = () => fromXlsx(makeXlsx(sharedSheet1Xml, sharedStringsXml));
 
+  it("is quick about a crafted number", () => {
+    const start = performance.now();
+    fromXlsx(
+      makeXlsx(
+        `<worksheet><sheetData><row r="1"><c r="A1"><v>${"1".repeat(200_000)}</v></c></row></sheetData></worksheet>`,
+        sharedStringsXml,
+      ),
+    );
+    expect(performance.now() - start).toBeLessThan(1500); // took 15 s
+  });
+
   it("decodes the root topic from shared strings", () => {
     expect(getDoc().root.topic).toBe("Alpha");
     expect(getDoc().title).toBe("Alpha");

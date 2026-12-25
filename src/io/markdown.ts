@@ -61,7 +61,7 @@ function underlinedLevel(lines: string[], i: number): number {
 const goesOn = (line = "") =>
   line.trim() !== "" && !/^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|```|~~~|[>|])/.test(line);
 
-/** Takes comments out of `lines`, from the line it is called with on. One that begins a line may run over
+/** Takes comments out of `lines`, from the line it is called with on. One that begins a line or a list item may run over
  *  any number of lines, another only to the end of its paragraph. A comment that is not closed, or that stands
  *  in inline code or behind a backslash, is text. Each line is searched once, however many begin there. */
 function commentDropper(lines: string[]): (i: number) => void {
@@ -75,14 +75,14 @@ function commentDropper(lines: string[]): (i: number) => void {
     let lastHere = text.lastIndexOf("-->");
     let at = 0;
     let ticks = 0;
-    let first = true; // nothing but comments so far
+    let first = true; // nothing but comments so far, or the mark of a list item
     for (;;) {
       const start = text.indexOf("<!--", at);
       const before = start < 0 ? text.slice(at) : text.slice(at, start);
       kept.push(before);
       if (start < 0) break;
       ticks += before.match(/`+/g)?.length ?? 0;
-      first &&= !before.trim();
+      first &&= /^\s*(?:(?:[-*+]|\d+[.)])\s+)?$/.test(before);
       let close = -1;
       let end = row;
       if (ticks % 2 === 0 && !before.endsWith("\\")) {

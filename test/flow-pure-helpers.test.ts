@@ -10,6 +10,9 @@ import type { MapNode } from "../src/model/types";
 describe("matchBorderColor", () => {
   it("extracts the colour token from a CSS border shorthand", () => {
     expect(matchBorderColor("2px solid #e23")).toBe("#e23");
+    const start = performance.now();
+    expect(matchBorderColor("rgb(".repeat(100_000))).toBeNull(); // a crafted map: took minutes
+    expect(performance.now() - start).toBeLessThan(1000);
     expect(matchBorderColor("1px dashed #1b8a5e")).toBe("#1b8a5e");
     expect(matchBorderColor("2px solid #11223344")).toBe("#11223344"); // 8-digit hex
     expect(matchBorderColor("3px solid rgba(0,0,0,0.5)")).toBe("rgba(0,0,0,0.5)");

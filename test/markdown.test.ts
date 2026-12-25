@@ -152,6 +152,10 @@ describe("fromMarkdown comments", () => {
       "b",
     ]);
     expect(topics("# T\n## S <!-- fold -->")).toEqual(["S"]);
+    expect(topics("# T\n- a\n- <!-- hidden\n  - child -->\n- b").filter(Boolean)).toEqual([
+      "a",
+      "b",
+    ]);
   });
 
   it("keeps one that is not closed, or stands in code", () => {

@@ -167,8 +167,11 @@ function paraIndent(p: Xml): number {
 }
 
 /** The level of a list item (0 = outermost), or -1 for a paragraph outside any list. */
-function listLevel(p: Xml): number {
+function listLevel(p: Xml, style: string): number {
   const numPr = p?.["w:pPr"]?.["w:numPr"];
+  // "List Bullet 2" and the like: the style has the numbering, and its name the level.
+  const styled = /^List(?: Bullet| Number| Continue)? ([2-5])$/i.exec(style);
+  if (!numPr && styled) return Number(styled[1]) - 1;
   if (!numPr || numPr["w:numId"]?.["@_w:val"] === "0") return -1; // numId 0 takes numbering off
   return Number(numPr["w:ilvl"]?.["@_w:val"]) || 0;
 }
@@ -255,7 +258,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     const sd = styleDepth(style);
     if (sd >= 0) bodyDepth = sd + 1;
     else if (rows.length > 0) bodyDepth ||= 1;
-    const list = listLevel(p);
+    const list = listLevel(p, style);
     const level = list >= 0 ? list : Math.round(indent / TWIPS_PER_LEVEL);
     const depth = sd >= 0 ? sd : bodyDepth + level;
     rows.push({ text, depth, indent, italic: isAllItalic(p), heading: sd >= 0 });
@@ -270,6 +273,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     node: MapNode;
     depth: number;
     indent: number; // raw twip indent of the node paragraph
+    heading: boolean;
   }
 
   // Chapters side by side, without a title above them, get one: the first isn't the others' parent.
@@ -283,7 +287,9 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     topic: rootRow.text.replace(/^•\s*/, ""),
     children: [],
   };
-  const stack: StackEntry[] = [{ node: root, depth: rootRow.depth, indent: rootRow.indent }];
+  const stack: StackEntry[] = [
+    { node: root, depth: rootRow.depth, indent: rootRow.indent, heading: true },
+  ];
 
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
@@ -298,10 +304,10 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
       continue;
     }
 
-    // Pop the stack until we find a node with strictly smaller depth.
-    while (stack.length > 1 && stack[stack.length - 1].depth >= row.depth) {
-      stack.pop();
-    }
+    // Pop the stack until we find a node with strictly smaller depth. A heading never goes under plain
+    // text, whatever level it skips.
+    const isAbove = (e: StackEntry) => e.depth < row.depth && (e.heading || !row.heading);
+    while (stack.length > 1 && !isAbove(stack[stack.length - 1])) stack.pop();
 
     const parent = stack[stack.length - 1];
     const newNode: MapNode = {
@@ -310,7 +316,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
       children: [],
     };
     parent.node.children.push(newNode);
-    stack.push({ node: newNode, depth: row.depth, indent: row.indent });
+    stack.push({ node: newNode, depth: row.depth, indent: row.indent, heading: row.heading });
   }
 
   return {

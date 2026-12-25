@@ -17,8 +17,10 @@ function cell(s: string): string {
 }
 
 /** A cell as it is written: one that starts with a quote is quoted, or a spreadsheet would read that quote
- *  as the start of a quoted cell. */
+ *  as the start of a quoted cell. One it would run as a formula gets the `'` that makes it text: a map
+ *  can come from someone else. */
 function tsvCell(s: string): string {
+  if (/^[=@]|^[+-].*[(!|]/.test(s)) return `'${s}`;
   return s.startsWith('"') ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

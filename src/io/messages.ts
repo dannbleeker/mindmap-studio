@@ -68,6 +68,8 @@ export const IO_EN = {
   "io.err.xmindNoSheet": "XMind content.xml: no <sheet> found",
   "io.err.xmindSheetNoTopic": "XMind content.xml: sheet has no root <topic>",
   "io.err.xmindNoRootTopic": "XMind file has no root topic",
+  "io.err.xmindBadJson":
+    "Can't read this .xmind file: it is damaged or has a password. Remove the password in XMind first.",
   "io.err.xmindUnsupported": "Unsupported .xmind: no content.json or content.xml found",
 
   "io.err.itmzNoMapdata": "Not a valid .itmz file (no mapdata.xml)",
@@ -93,7 +95,7 @@ export const IO_EN = {
   "io.warn.mmapTooManyFiles":
     "Some pictures or attachments were left out: together they are too large.",
   "io.warn.mmapImageSkipped": "An embedded image was skipped (unsupported format or missing data).",
-  "io.warn.xmindSheets": {
+  "io.warn.moreSheets": {
     one: "Only the first sheet was imported: the file has {n} more.",
     other: "Only the first sheet was imported: the file has {n} more.",
   },

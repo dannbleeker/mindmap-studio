@@ -309,4 +309,21 @@ describe("fromDocx – chapters without a title", () => {
     expect(root.children.map((c) => c.topic)).toEqual(["By Ann", "Intro"]);
     expect(root.children[1].children.map((c) => c.topic)).toEqual(["text"]);
   });
+
+  it("puts a heading that skips a level under a heading, not under text", () => {
+    const root = outline(
+      ["Title", "Report"],
+      ["", "By Jane"],
+      ["Heading2", "Background"],
+      ["", "why"],
+      ["Heading4", "Detail"],
+    );
+    expect(root.children.map((c) => c.topic)).toEqual(["By Jane", "Background"]);
+    expect(root.children[1].children.map((c) => c.topic)).toEqual(["why", "Detail"]);
+  });
+
+  it("nests Word's numbered list styles", () => {
+    const root = outline(["Title", "T"], ["List Bullet", "one"], ["List Bullet 2", "one a"]);
+    expect(root.children[0].children.map((c) => c.topic)).toEqual(["one a"]);
+  });
 });

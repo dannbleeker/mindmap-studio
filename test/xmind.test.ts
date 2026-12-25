@@ -285,6 +285,11 @@ describe("xmind: links between topics", () => {
   });
 });
 
+it("says what can be wrong with a file it can't read", () => {
+  const locked = zipSync({ "content.json": strToU8("\u0001\u0002") });
+  expect(() => fromXmind(locked)).toThrow(/password/);
+});
+
 describe("a workbook with several sheets", () => {
   it("says how many were left out", () => {
     const sheet = (title: string) => ({ title, rootTopic: { title } });

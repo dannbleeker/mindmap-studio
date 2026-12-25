@@ -363,6 +363,22 @@ describe("fromXlsx – files from other writers", () => {
     expect(fromXlsx(bytes).root.topic).toBe("a");
   });
 
+  it("says when other sheets have content too", () => {
+    const sheet = (cell: string) =>
+      `<worksheet><sheetData><row r="1"><c r="A1">${cell}</c></row></sheetData></worksheet>`;
+    const files = unzipSync(makeXlsx(sheet("<v>1</v>")));
+    const warningsWith = (cell: string) => {
+      const warnings: string[] = [];
+      const second = { "xl/worksheets/sheet2.xml": strToU8(sheet(cell)) };
+      fromXlsx(zipSync({ ...files, ...second }), warnings);
+      return warnings;
+    };
+    expect(warningsWith("<v>2</v>")).toEqual([
+      "Only the first sheet was imported: the file has 1 more.",
+    ]);
+    expect(warningsWith("")).toEqual([]); // an empty one is no loss
+  });
+
   it("reads a number as Excel shows it", () => {
     const row = (n: number, v: string) => `<row r="${n}"><c r="B${n}"><v>${v}</v></c></row>`;
     const values = [

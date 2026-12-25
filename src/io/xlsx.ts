@@ -318,13 +318,21 @@ function buildTree(rows: ParsedRow[]): MapNode {
  *
  * Reads xl/worksheets/sheet1.xml (and xl/sharedStrings.xml if present) from the
  * OOXML ZIP. Each data row maps depth (column index of first non-empty cell) →
- * nesting level; a stack-based outline builder reconstructs the tree.
+ * nesting level; a stack-based outline builder reconstructs the tree. `warnings` gets a note when other
+ * sheets have content too.
  */
-export function fromXlsx(bytes: Uint8Array): MindMapDoc {
+export function fromXlsx(bytes: Uint8Array, warnings: string[] = []): MindMapDoc {
   const files = unzipOrThrow(bytes, ".xlsx");
 
   const sheetEntry = files["xl/worksheets/sheet1.xml"];
   if (!sheetEntry) throw new Error(t("io.err.xlsxNoSheet"));
+  // Only sheets with something in them: older Excel starts every workbook with two empty ones.
+  const n = Object.keys(files).filter(
+    (name) =>
+      /^xl\/worksheets\/sheet(?!1\.)\d+\.xml$/.test(name) &&
+      /<(\w+:)?(v|is)[ >]/.test(strFromU8(files[name])),
+  ).length;
+  if (n > 0) warnings.push(t("io.warn.moreSheets", { n }));
 
   // Parse shared strings if present (real Excel files use them; our exporter does not)
   const ssEntry = files["xl/sharedStrings.xml"];

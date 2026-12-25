@@ -32,7 +32,8 @@ function splitRows(text: string, delim: string): string[][] {
     quoted.lastIndex = plain.lastIndex = i;
     const q = quoted.exec(text);
     const cell = q ?? (plain.exec(text) as RegExpExecArray); // `plain` also matches an empty cell
-    row.push((q ? q[1].replace(/""/g, '"') : cell[0]).trim());
+    const value = (q ? q[1].replace(/""/g, '"') : cell[0]).trim();
+    row.push(value.replace(/^'(?=[=@+-])/, "")); // tableExport's mark for "text, not a formula"
     i += cell[0].length;
     if (text[i] !== delim) {
       if (!isBlank(row)) rows.push(row);

@@ -55,8 +55,8 @@ describe("markdown io", () => {
   });
 
   it("nests by indentation and tolerates tabs and *", () => {
-    const doc = fromMarkdown("# Root\n* a\n\ta1\n* b");
-    // "\ta1" is not a bullet line — ignored; a and b are top-level.
+    const doc = fromMarkdown("# Root\n* a\n\t* a1\n* b");
+    expect(doc.root.children[0].children.map((c) => c.topic)).toEqual(["a1"]);
     expect(doc.root.children.map((c) => c.topic)).toEqual(["a", "b"]);
   });
 
@@ -212,4 +212,20 @@ describe("a topic of dashes or stars alone", () => {
       expect(shape(back)).toEqual(shape(root));
     },
   );
+});
+
+describe("a bullet broken over several lines", () => {
+  const topics = (md: string) => fromMarkdown(md).root.children.map((c) => c.topic);
+
+  it("is one topic", () => {
+    expect(topics("- first line that\n  goes on\n  here\n- second")).toEqual([
+      "first line that goes on here",
+      "second",
+    ]);
+  });
+
+  it("ends at a blank line, a rule, a heading, a table or a fence", () => {
+    for (const rest of ["\ntext", "---\ntext", "## H\ntext", "| a | b |", "```\nx\n```\ntext"])
+      expect(topics(`# T\n- a\n${rest}`)[0]).toBe("a");
+  });
 });

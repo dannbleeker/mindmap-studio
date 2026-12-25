@@ -69,6 +69,7 @@ export function fromMarkdown(md: string): MindMapDoc {
   // dividing by a fixed step, because files use 2, 3 or 4 spaces (or tabs) per level.
   let bullets: { node: MapNode; indent: number }[] = [];
   let fence: string | null = null; // the open code fence's marker
+  let open: MapNode | null = null; // the bullet on the line above, whose text may go on
 
   const lines = splitLines(md);
   for (const [i, raw] of lines.entries()) {
@@ -91,6 +92,8 @@ export function fromMarkdown(md: string): MindMapDoc {
       }
       if (!closed) fence = null;
     }
+    const above: MapNode | null = open;
+    open = null;
     if (fence || !raw.trim()) continue;
 
     const heading = raw.match(/^(#{1,6})\s+(.*)$/);
@@ -124,7 +127,15 @@ export function fromMarkdown(md: string): MindMapDoc {
     }
 
     const bullet = raw.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/);
-    if (!bullet || isRule(raw)) continue;
+    if (isRule(raw)) continue;
+    if (!bullet) {
+      // A long bullet broken over several lines, not a table, quote, tag or picture under it.
+      if (above && !/^\s*([|>=<]|!\[)/.test(raw)) {
+        above.topic = `${above.topic} ${raw.trim()}`.trim();
+        open = above;
+      }
+      continue;
+    }
 
     const indent = indentOf(raw);
     const node: MapNode = {
@@ -135,6 +146,7 @@ export function fromMarkdown(md: string): MindMapDoc {
     while (bullets.length > 0 && bullets[bullets.length - 1].indent >= indent) bullets.pop();
     (bullets[bullets.length - 1]?.node ?? section).children.push(node);
     bullets.push({ node, indent });
+    open = node;
   }
 
   return {

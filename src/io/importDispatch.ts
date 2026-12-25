@@ -136,10 +136,9 @@ async function parseByName(
   }
   if (name.endsWith(".xlsx")) {
     const { fromXlsx } = await import("./xlsx");
-    return {
-      doc: fromXlsx(new Uint8Array(await file.arrayBuffer())),
-      warnings: [await lossyNote("xlsx")],
-    };
+    const warnings: string[] = [];
+    const doc = fromXlsx(new Uint8Array(await file.arrayBuffer()), warnings);
+    return { doc, warnings: [...warnings, await lossyNote("xlsx")] };
   }
   if (name.endsWith(".itmz")) {
     const { fromIthoughts } = await import("./ithoughts");

@@ -435,7 +435,7 @@ function fromXmindXml(xmlBytes: Uint8Array, only: (sheets: Json[]) => Json): Min
 /** The first sheet of an XMind file. `warnings` gets a note when there are more. */
 export function fromXmind(bytes: Uint8Array, warnings: string[] = []): MindMapDoc {
   const only = (sheets: Json[]): Json => {
-    if (sheets.length > 1) warnings.push(t("io.warn.xmindSheets", { n: sheets.length - 1 }));
+    if (sheets.length > 1) warnings.push(t("io.warn.moreSheets", { n: sheets.length - 1 }));
     return sheets[0];
   };
   xmId = 0;
@@ -444,7 +444,12 @@ export function fromXmind(bytes: Uint8Array, warnings: string[] = []): MindMapDo
   // Modern XMind (2020+): content.json takes priority.
   const content = files["content.json"];
   if (content) {
-    const sheets = JSON.parse(strFromU8(content));
+    let sheets: Json;
+    try {
+      sheets = JSON.parse(strFromU8(content));
+    } catch {
+      throw new Error(t("io.err.xmindBadJson"));
+    }
     const sheet = only(asList(sheets));
     const rootTopic = sheet?.rootTopic;
     if (!rootTopic) throw new Error(t("io.err.xmindNoRootTopic"));

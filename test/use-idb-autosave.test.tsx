@@ -8,6 +8,7 @@ import type { MindMapDoc } from "../src/model/types";
 
 vi.mock("../src/store/mapStore", () => ({
   saveMap: vi.fn(async () => {}),
+  saveMapLeaving: vi.fn(async () => {}),
   setLastOpened: vi.fn(async () => {}),
 }));
 
@@ -127,12 +128,12 @@ describe("useIdbAutosave — scheduleSave + lifecycle", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await act(async () => {}); // let the flushed promise settle
-    expect(mocked.saveMap).toHaveBeenCalledTimes(1); // flushed immediately, not after 500ms
+    expect(mocked.saveMapLeaving).toHaveBeenCalledTimes(1); // flushed immediately, not after 500ms
     // the debounce was cancelled, so advancing time does NOT fire a second save
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
     });
-    expect(mocked.saveMap).toHaveBeenCalledTimes(1);
+    expect(mocked.saveMap).not.toHaveBeenCalled();
   });
 
   it("does nothing on hide when no save is pending", async () => {
@@ -145,7 +146,7 @@ describe("useIdbAutosave — scheduleSave + lifecycle", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await act(async () => {});
-    expect(mocked.saveMap).not.toHaveBeenCalled();
+    expect(mocked.saveMapLeaving).not.toHaveBeenCalled();
   });
 });
 
@@ -195,7 +196,7 @@ describe("useIdbAutosave — leaving the page", () => {
     await act(async () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    expect(mocked.saveMap).toHaveBeenCalledWith(typed);
+    expect(mocked.saveMapLeaving).toHaveBeenCalledWith(typed);
     vi.restoreAllMocks();
   });
 });

@@ -109,6 +109,15 @@ export async function saveMap(doc: MindMapDoc, updatedAt?: number): Promise<void
   await tx.done;
 }
 
+/** saveMap for an edited map as the page goes away. A reload doesn't wait for a read to answer, nor for a
+ *  transaction to commit by itself, so this is one write, committed at once. */
+export async function saveMapLeaving(doc: MindMapDoc): Promise<void> {
+  const tx = (await db()).transaction("maps", "readwrite");
+  const put = tx.store.put({ ...doc, meta: { ...doc.meta, updatedAt: Date.now() } }, doc.id);
+  tx.commit();
+  await Promise.all([put, tx.done]);
+}
+
 export async function loadMap(id: string): Promise<MindMapDoc | null> {
   const m = (await (await db()).get("maps", id)) ?? null;
   // Salvage a corrupt/partial stored map to a projectable shape — otherwise a bad `children` array

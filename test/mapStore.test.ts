@@ -29,6 +29,7 @@ import {
   saveFileState,
   saveMap,
   saveMapHandle,
+  saveMapLeaving,
   saveVersion,
   setLastOpened,
   setMapPinned,
@@ -66,6 +67,8 @@ describe("mapStore — cold boot", () => {
 
 describe("mapStore", () => {
   it("saves and loads a map by id", async () => {
+    await saveMapLeaving(docOf("m1", "Leaving"));
+    expect((await loadMap("m1"))?.meta?.updatedAt).toBeGreaterThan(0);
     await saveMap(docOf("m1", "First"));
     const back = await loadMap("m1");
     expect(back?.title).toBe("First");

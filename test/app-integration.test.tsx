@@ -427,7 +427,7 @@ describe("App (integration)", () => {
     await user.type(quick, "Closing edit{Enter}");
     // Don't wait out the debounce: hide the tab now and assert the save fired immediately, proving the
     // edit isn't lost in the 500ms window on close.
-    const saveSpy = vi.spyOn(mapStore, "saveMap");
+    const saveSpy = vi.spyOn(mapStore, "saveMapLeaving");
     act(() => {
       Object.defineProperty(document, "visibilityState", {
         configurable: true,

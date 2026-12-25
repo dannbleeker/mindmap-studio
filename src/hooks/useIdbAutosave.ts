@@ -1,6 +1,6 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { MindMapDoc } from "../model/types";
-import { saveMap, setLastOpened } from "../store/mapStore";
+import { saveMap, saveMapLeaving, setLastOpened } from "../store/mapStore";
 
 /** The live autosave status, surfaced in the toolbar badge so "Saved locally" can't lie: `saving`
  *  while a debounced/in-flight write is pending, `saved` once it lands, `error` if the write throws
@@ -49,11 +49,11 @@ export function useIdbAutosave({
   const persist = useCallback(
     // `snapshot` is true only on edit-driven saves — opening/switching a map shouldn't create a
     // version, or pure reloads would spam the history.
-    async (d: MindMapDoc, snapshot = false) => {
+    async (d: MindMapDoc, snapshot = false, save = saveMap) => {
       setSaveState("saving");
       if (!snapshot) edited.current = false;
       try {
-        await saveMap(d);
+        await save(d);
         savedDoc.current = d;
         if (d === liveDocRef.current) edited.current = false;
         // A save flushed while leaving a map can land after the next one opened: don't let it win.
@@ -100,6 +100,14 @@ export function useIdbAutosave({
     void persist(liveDocRef.current, true);
   }, [persist, liveDocRef]);
 
+  /** The same as the page goes away, also for a save that has begun: it may not get to its end. */
+  const saveLeaving = useCallback(() => {
+    if (!edited.current) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    void persist(liveDocRef.current, true, saveMapLeaving);
+  }, [persist, liveDocRef]);
+
   /** Save the live doc now, waiting for it. Rejects when that fails. An unchanged map is left alone: another
    *  tab may have saved a newer copy of it. */
   const saveLiveDoc = useCallback(async () => {
@@ -137,11 +145,11 @@ export function useIdbAutosave({
     const onHidden = () => {
       if (document.visibilityState !== "hidden") return;
       flushEditsRef.current?.();
-      flushPendingSave();
+      saveLeaving();
     };
     document.addEventListener("visibilitychange", onHidden);
     return () => document.removeEventListener("visibilitychange", onHidden);
-  }, [flushPendingSave]);
+  }, [saveLeaving]);
 
   return {
     persist,

@@ -93,9 +93,10 @@ function closesFence(line: string, fence: string): boolean {
 }
 
 /** The level of the heading that line `i` is by the line of `=` or `-` under it. Only a line that stands
- *  alone counts: under a paragraph, `---` is mostly meant as a rule. */
-function underlinedLevel(lines: string[], i: number): number {
-  if (lines[i - 1]?.trim() || /^(\s{4}|\s*([-*+>|]|\d+[.)]\s))/.test(lines[i])) return 0;
+ *  alone, or right `below` another heading, counts: under a paragraph, `---` is mostly meant as a rule. */
+function underlinedLevel(lines: string[], i: number, below: boolean): number {
+  if ((!below && lines[i - 1]?.trim()) || /^(\s{4}|\s*([-*+>|]|=+\s*$|\d+[.)]\s))/.test(lines[i]))
+    return 0;
   const under = /^ {0,3}(=+|--+)\s*$/.exec(lines[i + 1] ?? "")?.[1];
   return under ? (under[0] === "=" ? 1 : 2) : 0;
 }
@@ -178,6 +179,7 @@ export function fromMarkdown(md: string): MindMapDoc {
   const lines = splitLines(md);
   const fences = readFences(lines);
   let fenceEnd: number | undefined;
+  let headed = -2; // the last line of the latest heading
   const counts = listCounter();
   const dropComments = commentDropper(lines);
   for (const i of lines.keys()) {
@@ -199,9 +201,10 @@ export function fromMarkdown(md: string): MindMapDoc {
     open = null;
     if (fence || !raw.trim()) continue;
 
-    const heading = raw.match(/^(#{1,6})\s+(.*)$/);
-    const level = heading ? heading[1].length : underlinedLevel(lines, i);
+    const heading = raw.match(/^ {0,3}(#{1,6})\s+(.*)$/);
+    const level = heading ? heading[1].length : underlinedLevel(lines, i, headed === i - 1);
     if (level) {
+      headed = heading ? i : i + 1;
       const text = heading
         ? heading[2]
             .trim()

@@ -129,6 +129,16 @@ describe("markdown io", () => {
 });
 
 describe("fromMarkdown headings of the other kind", () => {
+  it("reads headings behind up to three spaces, and ones right under another heading", () => {
+    const flat = (n: MapNode): string =>
+      n.topic + (n.children.length ? `(${n.children.map(flat).join(",")})` : "");
+    const read = (md: string) => flat(fromMarkdown(md).root);
+    expect(read(" # Title\n\n  ## Sec\n - a\n   - b\n")).toBe("Title(Sec(a(b)))");
+    expect(read("# T\n## A\n- x\n   ## B\n- y\n")).toBe("T(A(x),B(y))");
+    expect(read("# T\nA\n---\nB\n---\n- x\n")).toBe("T(A,B(x))");
+    expect(read("# T\n---\n---\n- x\n")).toBe("T(x)");
+  });
+
   it("reads an underlined heading and drops closing marks", () => {
     const { root } = fromMarkdown("Title\n=====\n\nSec\n---\n- a\n\n## H ##\n- C#\n");
     expect(root.topic).toBe("Title");

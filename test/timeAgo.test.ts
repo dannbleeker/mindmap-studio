@@ -23,6 +23,8 @@ describe("timeAgo", () => {
     // The old code emitted "1 min ago" from a template; Intl picks the singular per locale.
     expect(ago(60_000)).toBe("1 min. ago");
     expect(ago(86_400_000)).toBe("1 day ago");
+    const evening = new Date(2026, 11, 25, 21).getTime();
+    expect(timeAgo(new Date(2026, 11, 24, 8, 30).getTime(), evening)).toBe("1 day ago");
   });
 
   it("falls back to a date past a week", () => {

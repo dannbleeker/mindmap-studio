@@ -24,7 +24,9 @@ export function timeAgo(ts: number, now: number = Date.now()): string {
   if (min < 60) return rel.format(-min, "minute");
   const hr = Math.round(min / 60);
   if (hr < 24) return rel.format(-hr, "hour");
-  const day = Math.round(hr / 24);
+  // By the calendar, as "Yesterday" in Recent is.
+  const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+  const day = Math.max(1, Math.round((midnight(now) - midnight(ts)) / 86_400_000));
   if (day < 7) return rel.format(-day, "day");
   // Past a week the absolute date is more useful — and formatted for the APP's locale rather than
   // whatever the browser defaults to, which is what the bare toLocaleDateString() used to do.

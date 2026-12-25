@@ -88,6 +88,7 @@ export function StartScreen({
       openCommandPalette: () => setCmdk(true),
       requestRename: (id, title) => setPending({ kind: "rename", id, title }),
       requestDelete: (id, title) => setPending({ kind: "delete", id, title }),
+      requestMove: (id, title) => setPending({ kind: "move", id, title }),
       onCheckForUpdates,
       showNewHere,
     }),

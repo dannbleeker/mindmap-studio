@@ -2,9 +2,10 @@ import { t } from "../../i18n/registry";
 import "./messages";
 import { useRef, useState } from "react";
 import { typeScale } from "../../design/tokens";
-import { softDeleteMap } from "../../store/mapStore";
+import { createFolder, moveMapToFolder, softDeleteMap } from "../../store/mapStore";
 import { Dialog } from "../Dialog";
 import { renameMapTitle } from "./mapActions";
+import { useFolders } from "./useLibrary";
 
 // The themed rename + delete-confirm dialogs for a library map — replacing the jarring native
 // window.prompt / window.confirm (which ignore the app theme and, in some PWAs, return null silently).
@@ -15,9 +16,10 @@ import { renameMapTitle } from "./mapActions";
 export type PendingMapAction =
   | { kind: "rename"; id: string; title: string }
   | { kind: "delete"; id: string; title: string }
+  | { kind: "move"; id: string; title: string }
   | null;
 
-const SURFACE = {
+export const SURFACE = {
   background: "var(--st-card)",
   color: "var(--st-ink)",
   boxShadow: "var(--st-shadow, 0 20px 60px rgba(0, 0, 0, 0.3))",
@@ -53,6 +55,14 @@ export function MapDialogs({
   const confirmDelete = async () => {
     if (pending?.kind === "delete") {
       await softDeleteMap(pending.id); // to the Trash (recoverable), not destroyed
+      onDone();
+    }
+    onClose();
+  };
+
+  const confirmMove = async (folderId: string | null) => {
+    if (pending?.kind === "move") {
+      await moveMapToFolder(pending.id, folderId);
       onDone();
     }
     onClose();
@@ -128,6 +138,56 @@ export function MapDialogs({
           </div>
         </Dialog>
       ) : null}
+
+      {pending?.kind === "move" ? (
+        <MoveDialog title={pending.title} onClose={onClose} onMove={confirmMove} />
+      ) : null}
     </>
+  );
+}
+
+function MoveDialog({
+  title,
+  onClose,
+  onMove,
+}: {
+  title: string;
+  onClose: () => void;
+  onMove: (folderId: string | null) => void;
+}) {
+  const folders = useFolders(0); // read anew each time it opens
+  const wide = { justifyContent: "flex-start", width: "100%" } as const;
+  const heading = t("start.moveNamedTo", { name: title || t("common.untitled") });
+  return (
+    <Dialog open onClose={onClose} ariaLabel={heading} style={SURFACE}>
+      <h3 style={{ ...typeScale.title, margin: "0 0 12px" }}>{heading}</h3>
+      <div style={{ display: "grid", gap: 6 }}>
+        <button type="button" className="st-btn" style={wide} onClick={() => onMove(null)}>
+          {t("start.topLevelNoFolder")}
+        </button>
+        {folders.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className="st-btn"
+            style={wide}
+            onClick={() => onMove(f.id)}
+          >
+            📁 {f.name}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="st-btn"
+          style={{ ...wide, opacity: 0.85 }}
+          onClick={async () => {
+            const f = await createFolder(`Folder ${folders.length + 1}`);
+            if (f) onMove(f.id);
+          }}
+        >
+          {t("start.newFolderMoveHere")}
+        </button>
+      </div>
+    </Dialog>
   );
 }

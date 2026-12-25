@@ -300,12 +300,15 @@ export function MapPanel({
    *  stats then read "N / M topics match" instead of silently showing the whole-map total. */
   filteredCount?: number;
 }) {
-  const counts = tally(doc.root, { total: 0, withProgress: 0, done: 0 });
+  const counts: Counts = { total: 0, withProgress: 0, done: 0 };
+  for (const tree of [doc.root, ...(doc.floatingTopics ?? [])]) tally(tree, counts);
   const branches = doc.root.children.length;
   const pct = counts.withProgress > 0 ? Math.round((counts.done / counts.withProgress) * 100) : 0;
-  const commitTitle = (value: string) => {
-    const v = value.trim();
-    if (v && v !== doc.title) onRenameMap(v);
+  const commitTitle = (input: HTMLInputElement) => {
+    const v = input.value.trim();
+    if (!v)
+      input.value = doc.title; // a map keeps a title
+    else if (v !== doc.title) onRenameMap(v);
   };
   return (
     <aside
@@ -330,7 +333,7 @@ export function MapPanel({
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             }}
-            onBlur={(e) => commitTitle(e.target.value)}
+            onBlur={(e) => commitTitle(e.target)}
             aria-label={t("panel.mapTitle")}
             placeholder={t("panel.untitledMap")}
             style={{

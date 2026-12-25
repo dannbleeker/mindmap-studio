@@ -22,6 +22,7 @@ export const THEME_EN = {
   "theme.saveTheme": "Save theme",
   "theme.downloadJson": "Download .json",
   "theme.importJson": "Import .json",
+  "theme.notATheme": "That file isn't a theme.",
   "theme.branchColourN": "Branch colour {n}",
 } as const satisfies Catalogue;
 

@@ -1,14 +1,15 @@
 import { t } from "../../../i18n/registry";
 import "../messages";
 import { useRef, useState } from "react";
-import { Button, Input } from "../../../design/primitives";
+import { typeScale } from "../../../design/tokens";
 // `/i18n/registry`, not the barrel: this file is in the lazy Start chunk, and the barrel
 // side-effect-imports the EAGER core catalogue, which would drag every chrome string in with it.
 import { compareText } from "../../../i18n/registry";
-import { createFolder, deleteFolder, moveMapToFolder, renameFolder } from "../../../store/mapStore";
+import { createFolder, deleteFolder, renameFolder } from "../../../store/mapStore";
 import { timeAgo } from "../../../ui";
 import { Dialog } from "../../Dialog";
 import { MapCard, type MapEntry } from "../MapCard";
+import { SURFACE } from "../MapDialogs";
 import { handleMapAction } from "../mapActions";
 import type { StartContext } from "../types";
 import { useFolders, useLibrary } from "../useLibrary";
@@ -28,10 +29,9 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
   const [sort, setSort] = useState<Sort>("edited");
   const [list, setList] = useState(false);
   const [q, setQ] = useState("");
-  // A themed name prompt for New / Rename folder, and the map being moved (its folder picker).
+  // A themed name prompt for New / Rename folder.
   const nameInputRef = useRef<HTMLInputElement>(null);
   const [namePrompt, setNamePrompt] = useState<{ id?: string; value: string } | null>(null);
-  const [moveEntry, setMoveEntry] = useState<MapEntry | null>(null);
 
   const folderIds = new Set(folders.map((f) => f.id));
   const openFolder = folderId ? folders.find((f) => f.id === folderId) : null;
@@ -52,11 +52,6 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
     : sorted;
   const countIn = (fid: string) => entries.filter((e) => e.folderId === fid).length;
 
-  const onAction = (action: string, entry: MapEntry) => {
-    if (action === "move") setMoveEntry(entry);
-    else handleMapAction(action, entry, ctx);
-  };
-
   const submitName = async () => {
     const name = namePrompt?.value ?? "";
     if (!name.trim()) return;
@@ -70,12 +65,6 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
     if (!openFolder) return;
     await deleteFolder(openFolder.id);
     setFolderId(null);
-    ctx.onLibraryChange();
-  };
-
-  const doMove = async (target: string | null) => {
-    if (moveEntry) await moveMapToFolder(moveEntry.id, target);
-    setMoveEntry(null);
     ctx.onLibraryChange();
   };
 
@@ -209,7 +198,11 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
       ) : (
         <div className="st-grid">
           {shown.map((e) => (
-            <MapCard key={e.id} entry={e} onAction={onAction} />
+            <MapCard
+              key={e.id}
+              entry={e}
+              onAction={(action, map) => handleMapAction(action, map, ctx)}
+            />
           ))}
         </div>
       )}
@@ -219,65 +212,36 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
         open={namePrompt != null}
         onClose={() => setNamePrompt(null)}
         onOpen={() => nameInputRef.current?.focus()}
-        title={namePrompt?.id ? t("start.renameFolder") : t("start.newFolder")}
-        style={{ width: "min(92vw, 320px)", padding: 20 }}
+        ariaLabel={namePrompt?.id ? t("start.renameFolder") : t("start.newFolder")}
+        style={SURFACE}
       >
+        <h3 style={{ ...typeScale.title, margin: "0 0 12px" }}>
+          {namePrompt?.id ? t("start.renameFolder") : t("start.newFolder")}
+        </h3>
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void submitName();
           }}
         >
-          <Input
+          <input
+            className="st-input"
             ref={nameInputRef}
             value={namePrompt?.value ?? ""}
             onChange={(e) => setNamePrompt((p) => (p ? { ...p, value: e.target.value } : p))}
             placeholder={t("start.folderName")}
             aria-label={t("start.folderName")}
-            style={{ width: "100%", marginBottom: 12 }}
+            style={{ marginBottom: 12 }}
           />
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-            <Button type="button" onClick={() => setNamePrompt(null)}>
+            <button type="button" className="st-btn" onClick={() => setNamePrompt(null)}>
               {t("common.cancel")}
-            </Button>
-            <Button type="submit">{namePrompt?.id ? t("common.rename") : t("start.create")}</Button>
+            </button>
+            <button type="submit" className="st-btn st-btn-primary">
+              {namePrompt?.id ? t("common.rename") : t("start.create")}
+            </button>
           </div>
         </form>
-      </Dialog>
-
-      {/* Move a map to a folder. */}
-      <Dialog
-        open={moveEntry != null}
-        onClose={() => setMoveEntry(null)}
-        title={t("start.moveNamedTo", { name: moveEntry?.title || t("common.untitled") })}
-        style={{ width: "min(92vw, 320px)", padding: 20 }}
-      >
-        <div style={{ display: "grid", gap: 6 }}>
-          <Button
-            onClick={() => void doMove(null)}
-            style={{ justifyContent: "flex-start", width: "100%" }}
-          >
-            {t("start.topLevelNoFolder")}
-          </Button>
-          {folders.map((f) => (
-            <Button
-              key={f.id}
-              onClick={() => void doMove(f.id)}
-              style={{ justifyContent: "flex-start", width: "100%" }}
-            >
-              📁 {f.name}
-            </Button>
-          ))}
-          <Button
-            onClick={async () => {
-              const f = await createFolder(`Folder ${folders.length + 1}`);
-              if (f) await doMove(f.id);
-            }}
-            style={{ justifyContent: "flex-start", width: "100%", opacity: 0.85 }}
-          >
-            {t("start.newFolderMoveHere")}
-          </Button>
-        </div>
       </Dialog>
     </div>
   );

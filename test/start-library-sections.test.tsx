@@ -4,12 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppTips } from "../src/components/start/AppTips";
 import { MapCard, type MapEntry } from "../src/components/start/MapCard";
+import { MapDialogs } from "../src/components/start/MapDialogs";
 import { About } from "../src/components/start/sections/About";
 import { AllMaps } from "../src/components/start/sections/AllMaps";
 import { Recent } from "../src/components/start/sections/Recent";
 import { Templates } from "../src/components/start/sections/Templates";
 import type { StartContext } from "../src/components/start/types";
 import { type Locale, registerMessages, setLocale } from "../src/i18n";
+import { moveMapToFolder } from "../src/store/mapStore";
 
 // Library-backed Start sections (All maps / Recent) + the leaf cards (MapCard / Templates) and the
 // static About blurb. AllMaps/Recent read the library through useLibrary (IndexedDB); we mock that
@@ -28,6 +30,7 @@ vi.mock("../src/store/mapStore", () => ({
   deleteFolder: vi.fn(async () => {}),
   moveMapToFolder: vi.fn(async () => {}),
   renameFolder: vi.fn(async () => {}),
+  softDeleteMap: vi.fn(async () => {}),
 }));
 
 const mkCtx = (over: Partial<StartContext> = {}): StartContext => ({
@@ -263,17 +266,12 @@ describe("AllMaps section", () => {
     expect(screen.getByText(/in your library/)).toBeTruthy();
   });
 
-  it("opens the New-folder prompt and the Move-to-folder picker (C2)", async () => {
+  it("opens the New-folder prompt (C2)", async () => {
     libFolders = [{ id: "wk", name: "Work", createdAt: 1 }];
     libEntries = [{ id: "b", title: "Loose", nodeCount: 1 }];
     render(<AllMaps ctx={mkCtx()} />);
     await u.click(screen.getByRole("button", { name: /New folder/ }));
     expect(screen.getByLabelText("Folder name")).toBeTruthy();
-    await u.keyboard("{Escape}");
-    await u.click(screen.getByRole("button", { name: "Map actions" }));
-    await u.click(screen.getByRole("menuitem", { name: /Move to folder/ }));
-    expect(screen.getByText(/Move .* to…/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Top level/ })).toBeTruthy();
   });
 });
 
@@ -333,5 +331,24 @@ describe("Recent section", () => {
     expect(screen.getByText("Fresh")).toBeTruthy();
     expect(screen.getByText("MidWeek")).toBeTruthy();
     expect(screen.getByText("Unsaved")).toBeTruthy();
+  });
+});
+
+describe("MapDialogs: move", () => {
+  it("moves the map to the chosen folder, from wherever the card is", async () => {
+    libFolders = [{ id: "wk", name: "Work", createdAt: 1 }];
+    const onDone = vi.fn();
+    render(
+      <MapDialogs
+        pending={{ kind: "move", id: "m", title: "Loose" }}
+        onClose={() => {}}
+        onDone={onDone}
+      />,
+    );
+    expect(screen.getByText("Move “Loose” to…")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Top level/ })).toBeTruthy();
+    await u.click(screen.getByRole("button", { name: /Work/ }));
+    expect(moveMapToFolder).toHaveBeenCalledWith("m", "wk");
+    expect(onDone).toHaveBeenCalled();
   });
 });

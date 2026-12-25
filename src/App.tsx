@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   AgendaPanel,
   FilterPanel,
@@ -28,7 +29,6 @@ import {
   WalkBar,
 } from "./Panels";
 import { Breadcrumb, type Crumb } from "./components/Breadcrumb";
-import { CommandPalette, clearRecents } from "./components/CommandPalette";
 import { Dialog } from "./components/Dialog";
 import { DocumentTabs } from "./components/DocumentTabs";
 import { EditorIcon } from "./components/EditorIcons";
@@ -1251,6 +1251,11 @@ export function App() {
 
   // Open a doc from the start screen in the editor (optionally applying its layout), and switch view.
   function openFromStart(next: MindMapDoc, nextLayout?: string) {
+    if (next.meta?.trashedAt) {
+      showHint(t("hint.mapInTrash")); // put there from another tab
+      void refreshMaps();
+      return;
+    }
     load(next);
     if (nextLayout) changeLayout(nextLayout as LayoutKind);
     setView("editor");
@@ -1623,6 +1628,15 @@ export function App() {
     }
   }, []);
 
+  // Fetched right after start-up and kept, not `lazy`: that would open it a moment later than Ctrl/⌘+K,
+  // and what is typed in that moment would land in the selected topic.
+  const [palette, setPalette] = useState<typeof import("./components/CommandPalette") | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: opening it is a second try, should the first have failed.
+  useEffect(() => {
+    if (palette) return;
+    import("./components/CommandPalette").then(setPalette).catch(() => {});
+  }, [palette, cmdkOpen]);
+
   // The native-<dialog> modal mechanic (showModal()/close() + Escape-to-close) now lives in
   // <Dialog>; the three dialogs below pass `open`/`onClose`, with their on-open side effects
   // (focus the first field, lazy-load the searchable library) supplied via `onOpen`.
@@ -1941,6 +1955,11 @@ export function App() {
       canUndo,
       canRedo,
       undo: () => {
+        // Text still being typed in a panel is what is undone, so it is saved first, as leaving the field
+        // does. (The canvas sees to its own editor.) Drawn in between, so that the field shows the undone text.
+        const field = document.activeElement;
+        if (field instanceof HTMLElement && !field.closest(".react-flow"))
+          flushSync(() => field.blur());
         mapRef.current?.undo();
         showHint("Undone");
       },
@@ -3089,10 +3108,7 @@ export function App() {
           infoAutoOpen={panels.infoAutoOpen}
           setInfoAutoOpen={(on) => panels.setInfoAutoOpen(on)}
           onReShowGettingStarted={reShowFirstRun}
-          onClearRecents={() => {
-            clearRecents();
-            showHint(t("hint.commandHistoryCleared"));
-          }}
+          onClearRecents={() => showHint(t("hint.commandHistoryCleared"))}
           onClearBranchClipboard={() => {
             clearBranch();
             showHint(t("hint.branchClipboardCleared"));
@@ -3234,8 +3250,8 @@ export function App() {
       </Dialog>
 
       {/* In-editor ⌘K command palette — every toolbar action as a searchable command. */}
-      {cmdkOpen && (
-        <CommandPalette
+      {cmdkOpen && palette && (
+        <palette.CommandPalette
           commands={buildEditorCommands(toolbarProps)}
           onClose={() => setCmdkOpen(false)}
           placeholder={t("palette.placeholder")}

@@ -59,6 +59,7 @@ export function ThemeDesignerDialog({
   const [themes, setThemes] = useState<CustomTheme[]>(() => getCustomThemes());
   const [draft, setDraft] = useState<CustomTheme>(() => newCustomTheme(t("theme.myTheme")));
   const fileRef = useRef<HTMLInputElement>(null);
+  const [notATheme, setNotATheme] = useState(false);
 
   const set = (patch: Partial<CustomTheme>) => setDraft((d) => ({ ...d, ...patch }));
   const setPalette = (i: number, color: string) =>
@@ -91,6 +92,7 @@ export function ThemeDesignerDialog({
       `${draft.name || "theme"}.json`,
     );
   const importJson = async (file: File) => {
+    setNotATheme(true); // until it turns out to be one
     if (file.size > 1024 * 1024) return; // a theme is a few hundred bytes: refuse anything big
     try {
       const parsed = JSON.parse(await file.text());
@@ -98,9 +100,11 @@ export function ThemeDesignerDialog({
       const blank = newCustomTheme("Imported");
       // Give the imported theme a fresh id so it doesn't clobber an existing one.
       const theme = parseCustomTheme({ ...blank, ...parsed, id: blank.id });
-      if (theme) setDraft(theme);
+      if (!theme) return;
+      setDraft(theme);
+      setNotATheme(false);
     } catch {
-      // ignore a non-theme file
+      // not JSON
     }
   };
 
@@ -296,6 +300,11 @@ export function ThemeDesignerDialog({
           style={{ display: "none" }}
         />
       </div>
+      {notATheme ? (
+        <p role="alert" style={{ margin: "8px 0 0", fontSize: 13, color: "var(--ed-danger)" }}>
+          {t("theme.notATheme")}
+        </p>
+      ) : null}
     </Dialog>
   );
 }

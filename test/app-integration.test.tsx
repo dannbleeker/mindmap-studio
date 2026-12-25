@@ -163,6 +163,31 @@ describe("App (integration)", () => {
     expect(container.querySelector(".mm-editor")).toBeTruthy();
   });
 
+  it("Undo from the toolbar takes back what is being typed in a panel, not the edit before it", async () => {
+    localStorage.setItem("mindmap-panels", JSON.stringify({ infoOpen: true, infoAutoOpen: false }));
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    localStorage.removeItem("mindmap-panels");
+    // Nothing selected, or the panel is about that topic. (fireEvent: see the inspector test below.)
+    act(() => {
+      fireEvent.click(container.querySelector(".react-flow__pane") as Element);
+    });
+    await flush();
+    const title = () => screen.getByLabelText("Map title") as HTMLInputElement;
+    const before = title().value;
+    await user.clear(title());
+    await user.type(title(), "First{Enter}");
+    await waitFor(() => expect(title().value).toBe("First"));
+    await user.clear(title());
+    await user.type(title(), "Second");
+    await user.click(screen.getAllByRole("button", { name: /Undo/ })[0]);
+    await waitFor(() => expect(title().value).toBe("First"));
+    await user.click(screen.getAllByRole("button", { name: /Undo/ })[0]);
+    await waitFor(() => expect(title().value).toBe(before));
+  });
+
   it("drives the View, Canvas and Export menus without crashing", async () => {
     const user = userEvent.setup();
     const { container } = render(<App />);

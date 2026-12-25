@@ -311,3 +311,21 @@ describe("MapPanel", () => {
     expect(onSetBackdropColor).toHaveBeenCalledWith("");
   });
 });
+
+describe("MapPanel: floating topics and the title", () => {
+  it("counts floating topics", () => {
+    setup(
+      { ...planDoc, floatingTopics: [{ id: "f", topic: "F", children: [] }] },
+      { filteredCount: 6 },
+    );
+    expect(screen.getByText(/6\/6/)).toBeTruthy();
+  });
+
+  it("puts the title back when it is cleared", () => {
+    setup();
+    const title = screen.getByLabelText("Map title") as HTMLInputElement;
+    fireEvent.change(title, { target: { value: " " } });
+    fireEvent.blur(title);
+    expect(title.value).toBe("Plan");
+  });
+});

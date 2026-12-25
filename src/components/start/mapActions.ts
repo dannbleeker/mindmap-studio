@@ -20,7 +20,7 @@ export async function handleMapAction(
   ctx: StartContext,
 ): Promise<void> {
   const doc = await loadMap(entry.id);
-  if (!doc) return;
+  if (!doc) return ctx.onLibraryChange(); // deleted in another tab: the list is out of date
   switch (action) {
     case "open":
       ctx.onOpen(doc);
@@ -42,6 +42,9 @@ export async function handleMapAction(
       ctx.onLibraryChange();
       return;
     }
+    case "move":
+      ctx.requestMove?.(entry.id, doc.title);
+      return;
     case "export":
       download(doc);
       return;

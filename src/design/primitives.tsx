@@ -318,7 +318,7 @@ export function Tabs({
 // is also supported for leaf controls (file inputs, embedded selects) that close imperatively.
 
 const FOCUSABLE_IN_MENU =
-  'button:not([disabled]), a[href], select:not([disabled]), input:not([disabled]), [tabindex="0"]';
+  'button:not([disabled]), a[href], select:not([disabled]), input:not([disabled]):not([type="file"]), [tabindex="0"]';
 
 /** The roving-focus targets inside a menu popup, in DOM order (every focusable, incl. embedded
  *  selects). Shared by Menu + ContextMenu so their keyboard nav is identical. */

@@ -55,6 +55,7 @@ export function CommandPalette({ ctx, onClose }: { ctx: StartContext; onClose: (
         loadMap(m.id)
           .then((d) => {
             if (d) ctx.onOpen(d);
+            else ctx.onLibraryChange();
           })
           .catch(() => {});
       },

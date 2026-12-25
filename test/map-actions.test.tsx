@@ -40,10 +40,10 @@ afterEach(() => {
 });
 
 describe("handleMapAction", () => {
-  it("returns early (no callbacks) when the map id is unknown", async () => {
+  it("only refreshes the list when the map is gone", async () => {
     await handleMapAction("open", entryOf("missing", "Gone"), ctx);
     expect(ctx.onOpen).not.toHaveBeenCalled();
-    expect(ctx.onLibraryChange).not.toHaveBeenCalled();
+    expect(ctx.onLibraryChange).toHaveBeenCalledOnce();
   });
 
   it("open hands the loaded doc to onOpen", async () => {

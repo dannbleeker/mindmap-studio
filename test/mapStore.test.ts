@@ -75,6 +75,12 @@ describe("mapStore", () => {
     expect(back?.root.children.map((c) => c.topic)).toEqual(["child"]);
   });
 
+  it("doesn't let a save that was overtaken write over the newer one", async () => {
+    const old = saveMap(docOf("m1o", "Old"));
+    await Promise.all([old, saveMapLeaving(docOf("m1o", "New"))]);
+    expect((await loadMap("m1o"))?.title).toBe("New");
+  });
+
   it("keeps the last-edited time when nothing changed, and a restored map's own", async () => {
     await saveMap(docOf("m1c", "Same"), 1000);
     const back = (await loadMap("m1c")) as MindMapDoc;

@@ -893,7 +893,9 @@ export function App() {
     maybeSnapshot,
     flushEdits: () => {
       // A topic's title and other fields are stored when they lose the focus, which a closing page doesn't tell.
-      if (typing()) (document.activeElement as HTMLElement).blur();
+      // Only telling them, as the browser does when it leaves a window: the focus stays for when the user is back.
+      if (typing())
+        document.activeElement?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
       flushNoteRef.current();
     },
   });

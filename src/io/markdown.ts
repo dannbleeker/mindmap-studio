@@ -126,7 +126,7 @@ export function fromMarkdown(md: string): MindMapDoc {
       continue;
     }
 
-    const bullet = raw.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/);
+    const bullet = raw.match(/^\s*(?:[-*+]|\d+[.)])(?:\s+(.*))?$/);
     if (isRule(raw)) continue;
     if (!bullet) {
       // A long bullet broken over several lines, not a table, quote, tag or picture under it.
@@ -140,7 +140,7 @@ export function fromMarkdown(md: string): MindMapDoc {
     const indent = indentOf(raw);
     const node: MapNode = {
       id: nextId(),
-      topic: bullet[2].trim().replace(/^\\(?=[-*_]+[-*_ ]*$)/, ""),
+      topic: (bullet[1] ?? "").trim().replace(/^\\(?=[-*_]+[-*_ ]*$)/, ""),
       children: [],
     };
     while (bullets.length > 0 && bullets[bullets.length - 1].indent >= indent) bullets.pop();

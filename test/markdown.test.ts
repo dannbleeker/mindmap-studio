@@ -217,6 +217,11 @@ describe("a topic of dashes or stars alone", () => {
 describe("a bullet broken over several lines", () => {
   const topics = (md: string) => fromMarkdown(md).root.children.map((c) => c.topic);
 
+  it("doesn't take in an empty bullet", () => {
+    expect(topics("- a\n-\n- b")).toEqual(["a", "", "b"]);
+    expect(topics("1. a\n2.\n3. c")).toEqual(["a", "", "c"]);
+  });
+
   it("is one topic", () => {
     expect(topics("- first line that\n  goes on\n  here\n- second")).toEqual([
       "first line that goes on here",

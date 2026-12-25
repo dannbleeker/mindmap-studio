@@ -131,6 +131,20 @@ describe("urlToTitle", () => {
   });
 });
 
+describe("rows whose first column ends in a number", () => {
+  it("stay a table", () => {
+    for (const rows of [
+      "SKU-1,250\nSKU-2,300",
+      "Lamp #1,200\nLamp #2,300",
+      "item_1,200\nitem_2,300",
+      "2026-01-15,250 kr\n2026-01-16,300 kr",
+      "15/12,250 kr\n16/12,300 kr",
+    ])
+      expect(parseTable(rows)?.map((r) => r.length)).toEqual([2, 2]);
+    expect(parseTable("Desk 1,200-1,500 kr\nLamp 1,100-1,300 kr")).toBeNull();
+  });
+});
+
 describe("quoted CSV cells", () => {
   it("keeps the delimiter and doubled quotes inside a quoted cell", () => {
     expect(parseTable('"Smith, John",Sales\n"say ""hi""",x')).toEqual([

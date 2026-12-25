@@ -29,6 +29,8 @@ describe("renderNote", () => {
   it("leaves signs with a space on both sides alone", () => {
     const text = "if x == 1 and y == 2, 2 ** 3 ** 4, a ~~ b ~~ c";
     expect(renderNote(text)).toBe(`<p>${text}</p>`);
+    for (const code of ["if a==b and c == d", "2**3 is 8 and 2 ** 4 is 16"])
+      expect(renderNote(code)).toBe(`<p>${code}</p>`);
     expect(renderNote("==a b== and **c == d**")).toBe(
       "<p><mark>a b</mark> and <strong>c == d</strong></p>",
     );

@@ -589,6 +589,9 @@
   .st-toolbar {
     flex-wrap: wrap;
   }
+  .st-tile-body .st-row {
+    flex-wrap: nowrap; /* the menu button stays beside a long title */
+  }
 }
 .st-select {
   min-height: 34px;

@@ -61,7 +61,7 @@ const TOKEN = new RegExp(
 // and turn the rest of its URL into live attributes), and would mangle `*` / `==` in URLs and code.
 function inlineHtml(s: string, inLink = false): string {
   const slots: string[] = [];
-  const open = new Set<string>();
+  const open = new Map<string, boolean>(); // whether the sign that opened stands inside a word
   const keep = (html: string) => `${SLOT_OPEN}${slots.push(html) - 1}${SLOT_CLOSE}`;
   return s
     .replace(TOKEN, (_match, code, alt, src, label, href) => {
@@ -90,10 +90,10 @@ function inlineHtml(s: string, inLink = false): string {
     .replace(/\*\*|~~|==/g, (sign, at: number, all: string) => {
       // "x == 1" starts no highlight. It can end one: "==Due: == Friday".
       const spaced = /\s/.test(all[at - 1] ?? "") && /\s/.test(all[at + 2] ?? "");
-      if (!open.delete(sign)) {
-        if (spaced) return keep(sign);
-        open.add(sign);
-      }
+      const inWord = open.get(sign);
+      if (spaced && inWord !== false) return keep(sign);
+      if (inWord === undefined) open.set(sign, /[\p{L}\p{N}]/u.test(all[at - 1] ?? ""));
+      else open.delete(sign);
       return sign;
     })
     .replace(/\*\*((?:[^*]|\*[^*]+\*)+)\*\*/g, "<strong>$1</strong>")

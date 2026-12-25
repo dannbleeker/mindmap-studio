@@ -294,6 +294,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Of several files opened from the desktop, the ones that can't be read are named.
 - Long words wrap on the board, the guided walk's buttons stay in their bar, the command palette puts matching names
   before matching keywords, and pasting text reports every topic it added.
+- "Delete forever" and "Empty Trash" ask first.
+- Imports: the lines of a Freeplane Markdown note, the details shown under a Freeplane topic (they lead its note), and
+  XMind callouts.
+- `Esc` while drawing a relationship ends only that. A click on a relationship counts when it also ends an edit.
+- `Ctrl/⌘`-dragging a topic copies the selected ones along only when it was one of them.
+- A blank line within a topic shows in exported pictures. The slide deck's topic list has the floating topics too.
 
 ### Changed
 - Security: `parse5` pinned to >=8.1.1 (GHSA-wp8c-jm64-5g84, tests only); the mail action in the book

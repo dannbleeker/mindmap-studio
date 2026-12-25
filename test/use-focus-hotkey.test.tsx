@@ -35,6 +35,23 @@ describe("useFocusHotkey", () => {
     },
   );
 
+  it("leaves Esc alone when that very press changes the selection, as dropping an empty new topic does", () => {
+    const setDrillId = vi.fn();
+    const at = (selectedId: string) => ({ enabled: true, drillId: "n1", selectedId, setDrillId });
+    const { rerender } = renderHook(useFocusHotkey, { initialProps: at("new") });
+    const field = document.createElement("textarea");
+    document.body.append(field);
+    field.focus();
+    field.addEventListener("keydown", () => {
+      field.remove();
+      rerender(at("n2"));
+    });
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(setDrillId).not.toHaveBeenCalled();
+    press("Escape");
+    expect(setDrillId).toHaveBeenCalledWith(null);
+  });
+
   it("Ctrl/⌘+. focuses the selected topic when not drilled", () => {
     const setDrillId = vi.fn();
     renderHook(() =>

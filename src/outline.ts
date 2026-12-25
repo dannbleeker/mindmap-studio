@@ -32,6 +32,11 @@ export function outlineRows(root: MapNode): OutlineRow[] {
   return rows;
 }
 
+/** The rows of the central tree, then those of each floating topic. */
+export function mapOutlineRows(map: { root: MapNode; floatingTopics?: MapNode[] }): OutlineRow[] {
+  return [map.root, ...(map.floatingTopics ?? [])].flatMap(outlineRows);
+}
+
 /** Where an outline drag should land given the pointer's vertical position within the hovered row
  *  (`ratio` 0 = top edge, 1 = bottom edge): the top quarter drops the dragged topic *before* the row,
  *  the bottom quarter *after* it, and the broad middle nests it as a *child* (the "drag under"

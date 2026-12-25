@@ -47,6 +47,20 @@ describe("CommandPalette (generic)", () => {
     expect(screen.queryByText("Fit map to screen")).toBeNull();
   });
 
+  it("puts what the label says before what only the keywords do", async () => {
+    const run = () => {};
+    const commands = [
+      { id: "tips", label: "Show tips", kind: "view" as const, keywords: "p d f", run },
+      { id: "pdf", label: "Export .pdf", kind: "export" as const, run },
+    ];
+    render(<CommandPalette commands={commands} onClose={vi.fn()} />);
+    await u.type(screen.getByPlaceholderText(/search commands/i), "pdf");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      expect.stringContaining("Export .pdf"),
+      expect.stringContaining("Show tips"),
+    ]);
+  });
+
   it("runs the active result with ArrowDown + Enter", async () => {
     const run = vi.fn();
     render(

@@ -28,9 +28,10 @@ describe("collectSettings", () => {
     expect(file.kind).toBe("mindmap-studio-settings");
     expect(file.version).toBe(SETTINGS_FILE_VERSION);
     expect(file.prefs["mindmap-theme"]).toBe('"dark"');
-    expect(file.prefs["mindmap-saved-filters"]).toBe("[]");
     // Absent, not exported as empty — so importing can't clear a preference the source never had.
     expect("mindmap-named-styles" in file.prefs).toBe(false);
+    // The app stores an empty list for the filters and styles nobody made.
+    expect("mindmap-saved-filters" in file.prefs).toBe(false);
   });
 
   it("leaves the branch clipboard and ⌘K recents out of the file", () => {

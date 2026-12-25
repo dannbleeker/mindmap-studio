@@ -325,8 +325,8 @@ export function MapPanel({
           <div style={{ fontSize: 11.5, color: "var(--ed-muted)", marginBottom: 5 }}>
             {t("panel.noNodeSelected")}
           </div>
-          {/* Editable map title — commits on Enter/blur via renameMap (sets the root topic; the doc
-              title follows). Keyed on the doc + title so it follows a map switch or an undo. */}
+          {/* Editable map title — commits on Enter/blur via renameMap (the central topic goes
+              along when it is the title). Keyed on the doc + title so it follows a map switch or an undo. */}
           <input
             key={`${doc.id}:${doc.title}`}
             defaultValue={doc.title || ""}

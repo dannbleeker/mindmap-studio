@@ -21,12 +21,10 @@ import {
   MarkerTagIndex,
   NoteEditorPanel,
   OutlinePanel,
-  PlaybackBar,
   RelationshipsPanel,
   SlideDeckEditorPanel,
   StatsPanel,
   StylesPanel,
-  WalkBar,
 } from "./Panels";
 import { Breadcrumb, type Crumb } from "./components/Breadcrumb";
 import { Dialog } from "./components/Dialog";
@@ -107,6 +105,7 @@ import { NavHistory, type NavPoint } from "./navHistory";
 import {
   backlinksFor,
   crossMapBacklinksFor,
+  mapOutlineRows,
   markerTagIndex,
   outgoingLinksFor,
   outlineNumbers,
@@ -201,6 +200,10 @@ const EdgeInspector = lazy(() =>
 const OverlayInspector = lazy(() =>
   import("./components/OverlayInspector").then((m) => ({ default: m.OverlayInspector })),
 );
+const PlaybackBar = lazy(() =>
+  import("./components/CanvasBars").then((m) => ({ default: m.PlaybackBar })),
+);
+const WalkBar = lazy(() => import("./components/CanvasBars").then((m) => ({ default: m.WalkBar })));
 // The board is an overlay most sessions never open.
 const Kanban = lazy(() => import("./Kanban").then((m) => ({ default: m.Kanban })));
 const SettingsDialog = lazy(() =>
@@ -555,7 +558,7 @@ export function App() {
       .then((d) => {
         if (live && d)
           setCrossLinkTopics(
-            outlineRows(d.root).map((r) => ({ id: r.id, topic: r.topic, depth: r.depth })),
+            mapOutlineRows(d).map((r) => ({ id: r.id, topic: r.topic, depth: r.depth })),
           );
         else if (live) setCrossLinkTopics([]);
       })
@@ -1061,16 +1064,24 @@ export function App() {
     queue.setConsumer((params) => {
       void (async () => {
         await boot.done; // or the last session's map would open over it
-        for (const handle of params.files ?? []) {
+        const files = params.files ?? [];
+        const failed: string[] = [];
+        for (const handle of files) {
           try {
             // `.mmst`/`.json` open natively (bound for save-back); `.mmap` imports one-way.
             if (isNativeExt(handle.name))
               await adoptOpenedFile(await readMapFromHandle(handle), handle);
             else await importForeignFile(handle);
           } catch (err) {
-            setError(importError(err));
-            showHint(importError(err)); // the banner is part of the editor; the toast shows on Start too
+            failed.push(
+              files.length > 1 ? `${handle.name}: ${importError(err)}` : importError(err),
+            );
           }
+        }
+        // Said at the end, or the next file to open would take the message away.
+        if (failed.length > 0) {
+          setError(failed.join("\n"));
+          showHint(failed.join("\n")); // the banner is part of the editor; the toast shows on Start too
         }
       })();
     });
@@ -2327,6 +2338,7 @@ export function App() {
                   node: (
                     <OutlinePanel
                       root={liveDoc.root}
+                      floatingTopics={liveDoc.floatingTopics}
                       filter={outlineFilter}
                       numbered={panels.numbered}
                       numberStyle={liveDoc.meta?.numberStyle}
@@ -2687,54 +2699,60 @@ export function App() {
               )}
               {/* Version-history timeline playback overlay (the canvas above shows the snapshot). */}
               {playback && (
-                <PlaybackBar
-                  index={playback.index}
-                  count={playback.snaps.length}
-                  playing={playback.playing}
-                  label={`${playback.index + 1} / ${playback.snaps.length} · ${timeAgo(
-                    playback.snaps[playback.index].ts,
-                  )}`}
-                  onPlayPause={() =>
-                    setPlayback((p) =>
-                      p ? { ...p, ...togglePlay(p.index, p.snaps.length, p.playing) } : p,
-                    )
-                  }
-                  onStep={(delta) =>
-                    setPlayback((p) =>
-                      p
-                        ? {
-                            ...p,
-                            index: clampIndex(p.index + delta, p.snaps.length),
-                            playing: false,
-                          }
-                        : p,
-                    )
-                  }
-                  onSeek={(i) =>
-                    setPlayback((p) =>
-                      p ? { ...p, index: clampIndex(i, p.snaps.length), playing: false } : p,
-                    )
-                  }
-                  onRestore={() => {
-                    const id = playback.snaps[playback.index].id;
-                    setPlayback((p) => p && { ...p, playing: false }); // it ends once that is confirmed
-                    void restoreVersion(id);
-                  }}
-                  onExit={() => setPlayback(null)}
-                />
+                <Suspense fallback={null}>
+                  {" "}
+                  <PlaybackBar
+                    index={playback.index}
+                    count={playback.snaps.length}
+                    playing={playback.playing}
+                    label={`${playback.index + 1} / ${playback.snaps.length} · ${timeAgo(
+                      playback.snaps[playback.index].ts,
+                    )}`}
+                    onPlayPause={() =>
+                      setPlayback((p) =>
+                        p ? { ...p, ...togglePlay(p.index, p.snaps.length, p.playing) } : p,
+                      )
+                    }
+                    onStep={(delta) =>
+                      setPlayback((p) =>
+                        p
+                          ? {
+                              ...p,
+                              index: clampIndex(p.index + delta, p.snaps.length),
+                              playing: false,
+                            }
+                          : p,
+                      )
+                    }
+                    onSeek={(i) =>
+                      setPlayback((p) =>
+                        p ? { ...p, index: clampIndex(i, p.snaps.length), playing: false } : p,
+                      )
+                    }
+                    onRestore={() => {
+                      const id = playback.snaps[playback.index].id;
+                      setPlayback((p) => p && { ...p, playing: false }); // it ends once that is confirmed
+                      void restoreVersion(id);
+                    }}
+                    onExit={() => setPlayback(null)}
+                  />
+                </Suspense>
               )}
               {guidedWalk.index != null && guidedWalk.node && !playback ? (
-                <WalkBar
-                  index={guidedWalk.index}
-                  total={guidedWalk.total}
-                  topic={guidedWalk.node.topic}
-                  note={guidedWalk.node.note}
-                  onPrev={() => guidedWalk.step(-1)}
-                  onNext={() => guidedWalk.step(1)}
-                  onExit={guidedWalk.exit}
-                  cinematic={guidedWalk.cinematic}
-                  onToggleCinematic={guidedWalk.toggleCinematic}
-                />
+                <Suspense fallback={null}>
+                  {" "}
+                  <WalkBar
+                    index={guidedWalk.index}
+                    total={guidedWalk.total}
+                    topic={guidedWalk.node.topic}
+                    note={guidedWalk.node.note}
+                    onPrev={() => guidedWalk.step(-1)}
+                    onNext={() => guidedWalk.step(1)}
+                    onExit={guidedWalk.exit}
+                    cinematic={guidedWalk.cinematic}
+                    onToggleCinematic={guidedWalk.toggleCinematic}
+                  />
+                </Suspense>
               ) : null}
             </div>
           </div>
@@ -2870,7 +2888,7 @@ export function App() {
                 onLinkMap={(mapId) =>
                   mapRef.current?.setSelectedHyperlink(`${MAP_LINK_PREFIX}${mapId}`)
                 }
-                jumpTargets={outlineRows(liveDoc.root)
+                jumpTargets={mapOutlineRows(liveDoc)
                   .filter((r) => r.id !== selected?.id)
                   .map((r) => ({ id: r.id, topic: r.topic, depth: r.depth }))}
                 onJump={(id) => mapRef.current?.setSelectedHyperlink(`${NODE_LINK_PREFIX}${id}`)}

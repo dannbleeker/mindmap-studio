@@ -31,7 +31,7 @@ const waiting = new Set<{ front: number }>();
 export function onBackgroundEscape(act: () => void, front = 0): () => void {
   const self = { front };
   waiting.add(self);
-  let taken = false;
+  let taken = true; // until the first press: one that began before this was set up isn't for it
   const before = (e: KeyboardEvent) => {
     if (e.key === "Escape") taken = escapeTaken() || [...waiting].some((w) => w.front > front);
   };

@@ -90,7 +90,7 @@ export function usePasteOutline(opts: {
     }
     setOpen(false);
     setText("");
-    showHint(t("hint.addedTopics", { n: forest.length }));
+    showHint(t("hint.addedTopics", { n: countForest(forest) }));
   }, [text, mapRef, showHint]);
 
   return { open, setOpen, text, setText, count, addAsNewMap, addUnderSelected };

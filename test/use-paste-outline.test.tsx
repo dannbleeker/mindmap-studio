@@ -60,10 +60,10 @@ describe("usePasteOutline", () => {
   it("addUnderSelected routes to the handle and reports the count", async () => {
     const addSubtreeToSelected = vi.fn(() => true);
     const { hook, showHint } = setup({ addSubtreeToSelected });
-    await act(async () => hook.result.current.setText("- A\n- B"));
+    await act(async () => hook.result.current.setText("- A\n  - A1\n- B"));
     await act(async () => hook.result.current.addUnderSelected());
     expect(addSubtreeToSelected).toHaveBeenCalledOnce();
-    expect(showHint).toHaveBeenCalledWith("Added 2 topics under the selection.");
+    expect(showHint).toHaveBeenCalledWith("Added 3 topics under the selection.");
     expect(hook.result.current.open).toBe(false);
   });
 

@@ -23,8 +23,8 @@ import {
   StatsPanel,
   StyleBar,
   StylesPanel,
-  WalkBar,
 } from "../src/Panels";
+import { WalkBar } from "../src/components/CanvasBars";
 import type { SelectedNode, SelectionFields } from "../src/mindmap";
 import type { MapNode, MindMapDoc, SlideRef } from "../src/model/types";
 import type { Backlink } from "../src/outline";

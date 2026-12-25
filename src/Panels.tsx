@@ -1,5 +1,6 @@
 import {
   type CSSProperties,
+  Fragment,
   type ClipboardEvent as ReactClipboardEvent,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -70,10 +71,10 @@ import {
   type MapLink,
   type OutgoingLink,
   mapLinks,
+  mapOutlineRows,
   markerTagIndex,
   outlineDropWhere,
   outlineNumbers,
-  outlineRows,
 } from "./outline";
 import { addSlide, removeSlide, reorderSlides, setSlideNote } from "./present/deckEdit";
 import { OVERVIEW_SLIDE_ID } from "./present/slides";
@@ -763,6 +764,7 @@ export function StyleBar({
 
 export function OutlinePanel({
   root,
+  floatingTopics,
   filter,
   numbered,
   numberStyle,
@@ -776,6 +778,8 @@ export function OutlinePanel({
   selectedId,
 }: {
   root: MapNode;
+  /** Listed after the central tree. */
+  floatingTopics?: MapNode[];
   filter: string;
   numbered?: boolean;
   /** Outline-numbering scheme (decimal / outline); matches the canvas. */
@@ -800,7 +804,7 @@ export function OutlinePanel({
   const q = filter.trim().toLowerCase();
   const [editId, setEditId] = useState<string | null>(null);
   // The row being edited stays, whatever it says by now: its editor would go with it.
-  const rows = outlineRows(root).filter(
+  const rows = mapOutlineRows({ root, floatingTopics }).filter(
     (row) => !q || row.id === editId || row.topic.toLowerCase().includes(q),
   );
   const numbers = numbered ? outlineNumbers(root, numberStyle) : undefined;
@@ -925,8 +929,10 @@ export function OutlinePanel({
   };
   // The previous / next row at the SAME depth under the SAME parent (a true sibling) — for keyboard
   // reorder. Stops at the parent boundary (a shallower row) so a move never jumps out of the branch.
+  // The central topic and the floating ones have no parent, and no order to change.
   const prevSibling = (i: number) => {
     const d = rows[i].depth;
+    if (d === 0) return -1;
     for (let j = i - 1; j >= 0; j--) {
       if (rows[j].depth < d) return -1;
       if (rows[j].depth === d) return j;
@@ -935,6 +941,7 @@ export function OutlinePanel({
   };
   const nextSibling = (i: number) => {
     const d = rows[i].depth;
+    if (d === 0) return -1;
     for (let j = i + 1; j < rows.length; j++) {
       if (rows[j].depth < d) return -1;
       if (rows[j].depth === d) return j;
@@ -1043,142 +1050,152 @@ export function OutlinePanel({
         style={{ overflowY: "auto", padding: "4px 0 8px" }}
       >
         {rows.map((row, i) => {
+          const firstFloating = !q && row.id === floatingTopics?.[0]?.id;
           const isEditing = editId === row.id;
           const dropHere = drop?.id === row.id ? drop.where : null;
           // Dragging is disabled on the root + while filtering (the flat filtered view hides structure).
           const canDrag = editable && row.depth > 0 && !q;
           return (
-            <div
-              key={row.id}
-              ref={(el) => {
-                rowRefs.current.set(row.id, el);
-              }}
-              role="treeitem"
-              aria-level={row.depth + 1}
-              aria-selected={row.id === selectedId}
-              aria-expanded={hasChildren(i) ? true : undefined}
-              tabIndex={row.id === activeRow ? 0 : -1}
-              className="mm-outline-row"
-              data-outline-id={row.id}
-              onFocus={() => setActiveId(row.id)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                paddingLeft: row.depth * 14,
-                background: dropHere === "child" ? "var(--ed-accent-tint)" : undefined,
-                borderTop:
-                  dropHere === "before" ? "2px solid var(--ed-accent)" : "2px solid transparent",
-                borderBottom:
-                  dropHere === "after" ? "2px solid var(--ed-accent)" : "2px solid transparent",
-              }}
-              draggable={canDrag && !isEditing}
-              // Touch drag-reorder (A6) — long-press to pick up, slide, lift to drop (mouse ignores these
-              // and uses the HTML5 handlers below).
-              onPointerDown={(e) => onRowPointerDown(e, row.id, canDrag && !isEditing)}
-              onPointerMove={onRowPointerMove}
-              onPointerUp={onRowPointerUp}
-              onPointerCancel={cancelTouchDrag}
-              onDragStart={(e) => {
-                if (e.target !== e.currentTarget) return; // text, dragged out of a field in the row
-                dragId.current = row.id;
-                e.dataTransfer.effectAllowed = "move";
-              }}
-              onDragOver={(e) => {
-                if (!editable || !dragId.current || dragId.current === row.id) return;
-                e.preventDefault();
-                const r = e.currentTarget.getBoundingClientRect();
-                const where = outlineDropWhere((e.clientY - r.top) / r.height);
-                setDrop({ id: row.id, where });
-              }}
-              onDragLeave={() => setDrop((d) => (d?.id === row.id ? null : d))}
-              onDrop={(e) => {
-                const src = dragId.current;
-                if (!src) return;
-                e.preventDefault();
-                dragId.current = null;
-                const d = drop;
-                setDrop(null);
-                if (src !== row.id && onMove) onMove(src, row.id, d?.where ?? "child");
-              }}
-              onDragEnd={() => {
-                dragId.current = null;
-                setDrop(null);
-              }}
-            >
-              {isEditing ? (
-                <input
-                  // biome-ignore lint/a11y/noAutofocus: an inline editor opened by an explicit gesture.
-                  autoFocus
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onBlur={commitEdit}
-                  onKeyDown={(e) => {
-                    if (isSaveKey(e)) onRename?.(row.id, draft.trim());
-                    else if (e.key === "Enter") {
-                      e.preventDefault();
-                      if (rapid) commitThen("sibling");
-                      else {
-                        commitEdit();
+            <Fragment key={row.id}>
+              {firstFloating ? (
+                <div
+                  role="presentation"
+                  style={{ padding: "8px 10px 2px", fontSize: fontSize.xs, color: colors.muted }}
+                >
+                  {t("panel.floatingTopics")}
+                </div>
+              ) : null}
+              <div
+                ref={(el) => {
+                  rowRefs.current.set(row.id, el);
+                }}
+                role="treeitem"
+                aria-level={row.depth + 1}
+                aria-selected={row.id === selectedId}
+                aria-expanded={hasChildren(i) ? true : undefined}
+                tabIndex={row.id === activeRow ? 0 : -1}
+                className="mm-outline-row"
+                data-outline-id={row.id}
+                onFocus={() => setActiveId(row.id)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  paddingLeft: row.depth * 14,
+                  background: dropHere === "child" ? "var(--ed-accent-tint)" : undefined,
+                  borderTop:
+                    dropHere === "before" ? "2px solid var(--ed-accent)" : "2px solid transparent",
+                  borderBottom:
+                    dropHere === "after" ? "2px solid var(--ed-accent)" : "2px solid transparent",
+                }}
+                draggable={canDrag && !isEditing}
+                // Touch drag-reorder (A6) — long-press to pick up, slide, lift to drop (mouse ignores these
+                // and uses the HTML5 handlers below).
+                onPointerDown={(e) => onRowPointerDown(e, row.id, canDrag && !isEditing)}
+                onPointerMove={onRowPointerMove}
+                onPointerUp={onRowPointerUp}
+                onPointerCancel={cancelTouchDrag}
+                onDragStart={(e) => {
+                  if (e.target !== e.currentTarget) return; // text, dragged out of a field in the row
+                  dragId.current = row.id;
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onDragOver={(e) => {
+                  if (!editable || !dragId.current || dragId.current === row.id) return;
+                  e.preventDefault();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const where = outlineDropWhere((e.clientY - r.top) / r.height);
+                  setDrop({ id: row.id, where });
+                }}
+                onDragLeave={() => setDrop((d) => (d?.id === row.id ? null : d))}
+                onDrop={(e) => {
+                  const src = dragId.current;
+                  if (!src) return;
+                  e.preventDefault();
+                  dragId.current = null;
+                  const d = drop;
+                  setDrop(null);
+                  if (src !== row.id && onMove) onMove(src, row.id, d?.where ?? "child");
+                }}
+                onDragEnd={() => {
+                  dragId.current = null;
+                  setDrop(null);
+                }}
+              >
+                {isEditing ? (
+                  <input
+                    // biome-ignore lint/a11y/noAutofocus: an inline editor opened by an explicit gesture.
+                    autoFocus
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onBlur={commitEdit}
+                    onKeyDown={(e) => {
+                      if (isSaveKey(e)) onRename?.(row.id, draft.trim());
+                      else if (e.key === "Enter") {
+                        e.preventDefault();
+                        if (rapid) commitThen("sibling");
+                        else {
+                          commitEdit();
+                          focusRow(row.id);
+                        }
+                      } else if (e.key === "Tab" && rapid) {
+                        e.preventDefault();
+                        commitThen(e.shiftKey ? "outdent" : "child");
+                      } else if (e.key === "Escape") {
+                        setEditId(null);
                         focusRow(row.id);
                       }
-                    } else if (e.key === "Tab" && rapid) {
-                      e.preventDefault();
-                      commitThen(e.shiftKey ? "outdent" : "child");
-                    } else if (e.key === "Escape") {
-                      setEditId(null);
-                      focusRow(row.id);
-                    }
-                  }}
-                  aria-label={t("panel.renameTopic")}
-                  style={{ ...inputStyle, flex: 1, margin: "1px 6px", padding: "2px 6px" }}
-                />
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    // -1: the treeitem row owns the tab stop (roving); this stays mouse-clickable.
-                    tabIndex={-1}
-                    onClick={() => onPick(row.id)}
-                    onDoubleClick={() => editable && startEdit(row.id, row.topic)}
-                    title={editable ? `${row.topic} — double-click to rename` : row.topic}
-                    style={{ ...listRow, padding: "3px 4px 3px 6px", flex: 1, width: "auto" }}
-                  >
-                    {numbers?.get(row.id) ? `${numbers.get(row.id)} ` : ""}
-                    {row.topic || t("common.untitled")}
-                    {row.hasNote ? " 📝" : ""}
-                    {row.progress !== undefined ? (
-                      <span style={{ marginLeft: 6, fontSize: fontSize.xs, color: colors.faint }}>
-                        {row.progress}%
+                    }}
+                    aria-label={t("panel.renameTopic")}
+                    style={{ ...inputStyle, flex: 1, margin: "1px 6px", padding: "2px 6px" }}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      // -1: the treeitem row owns the tab stop (roving); this stays mouse-clickable.
+                      tabIndex={-1}
+                      onClick={() => onPick(row.id)}
+                      onDoubleClick={() => editable && startEdit(row.id, row.topic)}
+                      title={editable ? `${row.topic} — double-click to rename` : row.topic}
+                      style={{ ...listRow, padding: "3px 4px 3px 6px", flex: 1, width: "auto" }}
+                    >
+                      {numbers?.get(row.id) ? `${numbers.get(row.id)} ` : ""}
+                      {row.topic || t("common.untitled")}
+                      {row.hasNote ? " 📝" : ""}
+                      {row.progress !== undefined ? (
+                        <span style={{ marginLeft: 6, fontSize: fontSize.xs, color: colors.faint }}>
+                          {row.progress}%
+                        </span>
+                      ) : null}
+                    </button>
+                    {editable && row.depth > 0 && (
+                      <span style={{ display: "inline-flex", gap: 2, paddingRight: 6 }}>
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={() => onIndent?.(row.id, "out")}
+                          title={t("panel.promoteOutdent")}
+                          aria-label={t("panel.promoteTopic")}
+                          style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
+                        >
+                          ◂
+                        </button>
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={() => onIndent?.(row.id, "in")}
+                          title={t("panel.demoteIndent")}
+                          aria-label={t("panel.demoteTopic")}
+                          style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
+                        >
+                          ▸
+                        </button>
                       </span>
-                    ) : null}
-                  </button>
-                  {editable && row.depth > 0 && (
-                    <span style={{ display: "inline-flex", gap: 2, paddingRight: 6 }}>
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        onClick={() => onIndent?.(row.id, "out")}
-                        title={t("panel.promoteOutdent")}
-                        aria-label={t("panel.promoteTopic")}
-                        style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                      >
-                        ◂
-                      </button>
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        onClick={() => onIndent?.(row.id, "in")}
-                        title={t("panel.demoteIndent")}
-                        aria-label={t("panel.demoteTopic")}
-                        style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                      >
-                        ▸
-                      </button>
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </Fragment>
           );
         })}
       </div>
@@ -2237,218 +2254,9 @@ export function HistoryPanel({
   );
 }
 
-/** The bottom overlay controls for version-history timeline playback (state lives in App). */
-export function PlaybackBar({
-  index,
-  count,
-  playing,
-  label,
-  onPlayPause,
-  onStep,
-  onSeek,
-  onRestore,
-  onExit,
-}: {
-  index: number;
-  count: number;
-  playing: boolean;
-  label: string;
-  onPlayPause: () => void;
-  onStep: (delta: number) => void;
-  onSeek: (index: number) => void;
-  onRestore: () => void;
-  onExit: () => void;
-}) {
-  const btn: CSSProperties = { padding: "2px 9px", fontSize: fontSize.md };
-  return (
-    <div
-      role="toolbar"
-      aria-label={t("panel.historyPlayback")}
-      style={{
-        position: "absolute",
-        left: "50%",
-        bottom: 16,
-        transform: "translateX(-50%)",
-        zIndex: 11,
-        display: "flex",
-        flexWrap: "wrap",
-        justifyContent: "center",
-        width: "max-content",
-        boxSizing: "border-box",
-        alignItems: "center",
-        gap: 8,
-        padding: "8px 12px",
-        background: "var(--ed-card, rgba(255,255,255,0.95))",
-        border: `1px solid ${colors.playbackBorder}`,
-        borderRadius: radius.xl,
-        boxShadow: "var(--ed-shadow-pop, 0 6px 24px rgba(31,27,77,0.18))",
-        maxWidth: "min(560px, calc(100% - 24px))",
-      }}
-    >
-      <Button
-        onClick={() => onStep(-1)}
-        disabled={index <= 0}
-        style={btn}
-        title={t("panel.previousVersion")}
-        aria-label={t("panel.previousVersion")}
-      >
-        ⏮
-      </Button>
-      <Button
-        onClick={onPlayPause}
-        style={btn}
-        aria-label={playing ? t("panel.pause") : t("panel.play")}
-      >
-        {playing ? "⏸" : "▶"}
-      </Button>
-      <Button
-        onClick={() => onStep(1)}
-        disabled={index >= count - 1}
-        style={btn}
-        title={t("panel.nextVersion")}
-        aria-label={t("panel.nextVersion")}
-      >
-        ⏭
-      </Button>
-      <input
-        type="range"
-        min={0}
-        max={Math.max(0, count - 1)}
-        value={index}
-        onChange={(e) => onSeek(Number(e.target.value))}
-        aria-label={t("panel.versionTimeline")}
-        style={{ flex: 1, minWidth: 90, accentColor: colors.accentSlider }}
-      />
-      <span style={{ fontSize: fontSize.sm, color: colors.muted, whiteSpace: "nowrap" }}>
-        {label}
-      </span>
-      <Button onClick={onRestore} style={btn} title={t("panel.restoreThisVersion")}>
-        {t("panel.restoreThis")}
-      </Button>
-      <Button onClick={onExit} style={btn} title={t("panel.exitPlaybackEsc")}>
-        {t("common.exit")}
-      </Button>
-    </div>
-  );
-}
-
-/** The guided-walk bar — step through topics one at a time with a spotlight + speaker notes (the
- *  presentation tour). State (current index, the ordered topic list) lives in App. */
-export function WalkBar({
-  index,
-  total,
-  topic,
-  note,
-  onPrev,
-  onNext,
-  onExit,
-  cinematic,
-  onToggleCinematic,
-}: {
-  index: number;
-  total: number;
-  topic: string;
-  note?: string;
-  onPrev: () => void;
-  onNext: () => void;
-  onExit: () => void;
-  /** Cinematic framing on? (zoom to each branch vs centre the topic). */
-  cinematic?: boolean;
-  onToggleCinematic?: () => void;
-}) {
-  const btn: CSSProperties = { padding: "2px 9px", fontSize: fontSize.md };
-  return (
-    <div
-      role="toolbar"
-      aria-label={t("panel.guidedWalk")}
-      style={{
-        position: "absolute",
-        left: "50%",
-        bottom: 16,
-        transform: "translateX(-50%)",
-        zIndex: 11,
-        display: "flex",
-        flexDirection: "column",
-        gap: 6,
-        padding: "8px 12px",
-        background: "var(--ed-card)",
-        border: `1px solid ${colors.playbackBorder}`,
-        borderRadius: radius.xl,
-        boxShadow: "0 6px 24px rgba(31,27,77,0.18)",
-        maxWidth: "min(620px, calc(100% - 24px))",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <Button
-          onClick={onPrev}
-          disabled={index <= 0}
-          style={btn}
-          aria-label={t("panel.previousTopic")}
-        >
-          ◀
-        </Button>
-        <span
-          style={{
-            flex: 1,
-            minWidth: 120,
-            textAlign: "center",
-            fontSize: fontSize.md,
-            fontWeight: fontWeight.semibold,
-            color: colors.text,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
-          {topic || t("common.untitled")}
-        </span>
-        <Button
-          onClick={onNext}
-          disabled={index >= total - 1}
-          style={btn}
-          aria-label={t("panel.nextTopic")}
-        >
-          ▶
-        </Button>
-        <span style={{ fontSize: fontSize.sm, color: colors.muted, whiteSpace: "nowrap" }}>
-          {index + 1} / {total}
-        </span>
-        {onToggleCinematic ? (
-          <Button
-            onClick={onToggleCinematic}
-            aria-pressed={!!cinematic}
-            style={{
-              ...btn,
-              ...(cinematic ? { background: colors.accent, color: colors.white } : {}),
-            }}
-            title={cinematic ? t("panel.cinematicZoomOn") : t("panel.cinematicZoomOff")}
-          >
-            🎬
-          </Button>
-        ) : null}
-        <Button onClick={onExit} style={btn} title={t("panel.exitWalkEsc")}>
-          {t("common.exit")}
-        </Button>
-      </div>
-      {note?.trim() ? (
-        <div
-          style={{
-            maxHeight: 96,
-            overflowY: "auto",
-            fontSize: fontSize.sm,
-            color: colors.muted,
-            whiteSpace: "pre-wrap",
-            borderTop: `1px solid ${colors.border}`,
-            paddingTop: 5,
-          }}
-        >
-          {note}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
+// Conditional formatting + a styles organizer. Map-wide rules style topics by tag/marker/completion
+// (view-only; matching in src/rules.ts, applied in projection); named styles capture a node's look
+// to reuse across nodes + maps. Both live in this one left-rail panel.
 /** A reusable, named per-node style (the "styles organizer"); persisted app-wide. */
 export interface NamedStyle {
   id: string;
@@ -2456,9 +2264,6 @@ export interface NamedStyle {
   style: NodeStyle;
 }
 
-// Conditional formatting + a styles organizer. Map-wide rules style topics by tag/marker/completion
-// (view-only; matching in src/rules.ts, applied in projection); named styles capture a node's look
-// to reuse across nodes + maps. Both live in this one left-rail panel.
 export function StylesPanel({
   rules,
   markers,

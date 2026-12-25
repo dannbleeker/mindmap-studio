@@ -105,7 +105,12 @@ import { DEFAULT_SIZE, computeLayout, estimateSizeOf } from "./flow/layout";
 import type { LinkCandidate } from "./flow/linkAutocomplete";
 import { LinkEditContext } from "./flow/linkEdit";
 import { FIT_MAX_ZOOM } from "./flow/nodeChrome";
-import { countDescendants, subtreeIds, walkTree as walkNodeTree } from "./flow/nodeWalk";
+import {
+  countDescendants,
+  countTopics,
+  subtreeIds,
+  walkTree as walkNodeTree,
+} from "./flow/nodeWalk";
 import {
   type OpResult,
   addAttachment,
@@ -2456,7 +2461,10 @@ function FlowInner({
         return;
       }
       if (!apply(r)) return;
-      onDeleteRef.current?.(node?.topic?.trim() || "topic", node ? countDescendants(node) : 0);
+      onDeleteRef.current?.(
+        `“${node?.topic?.trim() || "topic"}”`,
+        node ? countDescendants(node) : 0,
+      );
     },
     [apply, selectShown],
   );
@@ -2481,7 +2489,8 @@ function FlowInner({
       return true;
     }
     if (!apply(r)) return true;
-    onDeleteRef.current?.(`${r.removed} topic${r.removed === 1 ? "" : "s"}`, 0);
+    const gone = countTopics(doc) - countTopics(r.doc);
+    onDeleteRef.current?.(`${r.removed} topic${r.removed === 1 ? "" : "s"}`, gone - r.removed);
     return true;
   }, [apply, deleteNodeWithUndo, selectShown]);
 

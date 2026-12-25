@@ -68,6 +68,7 @@ import {
   readableTextOn,
   resolveLevelBox,
   resolveTopicFill,
+  rootFill,
 } from "./style";
 import type { TopicNode as TopicNodeT } from "./types";
 import {
@@ -726,14 +727,18 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
 
   // Geometric shapes (diamond/ellipse/…) are painted by an SVG backdrop; the box itself goes
   // transparent and the text gets extra padding so it stays inside the narrowing outline.
-  const shape = isRoot ? undefined : style?.shape;
+  const shape = style?.shape;
   const geom = isGeometric(shape);
   const ins = geom ? shapeInset(shape) : null;
   // Branch-derived fill (tint/gradient); null when no fill mode is set → keep the flat-fill path.
-  const topicFill = isRoot
-    ? null
-    : resolveTopicFill({ mode: style?.fill, background: style?.background, branchColor });
-  const shapeFill = topicFill?.solid ?? style?.background ?? "var(--mm-node-bg, #faf9f5)";
+  const topicFill =
+    isRoot && style?.fill && !style.background
+      ? rootFill(style.fill)
+      : resolveTopicFill({ mode: style?.fill, background: style?.background, branchColor });
+  const shapeFill =
+    topicFill?.solid ??
+    style?.background ??
+    (isRoot ? "var(--mm-root-bg, #1b8a5e)" : "var(--mm-node-bg, #faf9f5)");
   const shapeStroke = matchBorderColor(style?.border) ?? branchColor;
   const shapeStrokeW = style?.border ? borderWidth(style.border) : 2;
 
@@ -746,32 +751,18 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
   // An outline depends on the topic's proportions: drawn at its real size, as in exports.
   const shapeW = width || 100;
   const shapeH = height || 100;
-  const box: CSSProperties = isRoot
-    ? {
-        // The central topic dominates: larger bold type + a slightly bigger capsule, text centred.
-        background: "var(--mm-root-bg, #1b8a5e)",
-        color: "var(--mm-root-color, #ffffff)",
-        borderRadius: 16,
-        padding: "9px 20px",
-        fontWeight: 700,
-        fontSize: style?.fontSize ?? 20 * fontScale,
-        fontFamily: familyFor(style),
-        textDecoration: style?.textDecoration,
-        textAlign: "center",
-        border: style?.border ?? "none",
-      }
-    : geom && ins
+  // The central topic dominates: larger bold type + a slightly bigger capsule in the theme's colours.
+  const [padV, padH] = isRoot ? [9, 20] : [6, 12];
+  const ownInk = style?.color ?? topicFill?.text ?? fillInk(style?.background);
+  const box: CSSProperties =
+    geom && ins
       ? {
           background: "transparent",
-          color:
-            style?.color ??
-            topicFill?.text ??
-            fillInk(style?.background) ??
-            "var(--mm-color, #2c2c2a)",
+          color: ownInk ?? (isRoot ? "var(--mm-root-color, #ffffff)" : "var(--mm-color, #2c2c2a)"),
           border: "none",
-          padding: `${6 + ins.top}px ${12 + ins.right}px ${6 + ins.bottom}px ${12 + ins.left}px`,
-          fontSize: style?.fontSize ?? scaledFont,
-          fontWeight: style?.fontWeight,
+          padding: `${padV + ins.top}px ${padH + ins.right}px ${padV + ins.bottom}px ${padH + ins.left}px`,
+          fontSize: style?.fontSize ?? (isRoot ? 20 * fontScale : scaledFont),
+          fontWeight: style?.fontWeight ?? (isRoot ? 700 : undefined),
           fontFamily: familyFor(style),
           textDecoration: style?.textDecoration,
           textAlign: "center",
@@ -781,21 +772,24 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
             ? `center/cover no-repeat url("${style.fillImage}")`
             : (topicFill?.css ??
               style?.background ??
-              (filledMain
-                ? branchColor
-                : underlineLeaf
-                  ? "transparent"
-                  : "var(--mm-node-bg, #ffffff)")),
+              (isRoot
+                ? "var(--mm-root-bg, #1b8a5e)"
+                : filledMain
+                  ? branchColor
+                  : underlineLeaf
+                    ? "transparent"
+                    : "var(--mm-node-bg, #ffffff)")),
           // An image fill needs a readable text colour + scrim regardless of the picture beneath it.
           color: style?.fillImage
             ? (style?.color ?? "#ffffff")
-            : (style?.color ??
-              topicFill?.text ??
-              (filledMain
-                ? readableTextOn(branchColor)
-                : underlineLeaf
-                  ? "var(--mm-page-ink, #23211c)"
-                  : (fillInk(style?.background) ?? "var(--mm-color, #23211c)"))),
+            : (ownInk ??
+              (isRoot
+                ? "var(--mm-root-color, #ffffff)"
+                : filledMain
+                  ? readableTextOn(branchColor)
+                  : underlineLeaf
+                    ? "var(--mm-page-ink, #23211c)"
+                    : "var(--mm-color, #23211c)")),
           textShadow: style?.fillImage ? "0 1px 3px rgba(0,0,0,0.85)" : undefined,
           // Underline leaves carry only a bottom rule. Setting `border` to undefined (rather than
           // omitting the key) still leaves it as an own property, so React's shorthand/longhand
@@ -806,11 +800,11 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
             ? { border: style.border }
             : underlineLeaf
               ? { borderBottom: `2px solid ${branchColor}` }
-              : { border: filledMain ? "none" : `1.5px solid ${branchColor}` }),
-          borderRadius: underlineLeaf ? 0 : (style?.borderRadius ?? "11px"),
-          padding: underlineLeaf ? "3px 8px 4px" : "6px 12px",
-          fontSize: style?.fontSize ?? scaledFont,
-          fontWeight: style?.fontWeight ?? (filledMain ? 600 : undefined),
+              : { border: isRoot || filledMain ? "none" : `1.5px solid ${branchColor}` }),
+          borderRadius: underlineLeaf ? 0 : (style?.borderRadius ?? (isRoot ? 16 : "11px")),
+          padding: underlineLeaf ? "3px 8px 4px" : `${padV}px ${padH}px`,
+          fontSize: style?.fontSize ?? (isRoot ? 20 * fontScale : scaledFont),
+          fontWeight: style?.fontWeight ?? (isRoot ? 700 : filledMain ? 600 : undefined),
           fontFamily: familyFor(style),
           textDecoration: style?.textDecoration,
           textAlign: "center",

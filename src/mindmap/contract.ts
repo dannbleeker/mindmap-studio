@@ -478,10 +478,10 @@ export interface MindMapProps {
   /** Fires whenever the undo/redo stack depth changes, so the chrome can live-enable/disable the
    *  Row-1 undo + redo buttons (the depths aren't otherwise observable from outside the canvas). */
   onHistory?: (canUndo: boolean, canRedo: boolean) => void;
-  /** Fires right after a node is deleted (keyboard / menu / popover), with the deleted topic + the
+  /** Fires right after a node is deleted (keyboard / menu / popover), with the deleted topic in quotes (or "2 topics") + the
    *  number of sub-topics that went with it, so the app can show a "… deleted — Undo" toast. The
    *  delete is already done + reversible via undo(); this never blocks. */
-  onDelete?: (topic: string, descendants: number) => void;
+  onDelete?: (what: string, descendants: number) => void;
   /** A transient one-line hint from the canvas (e.g. "The central topic can't be deleted") — the app
    *  surfaces it as a toast. For feedback on a refused/no-op action, where `onDelete` wouldn't fire. */
   onHint?: (message: string) => void;

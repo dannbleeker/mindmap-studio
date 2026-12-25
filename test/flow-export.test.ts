@@ -23,7 +23,7 @@ import {
   resolveSummaryStyle,
 } from "../src/mindmap/flow/style";
 import { widthUnits } from "../src/mindmap/flow/text";
-import type { CrossLink, MapNode, MindMapDoc } from "../src/model/types";
+import type { CrossLink, MapNode, MindMapDoc, NodeStyle } from "../src/model/types";
 import { STICKERS, stickerImage } from "../src/stickers";
 
 const PNG =
@@ -1646,6 +1646,30 @@ describe("flow exportSvg: what stands with a topic's text", () => {
     const tagged = { topic: "Press release", tags: ["x"], hyperlink: "https://example.com" };
     expect(svgOf(tagged, 145, 60)).toContain("release 🔗");
     expect(svgOf(tagged, 145, 70)).toMatch(/>\s*🔗\s*</);
+  });
+
+  it("draws the central topic with its own colour, corners and shape", () => {
+    const rootSvg = (style?: NodeStyle) =>
+      buildFlowSvg(
+        {
+          schemaVersion: 1,
+          id: "d",
+          title: "R",
+          root: { id: "r", topic: "R", children: [], style },
+        },
+        new Map([["r", { x: 0, y: 0, w: 80, h: 40 }]]),
+        palette,
+        { ...cssVar, "--root-bgcolor": "#0b3954", "--root-color": "#fafafa" },
+        true,
+      );
+    expect(rootSvg()).toMatch(/rx="16" fill="#0b3954"/);
+    expect(rootSvg()).toContain('fill="#fafafa"');
+    expect(rootSvg({ background: "#fde2e2", borderRadius: "4px" })).toMatch(
+      /rx="4" fill="#fde2e2"/,
+    );
+    expect(rootSvg({ background: "#fde2e2" })).not.toContain('fill="#fafafa"');
+    expect(rootSvg({ fill: "gradient" })).toContain('fill="#fafafa"');
+    expect(rootSvg({ shape: "ellipse" })).toMatch(/<path d="[^"]+" fill="#0b3954" stroke=/);
   });
 
   it("keeps the outline number of a picture without text", () => {

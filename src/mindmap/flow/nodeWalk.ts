@@ -2,7 +2,7 @@
 // collapse/expand to a depth); this centralises the walk — and the depth bookkeeping — in one place.
 // Pure; no DOM, no flow-state coupling.
 
-import type { MapNode } from "../../model/types";
+import type { MapNode, MindMapDoc } from "../../model/types";
 
 /** Depth-first walk of a node and its subtree, passing each node's depth (the start node = `depth`). */
 export function walkTree(
@@ -19,6 +19,12 @@ export function countDescendants(n: MapNode): number {
   let total = 0;
   for (const k of n.children) total += 1 + countDescendants(k);
   return total;
+}
+
+/** How many topics a map has, the floating ones and their sub-topics included. */
+export function countTopics(doc: MindMapDoc): number {
+  const trees = [doc.root, ...(doc.floatingTopics ?? [])];
+  return trees.reduce((n, tree) => n + 1 + countDescendants(tree), 0);
 }
 
 /** The id of a node and every node beneath it — e.g. a drag-to-reparent can't target its own subtree. */

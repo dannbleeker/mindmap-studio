@@ -679,7 +679,7 @@ export function buildFlowSvg(
     // Geometric shapes (diamond/ellipse/…) paint an SVG path — the same builder the canvas
     // uses — so the export matches the screen; the rest stay rounded rects. Insets keep text
     // inside a narrowing outline.
-    const shape = d.isRoot ? undefined : st?.shape;
+    const shape = st?.shape;
     const geom = isGeometric(shape);
     // Level-based styling — mirrors the canvas TopicNode (canvas == export): depth-1 mains are FILLED
     // with the branch colour; depth-3+ leaves drop the box for a branch-colour underline. Manual style
@@ -692,13 +692,11 @@ export function buildFlowSvg(
     });
     // Branch-derived fill (tint/gradient); a gradient emits a per-node <linearGradient> def, the
     // canvas paints the same stops via a CSS linear-gradient (canvas == export).
-    const tf = d.isRoot
-      ? null
-      : resolveTopicFill({
-          mode: st?.fill,
-          background: st?.background,
-          branchColor: d.branchColor,
-        });
+    const tf = resolveTopicFill({
+      mode: st?.fill,
+      background: st?.background,
+      branchColor: d.isRoot ? rootBg : d.branchColor,
+    });
     // A geometric outline is filled with the plain colour, as on the canvas.
     const gradId = tf?.gradient && !geom ? svgId("nfill", n.id) : null;
     if (tf?.gradient && gradId) {
@@ -706,41 +704,38 @@ export function buildFlowSvg(
         `<defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${esc(tf.gradient.top)}"/><stop offset="1" stop-color="${esc(tf.gradient.bottom)}"/></linearGradient></defs>`,
       );
     }
-    const fill = d.isRoot
-      ? rootBg
-      : tf
-        ? gradId
-          ? `url(#${gradId})`
-          : tf.solid
-        : filledMain
-          ? d.branchColor
-          : underlineLeaf
-            ? "none"
-            : (st?.background ?? nodeBg);
+    const fill = tf
+      ? gradId
+        ? `url(#${gradId})`
+        : tf.solid
+      : filledMain
+        ? d.branchColor
+        : underlineLeaf
+          ? "none"
+          : (st?.background ?? (d.isRoot ? rootBg : nodeBg));
     // Image fill: a picture covers the whole card (rounded-clipped), with a scrim so the title reads.
     const imageFill =
-      !d.isRoot && !isGeometric(shape) && !underlineLeaf ? inlineImage(st?.fillImage) : undefined;
-    const textColor = d.isRoot
-      ? rootColor
-      : imageFill
-        ? (st?.color ?? "#ffffff")
-        : (st?.color ??
-          tf?.text ??
-          (filledMain
-            ? readableTextOn(d.branchColor)
-            : underlineLeaf
-              ? pageInk(color, pageBg)
-              : (fillInk(st?.background) ?? color)));
+      !isGeometric(shape) && !underlineLeaf ? inlineImage(st?.fillImage) : undefined;
+    const textColor = imageFill
+      ? (st?.color ?? "#ffffff")
+      : (st?.color ??
+        // On the theme's own colour the central topic keeps the theme's text, shaded or not.
+        (d.isRoot && !st?.background && st?.fill !== "tint" ? rootColor : tf?.text) ??
+        (filledMain
+          ? readableTextOn(d.branchColor)
+          : underlineLeaf
+            ? pageInk(color, pageBg)
+            : (fillInk(st?.background) ?? (d.isRoot ? rootColor : color))));
     // Never past a half circle, as CSS has it: SVG would turn a pill into an ellipse.
     const radius = Math.min(
-      d.isRoot ? 16 : underlineLeaf ? 0 : cornerRadius(st?.borderRadius),
+      underlineLeaf ? 0 : d.isRoot && !st?.borderRadius ? 16 : cornerRadius(st?.borderRadius),
       r.w / 2,
       r.h / 2,
     );
     const border = st?.border
       ? (parseBorder(st.border) ??
         (geom ? { width: borderWidth(st.border), color: d.branchColor } : null))
-      : d.isRoot || filledMain || underlineLeaf
+      : (d.isRoot && !geom) || filledMain || underlineLeaf
         ? null
         : { width: 1.5, color: d.branchColor };
     if (geom && border) border.width = st?.border ? border.width : 2; // an outline is drawn heavier
@@ -771,7 +766,7 @@ export function buildFlowSvg(
         `<rect ${rect} fill="${esc(nodeBg)}"${shadowAttr}/>`,
         `<image x="${r2(r.x)}" y="${r2(r.y)}" width="${r2(r.w)}" height="${r2(r.h)}" href="${esc(imageFill)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clip})"/>`,
         `<rect ${rect} fill="rgba(0,0,0,0.32)" clip-path="url(#${clip})"/>`,
-        `<rect ${rect} fill="none"${strokeAttr || ` stroke="${esc(d.branchColor)}" stroke-width="1.5"`}/>`,
+        `<rect ${rect} fill="none"${strokeAttr || (d.isRoot ? "" : ` stroke="${esc(d.branchColor)}" stroke-width="1.5"`)}/>`,
       );
     } else {
       parts.push(
@@ -943,7 +938,7 @@ export function buildFlowSvg(
           bottom - chipRow,
           fontSize,
           textColor,
-          d.isRoot ? "700" : (st?.fontWeight ?? (filledMain ? "600" : undefined)),
+          st?.fontWeight ?? (d.isRoot ? "700" : filledMain ? "600" : undefined),
           st?.fontFamily ?? d.fontFamily,
           "middle",
           numberPrefix,

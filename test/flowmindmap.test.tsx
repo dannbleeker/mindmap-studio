@@ -551,7 +551,7 @@ describe("FlowMindMap canvas", () => {
     const doc = onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
     expect(doc.root.children.find((n) => n.id === "a")).toBeUndefined();
     // topic + descendant count flow up so App can show "… deleted — Undo".
-    expect(onDelete).toHaveBeenCalledWith("Alpha", 1);
+    expect(onDelete).toHaveBeenCalledWith("“Alpha”", 1);
   });
 
   it("Delete on a childless node deletes immediately and reports it (#9)", () => {
@@ -562,7 +562,16 @@ describe("FlowMindMap canvas", () => {
     expect(window.confirm).not.toHaveBeenCalled();
     const doc = onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
     expect(doc.root.children.find((n) => n.id === "b")).toBeUndefined();
-    expect(onDelete).toHaveBeenCalledWith("Beta", 0);
+    expect(onDelete).toHaveBeenCalledWith("“Beta”", 0);
+  });
+
+  it("counts the sub-topics that went with several topics", () => {
+    const { h, onDelete, container } = mount();
+    run(() => h.focusNode("a"));
+    run(() => fireEvent.keyDown(document, { key: "Control", code: "ControlLeft", ctrlKey: true }));
+    run(() => fireEvent.click(nodeEl(container, "b"), { ctrlKey: true }));
+    run(() => fireEvent.keyDown(document, { key: "Delete" }));
+    expect(onDelete).toHaveBeenCalledWith("2 topics", 1);
   });
 
   it("deleting the central root is refused with a hint, not a silent no-op", () => {

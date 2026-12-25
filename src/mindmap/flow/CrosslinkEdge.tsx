@@ -23,6 +23,7 @@ import {
 import { type HopSegment, hopPath } from "./lineJumps";
 import { useLinkEdit } from "./linkEdit";
 import { readableTextOn, resolveLinkStyle } from "./style";
+import { estimateTextWidth } from "./text";
 import type { EdgeData, FlowEdge, TopicData } from "./types";
 
 /** A live React Flow node's on-screen box (top-left + size → centre + size). This app has no
@@ -131,6 +132,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
     typeof label === "string" ? label : "",
     data?.linkType ?? "",
   );
+  const labelW = estimateTextWidth(typeof label === "string" ? label : "", 12) + 8;
   const dimOpacity = data?.dimmed ? 0.12 : 1;
 
   const visiblePath = hopPathStr ?? bezier;
@@ -155,6 +157,17 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
           opacity: dimOpacity,
         }}
       />
+      {label ? (
+        // The words take the mouse as the line does; they're drawn above the topics, this is behind them.
+        <rect
+          x={labelX - labelW / 2}
+          y={labelY - 10}
+          width={labelW}
+          height={20}
+          fill="none"
+          pointerEvents="all"
+        />
+      ) : null}
       {arrowAtTarget ? (
         <path
           d={arrowHeadPath(tx, ty, c2x, c2y, 6 + width * 2)}

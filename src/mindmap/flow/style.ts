@@ -250,6 +250,22 @@ export function resolveTopicFill(p: {
   };
 }
 
+/** The central topic's tint / gradient when it has no colour of its own: made from the theme's, which the
+ *  canvas knows only as a CSS variable (the export passes the colour to `resolveTopicFill`). */
+export function rootFill(mode: TopicFillMode): { css: string; solid: string; text: string } {
+  const own = "var(--mm-root-bg, #1b8a5e)";
+  const mixed = (share: number, other: string) => `color-mix(in srgb, ${own} ${share}%, ${other})`;
+  if (mode === "tint") {
+    const solid = mixed(20, "#ffffff");
+    return { css: solid, solid, text: readableTextOn("#ffffff") };
+  }
+  return {
+    css: `linear-gradient(180deg, ${mixed(76, "#ffffff")} 0%, ${mixed(92, "#000000")} 100%)`,
+    solid: own,
+    text: "var(--mm-root-color, #ffffff)",
+  };
+}
+
 export interface ResolvedBoundaryStyle {
   stroke: string;
   fill: string;

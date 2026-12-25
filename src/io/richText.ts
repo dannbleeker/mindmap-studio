@@ -29,7 +29,8 @@ const NBSP = String.fromCharCode(160);
 
 // Pasted blocks are unwrapped, but each starts a line of its own: without the break their words would run
 // together. A private-use character marks the edges until the markup is put together.
-const BLOCK = /^(?:P|DIV|H[1-6]|LI|UL|OL|DL|DT|DD|PRE|BLOCKQUOTE|TABLE|TR|SECTION|ARTICLE|HR)$/;
+const BLOCK =
+  /^(?:P|DIV|H[1-6]|LI|UL|OL|DL|DT|DD|PRE|BLOCKQUOTE|TABLE|COLGROUP|COL|TBODY|THEAD|TFOOT|TR|SECTION|ARTICLE|HR)$/;
 const EDGE = "\uE000";
 
 const isBlock = (n: Node | null): boolean => !!n && BLOCK.test(n.nodeName);
@@ -94,16 +95,21 @@ function cleanNode(node: Node): string {
     : `<${lower}>${inner}</${lower}>`;
 }
 
-/** `html` with the line breaks that only wrap its source turned into spaces, the way a page shows them, or
- *  null when it has none. For pasted markup: in a topic's own text a line break is one. */
-export function foldSourceBreaks(html: string): string | null {
-  // Windows puts the copied part in a page of its own, between these marks.
+/** The copied part of clipboard markup: Windows puts it in a page of its own, between these marks, and Excel
+ *  puts them within the table. */
+function copiedPart(html: string): string {
   const start = html.indexOf("<!--StartFragment-->");
   const end = html.lastIndexOf("<!--EndFragment-->");
-  const copied = start >= 0 && end > start ? html.slice(start + 20, end) : html;
-  const doc = new DOMParser().parseFromString(copied, "text/html");
+  if (start < 0 || end <= start) return html;
+  const part = html.slice(start + 20, end).replace(/^[\r\n]+|[\r\n]+$/g, "");
+  return /^\s*<(?:col|t[rdh]|tbody|thead)/i.test(part) ? `<table>${part}</table>` : part;
+}
+
+/** The copied part of pasted markup, with the line breaks that only wrap its source turned into spaces, the way a
+ *  page shows them. In a topic's own text a line break is one. */
+export function foldSourceBreaks(html: string): string {
+  const doc = new DOMParser().parseFromString(copiedPart(html), "text/html");
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-  let folded = false;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const text = n.textContent ?? "";
     if (!/[\r\n]/.test(text)) continue;
@@ -123,20 +129,33 @@ export function foldSourceBreaks(html: string): string | null {
       first && line[0] === " " ? 1 : 0,
       last ? line.trimEnd().length : undefined,
     );
-    folded = true;
   }
-  return folded ? doc.body.innerHTML.trim() : null;
+  return doc.body.innerHTML;
 }
+
+const BOLD = /^(?:bold|[7-9]00)/;
 
 /** What pasted markup brings into a title. It takes the look of the topic it lands in: a browser writes the ink,
  *  fill and weight the text had where it was copied into the markup, and nobody chose those for it. */
 export function pastedRich(html: string): string {
-  const doc = new DOMParser().parseFromString(foldSourceBreaks(html) ?? html, "text/html");
+  const doc = new DOMParser().parseFromString(foldSourceBreaks(html), "text/html");
+  // What Chrome ends a whole copied line with.
+  for (const el of doc.querySelectorAll(".Apple-interchange-newline")) el.remove();
+  // A tag that its own style takes back: Google Docs puts all it copies in a <b> that isn't bold.
+  for (const el of doc.querySelectorAll<HTMLElement>("b,strong,i,em,u,s,strike")) {
+    const { fontWeight, fontStyle, textDecoration } = el.style;
+    const off = /^(?:B|STRONG)$/.test(el.tagName)
+      ? fontWeight && !BOLD.test(fontWeight)
+      : /^(?:I|EM)$/.test(el.tagName)
+        ? fontStyle === "normal"
+        : textDecoration === "none";
+    if (off) el.replaceWith(...el.childNodes);
+  }
   for (const el of doc.querySelectorAll<HTMLElement>("[style],font")) {
     const { style } = el;
     // With the source's own look written out in full, its weight is that of the heading or topic around it.
     const wrapped = /font-variant-ligatures|orphans/.test(el.getAttribute("style") ?? "");
-    if (wrapped || !/^(?:bold|[7-9]00)/.test(style.fontWeight)) style.removeProperty("font-weight");
+    if (wrapped || !BOLD.test(style.fontWeight)) style.removeProperty("font-weight");
     if (style.fontStyle === "normal") style.removeProperty("font-style");
     if (/^(?:none|initial)/.test(style.textDecoration)) style.removeProperty("text-decoration");
     style.removeProperty("color");

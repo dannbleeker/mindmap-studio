@@ -140,6 +140,24 @@ describe("pastedRich", () => {
     );
     expect(pastedRich('<font color="red">x</font>\ny')).toBe("x y");
   });
+
+  it("reads what Google Docs, Windows, Chrome and Excel put around the text", () => {
+    const docs = (s: string) => `<b style="font-weight:normal;" id="docs-internal-guid-1">${s}</b>`;
+    expect(pastedRich(docs('<span style="font-weight:400">a </span><b>c</b>'))).toBe("a <b>c</b>");
+    expect(
+      pastedRich('<i style="font-style:normal">a</i><u style="text-decoration:none">b</u>'),
+    ).toBe("ab");
+    const page = (part: string) =>
+      `<html>\r\n<body>\r\n<!--StartFragment-->${part}<!--EndFragment-->\r\n</body>\r\n</html>`;
+    expect(pastedRich(page("<span>word</span>"))).toBe("word");
+    expect(pastedRich(page("<span> two\r\nwords</span>"))).toBe(" two words");
+    expect(pastedRich('<p>line</p><br class="Apple-interchange-newline">')).toBe("line");
+    const rows =
+      "\r\n <col width=64>\r\n <tr>\r\n  <td>A</td>\r\n  <td>B</td>\r\n </tr>\r\n <tr>\r\n  <td>C</td>\r\n </tr>\r\n ";
+    expect(pastedRich(`<table>\r\n<!--StartFragment-->${rows}<!--EndFragment-->\r\n</table>`)).toBe(
+      "A B<br>C",
+    );
+  });
 });
 
 describe("foldSourceBreaks", () => {
@@ -158,14 +176,14 @@ describe("foldSourceBreaks", () => {
     const page = (part: string) =>
       `<html>\r\n<body>\r\n<!--StartFragment-->${part}<!--EndFragment-->\r\n</body>\r\n</html>`;
     expect(foldSourceBreaks(page("<b>Hello\r\nworld</b>"))).toBe("<b>Hello world</b>");
-    expect(foldSourceBreaks(page("<b>Hello</b>"))).toBeNull();
+    expect(foldSourceBreaks(page("<b>Hello</b>"))).toBe("<b>Hello</b>");
   });
   it("puts a space between inline elements on lines of their own", () => {
     expect(foldSourceBreaks("<b>a</b>\n<i>b</i>")).toBe("<b>a</b> <i>b</i>");
   });
-  it("has nothing to do for markup without them, or where they show", () => {
-    expect(foldSourceBreaks("<p>a</p>\n<p>b</p>")).toBeNull();
-    expect(foldSourceBreaks("<pre>a\nb</pre>")).toBeNull();
-    expect(foldSourceBreaks("")).toBeNull();
+  it("leaves nothing between blocks, and keeps the breaks that show", () => {
+    expect(foldSourceBreaks("<p>a</p>\n<p>b</p>")).toBe("<p>a</p><p>b</p>");
+    expect(foldSourceBreaks("<pre>a\nb</pre>")).toBe("<pre>a\nb</pre>");
+    expect(foldSourceBreaks("")).toBe("");
   });
 });

@@ -373,7 +373,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
       `node-marker:${marker}`,
       t("cmd.marker", { marker }),
       "marker",
-      () => m()?.toggleSelectedIcon(marker),
+      () => m()?.bulkToggleSelectedIcon(marker),
       !!sel,
     );
   for (const p of PRIORITY_LEVELS)

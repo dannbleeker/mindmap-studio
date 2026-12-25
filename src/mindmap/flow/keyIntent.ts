@@ -1,6 +1,8 @@
 // The canvas keydown handler, split into a PURE key→intent mapping (this file) + the listener wiring +
 // dispatch (FlowMindMap). Same keys, same guards as before — but now unit-testable without a DOM.
 
+import { NOT_TYPED_IN } from "../../modal";
+
 export type KeyIntent =
   | { kind: "clearLinking" }
   | { kind: "clearDropTarget" }
@@ -53,11 +55,11 @@ export interface KeyEventLike {
   metaKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
-  target: { tagName?: string; isContentEditable?: boolean } | null;
+  target: { tagName?: string; type?: string; isContentEditable?: boolean } | null;
 }
 
-const FIELD = /^(INPUT|TEXTAREA|SELECT)$/;
-const CONTROL = /^(BUTTON|A)$/;
+const FIELD = /^(INPUT|TEXTAREA)$/;
+const CONTROL = /^(BUTTON|A|INPUT|SELECT)$/;
 
 /** Map a keydown to the editor intent it triggers (or null for "ignore"). All `kind`s except the two
  *  `clear*` ones are dispatched with preventDefault by the caller. Order matters: Escape is handled
@@ -67,7 +69,8 @@ export function keyIntent(e: KeyEventLike, state: KeyState): KeyIntent {
   if (e.key === "Escape") return { kind: "clearDropTarget" };
   if (state.editing) return null;
   const t = e.target;
-  if (t && (t.isContentEditable || (t.tagName ? FIELD.test(t.tagName) : false))) return null;
+  if (t?.isContentEditable) return null;
+  if (t?.tagName && FIELD.test(t.tagName) && !NOT_TYPED_IN.includes(t.type ?? "")) return null;
   // Undo/redo work regardless of selection.
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z")
     return e.shiftKey ? { kind: "redo" } : { kind: "undo" };
@@ -80,7 +83,7 @@ export function keyIntent(e: KeyEventLike, state: KeyState): KeyIntent {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "-") return { kind: "zoomOut" };
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === "0")
     return { kind: "zoomReset" };
-  // A focused button or link has its own Enter / Space; the shortcuts above still work from one (the
+  // A focused button, slider or list has its own keys; the shortcuts above still work from one (the
   // focus stays on a toolbar button after a click).
   if (t?.tagName && CONTROL.test(t.tagName)) return null;
   const id = state.selectedId;

@@ -24,7 +24,8 @@ export function StylesPanel({
   rules: ConditionalRule[];
   markers: readonly string[];
   namedStyles: NamedStyle[];
-  onAddRule: (rule: ConditionalRule) => void;
+  /** False when it was refused (view-only mode). */
+  onAddRule: (rule: ConditionalRule) => boolean;
   onDeleteRule: (id: string) => void;
   /** False when there was nothing to save. */
   onSaveStyle: (name: string) => boolean;
@@ -63,7 +64,7 @@ export function StylesPanel({
     const style: NodeStyle = {};
     if (fill) style.background = fill;
     if (border) style.border = `2px solid ${border}`;
-    onAddRule({
+    const added = onAddRule({
       id: crypto.randomUUID(),
       kind,
       value: conditionValue(kind, value),
@@ -79,6 +80,7 @@ export function StylesPanel({
       icons: actionIcon ? [actionIcon] : undefined,
       branchColor: actionColor || undefined,
     });
+    if (!added) return;
     setValue("");
     setNegate(false);
     setAlso([]);

@@ -11,14 +11,19 @@ export function mapCovered(): boolean {
   return modalOpen() || document.querySelector("[data-covers-map]") !== null;
 }
 
-const TEXT_FIELD =
-  'textarea, input:not([type="range"], [type="checkbox"], [type="radio"], [type="button"])';
+/** The inputs that aren't typed in. The focus stays on them after a click, so shortcuts work from there. */
+export const NOT_TYPED_IN = ["range", "checkbox", "radio", "button", "color", "file"];
+const TEXT_FIELD = `textarea, input:not(${NOT_TYPED_IN.map((type) => `[type="${type}"]`)})`;
+
+/** Whether the focus is in something that is typed in: a text field, a note or a topic's editor. */
+export function typing(): boolean {
+  const el = document.activeElement;
+  return el instanceof HTMLElement && (el.isContentEditable || el.matches(TEXT_FIELD));
+}
 
 /** Whether Escape already has something to close: a modal, a menu, or the field being typed in. */
 function escapeTaken(): boolean {
-  const el = document.activeElement;
-  if (el instanceof HTMLElement && (el.isContentEditable || el.matches(TEXT_FIELD))) return true;
-  return modalOpen() || document.querySelector('[role="menu"]') !== null;
+  return typing() || modalOpen() || document.querySelector('[role="menu"]') !== null;
 }
 
 // The modes that wait for Escape, by how far in front they are.

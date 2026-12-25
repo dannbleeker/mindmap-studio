@@ -80,7 +80,7 @@ import {
 } from "./mindmap";
 import { findAnyNode, newMapFromBranch, viewDoc } from "./mindmap/flow/ops";
 import { anyMobileSheetOpen, closeMobileSheets } from "./mobileSheets";
-import { mapCovered, modalOpen, onBackgroundEscape } from "./modal";
+import { mapCovered, modalOpen, onBackgroundEscape, typing } from "./modal";
 import { contentOf } from "./model/content";
 import { duplicateOf } from "./model/duplicate";
 import { normalizeDoc } from "./model/normalize";
@@ -1083,9 +1083,7 @@ export function App() {
       } else if (k === "f" && !e.shiftKey) {
         // Don't hijack Ctrl/⌘+F while the user is typing in a field/note/inline editor — match the
         // "/" find shortcut's editing-context guard (Save/Open stay global on purpose).
-        const el = document.activeElement as HTMLElement | null;
-        if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
-          return;
+        if (typing()) return;
         e.preventDefault();
         setFindOpen(true);
       } else if (k === "," && !e.shiftKey) {
@@ -1747,10 +1745,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
       if (modalOpen()) return;
-      const el = document.activeElement as HTMLElement | null;
-      const editing =
-        el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
-      if (editing) return;
+      if (typing()) return;
       e.preventDefault();
       setFindOpen(true);
     };
@@ -1889,9 +1884,7 @@ export function App() {
       if (!e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return;
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       if (mapCovered()) return;
-      const el = document.activeElement as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
-        return;
+      if (typing()) return;
       e.preventDefault();
       if (e.key === "ArrowLeft") navBack();
       else navForward();
@@ -2694,7 +2687,7 @@ export function App() {
                         markers={MARKER_PALETTE}
                         namedStyles={namedStyles}
                         onAddRule={(rule) =>
-                          mapRef.current?.setRules([...(liveDoc.rules ?? []), rule])
+                          !!mapRef.current?.setRules([...(liveDoc.rules ?? []), rule])
                         }
                         onDeleteRule={(id) =>
                           mapRef.current?.setRules((liveDoc.rules ?? []).filter((r) => r.id !== id))
@@ -2978,7 +2971,6 @@ export function App() {
                 facts={inspectorInfo.facts}
                 times={inspectorInfo.times}
                 node={selectedNode}
-                isRoot={selectedNode?.id === (drillId ?? liveDoc.root.id)}
                 noteDraft={noteDraft}
                 onNoteChange={onNoteChange}
                 onNoteBlur={flushNote}

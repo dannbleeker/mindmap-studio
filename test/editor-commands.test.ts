@@ -437,7 +437,7 @@ describe("buildEditorCommands", () => {
     cmds.get("node-delete")?.run();
     expect(props.mapRef.current?.deleteSelected).toHaveBeenCalled();
     cmds.get("node-marker:⭐")?.run();
-    expect(props.mapRef.current?.toggleSelectedIcon).toHaveBeenCalledWith("⭐");
+    expect(props.mapRef.current?.bulkToggleSelectedIcon).toHaveBeenCalledWith("⭐");
     cmds.get("node-priority:1")?.run();
     expect(props.mapRef.current?.setSelectedPriority).toHaveBeenCalledWith(1);
   });

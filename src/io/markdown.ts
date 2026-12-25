@@ -47,6 +47,14 @@ function closesFence(line: string, fence: string): boolean {
   return !!close && close[0] === fence[0] && close.length >= fence.length;
 }
 
+/** The level of the heading that line `i` is by the line of `=` or `-` under it. Only a line that stands
+ *  alone counts: under a paragraph, `---` is mostly meant as a rule. */
+function underlinedLevel(lines: string[], i: number): number {
+  if (lines[i - 1]?.trim() || /^(\s{4}|\s*([-*+>|]|\d+[.)]\s))/.test(lines[i])) return 0;
+  const under = /^ {0,3}(=+|--+)\s*$/.exec(lines[i + 1] ?? "")?.[1];
+  return under ? (under[0] === "=" ? 1 : 2) : 0;
+}
+
 export function fromMarkdown(md: string): MindMapDoc {
   mdId = 0;
   const root: MapNode = { id: "root", topic: "Untitled map", children: [] };
@@ -86,9 +94,14 @@ export function fromMarkdown(md: string): MindMapDoc {
     if (fence || !raw.trim()) continue;
 
     const heading = raw.match(/^(#{1,6})\s+(.*)$/);
-    if (heading) {
-      const level = heading[1].length;
-      const text = heading[2].trim();
+    const level = heading ? heading[1].length : underlinedLevel(lines, i);
+    if (level) {
+      const text = heading
+        ? heading[2]
+            .trim()
+            .replace(/(^|\s)#+$/, "")
+            .trim()
+        : raw.trim();
       if (level === 1 && !h1Seen) {
         // The first H1 names the root rather than creating a child.
         h1Seen = true;

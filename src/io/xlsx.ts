@@ -191,6 +191,13 @@ function cellValue(c: Xml, sharedStrings: string[]): string {
   // Fallback: plain <v> (numbers, untyped strings from some exporters)
   const v = tText(c?.v);
   if (type === "b" && v) return Number(v) ? "TRUE" : "FALSE";
+  // Excel stores 2.3 as 2.2999999999999998, and shows no more than 15 digits.
+  if (
+    (!type || type === "n") &&
+    /^-?\d*\.\d+$/.test(v) &&
+    v.replace(/^-?0*\.?0*|\./g, "").length > 15
+  )
+    return String(Number(Number(v).toPrecision(15)));
   return v;
 }
 

@@ -363,6 +363,20 @@ describe("fromXlsx – files from other writers", () => {
     expect(fromXlsx(bytes).root.topic).toBe("a");
   });
 
+  it("reads a number as Excel shows it", () => {
+    const row = (n: number, v: string) => `<row r="${n}"><c r="B${n}"><v>${v}</v></c></row>`;
+    const values = [
+      "2.2999999999999998",
+      "1.1000000000000001",
+      "1.50",
+      "0.30000000000000004",
+      "007",
+    ];
+    const sheet = `<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row>${values.map((v, i) => row(i + 2, v)).join("")}</sheetData></worksheet>`;
+    const topics = fromXlsx(makeXlsx(sheet)).root.children.map((c) => c.topic);
+    expect(topics).toEqual(["2.3", "1.1", "1.50", "0.3", "007"]);
+  });
+
   it("keeps every column after the topic, as lines of the note", () => {
     const cell = (ref: string, text: string) =>
       `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;

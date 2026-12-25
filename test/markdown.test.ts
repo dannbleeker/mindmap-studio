@@ -128,6 +128,21 @@ describe("markdown io", () => {
   });
 });
 
+describe("fromMarkdown headings of the other kind", () => {
+  it("reads an underlined heading and drops closing marks", () => {
+    const { root } = fromMarkdown("Title\n=====\n\nSec\n---\n- a\n\n## H ##\n- C#\n");
+    expect(root.topic).toBe("Title");
+    expect(root.children.map((c) => c.topic)).toEqual(["Sec", "H"]);
+    expect(root.children[0].children.map((c) => c.topic)).toEqual(["a"]);
+    expect(root.children[1].children.map((c) => c.topic)).toEqual(["C#"]);
+  });
+
+  it("takes a line of dashes under a paragraph, a list or a blank line for a rule", () => {
+    const { root } = fromMarkdown("# T\n\none\ntwo\n---\n\n- a\n---\n\n---\n- b\n");
+    expect(root.children.map((c) => c.topic)).toEqual(["a", "b"]);
+  });
+});
+
 describe("fromMarkdown list dialects", () => {
   const outline = (n: MapNode): unknown[] => [n.topic, ...n.children.map(outline)];
 

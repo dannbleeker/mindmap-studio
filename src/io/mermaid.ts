@@ -55,10 +55,21 @@ function matchShape(text: string): RegExpExecArray | null {
   return null;
 }
 
+/** The line up to a `%%` that follows a space outside quotes. */
+function withoutComment(text: string): string {
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '"') quoted = !quoted;
+    else if (!quoted && text.startsWith("%%", i) && /\s/.test(text[i - 1] ?? "")) {
+      return text.slice(0, i).trim();
+    }
+  }
+  return text;
+}
+
 function parseNodeText(line: string): string {
   const t = line.trim();
-  // A comment may follow the shape.
-  const shape = matchShape(t) ?? matchShape(t.replace(/\s%%.*$/, "").trim());
+  const shape = matchShape(withoutComment(t)) ?? matchShape(t);
   let inner = shape ? shape[1] : t;
   inner = inner.trim().replace(/^"([\s\S]*)"$/, "$1");
   // A "`Markdown string`": its emphasis is formatting, not text.

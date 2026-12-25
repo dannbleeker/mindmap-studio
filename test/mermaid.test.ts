@@ -35,14 +35,21 @@ describe("fromMermaid empty topics", () => {
 });
 
 describe("fromMermaid decorators", () => {
+  it("reads a label with very many comment marks at once", () => {
+    const start = performance.now();
+    fromMermaid(`mindmap\n  a b["\`${" %%".repeat(100_000)}\nend\`"]`);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
   it("reads ids in any script, and leaves out comments and the end of a code block", () => {
     const text =
-      '```mermaid\nmindmap\n  root((Plan)) %% main\n    øl[Øl og mad]\n    n.1["50 %% off"]\n    Foo (bar)\n```\nAfter';
+      '```mermaid\nmindmap\n  root((Plan)) %% main\n    øl[Øl og mad]\n    n.1["50 %% off"]\n    q[Foo] %% see [1]\n    Foo (bar)\n```\nAfter';
     const { root } = fromMermaid(text);
     expect([root.topic, ...root.children.map((c) => c.topic)]).toEqual([
       "Plan",
       "Øl og mad",
       "50 %% off",
+      "Foo",
       "Foo (bar)",
     ]);
   });

@@ -38,6 +38,7 @@ import {
   type SavedFilter,
   describeCriteria,
 } from "./filter";
+import type { NamedStyle } from "./hooks/useNamedStyles";
 import { t } from "./i18n";
 import { markerGroupOf, markerImage, searchMarkers } from "./icons";
 import { formatBytes } from "./io/attachment";
@@ -53,14 +54,11 @@ import {
 import { isSaveKey } from "./mindmap/flow/editorKeys";
 import { shapeOverlayPath, shapePath } from "./mindmap/flow/shapes";
 import type {
-  ConditionalRule,
   MapNode,
   MindMapDoc,
   NodeShape,
   NodeStyle,
   NumberStyle,
-  RuleCondition,
-  RuleConditionKind,
   SlideRef,
 } from "./model/types";
 import { htmlToNote, linkUrl, pairedBrackets, renderNote } from "./noteFormat";
@@ -90,7 +88,6 @@ import {
   toggleInline,
   toggleList,
 } from "./richTextCommands";
-import { describeRule, describeRuleActions } from "./rules";
 import { mapStats } from "./stats";
 import {
   type Sticker,
@@ -113,7 +110,7 @@ import {
 } from "./wrapWidth";
 
 // The per-topic fill/border swatch palettes live in the design tokens now (shared with the rest of
-// the chrome). Aliased here so the StyleBar + StylesPanel call-sites read unchanged.
+// the chrome). Aliased here so the StyleBar reads unchanged.
 /** A row's edge while nothing is dragged over it: holds the drop marker's place. A contrast theme colours a
  *  plain transparent border (see editor.css). */
 const IDLE_EDGE = "2px solid var(--mm-idle-edge, transparent)";
@@ -276,7 +273,7 @@ const barRow: CSSProperties = {
 
 // The bold ink title at the top of a rail panel (Markers & tags / Power Filter / Styles). The
 // History + Info panels use a flex variant of this (title + a Close button) inline.
-const panelTitle: CSSProperties = {
+export const panelTitle: CSSProperties = {
   padding: `${space.lg}px ${space.xl}px ${space.sm}px`,
   fontSize: fontSize.md,
   fontWeight: fontWeight.semibold,
@@ -2291,423 +2288,6 @@ export function HistoryPanel({
             </div>
           ))
         )}
-      </div>
-    </Panel>
-  );
-}
-
-// Conditional formatting + a styles organizer. Map-wide rules style topics by tag/marker/completion
-// (view-only; matching in src/rules.ts, applied in projection); named styles capture a node's look
-// to reuse across nodes + maps. Both live in this one left-rail panel.
-/** A reusable, named per-node style (the "styles organizer"); persisted app-wide. */
-export interface NamedStyle {
-  id: string;
-  name: string;
-  style: NodeStyle;
-}
-
-export function StylesPanel({
-  rules,
-  markers,
-  namedStyles,
-  onAddRule,
-  onDeleteRule,
-  onSaveStyle,
-  onApplyStyle,
-  onDeleteStyle,
-}: {
-  rules: ConditionalRule[];
-  markers: readonly string[];
-  namedStyles: NamedStyle[];
-  onAddRule: (rule: ConditionalRule) => void;
-  onDeleteRule: (id: string) => void;
-  onSaveStyle: (name: string) => void;
-  onApplyStyle: (style: NodeStyle) => void;
-  onDeleteStyle: (id: string) => void;
-}) {
-  const [styleName, setStyleName] = useState("");
-  const saveStyle = () => {
-    if (!styleName.trim()) return;
-    onSaveStyle(styleName.trim());
-    setStyleName("");
-  };
-  const [kind, setKind] = useState<RuleConditionKind>("tag");
-  const [value, setValue] = useState("");
-  const [negate, setNegate] = useState(false);
-  // Extra AND-ed clauses (each independently negatable); "+ AND condition" appends a blank row. Each
-  // carries a client-only `_key` (stripped before onAddRule) so React keys survive reordering/removal
-  // without relying on the array index.
-  const [also, setAlso] = useState<(RuleCondition & { _key: string })[]>([]);
-  const [fill, setFill] = useState("");
-  const [border, setBorder] = useState("");
-  // Actions (in addition to a style): a marker to auto-apply + a branch colour for the subtree.
-  const [actionIcon, setActionIcon] = useState("");
-  const [actionColor, setActionColor] = useState("");
-  // tag / marker / priority / textContains carry a value; completed / overdue / dueSoon / hasAttachment don't.
-  const conditionNeedsValue = (k: RuleConditionKind) =>
-    k === "tag" || k === "marker" || k === "priority" || k === "textContains";
-  // relationshipType's value is optional: blank means any relationship.
-  const conditionValue = (k: RuleConditionKind, v: string | undefined) =>
-    conditionNeedsValue(k) || k === "relationshipType" ? v?.trim() || undefined : undefined;
-  const needsValue = conditionNeedsValue(kind);
-  const add = () => {
-    if (needsValue && !value.trim()) return;
-    if (also.some((c) => conditionNeedsValue(c.kind) && !c.value?.trim())) return;
-    // A rule needs at least one effect — a style swatch OR an action (marker / branch colour).
-    if (!fill && !border && !actionIcon && !actionColor) return;
-    const style: NodeStyle = {};
-    if (fill) style.background = fill;
-    if (border) style.border = `2px solid ${border}`;
-    onAddRule({
-      id: crypto.randomUUID(),
-      kind,
-      value: conditionValue(kind, value),
-      negate: negate || undefined,
-      also: also.length
-        ? also.map((c) => ({
-            kind: c.kind,
-            value: conditionValue(c.kind, c.value),
-            negate: c.negate || undefined,
-          }))
-        : undefined,
-      style,
-      icons: actionIcon ? [actionIcon] : undefined,
-      branchColor: actionColor || undefined,
-    });
-    setValue("");
-    setNegate(false);
-    setAlso([]);
-    setFill("");
-    setBorder("");
-    setActionIcon("");
-    setActionColor("");
-  };
-  const updateAlso = (i: number, patch: Partial<RuleCondition>) =>
-    setAlso((rows) => rows.map((r, ri) => (ri === i ? { ...r, ...patch } : r)));
-  // One condition's kind-dependent value input, reused for the primary condition and every AND row.
-  const conditionValueField = (
-    k: RuleConditionKind,
-    v: string,
-    onChange: (v: string) => void,
-    label: string,
-  ) => {
-    if (k === "tag")
-      return (
-        <Input
-          value={v}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={t("panel.tagName")}
-          aria-label={label}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        />
-      );
-    if (k === "marker")
-      return (
-        <Select
-          value={v}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        >
-          <option value="">{t("panel.pickAMarker")}</option>
-          {markers.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </Select>
-      );
-    if (k === "priority")
-      return (
-        <Select
-          value={v}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        >
-          <option value="">{t("panel.pickAPriority")}</option>
-          {PRIORITY_LEVELS.map((p) => (
-            <option key={p} value={p}>
-              {priorityHasName(p)
-                ? t("panel.priorityNumberedUp", { n: p, label: priorityLabel(p) })
-                : t("panel.priorityAndUp", { n: p })}
-            </option>
-          ))}
-        </Select>
-      );
-    if (k === "textContains")
-      return (
-        <Input
-          value={v}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={t("panel.topicContains")}
-          aria-label={label}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        />
-      );
-    if (k === "relationshipType")
-      return (
-        <Select
-          value={v}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        >
-          <option value="">{t("panel.anyRelationship")}</option>
-          <option value="relates-to">{t("panel.relates")}</option>
-          <option value="depends-on">{t("panel.depends")}</option>
-          <option value="causes">{t("panel.causes")}</option>
-          <option value="supports">{t("panel.supports")}</option>
-          <option value="blocks">{t("panel.blocks")}</option>
-        </Select>
-      );
-    return null; // completed / overdue / dueSoon / hasAttachment need no value
-  };
-  const conditionKindOptions = (
-    <>
-      <option value="tag">{t("panel.conditionHasTag")}</option>
-      <option value="marker">{t("panel.conditionHasMarker")}</option>
-      <option value="completed">{t("panel.conditionIsCompleted")}</option>
-      <option value="overdue">{t("panel.conditionIsOverdue")}</option>
-      <option value="dueSoon">{t("panel.conditionIsDueSoon")}</option>
-      <option value="priority">{t("panel.conditionPriorityLte")}</option>
-      <option value="textContains">{t("panel.conditionTextContains")}</option>
-      <option value="hasAttachment">{t("panel.conditionHasAttachment")}</option>
-      <option value="relationshipType">{t("panel.conditionHasRelationship")}</option>
-    </>
-  );
-  const swatchRow = (
-    swatches: readonly string[],
-    selected: string,
-    onPick: (c: string) => void,
-    label: string,
-  ) => (
-    <div style={{ display: "flex", alignItems: "center", gap: 3, padding: "0 10px 4px" }}>
-      <span style={{ fontSize: fontSize.sm, color: colors.muted, width: 44 }}>{label}</span>
-      {swatches.map((c) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onPick(selected === c ? "" : c)}
-          title={c}
-          style={{
-            width: 18,
-            height: 18,
-            borderRadius: radius.xs,
-            border:
-              selected === c ? `2px solid ${colors.text}` : `1px solid ${colors.controlBorder}`,
-            background: c,
-            cursor: "pointer",
-            padding: 0,
-          }}
-        />
-      ))}
-    </div>
-  );
-  // The small colour preview shown beside each rule / named style (the fill+border chip).
-  const previewSwatch = (style: NodeStyle): CSSProperties => ({
-    width: 16,
-    height: 16,
-    borderRadius: radius.xs,
-    flexShrink: 0,
-    background: style.background ?? colors.white,
-    border: style.border ?? `1px solid ${colors.controlBorder}`,
-  });
-  return (
-    <Panel>
-      <div style={panelTitle}>🎨 {t("app.styles")}</div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        <PanelSection>{t("panel.conditionalFormatting")}</PanelSection>
-        <div style={{ padding: "0 10px 4px", fontSize: fontSize.sm, color: colors.faint }}>
-          {t("panel.conditionalStylesHelp")}
-        </div>
-        {rules.map((r) => (
-          <div
-            key={r.id}
-            style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 10px" }}
-          >
-            <span style={previewSwatch(r.style)} />
-            <span style={{ flex: 1, fontSize: fontSize.sm, color: colors.text }}>
-              {describeRule(r)}
-              {describeRuleActions(r)}
-            </span>
-            <Button
-              onClick={() => onDeleteRule(r.id)}
-              title={t("panel.removeRule")}
-              aria-label={t("panel.removeRule")}
-              style={{ padding: "0 6px", fontSize: fontSize.sm }}
-            >
-              ✕
-            </Button>
-          </div>
-        ))}
-        <div
-          style={{ borderTop: `1px solid ${colors.border}`, margin: "6px 10px", paddingTop: 6 }}
-        />
-        <div style={{ display: "flex", gap: 4, padding: "0 10px 4px", alignItems: "center" }}>
-          <span style={{ fontSize: fontSize.sm, color: colors.muted, width: 44 }}>
-            {t("panel.when")}
-          </span>
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 3,
-              fontSize: fontSize.sm,
-              color: colors.muted,
-            }}
-            title={t("panel.invertThisCondition")}
-          >
-            <input type="checkbox" checked={negate} onChange={(e) => setNegate(e.target.checked)} />
-            {t("panel.not")}
-          </label>
-          <Select
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as RuleConditionKind);
-              setValue(""); // it was picked for the other kind
-            }}
-            aria-label={t("panel.ruleCondition")}
-            style={{ width: "auto", flex: 1 }}
-          >
-            {conditionKindOptions}
-          </Select>
-        </div>
-        {conditionValueField(kind, value, setValue, t("panel.ruleValue"))}
-        {also.map((c, i) => (
-          <div key={c._key}>
-            <div style={{ display: "flex", gap: 4, padding: "0 10px 4px", alignItems: "center" }}>
-              <span style={{ fontSize: fontSize.sm, color: colors.muted, width: 44 }}>
-                {t("panel.and")}
-              </span>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 3,
-                  fontSize: fontSize.sm,
-                  color: colors.muted,
-                }}
-                title={t("panel.invertThisCondition")}
-              >
-                <input
-                  type="checkbox"
-                  checked={!!c.negate}
-                  onChange={(e) => updateAlso(i, { negate: e.target.checked })}
-                />
-                {t("panel.not")}
-              </label>
-              <Select
-                value={c.kind}
-                onChange={(e) =>
-                  updateAlso(i, { kind: e.target.value as RuleConditionKind, value: "" })
-                }
-                aria-label={t("panel.andCondition")}
-                style={{ width: "auto", flex: 1 }}
-              >
-                {conditionKindOptions}
-              </Select>
-              <Button
-                onClick={() => setAlso((rows) => rows.filter((_, ri) => ri !== i))}
-                title={t("panel.removeThisAnd")}
-                aria-label={t("panel.removeThisAnd")}
-                style={{ padding: "0 6px", fontSize: fontSize.sm }}
-              >
-                ✕
-              </Button>
-            </div>
-            {conditionValueField(
-              c.kind,
-              c.value ?? "",
-              (v) => updateAlso(i, { value: v }),
-              t("panel.andConditionValue"),
-            )}
-          </div>
-        ))}
-        <Button
-          onClick={() =>
-            setAlso((rows) => [...rows, { kind: "tag", value: "", _key: crypto.randomUUID() }])
-          }
-          style={{ margin: "0 10px 4px", fontSize: fontSize.sm }}
-        >
-          {t("panel.addAndCondition")}
-        </Button>
-        {swatchRow(FILL_SWATCHES, fill, setFill, "Fill")}
-        {swatchRow(BORDER_SWATCHES, border, setBorder, "Border")}
-        <div style={{ display: "flex", gap: 4, padding: "2px 10px 4px", alignItems: "center" }}>
-          <span style={{ fontSize: fontSize.sm, color: colors.muted, width: 44 }}>
-            {t("panel.marker")}
-          </span>
-          <Select
-            value={actionIcon}
-            onChange={(e) => setActionIcon(e.target.value)}
-            aria-label={t("panel.ruleActionMarker")}
-            style={{ width: "auto", flex: 1 }}
-          >
-            <option value="">{t("panel.noMarker")}</option>
-            {markers.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </Select>
-        </div>
-        {swatchRow(BORDER_SWATCHES, actionColor, setActionColor, "Branch")}
-        <Button onClick={add} style={{ margin: "4px 10px", fontSize: fontSize.sm }}>
-          {t("panel.addRule")}
-        </Button>
-
-        <PanelSection>{t("panel.namedStyles")}</PanelSection>
-        <div style={{ padding: "0 10px 4px", fontSize: fontSize.sm, color: colors.faint }}>
-          {t("panel.namedStylesExplain")}
-        </div>
-        {namedStyles.map((s) => (
-          <div
-            key={s.id}
-            style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 10px" }}
-          >
-            <span style={previewSwatch(s.style)} />
-            <button
-              type="button"
-              onClick={() => onApplyStyle(s.style)}
-              title={t("panel.applyNamedToSelected", { name: s.name })}
-              style={{
-                flex: 1,
-                textAlign: "left",
-                border: "none",
-                background: "transparent",
-                cursor: "pointer",
-                fontSize: fontSize.sm,
-                color: colors.text,
-              }}
-            >
-              {s.name}
-            </button>
-            <Button
-              onClick={() => onDeleteStyle(s.id)}
-              title={t("panel.removeNamedStyle")}
-              aria-label={t("panel.removeNamedStyle")}
-              style={{ padding: "0 6px", fontSize: fontSize.sm }}
-            >
-              ✕
-            </Button>
-          </div>
-        ))}
-        <div style={{ display: "flex", gap: 4, padding: "2px 10px" }}>
-          <Input
-            value={styleName}
-            onChange={(e) => setStyleName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveStyle();
-            }}
-            placeholder={t("panel.nameThisStylePlaceholder")}
-            aria-label={t("panel.nameThisStyle")}
-            style={{ width: "auto", flex: 1 }}
-          />
-          <Button onClick={saveStyle} style={{ fontSize: fontSize.sm }}>
-            {t("common.save")}
-          </Button>
-        </div>
       </div>
     </Panel>
   );

@@ -1,6 +1,13 @@
-import type { NamedStyle } from "../Panels";
+import type { NodeStyle } from "../model/types";
 import type { MapNode } from "../model/types";
 import { useStoredList } from "./useStoredList";
+
+/** A reusable, named per-node style (the "styles organizer"); persisted app-wide. */
+export interface NamedStyle {
+  id: string;
+  name: string;
+  style: NodeStyle;
+}
 
 // Named styles ("styles organizer"): a small app-wide library of saved looks, persisted in
 // localStorage so a style is reusable across maps. "Save style" captures the *selected* node's style;

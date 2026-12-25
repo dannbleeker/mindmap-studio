@@ -24,7 +24,6 @@ import {
   RelationshipsPanel,
   SlideDeckEditorPanel,
   StatsPanel,
-  StylesPanel,
 } from "./Panels";
 import { Breadcrumb, type Crumb } from "./components/Breadcrumb";
 import { Dialog } from "./components/Dialog";
@@ -203,6 +202,9 @@ const PlaybackBar = lazy(() =>
   import("./components/CanvasBars").then((m) => ({ default: m.PlaybackBar })),
 );
 const WalkBar = lazy(() => import("./components/CanvasBars").then((m) => ({ default: m.WalkBar })));
+const StylesPanel = lazy(() =>
+  import("./components/StylesPanel").then((m) => ({ default: m.StylesPanel })),
+);
 // The board is an overlay most sessions never open.
 const Kanban = lazy(() => import("./Kanban").then((m) => ({ default: m.Kanban })));
 const SettingsDialog = lazy(() =>
@@ -2559,23 +2561,25 @@ export function App() {
                   label: PANEL_LABELS.styles.tab,
                   onClose: () => panels.setStylesOpen(false),
                   node: (
-                    <StylesPanel
-                      rules={liveDoc.rules ?? []}
-                      markers={MARKER_PALETTE}
-                      namedStyles={namedStyles}
-                      onAddRule={(rule) =>
-                        mapRef.current?.setRules([...(liveDoc.rules ?? []), rule])
-                      }
-                      onDeleteRule={(id) =>
-                        mapRef.current?.setRules((liveDoc.rules ?? []).filter((r) => r.id !== id))
-                      }
-                      onSaveStyle={saveNamedStyle}
-                      onApplyStyle={(style) => {
-                        const ok = mapRef.current?.setSelectedStyle(style);
-                        if (!ok) showHint(t("hint.selectTopicForStyle"));
-                      }}
-                      onDeleteStyle={deleteNamedStyle}
-                    />
+                    <Suspense fallback={null}>
+                      <StylesPanel
+                        rules={liveDoc.rules ?? []}
+                        markers={MARKER_PALETTE}
+                        namedStyles={namedStyles}
+                        onAddRule={(rule) =>
+                          mapRef.current?.setRules([...(liveDoc.rules ?? []), rule])
+                        }
+                        onDeleteRule={(id) =>
+                          mapRef.current?.setRules((liveDoc.rules ?? []).filter((r) => r.id !== id))
+                        }
+                        onSaveStyle={saveNamedStyle}
+                        onApplyStyle={(style) => {
+                          const ok = mapRef.current?.setSelectedStyle(style);
+                          if (!ok) showHint(t("hint.selectTopicForStyle"));
+                        }}
+                        onDeleteStyle={deleteNamedStyle}
+                      />
+                    </Suspense>
                   ),
                 });
               if (panels.historyOpen)

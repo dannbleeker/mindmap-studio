@@ -202,3 +202,13 @@ it("reads one column, or one cell, with a line break in a cell", () => {
   expect(topics('"line one\nline two"\r\n')).toEqual(["line one line two"]);
   expect(topics('"Hello" she said\nGoodbye')).toEqual(['"Hello" she said', "Goodbye"]);
 });
+
+it("keeps an outline that has a quotation over two lines in it", () => {
+  const text =
+    '# Notes\n\n- Quote of the week:\n"Do or do not.\nThere is no try."\n- Next steps\n  - Call Bob\n';
+  expect(parseTable(text)).toBeNull();
+  const [notes] = parsePaste(text);
+  expect(notes.topic).toBe("Notes");
+  expect(notes.children.at(-1)?.children[0].topic).toBe("Call Bob");
+  expect(parsePaste('"- a\n- b"\nFood').map((n) => n.topic)).toEqual(["- a - b", "Food"]);
+});

@@ -60,7 +60,9 @@ export function parseTable(text: string): string[][] | null {
     return rows.some((r) => r.length > 1) ? rows : null;
   }
   // One column, or one cell, with a line break in it: spreadsheets put that in quotes.
-  if (/^"/m.test(block)) {
+  // But not a quotation that runs on in an outline.
+  const unquoted = block.replace(/^"[^"]*(?:""[^"]*)*"[^\S\n]*$/gm, "");
+  if (unquoted !== block && !/^[ \t]+\S|^[-*+•]\s|^\d+[.)]\s|^#{1,6}\s/m.test(unquoted)) {
     const rows = splitRows(block, "\t");
     if (rows.some(([cell]) => cell.includes("\n"))) return rows;
   }

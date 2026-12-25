@@ -516,6 +516,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A style rule for a tag finds it in other capitals, and adding a tag to several topics never doubles it.
 - Callouts, boundaries and summaries of a faded branch fade with it.
 - The **Wrap** slider goes back when the map is read-only.
+- An interactive HTML export prints whole, over as many pages as it takes, without its buttons.
+- In full screen the exit button no longer covers messages, the focus and drill bars, or "Show topic info".
+- Moving a card on the Board or renaming a tag no longer leaves a topic one tag twice in different capitals.
+- Lines of a long topic are as far apart in an SVG, PNG or PDF export as on the map.
+- All maps no longer says there are no maps when all of them are in folders.
 - Swiping in an interactive HTML export only scrolls it, and its map, search and footer fit the window.
 - A Mermaid export with an empty topic can be read by Mermaid again.
 - Fit shows the topics of a very wide map also when a long relationship bows far away from them.

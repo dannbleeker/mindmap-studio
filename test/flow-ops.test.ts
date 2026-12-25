@@ -409,6 +409,8 @@ describe("flow ops — content", () => {
     expect(findNode(merged, "a")?.tags).toEqual(["keep", "new"]);
     // blank target / rename-to-self / unused tag → unchanged reference
     expect(renameTag(d, "old", "  ").doc).toBe(d);
+    const capitals = setTags(d, d.root.id, ["Urgent", "x"]).doc;
+    expect(renameTag(capitals, "x", "urgent").doc.root.tags).toEqual(["urgent"]);
     expect(renameTag(d, "old", "old").doc).toBe(d);
     expect(renameTag(d, "missing", "x").doc).toBe(d);
   });

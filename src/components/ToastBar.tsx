@@ -52,7 +52,11 @@ export function ToastBar({
       ? { ...BASE, ...FLOATING, background }
       : { ...BASE, background, borderBottom: "1px solid var(--ed-toast-border, #cecbf6)" };
   return (
-    <output aria-live="polite" style={style}>
+    <output
+      aria-live="polite"
+      className={variant === "inline" ? "mm-bar" : undefined}
+      style={style}
+    >
       <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{toast.message}</span>
       {toast.action && (
         <button

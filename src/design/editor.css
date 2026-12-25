@@ -1813,9 +1813,12 @@
 .mm-editor[data-fullscreen] :is(.mm-rail, .mm-topbar, .mm-doctabs, .mm-breadcrumb) {
   display: none;
 }
-/* Room for that button beside the ones in the same corner. */
-.mm-editor[data-fullscreen] :is(.mm-inspector-head, .mm-board-head) {
-  padding-right: 60px;
+/* Room for that button beside the ones in the same corner. The bars are padded inline. */
+.mm-editor[data-fullscreen] :is(.mm-bar, .mm-inspector-head, .mm-board-head) {
+  padding-right: 60px !important;
+}
+.mm-editor[data-fullscreen] .mm-inspector-rail {
+  padding-top: 60px;
 }
 .mm-editor[data-fullscreen] .mm-find-overlay {
   top: 60px;

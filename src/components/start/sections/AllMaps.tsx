@@ -172,9 +172,12 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
       {entries.length === 0 ? (
         <EmptyMaps ctx={ctx} />
       ) : shown.length === 0 ? (
-        <div className="st-empty">
-          {query ? t("start.noMapsMatch", { query: q }) : t("start.noMapsHereYetMove")}
-        </div>
+        // At the top level every map is in a folder, and those are shown above.
+        (query || openFolder) && (
+          <div className="st-empty">
+            {query ? t("start.noMapsMatch", { query: q }) : t("start.noMapsHereYetMove")}
+          </div>
+        )
       ) : list ? (
         <div className="st-list">
           {shown.map((e) => (

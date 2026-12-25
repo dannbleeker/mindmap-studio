@@ -2302,6 +2302,7 @@ export function App() {
 
         {error && (
           <div
+            className="mm-bar"
             role="alert"
             style={{
               display: "flex",
@@ -2328,6 +2329,7 @@ export function App() {
 
         {warnings.length > 0 && (
           <output
+            className="mm-bar"
             style={{
               display: "block",
               padding: "8px 16px",
@@ -2380,6 +2382,7 @@ export function App() {
 
         {focus && (
           <div
+            className="mm-bar"
             style={{
               display: "flex",
               alignItems: "center",
@@ -2415,6 +2418,7 @@ export function App() {
 
         {drillId && (
           <div
+            className="mm-bar"
             style={{
               display: "flex",
               alignItems: "center",

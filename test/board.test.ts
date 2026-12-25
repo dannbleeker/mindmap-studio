@@ -99,6 +99,7 @@ describe("retagForMove (drag-to-retag)", () => {
   });
   it("dropping into Untagged only removes the source tag", () => {
     expect(retagForMove(["now"], "now", UNTAGGED)).toEqual([]);
+    expect(retagForMove(["Urgent", "x"], "x", "urgent")).toEqual(["urgent"]);
   });
   it("dragging from Untagged only adds the target tag", () => {
     expect(retagForMove([], UNTAGGED, "now")).toEqual(["now"]);

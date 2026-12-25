@@ -1296,9 +1296,10 @@ export function renameTag(doc: MindMapDoc, from: string, to: string): OpResult {
   let changed = false;
   const walk = (n: MapNode) => {
     if (n.tags?.includes(from)) {
-      const set = n.tags.filter((t) => t !== from);
-      if (!set.includes(next)) set.push(next);
-      n.tags = set.length > 0 ? set : undefined;
+      const others = n.tags.filter((t) => t !== from);
+      n.tags = others.includes(next)
+        ? others
+        : [...others.filter((t) => t.toLowerCase() !== next.toLowerCase()), next];
       touch(n, opsClock());
       changed = true;
     }

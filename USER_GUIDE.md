@@ -123,8 +123,7 @@ Keyboard-first, just like MindManager:
 - **Alt + ← / →** — back / forward through the topics you've visited (browser-style history,
   across maps)
 - **Ctrl + Z / Ctrl + Shift + Z** (or Ctrl + Y) — **undo / redo** (kept in sync with what's saved)
-- Right-click a node for the full context menu (add/remove, summary, link, focus mode, move up/down,
-  lock position) — or, on the selected node, use the **More…** button on its quick-action popover to
+- Right-click a node for the full context menu (add/remove, summary, link, detach, lock position) — or, on the selected node, use the **More…** button on its quick-action popover to
   open the same menu. When the branch contains dated tasks, the menu also offers **Shift task dates
   (this branch)** — chips for **−1w / −1d / +1d / +1w / +1mo** move every start *and* due date in
   the subtree by that amount, offsets preserved, in one undo step ("the project slipped a week" is
@@ -341,9 +340,9 @@ Three triggers work while you're typing a topic, all driven by the same ↑ ↓ 
   *Add a note*, *Star marker*. Keep typing to filter ("task" finds *Mark as to-do*).
 - **`#` at a word boundary** pops the **tag picker**: keep typing to match an existing tag or create
   a new one; choosing it assigns the tag and strips the `#word` from the title.
-- **`[[` or `@`** opens **link autocomplete** over every topic (and map) by name; picking one
-  inserts its label into the text and attaches the jump link (`#node=…` for a topic, `#map=…` for a
-  map) — the fastest way to wire up a knowledge map.
+- **`[[` or `@`** opens **link autocomplete** over every topic in the map by name; picking one
+  inserts its label into the text and attaches the jump link (`#node=…`) — the fastest way to wire up a
+  knowledge map.
 
 ### Rich-text topics
 
@@ -446,7 +445,8 @@ Where **Focus** only dims, **Drill in** *re-roots* the canvas at the selected to
 fills the screen — MindManager's "focus on topic". Select a topic and choose **Drill into the selected
 topic** (view menu or **⌘K**). A bar shows what you're drilled into; press **Esc** or **Exit** to come
 back out, and use the [breadcrumb](#breadcrumb-bar) to re-root at an ancestor (or click the map root to
-exit). You can **keep editing while drilled** — it's just a view, so every change still belongs to the
+exit). You can **keep editing while drilled** (new topics, sticky notes and dropped links land in the branch
+you're looking at) — it's just a view, so every change still belongs to the
 whole map, and exiting brings back the rest with all its links and boundaries.
 
 ### Find & Replace
@@ -707,7 +707,7 @@ backdrop you see on the canvas. The second **✕** removes the image.
   image / PDF / HTML export; drawn and imported (`.mmap`) relationships both persist.
   - **Relationship types** — give a relationship a semantic **type** in the inspector: *relates-to*
     (the default), *depends-on*, *causes*, *supports*, or *blocks*. This is separate from its text
-    label. Tick **Show type labels on the canvas** (per relationship) to draw the type as a small
+    label. Tick **Show type labels on the canvas** (for the whole map) to draw the type as a small
     pill near the arrowhead. Types
     drive two queries: a **has relationship** [conditional-formatting rule](#conditional-formatting)
     that styles the endpoints, and a **Has relationship** section in the [Power Filter](#power-filter)
@@ -742,7 +742,7 @@ backdrop you see on the canvas. The second **✕** removes the image.
   from a branch's menu, drop a link/URL onto the canvas, or import a map that carries them (`.mmap`,
   `.xmind`, `.smmx`, `.itmz`, …) — where they appear under a **"Floating topics"** branch. A floating
   topic is a **first-class node**: right-click or use the keyboard to **add a child** (Tab) or **sibling**
-  (Enter), **indent / outdent** (Tab / Shift+Tab — a child can outdent into its own floating topic, a
+  (Enter), **indent / outdent** (Alt+Shift+→ / Alt+Shift+← — a child can outdent into its own floating topic, a
   floating topic can indent under the previous one), **reorder**, **group in a boundary**, **summarize**,
   **paste a branch** under it, and **delete** it — and every inspector edit (note, colour, task fields,
   hyperlink, markers, tags, style, image, callouts) applies just as it does to a central topic. Drag one
@@ -953,7 +953,7 @@ For getting ideas down quickly, three header tools:
 | `.mind` | MindMeister — topic tree, notes, and web links from `map.json` |
 | `.mup` | MindMup — JSON map (rank-ordered children, notes, links) |
 | `.textpack` | TextBundle / TextPack (Bear, Ulysses, iA Writer) — the bundle's `text.md` → topic tree |
-| `.docx` | Word — the document's outline (heading styles or indentation) → topic tree, with italic note paragraphs |
+| `.docx` | Word — the document's outline (heading styles, list levels or indentation; tables too) → topic tree, with italic note paragraphs |
 | `.xlsx` | Excel — an indented-outline sheet (first non-empty column = depth, trailing column = note); reads inline + shared strings. Empty-topic rows aren't imported |
 
 Each imported file becomes its own library entry; batch imports report how many were added.

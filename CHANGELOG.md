@@ -6,6 +6,22 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- Callouts answer to the mouse again: click to select, double-click to edit, × to delete. The brace layout
+  draws the line from a topic to its brace, and in free layout only one set of connectors.
+- Drilled into a branch, new topics land in that branch instead of somewhere off the canvas, and a topic isn't
+  moved out of it by accident. Escape on a topic just added to a folded branch folds it again.
+- Exported pictures leave out topics the filter hides, keep one-line labels on one line in big maps, and draw
+  the task line, fold count, underlined text, outlines and pictures in shapes where the canvas has them.
+- Branches reach diamonds, ellipses and other outlined topics instead of stopping at an empty corner.
+- The radial layout gives a crowded ring more room instead of overlapping its topics.
+- Import: Word text and lists go under the heading they follow, tables and content controls come along, and
+  headings are recognised in any language's Word. Excel files from other writers are read, and a topic without
+  text keeps its children in an Excel export. Text pasted from Google Docs no longer starts with an empty line.
+- `Ctrl/⌘+S` in the middle of typing saves what you typed. Undo after reopening a map no longer takes back a
+  rename, pin or move made on Start, and pinning no longer counts as an edit.
+- Find: Enter goes to the next match, and the matches follow the map as it changes.
+- Bold and italic over several lines leave lines that already have it alone.
+- Read-only: relationship, summary and callout labels no longer open for editing.
 - Security: a note's link text could smuggle an attribute into the rendered HTML (script injection in
   exported HTML and decks, which have no content policy). Notes are now rendered in a single pass that
   escapes everything, and `*` or `==` inside a URL or code span is left alone.

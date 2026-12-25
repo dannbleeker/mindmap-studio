@@ -1471,3 +1471,34 @@ describe("corner radius in the export", () => {
     expect(out).not.toContain('rx="999"');
   });
 });
+
+describe("what a branch line and a summary take", () => {
+  const at = (id: string, x: number): MapNode => ({
+    id,
+    topic: id,
+    children: [],
+    pos: { x, y: 0 },
+  });
+  const row: MindMapDoc = {
+    schemaVersion: 1,
+    id: "row",
+    title: "R",
+    root: { ...at("r", 0), children: [at("a", 200), at("b", 400), at("c", 600)] },
+    summaries: [{ id: "s", nodeIds: ["a"], label: "Sum" }],
+  };
+  const boxes = new Map(
+    ["r", "a", "b", "c"].map((id, i) => [id, { x: i * 200, y: 0, w: 100, h: 40 }]),
+  );
+  const svg = buildFlowSvg(row, boxes, palette, cssVar, false, "", undefined, "timeline");
+
+  it("shows the whole of a line that goes around other topics", () => {
+    const top = Number(svg.match(/viewBox="\S+ (\S+)/)?.[1]);
+    const height = Number(svg.match(/viewBox="\S+ \S+ \S+ (\S+)"/)?.[1]);
+    expect(height).toBeGreaterThan(40 + 2 * 40 + 20); // more than the row of topics and the margins
+    expect(top).toBeLessThanOrEqual(-40);
+  });
+
+  it("draws the summary's label over the topics", () => {
+    expect(svg.indexOf(">Sum</text>")).toBeGreaterThan(svg.lastIndexOf(">c</"));
+  });
+});

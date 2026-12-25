@@ -426,6 +426,28 @@ export interface BranchRender {
   dash: string;
 }
 
+/** The box around the centre line of a branch that `bow` arcs aside (taperedRibbonPath's own curve). */
+export function bowedBranchBox(parent: Box, child: Box, side: AttachSide, bow: number) {
+  const { sx, sy, tx, ty } = branchEndpoints(parent, child, side);
+  const horizontal = side === "left" || side === "right";
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const len = Math.hypot(dx, dy) || 1;
+  const c1x = (horizontal ? sx + dx / 2 : sx) - (dy / len) * bow;
+  const c1y = (horizontal ? sy : sy + dy / 2) + (dx / len) * bow;
+  const c2x = (horizontal ? tx - dx / 2 : tx) - (dy / len) * bow;
+  const c2y = (horizontal ? ty : ty - dy / 2) + (dx / len) * bow;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const u = 1 - t;
+    xs.push(u * u * u * sx + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * tx);
+    ys.push(u * u * u * sy + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * ty);
+  }
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
 /** The perpendicular `bow` (signed offset of the tapered ribbon's control points) that routes a branch
  *  AROUND any node box (`others`, minus the two endpoint nodes `srcId`/`tgtId`) its straight path would
  *  otherwise pass behind. Returns 0 when the path is already clear (so a clear branch is byte-identical

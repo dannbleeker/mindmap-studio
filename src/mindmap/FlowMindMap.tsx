@@ -1764,6 +1764,9 @@ function FlowInner({
           n?.hyperlink
             ? addHyperlink(docRef.current, id, link)
             : setHyperlink(docRef.current, id, link),
+          false,
+          false,
+          `name:${id}`, // part of naming the topic, for undo
         );
       },
       // Inline #tag accelerator: every tag used anywhere in the map (deduped), for the suggestion list.
@@ -1784,7 +1787,7 @@ function FlowInner({
         const n = findAnyNode(docRef.current, id);
         const tags = n?.tags ?? [];
         if (tags.some((x) => x.toLowerCase() === t.toLowerCase())) return; // already tagged
-        apply(setTags(docRef.current, id, [...tags, t]));
+        apply(setTags(docRef.current, id, [...tags, t]), false, false, `name:${id}`);
       },
       // Native browser spell-check on the topic editors (view setting; off by default).
       spellcheck,

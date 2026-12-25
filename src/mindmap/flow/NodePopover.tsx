@@ -67,7 +67,7 @@ function PopBtn({
         border: "none",
         background: active ? colors.accentTint : "transparent",
         cursor: "pointer",
-        color: danger ? colors.danger : active ? colors.accent : colors.muted,
+        color: danger ? colors.danger : active ? colors.accentInk : colors.muted,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",

@@ -16,6 +16,7 @@ import {
   attachSideFor,
   axisForLayoutKind,
   bowToClear,
+  bowedBranchBox,
   branchRender,
   computeAxisByParent,
   crosslinkBezier,
@@ -426,7 +427,18 @@ export function mapBounds(
   for (const e of edges) {
     const sr = rects.get(e.source);
     const tr = rects.get(e.target);
-    if (!e.data?.crosslink || !sr || !tr) continue;
+    if (!e.data || !sr || !tr) continue;
+    if (!e.data.crosslink) {
+      // So can a branch that goes around a topic in its way.
+      const { attachSide, attachBow } = e.data;
+      if (!attachSide || !attachBow) continue;
+      const b = bowedBranchBox(boxOf(sr), boxOf(tr), attachSide, attachBow);
+      minX = Math.min(minX, b.x0);
+      minY = Math.min(minY, b.y0);
+      maxX = Math.max(maxX, b.x1);
+      maxY = Math.max(maxY, b.y1);
+      continue;
+    }
     const { sx, sy, tx, ty } = floatingPoints(boxOf(sr), boxOf(tr));
     const { labelX, labelY } = crosslinkBezier(
       sx,
@@ -479,7 +491,7 @@ export function buildFlowSvg(
   // on a topic's place in the whole map; what isn't in `rects` isn't drawn.
   whole: MindMapDoc = doc,
 ): string {
-  const { nodes, edges } = project(whole, palette, numbered, kind);
+  const { nodes, edges: projected } = project(whole, palette, numbered, kind);
   const boundaries = boundaryBoxes(doc, rects);
   const callouts = collectCallouts(doc, rects);
   const summaries = summaryBoxes(doc, rects);
@@ -489,6 +501,37 @@ export function buildFlowSvg(
   const rootBg = cssVar["--root-bgcolor"] ?? "#1b8a5e"; // match TopicNode's var(--mm-root-bg, …) fallback
   const rootColor = cssVar["--root-color"] ?? "#ffffff";
   const pageBg = doc.meta?.background || cssVar["--main-bgcolor"] || "#ffffff";
+
+  // Branch attach-side per parent — one shared origin per side so sibling branches fan without
+  // crossing. The SAME computation the canvas uses in sync() (canvas == export).
+  const axisByParent = computeAxisByParent(
+    projected,
+    (id) => {
+      const r = rects.get(id);
+      return r ? boxOf(r) : undefined;
+    },
+    axisForLayoutKind(kind),
+  );
+  // All node boxes — obstacle-aware routing bows a branch around any box in its straight path
+  // (the SAME computation FlowMindMap.sync() stashes on data.attachBow → canvas == export).
+  const allBranchBoxes = [...rects.entries()].map(([id, r]) => ({ id, box: boxOf(r) }));
+
+  const outlined = new Set(nodes.filter((n) => hasOutline(n.data)).map((n) => n.id));
+  const boxes = new Map(
+    [...rects].map(([id, r]) => [id, { ...boxOf(r), outline: outlined.has(id) }] as const),
+  );
+  const edges = projected.map((e): FlowEdge => {
+    const parent = boxes.get(e.source);
+    const child = boxes.get(e.target);
+    // Brace map replaces the tapered ribbons with "{" forks, so they need no way around anything.
+    if (!e.data || e.data.crosslink || !parent || !child || braces) return e;
+    const attachSide = attachSideFor(parent, child, axisByParent.get(e.source) ?? "h");
+    // Only the tapered ribbon honours the bow, so skip it for the other styles (as sync does).
+    const attachBow = isTaperBranch(e.data)
+      ? bowToClear(parent, child, attachSide, allBranchBoxes, e.source, e.target)
+      : 0;
+    return { ...e, data: { ...e.data, attachSide, attachBow } };
+  });
 
   const bounds = mapBounds(doc, rects, edges);
   let minX = bounds.x;
@@ -515,10 +558,9 @@ export function buildFlowSvg(
   // Free background shapes + smart containers, above the backdrop but behind boundaries + topics.
   parts.push(...emitShapes(doc));
 
-  // Boundaries (behind everything), then summary brackets — extracted emitters; the same geometry +
-  // resolvers the canvas overlays use, so the bytes are identical (canvas == export).
+  // Boundaries (behind everything) — an extracted emitter; the same geometry + resolvers the canvas
+  // overlays use, so the bytes are identical (canvas == export).
   parts.push(...emitBoundaries(doc, boundaries));
-  parts.push(...emitSummaries(summaries));
 
   // Line-jumps: when on, every relationship line is drawn as its chord with semicircular hops cut
   // in at crossings — from the shared helper the canvas edge also uses (canvas == export). Build all
@@ -546,22 +588,6 @@ export function buildFlowSvg(
       });
     }
   }
-
-  // Branch attach-side per parent — one shared origin per side so sibling branches fan without
-  // crossing. The SAME computation the canvas uses in sync() (canvas == export).
-  const axisByParent = computeAxisByParent(
-    edges,
-    (id) => {
-      const r = rects.get(id);
-      return r ? boxOf(r) : undefined;
-    },
-    axisForLayoutKind(kind),
-  );
-  // All node boxes — obstacle-aware routing bows a branch around any box in its straight path
-  // (the SAME computation FlowMindMap.sync() stashes on data.attachBow → canvas == export).
-  const allBranchBoxes = [...rects.entries()].map(([id, r]) => ({ id, box: boxOf(r) }));
-
-  const outlined = new Set(nodes.filter((n) => hasOutline(n.data)).map((n) => n.id));
 
   // Edges.
   for (const e of edges) {
@@ -623,14 +649,9 @@ export function buildFlowSvg(
       // Brace map replaces the tapered ribbons with "{" forks (drawn below), so skip them here.
       const parent = boxOf(sr);
       const child = { ...boxOf(tr), outline: outlined.has(e.target) };
-      const side: AttachSide = attachSideFor(parent, child, axisByParent.get(e.source) ?? "h");
-      // Same shared decision + the SAME obstacle bow the canvas computes in sync() → canvas == export.
-      // Only the tapered ribbon honours the bow, so skip it for the other styles (as sync does).
-      const bow = isTaperBranch(e.data ?? {})
-        ? bowToClear(parent, child, side, allBranchBoxes, e.source, e.target)
-        : 0;
+      const side: AttachSide = e.data?.attachSide ?? "right";
       // A filled ribbon for the organic taper; a uniform stroke for elbow/curved/straight/dashed.
-      const br = branchRender(parent, child, side, e.data ?? {}, bow);
+      const br = branchRender(parent, child, side, e.data ?? {}, e.data?.attachBow);
       if (br.fill) {
         parts.push(`<path d="${br.d}" fill="${esc(br.fill)}"/>`);
       } else {
@@ -953,6 +974,8 @@ export function buildFlowSvg(
     const r = rects.get(n.id);
     if (r) emitNode(n, r);
   }
+  // Over the topics and lines, as on the canvas, so that their labels can be read.
+  parts.push(...emitSummaries(summaries));
   parts.push(...emitBoundaryLabels(doc, boundaries));
 
   // Callouts (anchored bubbles, drawn on top) — extracted emitter (canvas == export).

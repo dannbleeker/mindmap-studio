@@ -1,3 +1,4 @@
+import { keepFocus } from "../design/keepFocus";
 import { t } from "../i18n";
 import type { SelectedEdge } from "../mindmap";
 import type { RelationshipType } from "../model/types";
@@ -153,6 +154,7 @@ export function EdgeInspector({
     <aside
       className="mm-inspector"
       aria-label={t("panel.relationshipInfo")}
+      onKeyDownCapture={keepFocus}
       style={width ? { width } : undefined}
     >
       {width && onResize ? <InspectorResizer width={width} onResize={onResize} /> : null}

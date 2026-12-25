@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { keepFocus } from "./keepFocus";
 import { colors, fontSize, fontWeight, radius, space } from "./tokens";
 
 // Reusable chrome primitives, built from the design tokens. Each one's *default* rendered output is
@@ -164,6 +165,7 @@ export function Panel({
 }) {
   return (
     <aside
+      onKeyDownCapture={keepFocus}
       style={{
         width,
         flexShrink: 0,

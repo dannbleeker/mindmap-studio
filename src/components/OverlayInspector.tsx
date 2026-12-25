@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { keepFocus } from "../design/keepFocus";
 import { t } from "../i18n";
 import type { SelectedOverlay } from "../mindmap";
 import { InspectorResizer } from "./InspectorResizer";
@@ -72,6 +73,7 @@ export function OverlayInspector({
     <aside
       className="mm-inspector"
       aria-label={t("panel.overlayInfo")}
+      onKeyDownCapture={keepFocus}
       style={width ? { width } : undefined}
     >
       {width && onResize ? <InspectorResizer width={width} onResize={onResize} /> : null}

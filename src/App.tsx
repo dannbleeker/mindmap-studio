@@ -280,7 +280,9 @@ export function App() {
   const mapRef = useRef<MindMapHandle>(null);
   // Per-tab canvas sessions (viewport + undo/redo), captured on switch-away and restored on switch-back
   // so the recently-used tabs are lossless. An LRU Map capped at MAX_SESSIONS; one-shot on restore.
-  const sessionCache = useRef<Map<string, CanvasSession & { doc: MindMapDoc }>>(new Map());
+  const sessionCache = useRef<
+    Map<string, CanvasSession & { doc: MindMapDoc; drillId: string | null }>
+  >(new Map());
   // Flips true once the boot effect has decided the initial map/view, so the URL ?map= sync doesn't
   // write the pre-boot sampleDoc placeholder before boot has read the deep-link.
   const booted = useRef(false);
@@ -293,12 +295,14 @@ export function App() {
     return { done, finish };
   });
   /** Keep the canvas's viewport and undo steps for when `map` is shown again. */
+  const drillIdRef = useRef<string | null>(null);
   const stashSession = useCallback((map: MindMapDoc) => {
     // An entry for the open map means that playback shows its history, and put the map's own aside.
     if (!mapRef.current || sessionCache.current.has(map.id)) return;
     const { viewport, history } = mapRef.current.getSession();
     sessionCache.current.set(map.id, {
       doc: map,
+      drillId: drillIdRef.current,
       viewport,
       history: { past: history.past.slice(-CACHED_UNDO_DEPTH), future: history.future },
     });
@@ -622,6 +626,7 @@ export function App() {
   // Drill-in (focus-on-topic): the node whose subtree fills the canvas (a pure view re-root). Null =
   // the whole map. Editing still works while drilled — the canvas keeps editing the full doc.
   const [drillId, setDrillId] = useState<string | null>(null);
+  drillIdRef.current = drillId;
   const drillTopic = drillId ? (findAnyNode(liveDoc, drillId)?.topic ?? null) : null;
   // Drop a focus/drill whose node has been deleted, and let Esc clear them.
   useEffect(() => {
@@ -888,6 +893,8 @@ export function App() {
       // undo that as well.
       const session = sessionCache.current.get(next.id);
       if (session && !sameMap(session.doc, next)) sessionCache.current.delete(next.id);
+      // An imported map can have a topic with the same id: a branch view belongs to its own map.
+      if (prev.id !== next.id) setDrillId(sessionCache.current.get(next.id)?.drillId ?? null);
       liveDocRef.current = next;
       setLiveDoc(next);
       setPlayback(null); // it was playing the outgoing map's history

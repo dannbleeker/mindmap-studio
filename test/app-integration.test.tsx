@@ -583,4 +583,28 @@ describe("App (integration)", () => {
     // The topic selected on the old canvas is let go, or a note typed now would land on another one.
     await waitFor(() => expect(topicInUrl()).toBeNull());
   });
+
+  it("keeps a branch view with the map it belongs to", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    await waitFor(() => expect(container.querySelector(".react-flow__node")).toBeTruthy());
+    const own = location.search;
+    const tab = screen
+      .getAllByRole("tab")
+      .findIndex((x) => x.getAttribute("aria-selected") === "true");
+    act(() => {
+      fireEvent.click(container.querySelector(".react-flow__node") as Element);
+    });
+    fireEvent.keyDown(window, { key: ".", ctrlKey: true });
+    await waitFor(() => expect(screen.queryByText(/Drilled into/)).toBeTruthy());
+
+    await user.click(screen.getByRole("button", { name: "New document" }));
+    await waitFor(() => expect(location.search).not.toBe(own));
+    expect(screen.queryByText(/Drilled into/)).toBeNull();
+
+    await user.click(screen.getAllByRole("tab")[tab]);
+    await waitFor(() => expect(screen.queryByText(/Drilled into/)).toBeTruthy());
+  });
 });

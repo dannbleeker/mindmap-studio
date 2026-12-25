@@ -9,6 +9,7 @@ import {
   floatingPoints,
   nodeAtPoint,
 } from "../src/mindmap/flow/floating";
+import type { NodeShape } from "../src/model/types";
 
 describe("floatingPoints (border-to-border geometry)", () => {
   it("connects two well-separated boxes", () => {
@@ -197,5 +198,18 @@ describe("nodeAtPoint (drag-a-file-onto-a-topic hit-test, #4)", () => {
   it("treats a missing measured size as a zero-area box (no hit)", () => {
     expect(nodeAtPoint([{ id: "x", position: { x: 0, y: 0 } }], 0, 0)).toBe("x"); // edge inclusive
     expect(nodeAtPoint([{ id: "x", position: { x: 0, y: 0 } }], 1, 1)).toBeNull();
+  });
+});
+
+describe("floatingPoints on an outlined topic", () => {
+  const from = (outline?: NodeShape) =>
+    floatingPoints({ cx: 0, cy: 0, w: 200, h: 100, outline }, { cx: 400, cy: 200, w: 10, h: 10 });
+
+  it("starts at the outline, not at the corner of the box", () => {
+    expect(from()).toMatchObject({ sx: 100, sy: 50 });
+    expect(from("diamond").sx).toBeCloseTo(50);
+    expect(from("diamond").sy).toBeCloseTo(25);
+    expect(from("ellipse").sx).toBeCloseTo(100 / Math.SQRT2);
+    expect(from("cylinder")).toMatchObject({ sx: 100, sy: 50 }); // has curves, and nearly fills its box
   });
 });

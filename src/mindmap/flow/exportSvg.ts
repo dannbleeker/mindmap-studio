@@ -21,8 +21,8 @@ import {
   computeAxisByParent,
   crosslinkBezier,
   floatingPoints,
-  hasOutline,
   isTaperBranch,
+  outlineOf,
 } from "./floating";
 import { type Rect, boundaryPath, dashArray, matchBorderColor, r2, svgId } from "./geometry";
 import { type HopSegment, hopPath } from "./lineJumps";
@@ -36,6 +36,7 @@ import {
   SUMMARY_PAD,
   TOPIC_SHADOW_SVG_DEF,
   boundaryLabel,
+  fillInk,
   levelFontSize,
   pageInk,
   readableTextOn,
@@ -516,9 +517,9 @@ export function buildFlowSvg(
   // (the SAME computation FlowMindMap.sync() stashes on data.attachBow → canvas == export).
   const allBranchBoxes = [...rects.entries()].map(([id, r]) => ({ id, box: boxOf(r) }));
 
-  const outlined = new Set(nodes.filter((n) => hasOutline(n.data)).map((n) => n.id));
+  const outlines = new Map(nodes.map((n) => [n.id, outlineOf(n.data)]));
   const boxes = new Map(
-    [...rects].map(([id, r]) => [id, { ...boxOf(r), outline: outlined.has(id) }] as const),
+    [...rects].map(([id, r]) => [id, { ...boxOf(r), outline: outlines.get(id) }] as const),
   );
   const edges = projected.map((e): FlowEdge => {
     const parent = boxes.get(e.source);
@@ -572,10 +573,10 @@ export function buildFlowSvg(
     let order = 0;
     for (const e of edges) {
       if (!e.data?.crosslink) continue;
-      const sr = rects.get(e.source);
-      const tr = rects.get(e.target);
-      if (!sr || !tr) continue;
-      const { sx, sy, tx, ty } = floatingPoints(boxOf(sr), boxOf(tr));
+      const sb = boxes.get(e.source);
+      const tb = boxes.get(e.target);
+      if (!sb || !tb) continue;
+      const { sx, sy, tx, ty } = floatingPoints(sb, tb);
       hopSegments.push({
         id: e.id,
         order: order++,
@@ -594,8 +595,10 @@ export function buildFlowSvg(
     const sr = rects.get(e.source);
     const tr = rects.get(e.target);
     if (!sr || !tr) continue;
-    const { sx, sy, tx, ty } = floatingPoints(boxOf(sr), boxOf(tr));
+    const parent = boxes.get(e.source) ?? boxOf(sr);
+    const child = boxes.get(e.target) ?? boxOf(tr);
     if (e.data?.crosslink) {
+      const { sx, sy, tx, ty } = floatingPoints(parent, child);
       // Resolve colour / width / dash + arrow placement from the SAME helper the canvas edge uses,
       // so a styled relationship exports byte-for-byte identically (canvas == export).
       const {
@@ -647,8 +650,6 @@ export function buildFlowSvg(
       }
     } else if (!braces) {
       // Brace map replaces the tapered ribbons with "{" forks (drawn below), so skip them here.
-      const parent = boxOf(sr);
-      const child = { ...boxOf(tr), outline: outlined.has(e.target) };
       const side: AttachSide = e.data?.attachSide ?? "right";
       // A filled ribbon for the organic taper; a uniform stroke for elbow/curved/straight/dashed.
       const br = branchRender(parent, child, side, e.data ?? {}, e.data?.attachBow);
@@ -738,7 +739,7 @@ export function buildFlowSvg(
             ? readableTextOn(d.branchColor)
             : underlineLeaf
               ? pageInk(color, pageBg)
-              : color));
+              : (fillInk(st?.background) ?? color)));
     // Never past a half circle, as CSS has it: SVG would turn a pill into an ellipse.
     const radius = Math.min(
       d.isRoot ? 16 : underlineLeaf ? 0 : cornerRadius(st?.borderRadius),

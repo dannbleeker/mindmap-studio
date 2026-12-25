@@ -6,8 +6,8 @@ import {
   axisForLayoutKind,
   bowToClear,
   computeAxisByParent,
-  hasOutline,
   isTaperBranch,
+  outlineOf,
 } from "./floating";
 import { computeLayout, estimateSizeOf } from "./layout";
 import { project } from "./project";
@@ -102,7 +102,7 @@ export function buildFlowState(args: BuildFlowStateArgs): {
     if (!p) continue;
     const z = sizeOf(n.id);
     const at = { cx: p.x + z.width / 2, cy: p.y + z.height / 2, w: z.width, h: z.height };
-    boxById.set(n.id, { ...at, outline: hasOutline(n.data) });
+    boxById.set(n.id, { ...at, outline: outlineOf(n.data) });
   }
   const rectOf = (id: string): Box | null => boxById.get(id) ?? null;
   const axisByParent = computeAxisByParent(proj.edges, rectOf, axisForLayoutKind(kind));

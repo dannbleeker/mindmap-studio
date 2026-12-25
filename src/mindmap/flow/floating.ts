@@ -1,7 +1,7 @@
 import type { InternalNode } from "@xyflow/react";
-import type { BranchGrowth } from "../../model/types";
+import type { BranchGrowth, NodeShape } from "../../model/types";
 import type { LayoutKind } from "../contract";
-import { isGeometric } from "./shapes";
+import { isGeometric, shapePath } from "./shapes";
 import type { TopicData } from "./types";
 
 // Floating-edge geometry: connect a node's border to another's, on the ray between their
@@ -15,12 +15,15 @@ export interface Box {
   w: number;
   h: number;
   /** Drawn as an outline (diamond, ellipse…) that fills its box only at the middle of each side. */
-  outline?: boolean;
+  outline?: NodeShape;
 }
 
-/** Whether a topic is one of those: a branch has to enter it at the middle of a side. */
-export function hasOutline(d: Pick<TopicData, "isRoot" | "style" | "condStyle">): boolean {
-  return !d.isRoot && isGeometric(d.style?.shape ?? d.condStyle?.shape);
+/** The outline a topic is drawn as, if any: a branch has to enter it at the middle of a side. */
+export function outlineOf(
+  d: Pick<TopicData, "isRoot" | "style" | "condStyle">,
+): NodeShape | undefined {
+  const shape = d.style?.shape ?? d.condStyle?.shape;
+  return !d.isRoot && isGeometric(shape) ? shape : undefined;
 }
 
 export interface FloatingPoints {
@@ -30,14 +33,36 @@ export interface FloatingPoints {
   ty: number;
 }
 
-/** The point on box `a`'s border along the ray toward box `b`'s centre. */
+/** How far along (dx, dy) from its centre a box's own outline lies. Undefined for one without, or whose
+ *  outline (nearly) fills the box. */
+function outlineReach(box: Box, dx: number, dy: number): number | undefined {
+  const { outline, w, h } = box;
+  if (!outline || !w || !h) return undefined;
+  if (outline === "ellipse") return 1 / Math.hypot(dx / (w / 2), dy / (h / 2));
+  const path = shapePath(outline, -w / 2, -h / 2, w, h);
+  if (/[^MLZ\d\s.-]/.test(path)) return undefined; // it has curves
+  const n = (path.match(/-?[\d.]+/g) ?? []).map(Number);
+  for (let i = 0; i < n.length; i += 2) {
+    const [x1, y1, x2, y2] = [n[i], n[i + 1], n[(i + 2) % n.length], n[(i + 3) % n.length]];
+    const [ex, ey] = [x2 - x1, y2 - y1];
+    const cross = dx * ey - dy * ex;
+    if (Math.abs(cross) < 1e-9) continue;
+    const reach = (x1 * ey - y1 * ex) / cross;
+    const along = (x1 * dy - y1 * dx) / cross;
+    if (reach > 0 && along >= -1e-6 && along <= 1 + 1e-6) return reach;
+  }
+  return undefined;
+}
+
+/** The point on the border of `a` along the ray toward box `b`'s centre. */
 function borderPoint(a: Box, b: Box): { x: number; y: number } {
   const dx = b.cx - a.cx;
   const dy = b.cy - a.cy;
   if (dx === 0 && dy === 0) return { x: a.cx, y: a.cy };
   const w2 = a.w / 2 || 1;
   const h2 = a.h / 2 || 1;
-  const scale = Math.min(w2 / (Math.abs(dx) || 1e-6), h2 / (Math.abs(dy) || 1e-6));
+  const scale =
+    outlineReach(a, dx, dy) ?? Math.min(w2 / (Math.abs(dx) || 1e-6), h2 / (Math.abs(dy) || 1e-6));
   return { x: a.cx + dx * scale, y: a.cy + dy * scale };
 }
 
@@ -53,7 +78,7 @@ export function nodeBox(node: InternalNode): Box {
   const h = node.measured?.height ?? 0;
   const x = node.internals.positionAbsolute.x;
   const y = node.internals.positionAbsolute.y;
-  return { cx: x + w / 2, cy: y + h / 2, w, h, outline: hasOutline(node.data as TopicData) };
+  return { cx: x + w / 2, cy: y + h / 2, w, h, outline: outlineOf(node.data as TopicData) };
 }
 
 export function getFloatingPoints(source: InternalNode, target: InternalNode): FloatingPoints {

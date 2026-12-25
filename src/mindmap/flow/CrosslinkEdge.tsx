@@ -17,21 +17,29 @@ import {
   curveFromHandle,
   floatingPoints,
   getFloatingPoints,
+  outlineOf,
 } from "./floating";
 import { type HopSegment, hopPath } from "./lineJumps";
 import { useLinkEdit } from "./linkEdit";
 import { resolveLinkStyle } from "./style";
-import type { EdgeData, FlowEdge } from "./types";
+import type { EdgeData, FlowEdge, TopicData } from "./types";
 
 /** A live React Flow node's on-screen box (top-left + size → centre + size). This app has no
  *  sub-flow parenting, so `position` is already absolute — matching the exporter's rects. */
 function boxOfNode(n: {
   position: { x: number; y: number };
   measured?: { width?: number; height?: number };
+  data: Record<string, unknown>;
 }): Box {
   const w = n.measured?.width ?? 0;
   const h = n.measured?.height ?? 0;
-  return { cx: n.position.x + w / 2, cy: n.position.y + h / 2, w, h };
+  return {
+    cx: n.position.x + w / 2,
+    cy: n.position.y + h / 2,
+    w,
+    h,
+    outline: outlineOf(n.data as unknown as TopicData),
+  };
 }
 
 /**

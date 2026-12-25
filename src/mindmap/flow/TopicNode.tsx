@@ -54,6 +54,7 @@ import { isGeometric, shapeInset, shapeOverlayPath, shapePath } from "./shapes";
 import { type SlashCommand, matchSlashCommands, slashMenuKey, slashQuery } from "./slashCommands";
 import {
   TOPIC_SHADOW_CSS,
+  fillInk,
   levelFontSize,
   readableTextOn,
   resolveLevelBox,
@@ -707,7 +708,11 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
     : geom && ins
       ? {
           background: "transparent",
-          color: style?.color ?? topicFill?.text ?? "var(--mm-color, #2c2c2a)",
+          color:
+            style?.color ??
+            topicFill?.text ??
+            fillInk(style?.background) ??
+            "var(--mm-color, #2c2c2a)",
           border: "none",
           padding: `${6 + ins.top}px ${12 + ins.right}px ${6 + ins.bottom}px ${12 + ins.left}px`,
           fontSize: style?.fontSize ?? scaledFont,
@@ -735,7 +740,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                 ? readableTextOn(branchColor)
                 : underlineLeaf
                   ? "var(--mm-page-ink, #23211c)"
-                  : "var(--mm-color, #23211c)")),
+                  : (fillInk(style?.background) ?? "var(--mm-color, #23211c)"))),
           textShadow: style?.fillImage ? "0 1px 3px rgba(0,0,0,0.85)" : undefined,
           // Underline leaves carry only a bottom rule. Setting `border` to undefined (rather than
           // omitting the key) still leaves it as an own property, so React's shorthand/longhand

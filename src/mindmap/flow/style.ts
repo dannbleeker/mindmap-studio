@@ -194,6 +194,14 @@ export function pageInk(ink: string, page: string): string {
   return contrast(1) > contrast(0) ? "#ffffff" : "#1a1a1a";
 }
 
+/** The ink for a topic with a fill of its own: dark or white, whichever reads best on it. Undefined for no
+ *  fill, or one that isn't hex: the theme's ink then. */
+export function fillInk(fill: string | undefined): string | undefined {
+  const back = fill ? luminance(fill) : null;
+  if (back === null) return undefined;
+  return (back + 0.05) ** 2 > 1.05 * 0.065 ? "#23211c" : "#ffffff"; // 0.065: that dark ink's own + 0.05
+}
+
 /** WCAG relative luminance, or null for a colour that isn't hex. */
 function luminance(hex: string): number | null {
   const rgb = parseHex(hex);

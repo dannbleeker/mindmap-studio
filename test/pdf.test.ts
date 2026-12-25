@@ -16,13 +16,18 @@ function pngBytes(): Uint8Array {
 }
 
 describe("buildMapPdf", () => {
-  it("produces a valid one-page PDF sized exactly to the image in 'fit' mode", async () => {
+  it("produces a valid one-page PDF sized to the map (the image is at 2×) in 'fit' mode", async () => {
     const bytes = await buildMapPdf(pngBytes(), { pageSize: "fit" }, 2, 2);
     const pdf = await PDFDocument.load(bytes);
     expect(pdf.getPageCount()).toBe(1);
     const { width, height } = pdf.getPage(0).getSize();
-    expect(width).toBe(2);
-    expect(height).toBe(2);
+    expect(width).toBe(1);
+    expect(height).toBe(1);
+  });
+
+  it("keeps a very large map's page within what readers take", async () => {
+    const pdf = await PDFDocument.load(await buildMapPdf(pngBytes(), {}, 57600, 28800));
+    expect(pdf.getPage(0).getSize()).toEqual({ width: 14400, height: 7200 });
   });
 
   it("uses A4 landscape dimensions when asked", async () => {

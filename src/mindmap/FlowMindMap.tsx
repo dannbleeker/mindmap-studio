@@ -1492,6 +1492,39 @@ function FlowInner({
     },
     [getNodes, setCenter],
   );
+  // A topic being named has to be in view, also a new one that found its place outside the canvas: pan as far
+  // as it takes, once it is drawn.
+  useEffect(() => {
+    if (!editingId) return;
+    let raf = 0;
+    raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => {
+        const n = getNodes().find((m) => m.id === editingId);
+        if (!n || n.hidden) return;
+        const { x, y, zoom } = getViewport();
+        const { width, height } = flowStore.getState();
+        const shift = (at: number, size: number, room: number): number => {
+          const margin = 24;
+          const over = at + size + margin - room;
+          return Math.max(over > 0 ? -over : 0, margin - at); // its start above all
+        };
+        const left = n.position.x * zoom + x;
+        const top = n.position.y * zoom + y;
+        const w = (n.measured?.width ?? DEFAULT_SIZE.width) * zoom;
+        const h = (n.measured?.height ?? DEFAULT_SIZE.height) * zoom;
+        const inside = left >= 0 && top >= 0 && left + w <= width && top + h <= height;
+        if (inside || !width || !height) return;
+        const dx = left >= 0 && left + w <= width ? 0 : shift(left, w, width);
+        const dy = top >= 0 && top + h <= height ? 0 : shift(top, h, height);
+        setViewport(
+          { x: x + dx, y: y + dy, zoom },
+          { duration: reducedMotionRef.current ? 0 : motion.dur.viewport },
+        );
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [editingId, getNodes, getViewport, setViewport, flowStore]);
+
   // Move the camera to a topic that isn't drawn yet, or whose place may still change: once it is measured and
   // the layout has settled. Given up after a second, or a later edit would move the camera.
   const jumpRef = useRef<{ id: string; go: () => void; until: number } | null>(null);

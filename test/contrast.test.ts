@@ -4,7 +4,7 @@
 // or readableTextOn tweak can't silently ship an unreadable pairing. Pure + deterministic (no DOM).
 import { describe, expect, it } from "vitest";
 import { colors } from "../src/design/tokens";
-import { pageInk, readableTextOn } from "../src/mindmap/flow/style";
+import { fillInk, pageInk, readableTextOn } from "../src/mindmap/flow/style";
 import { canvasThemes } from "../src/mindmap/theme";
 
 // WCAG 2.x relative-luminance contrast ratio between two #rrggbb colours.
@@ -59,5 +59,22 @@ describe("node text contrast (WCAG AA)", () => {
     for (const tint of colors.fillSwatches) {
       expect(contrastRatio(ink, tint)).toBeGreaterThanOrEqual(AA_BODY);
     }
+  });
+});
+
+describe("fillInk", () => {
+  it("is legible on any fill, and leaves an unknown one to the theme", () => {
+    for (const fill of [
+      "#ffffff",
+      "#e2fbe8",
+      "#fde2e2",
+      "#1f2937",
+      "#3b8bd4",
+      "#808080",
+      "#000000",
+    ])
+      expect(contrastRatio(fillInk(fill) as string, fill)).toBeGreaterThanOrEqual(4);
+    expect(fillInk("rgba(0,0,0,0.5)")).toBeUndefined();
+    expect(fillInk(undefined)).toBeUndefined();
   });
 });

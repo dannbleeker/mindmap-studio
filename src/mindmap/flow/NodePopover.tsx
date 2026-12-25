@@ -7,23 +7,24 @@ import { EditorIcon, type EditorIconName } from "../../components/EditorIcons";
 import { colors } from "../../design/tokens";
 import type { MindMapDoc } from "../../model/types";
 import { nodePriority } from "../../priority";
-import { popoverAlign } from "./nodeChrome";
+import { popoverAlign, popoverShift } from "./nodeChrome";
 import { findAnyNode } from "./ops";
 
 // Upper bound on the bar's width (touch: 8 buttons × 41px + padding) — only used to decide whether a
 // centred bar would overflow the pane, so erring wide just anchors a little earlier.
 const BAR_W_MAX = 340;
 
-/** The NodeToolbar alignment that keeps the bar inside the pane (see popoverAlign). A stable string,
+/** The NodeToolbar alignment and shift that keep the bar inside the pane (see popoverAlign). A stable string,
  *  so pan/zoom only re-renders the popover when the answer actually flips. */
-function useBarAlign(nodeId: string) {
-  return useStore((s) => {
+function useBarPlace(nodeId: string) {
+  return useStore((s): `${"start" | "center" | "end"} ${number}` => {
     const n = s.nodeLookup.get(nodeId);
-    if (!n) return "center";
+    if (!n) return "center 0";
     const [tx, , zoom] = s.transform;
     const left = n.internals.positionAbsolute.x * zoom + tx;
     const right = left + (n.measured?.width ?? 0) * zoom;
-    return popoverAlign(left, right, s.width, BAR_W_MAX);
+    const at = [left, right, s.width, BAR_W_MAX] as const;
+    return `${popoverAlign(...at)} ${popoverShift(...at)}`;
   });
 }
 
@@ -202,9 +203,16 @@ export function NodePopover({
 }
 
 function AlignedToolbar({ nodeId, children }: { nodeId: string; children: ReactNode }) {
-  const align = useBarAlign(nodeId);
+  const [align, shift] = useBarPlace(nodeId).split(" ") as ["start" | "center" | "end", string];
   return (
-    <NodeToolbar nodeId={nodeId} isVisible position={Position.Top} offset={10} align={align}>
+    <NodeToolbar
+      nodeId={nodeId}
+      isVisible
+      position={Position.Top}
+      offset={10}
+      align={align}
+      style={{ translate: `${shift}px` }}
+    >
       {children}
     </NodeToolbar>
   );

@@ -435,6 +435,14 @@ function FlowInner({
     y: number;
     overlay: { kind: SelectedOverlay["kind"]; id: string; nodeId?: string };
   } | null>(null);
+  // A right-click while editing is locked shows nothing, so nothing may pop up when it is unlocked.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the lock changes, not on its value.
+  useEffect(() => {
+    setMenu(null);
+    setEdgeMenu(null);
+    setPaneMenu(null);
+    setOverlayMenu(null);
+  }, [readOnly]);
   // While set, the next node click completes a relationship from this node (the "Link to…" gesture).
   const [linkingFrom, setLinkingFrom] = useState<string | null>(null);
   // Space-bar pan (A1): while the space bar is held the canvas enters "pan from anywhere" mode. Left
@@ -1009,7 +1017,8 @@ function FlowInner({
         node.icons?.length ||
         node.hyperlink ||
         node.note ||
-        node.image
+        node.image ||
+        node.attachments?.length
       )
         return false;
       // Adding it may have opened its folded parent: with nothing else changed, go back to before.
@@ -1071,8 +1080,10 @@ function FlowInner({
     [getNodes],
   );
 
+  const draggingRef = useRef(false);
   const handleDrag = useCallback(
     (dragId: string, dragPos: { x: number; y: number }) => {
+      draggingRef.current = true;
       if (docRef.current.meta?.freeform) {
         setDropTargetId(null);
         // A group drag moves the whole selection together (React Flow does the visual move); skip the
@@ -1110,6 +1121,7 @@ function FlowInner({
       dropPos: { x: number; y: number },
       mods?: { shift?: boolean; ctrl?: boolean },
     ) => {
+      draggingRef.current = false;
       setDropTargetId(null);
       setInsertEdge(null);
       if (docRef.current.meta?.freeform) {
@@ -1170,6 +1182,23 @@ function FlowInner({
       else sync(docRef.current); // snap back to the computed layout
     },
     [applyInView, apply, sync, findDropTarget, snapFor, getNodes],
+  );
+
+  // React Flow drops a drag when a second finger comes down, without saying so: put the topic back once the
+  // last finger is up. A drag that did end has been handled by the time the timer runs.
+  const handleTouchEnd = useCallback(
+    (e: React.TouchEvent) => {
+      if (e.touches.length > 0 || !draggingRef.current) return;
+      setTimeout(() => {
+        if (!draggingRef.current) return;
+        draggingRef.current = false;
+        setDropTargetId(null);
+        setInsertEdge(null);
+        setGuides([]);
+        sync(docRef.current);
+      }, 0);
+    },
+    [sync],
   );
 
   // Centre + select a node by id (shared by the imperative handle and the in-map jump links).
@@ -1860,7 +1889,8 @@ function FlowInner({
             const STEP = 10;
             const dx = intent.dir === "left" ? -STEP : intent.dir === "right" ? STEP : 0;
             const dy = intent.dir === "up" ? -STEP : intent.dir === "down" ? STEP : 0;
-            apply(setNodePos(docRef.current, intent.id, base.x + dx, base.y + dy));
+            const to = setNodePos(docRef.current, intent.id, base.x + dx, base.y + dy);
+            apply(to, false, false, `nudge:${intent.id}`); // a held key is one step to undo
           }
           break;
         }
@@ -2637,6 +2667,8 @@ function FlowInner({
             const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
             apply(newFreeTopic(topic, link, at));
           }}
+          onTouchEndCapture={handleTouchEnd}
+          onTouchCancelCapture={handleTouchEnd}
           // Double-click the empty canvas to drop a new floating topic and edit it straight away (#6).
           // Node double-clicks stopPropagation (→ inline edit), so only bare-pane double-clicks reach
           // here; the target guard keeps clicks on the controls / minimap from creating stray topics.

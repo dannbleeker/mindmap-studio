@@ -1,7 +1,7 @@
 import { ViewportPortal, useNodes } from "@xyflow/react";
 import { type CSSProperties, memo, useMemo } from "react";
 import type { Boundary } from "../../model/types";
-import { type BoundaryShape, boundaryPath, dashArray } from "./geometry";
+import { type BoundaryShape, boundaryPath, dashArray, svgId } from "./geometry";
 import {
   BOUNDARY_PAD,
   type ResolvedBoundaryStyle,
@@ -114,7 +114,7 @@ function Boundaries({
       {boxes.map((b) => {
         const selected = b.id === selectedId;
         const d = boundaryPath(b.shape, 0, 0, b.width, b.height);
-        const gid = `bgrad-${b.id}`;
+        const gid = svgId("bgrad", b.id);
         const dash = dashArray(b.dash);
         const tab: CSSProperties = { ...tabBase, background: b.style.stroke };
         return (

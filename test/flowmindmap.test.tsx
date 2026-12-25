@@ -596,6 +596,21 @@ describe("FlowMindMap canvas", () => {
     expect(aKids()).toBe(1); // the blank node is discarded
   });
 
+  it("Escape on a new topic with only an attachment keeps it", () => {
+    const { container, h, onChange } = mount();
+    run(() => h.focusNode("b"));
+    run(() => fireEvent.keyDown(document, { key: "Tab" }));
+    const editable = container.querySelector('[contenteditable="true"]') as Element;
+    run(() =>
+      h.addSelectedAttachment({ name: "x.txt", dataUrl: "data:text/plain;base64,aGk=", size: 2 }),
+    );
+    run(() => fireEvent.keyDown(editable, { key: "Escape" }));
+    const b = (onChange.mock.calls.at(-1)?.[0] as MindMapDoc).root.children.find(
+      (n) => n.id === "b",
+    );
+    expect(b?.children[0]?.attachments).toHaveLength(1);
+  });
+
   it("Escape on a new topic you typed into keeps it (only an empty one is discarded)", () => {
     const { container, h, onChange } = mount();
     run(() => h.focusNode("a"));
@@ -1535,12 +1550,28 @@ describe("FlowMindMap canvas", () => {
     const { container, onChange } = mount(doc);
     const shape = [...container.querySelectorAll("rect")].find((r) => r.style.cursor === "move");
     if (!shape) throw new Error("shape not rendered");
-    fireEvent.pointerDown(shape, { clientX: 10, clientY: 10 });
+    fireEvent.pointerDown(shape, { isPrimary: true, clientX: 10, clientY: 10 });
     fireEvent.pointerUp(window, { clientX: 10, clientY: 10 });
     expect(onChange).not.toHaveBeenCalled();
-    fireEvent.pointerDown(shape, { clientX: 10, clientY: 10 });
+    fireEvent.pointerDown(shape, { isPrimary: true, clientX: 10, clientY: 10 });
     fireEvent.pointerUp(window, { clientX: 60, clientY: 10 });
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("a pinch or a right-button drag over a shape doesn't move it", () => {
+    const doc = baseDoc();
+    doc.shapes = [{ id: "s1", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 100, h: 80 } }];
+    const { container, onChange } = mount(doc);
+    const hit = container.querySelector(".nodrag.nopan[fill=transparent]") as Element;
+    const at = (pointerId: number, clientX: number) => ({ pointerId, clientX, clientY: 10 });
+    fireEvent.pointerDown(hit, { ...at(1, 10), isPrimary: true });
+    fireEvent.pointerDown(hit, { ...at(2, 90), isPrimary: false });
+    fireEvent.pointerMove(window, at(2, 190));
+    fireEvent.pointerUp(window, at(2, 190));
+    fireEvent.pointerUp(window, at(1, 60));
+    fireEvent.pointerDown(hit, { ...at(1, 10), isPrimary: true, button: 2 });
+    fireEvent.pointerUp(window, { ...at(1, 60), button: 2 });
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 
@@ -1580,7 +1611,7 @@ describe("FlowMindMap selection and menus", () => {
     const { h, container, onChange } = mount(doc);
     const hit = container.querySelector(".nodrag.nopan[fill=transparent]") as Element;
     expect(hit).toBeTruthy();
-    run(() => fireEvent.pointerDown(hit));
+    run(() => fireEvent.pointerDown(hit, { isPrimary: true }));
     run(() => fireEvent.pointerUp(window));
     expect(screen.getByLabelText("Delete shape")).toBeTruthy();
     run(() => h.focusNode("b"));

@@ -198,6 +198,7 @@ function ShapeLayer({
   const [preview, setPreview] = useState<{ id: string; box: Box } | null>(null);
   const drag = useRef<{
     id: string;
+    pointer: number;
     mode: "move" | Corner;
     start: { x: number; y: number };
     box: Box;
@@ -216,20 +217,24 @@ function ShapeLayer({
   const onPointerMove = useRef<(e: PointerEvent) => void>(() => {});
   const endDrag = useRef<(e: PointerEvent) => void>(() => {});
   onPointerMove.current = (e: PointerEvent) => {
+    if (e.pointerId !== drag.current?.pointer) return;
     const box = computeBox(e);
     const d = drag.current;
     if (box && d) setPreview({ id: d.id, box });
   };
   endDrag.current = (e: PointerEvent) => {
-    const box = computeBox(e);
     const d = drag.current;
+    // A second finger makes it a pinch, which moves nothing; its other events are not the drag's.
+    const second = e.type === "pointerdown";
+    if (d && (e.pointerId === d.pointer) === second) return;
+    const box = computeBox(e);
     // A plain click (or a cancelled gesture) moves nothing: committing it would add an empty undo step
     // and clear redo.
     const changed =
       box &&
       d &&
       (box.x !== d.box.x || box.y !== d.box.y || box.w !== d.box.w || box.h !== d.box.h);
-    if (e.type !== "pointercancel" && changed) {
+    if (e.type === "pointerup" && changed) {
       if (d.mode === "move") onMove(d.id, box.x, box.y);
       else onResize(d.id, box.x, box.y, box.w, box.h);
     }
@@ -238,17 +243,20 @@ function ShapeLayer({
     window.removeEventListener("pointermove", moveListener);
     window.removeEventListener("pointerup", upListener);
     window.removeEventListener("pointercancel", upListener);
+    window.removeEventListener("pointerdown", upListener, true);
   };
   const moveListener = useCallback((e: PointerEvent) => onPointerMove.current(e), []);
   const upListener = useCallback((e: PointerEvent) => endDrag.current(e), []);
 
   const beginDrag = useCallback(
     (e: ReactPointerEvent, shape: CanvasShape, mode: "move" | Corner) => {
+      if (e.button !== 0 || !e.isPrimary) return; // the main button, or the first finger
       e.stopPropagation();
       e.preventDefault();
       onSelect(shape.id);
       drag.current = {
         id: shape.id,
+        pointer: e.pointerId,
         mode,
         start: screenToFlowPosition({ x: e.clientX, y: e.clientY }),
         box: { x: shape.pos.x, y: shape.pos.y, w: shape.size.w, h: shape.size.h },
@@ -256,6 +264,7 @@ function ShapeLayer({
       window.addEventListener("pointermove", moveListener);
       window.addEventListener("pointerup", upListener);
       window.addEventListener("pointercancel", upListener);
+      window.addEventListener("pointerdown", upListener, true);
     },
     [screenToFlowPosition, onSelect, moveListener, upListener],
   );
@@ -265,6 +274,7 @@ function ShapeLayer({
       window.removeEventListener("pointermove", moveListener);
       window.removeEventListener("pointerup", upListener);
       window.removeEventListener("pointercancel", upListener);
+      window.removeEventListener("pointerdown", upListener, true);
     },
     [moveListener, upListener],
   );

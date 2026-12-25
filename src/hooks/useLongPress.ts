@@ -31,6 +31,7 @@ export function useLongPress(
     (e: ReactPointerEvent) => {
       if (e.pointerType === "mouse") return; // mouse has a native right-click context menu
       clear();
+      if (!e.isPrimary) return; // a second finger: a pinch, not a press
       start.current = { x: e.clientX, y: e.clientY };
       timer.current = setTimeout(() => onLongPress(e), delay);
     },

@@ -23,7 +23,7 @@ import {
   hasOutline,
   isTaperBranch,
 } from "./floating";
-import { type Rect, boundaryPath, dashArray, matchBorderColor, r2 } from "./geometry";
+import { type Rect, boundaryPath, dashArray, matchBorderColor, r2, svgId } from "./geometry";
 import { type HopSegment, hopPath } from "./lineJumps";
 import { project } from "./project";
 import { isGeometric, shapeInset, shapeOverlayPath, shapePath } from "./shapes";
@@ -76,8 +76,8 @@ function inlineImage(url: unknown): string | undefined {
   return typeof url === "string" && /^data:image\//i.test(url) ? url : undefined;
 }
 
-function esc(s: string): string {
-  return dropIllegalXml(s)
+function esc(s: unknown): string {
+  return dropIllegalXml(String(s)) // a map file can hold a number, such as fontWeight: 700
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -238,12 +238,12 @@ function emitBoundaries(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
   const out: string[] = [];
   for (const { boundary: b, x, y, w, h, label, tabW } of boxes) {
     const bs = resolveBoundaryStyle(b.color, doc.meta?.accentColor);
-    const gid = `bgrad-${b.id}`;
+    const gid = svgId("bgrad", b.id);
     const da = dashArray(b.dash);
     const dashAttr = da ? ` stroke-dasharray="${da}"` : "";
     out.push(
-      `<defs><linearGradient id="${esc(gid)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${esc(bs.fillTop)}"/><stop offset="1" stop-color="${esc(bs.fillBottom)}"/></linearGradient></defs>`,
-      `<path d="${boundaryPath(b.shape, x, y, w, h)}" fill="url(#${esc(gid)})" stroke="${esc(bs.stroke)}" stroke-width="1.5"${dashAttr}/>`,
+      `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${esc(bs.fillTop)}"/><stop offset="1" stop-color="${esc(bs.fillBottom)}"/></linearGradient></defs>`,
+      `<path d="${boundaryPath(b.shape, x, y, w, h)}" fill="url(#${gid})" stroke="${esc(bs.stroke)}" stroke-width="1.5"${dashAttr}/>`,
     );
     if (label) {
       out.push(
@@ -648,7 +648,7 @@ export function buildFlowSvg(
           branchColor: d.branchColor,
         });
     // A geometric outline is filled with the plain colour, as on the canvas.
-    const gradId = tf?.gradient && !geom ? `nfill-${esc(n.id)}` : null;
+    const gradId = tf?.gradient && !geom ? svgId("nfill", n.id) : null;
     if (tf?.gradient && gradId) {
       parts.push(
         `<defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${esc(tf.gradient.top)}"/><stop offset="1" stop-color="${esc(tf.gradient.bottom)}"/></linearGradient></defs>`,
@@ -705,7 +705,7 @@ export function buildFlowSvg(
     } else if (imageFill) {
       // Backing card + a rounded-clipped cover image + a dark scrim (matches the canvas textShadow),
       // then the border on top so it isn't hidden by the picture.
-      const clip = `nclip-${esc(n.id)}`;
+      const clip = svgId("nclip", n.id);
       const rect = `x="${r2(r.x)}" y="${r2(r.y)}" width="${r2(r.w)}" height="${r2(r.h)}" rx="${radius}"`;
       parts.push(
         `<defs><clipPath id="${clip}"><rect ${rect}/></clipPath></defs>`,

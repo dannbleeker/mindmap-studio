@@ -41,7 +41,7 @@ import type {
 // arrowheads), boundaries + their styling (colour/shape/dash), callouts
 // (FloatingTopics w/ CalloutFloatingTopicShape), the map background colour
 // (StyleGroup>BackgroundFill), floating topics, and each main branch's two-sided
-// side (Offset@CX sign, depth-1 only).
+// side (Offset@CX sign, depth-1 only), and which topics are folded.
 //
 // Still dropped (no model home / out of scope, by design): theme-only styling
 // (topics with no explicit attributes inherit the StyleGroup theme we don't
@@ -345,11 +345,17 @@ function extractRich(topic: Xml, ctx: ParseContext): string | undefined {
   const plain = text.trim();
   const lead = text.indexOf(plain); // the ranges count the spaces in front as well
   const ranges = asList(topic?.Text?.FontRange);
-  if (ranges.length === 0 || plain.length === 0) return undefined;
-  ctx.formatted += ranges.length * plain.length;
+  // Bold and underline of the whole topic are in its style, which has no italic or strikethrough.
+  const font = topic?.Text?.Font;
+  const whole: RunAttr = {
+    i: truthyAttr(font?.[`${ATTR}Italic`]),
+    s: truthyAttr(font?.[`${ATTR}Strikethrough`]),
+  };
+  let any = !!(whole.i || whole.s);
+  if ((ranges.length === 0 && !any) || plain.length === 0) return undefined;
+  ctx.formatted += (ranges.length || 1) * plain.length;
   if (ctx.formatted > 5_000_000) return undefined; // made to stall the import
-  const attrs: RunAttr[] = Array.from({ length: plain.length }, () => ({}));
-  let any = false;
+  const attrs: RunAttr[] = Array.from({ length: plain.length }, () => whole);
   for (const r of ranges) {
     const from = Math.max(0, Math.trunc(Number(r?.[`${ATTR}From`]) || 0) - lead);
     const toRaw = Number(r?.[`${ATTR}To`]);
@@ -358,14 +364,14 @@ function extractRich(topic: Xml, ctx: ParseContext): string | undefined {
       : plain.length;
     const a: RunAttr = {};
     if (truthyAttr(r[`${ATTR}Bold`])) a.b = true;
-    if (truthyAttr(r[`${ATTR}Italic`])) a.i = true;
+    if (r[`${ATTR}Italic`] !== undefined) a.i = truthyAttr(r[`${ATTR}Italic`]);
     if (truthyAttr(r[`${ATTR}Underline`])) a.u = true;
-    if (truthyAttr(r[`${ATTR}Strikethrough`])) a.s = true;
+    if (r[`${ATTR}Strikethrough`] !== undefined) a.s = truthyAttr(r[`${ATTR}Strikethrough`]);
     const color = argbToHex(r[`${ATTR}Color`]);
     if (color) a.color = color;
-    if (!a.b && !a.i && !a.u && !a.s && !a.color) continue;
+    if (Object.keys(a).length === 0) continue;
     for (let idx = from; idx < to; idx++) attrs[idx] = { ...attrs[idx], ...a };
-    any = true;
+    any ||= !!(a.b || a.i || a.u || a.s || a.color);
   }
   if (!any) return undefined;
   const sig = (a: RunAttr) =>
@@ -528,6 +534,10 @@ function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   node.children = asList(topic?.SubTopics?.Topic).map((child) =>
     topicToNode(child, ctx, depth + 1),
   );
+
+  const view = asList(topic?.TopicViewGroup)[0];
+  if (node.children.length > 0 && truthyAttr(view?.Collapsed?.[`${ATTR}Collapsed`]))
+    node.collapsed = true;
 
   // A boundary drawn on this topic encloses its subtree; carry its explicit styling when present.
   if (topic?.OneBoundary) {

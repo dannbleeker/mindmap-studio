@@ -2,6 +2,7 @@ import { t } from "../i18n/registry";
 import "./messages";
 import { strFromU8 } from "fflate";
 import type { CrossLink, MapNode, MindMapDoc } from "../model/types";
+import { decodeBreaks } from "./lines";
 import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { unzipOrThrow } from "./zip";
@@ -51,19 +52,14 @@ function asList<T>(x: T | T[] | undefined | null): T[] {
   return Array.isArray(x) ? x : [x];
 }
 
-// iThoughts sometimes encodes literal newlines in text attributes as the two-character
-// sequence \n (backslash + n). Decode those back to real newlines, but not inside a Windows path.
-function decodeText(s: string): string {
-  return s.replace(/(?:^|\s)(?:[a-z]:|\\)\\\S*|\\n/gi, (m) => (m === "\\n" ? "\n" : m));
-}
-
 // Pull a string attribute; the parser has decoded its XML entities.
 function strAttr(o: Xml, key: string): string {
   const v = o?.[`@_${key}`];
   return typeof v === "string" ? v.trim() : "";
 }
 
-const textAttr = (o: Xml, key: string): string => decodeText(strAttr(o, key));
+// iThoughts sometimes encodes a line break in a text as the two characters \n.
+const textAttr = (o: Xml, key: string): string => decodeBreaks(strAttr(o, key), "n");
 
 let itN = 0;
 

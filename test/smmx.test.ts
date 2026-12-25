@@ -268,6 +268,7 @@ describe("SimpleMind's line breaks", () => {
   it("become line breaks, except in a path", () => {
     expect(read("Central\\NTheme").root.topic).toBe("Central\nTheme");
     expect(read("C:\\New").root.topic).toBe("C:\\New");
+    expect(read("Option A:\\NCheap\\NFast").root.topic).toBe("Option A:\nCheap\nFast");
   });
 
   it("reads a label with attributes", () => {

@@ -3,6 +3,7 @@ import "./messages";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import { relinkTopics } from "../model/topicLinks";
 import type { CrossLink, MapNode, MindMapDoc } from "../model/types";
+import { decodeBreaks } from "./lines";
 import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { escapeXmlAttr as escapeXml } from "./xml";
@@ -39,10 +40,10 @@ function guid(): string {
 
 // --- import ----------------------------------------------------------------
 
-/** A topic's or label's text, where \N is a line break. In a Windows path it is the start of a name. */
+/** A topic's or label's text, where \N is a line break. */
 function textOf(value: Xml): string {
   const text = typeof value === "object" ? "" : String(value ?? "").trim();
-  return /(^|\s)([a-z]:|\\)\\\w/i.test(text) ? text : text.replace(/\\N/g, "\n");
+  return decodeBreaks(text, "N");
 }
 
 function noteOf(t: Xml): string {

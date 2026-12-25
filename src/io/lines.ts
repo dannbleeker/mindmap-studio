@@ -33,3 +33,13 @@ export function withoutLastBreaks(text: string): string {
   while (text[end - 1] === "\n") end--;
   return text.slice(0, end);
 }
+
+const MARKED_BREAK = {
+  // A path begins with a drive or two backslashes. "Plan B:\nLater" is no drive: a name goes on in lower case.
+  n: /(?:^|\s)(?:[A-Za-z]:(?!\\n(?![a-z]))|\\)\\\S*|\\n/g,
+  N: /(?:^|\s)(?:[A-Za-z]:(?!\\N(?![a-z]))|\\)\\\S*|\\N/g,
+};
+
+/** `text` in which a backslash and `mark` stand for a line break, but not inside a Windows path. */
+export const decodeBreaks = (text: string, mark: "n" | "N"): string =>
+  text.replace(MARKED_BREAK[mark], (found) => (found === `\\${mark}` ? "\n" : found));

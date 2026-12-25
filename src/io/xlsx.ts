@@ -64,7 +64,7 @@ function flatten(doc: MindMapDoc): { rows: OutlineRow[]; maxDepth: number } {
       note:
         picturesToCaptions(node.note ?? "")
           .trim()
-          .replace(/[^\S\n]+/g, " ") || undefined,
+          .replace(/\t/g, "  ") || undefined,
     });
     for (const child of node.children) walk(child, depth + 1);
   };

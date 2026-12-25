@@ -48,7 +48,8 @@ export function buildPrintDoc(svg: string, title: string, appendixHtml = ""): st
   html, body { margin: 0; padding: 0; background: #fff; }
   main { display: flex; justify-content: center; }
   svg { max-width: 100%; height: auto; }
-  .mm-notes-appendix { break-before: page; page-break-before: always; padding: 12mm; font-family: ui-sans-serif, system-ui, sans-serif; color: #23211c; }
+  .mm-notes-appendix { break-before: page; page-break-before: always; padding: 12mm; font-family: ui-sans-serif, system-ui, sans-serif; color: #23211c; overflow-wrap: anywhere; }
+  .mm-notes-appendix pre { white-space: pre-wrap; }
   .mm-notes-appendix h2 { font-size: 18px; margin: 0 0 12px; }
   .mm-notes-appendix article { break-inside: avoid; page-break-inside: avoid; margin: 0 0 12px; }
   .mm-notes-appendix h3 { font-size: 13px; margin: 0 0 4px; }

@@ -75,6 +75,13 @@ describe("buildXlsx", () => {
     expect(sheet).toMatch(/<c r="D3"[^>]*>.*?a note/);
   });
 
+  it("keeps the indentation of code in a note", () => {
+    const note = "```\nif x:\n    go()\n\tstop()\n```";
+    const root = { id: "r", topic: "R", note, children: [] };
+    const sheet = open({ ...doc, root, floatingTopics: [] }).text("xl/worksheets/sheet1.xml");
+    expect(sheet).toContain("if x:\n    go()\n  stop()");
+  });
+
   it("marks the header row bold (style index 1)", () => {
     const sheet = open(doc).text("xl/worksheets/sheet1.xml");
     expect(sheet).toMatch(/<c r="A1" s="1"/);

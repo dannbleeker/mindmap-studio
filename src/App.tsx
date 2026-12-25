@@ -767,11 +767,13 @@ export function App() {
     }
   }
 
+  // The map on the canvas, which is an earlier version of it while its history plays.
+  const shownDoc = () => (playback ? playback.snaps[playback.index].doc : liveDocRef.current);
   // Copy the map as a TSV table (one row per topic: Topic · Depth · Note · Tags) for pasting into
   // Excel / Sheets — the inverse of the paste-spreadsheet path.
   async function copyTable() {
     try {
-      await navigator.clipboard.writeText(mapToTsv(liveDocRef.current));
+      await navigator.clipboard.writeText(mapToTsv(shownDoc()));
       showHint(t("hint.tableCopied"));
     } catch {
       showHint(t("hint.clipboardDenied"));
@@ -1540,7 +1542,7 @@ export function App() {
     exportXlsx,
   } = useMapExports(
     mapRef,
-    () => (playback ? playback.snaps[playback.index].doc : liveDocRef.current), // the one on screen
+    shownDoc,
     () => panels.numbered,
     showHint,
     undefined,
@@ -1869,7 +1871,7 @@ export function App() {
       deleteCurrent,
       promoteBranch: promoteBranchToMap,
       mergeMap: mergeMapAsBranch,
-      present: () => setPresentDoc(liveDocRef.current),
+      present: () => setPresentDoc(shownDoc()),
       refreshRollupsNow,
     },
     canvas: {

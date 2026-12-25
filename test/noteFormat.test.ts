@@ -398,3 +398,24 @@ describe("notes made to be slow to read", () => {
     expect(renderNote("- a\r- b")).toBe(renderNote("- a\n- b"));
   });
 });
+
+describe("numbers in a note", () => {
+  it("keeps the ones typed, such as dates", () => {
+    for (const md of [
+      "24. december",
+      "24. december\n31. december\n1. januar",
+      "1. one\n2. two\n3. three",
+      "5. a\n6. b\n\n9. c",
+      "0. zero\n1. one",
+      "- x\n24. december\n- y",
+      "007. Bond",
+      "20241224123. id",
+    ])
+      expect(htmlToNote(renderNote(md)).replace(/\n\n/g, "\n")).toBe(md.replace(/\n\n/g, "\n"));
+    expect(htmlToNote(renderNote("24. a\n31. b"))).toBe("24. a\n31. b");
+  });
+
+  it("counts up a list written with ones", () => {
+    expect(htmlToNote(renderNote("1. a\n1. b\n1. c"))).toBe("1. a\n2. b\n3. c");
+  });
+});

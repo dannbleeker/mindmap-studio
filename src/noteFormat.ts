@@ -125,12 +125,23 @@ export function renderNote(md: string): string {
       listType = null;
     }
   };
-  const openList = (type: "ul" | "ol") => {
+  let expected = 1; // the number of the next item
+  let written = 1; // the number written at the last one
+  const openList = (type: "ul" | "ol", number = 1) => {
+    // A number out of turn keeps its value ("24. december", then "31. december"): it starts a list of its
+    // own, marked as following the last one without an empty line. Markdown's "1. 1. 1." counts up.
+    const follows = listType === type;
+    if (type === "ol" && follows && number !== expected && !(number === 1 && written === 1))
+      closeList();
     if (listType !== type) {
       closeList();
-      out.push(`<${type}>`);
+      const start = number === 1 ? "" : ` start="${number}"`;
+      out.push(`<${type}${start}${follows ? " data-tight" : ""}>`);
       listType = type;
+      expected = number;
     }
+    expected++;
+    written = number;
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trimEnd();
@@ -176,7 +187,7 @@ export function renderNote(md: string): string {
     // checkbox marker isn't swallowed into the item text.
     const task = line.match(/^[-*]\s+\[([ xX])\]\s+([\s\S]*)$/);
     const bullet = line.match(/^[-*]\s+([\s\S]*)$/);
-    const numbered = line.match(/^\d+\.\s+([\s\S]*)$/);
+    const numbered = line.match(/^(0|[1-9]\d{0,8})\.\s+([\s\S]*)$/);
     if (heading) {
       closeList();
       const level = heading[1].length;
@@ -191,8 +202,8 @@ export function renderNote(md: string): string {
       openList("ul");
       out.push(`<li>${inline(bullet[1])}</li>`);
     } else if (numbered) {
-      openList("ol");
-      out.push(`<li>${inline(numbered[1])}</li>`);
+      openList("ol", Number(numbered[1]));
+      out.push(`<li>${inline(numbered[2])}</li>`);
     } else if (line.trim() === "") {
       closeList();
     } else {
@@ -214,6 +225,8 @@ function serializeChildren(node: Node): string {
   let s = "";
   for (const child of node.childNodes) {
     const part = serializeNode(child);
+    if (part && child.nodeName === "OL" && (child as Element).hasAttribute("data-tight"))
+      s = s.replace(/\n+$/, "\n");
     // The browser leaves the first line typed into an empty note bare, with the next one in a block.
     if (part && s && !/[\n\uE003]$/.test(s) && BLOCK_TAG.test(child.nodeName)) s += "\n\n";
     s += part;
@@ -251,7 +264,7 @@ function imageMarkdown(alt: string | null, src: string | null): string {
 
 function serializeList(listEl: Element, ordered: boolean): string {
   let s = "";
-  let i = 0;
+  let i = Number(listEl.getAttribute("start") ?? 1);
   for (const li of listEl.childNodes) {
     if (li.nodeType === 1 && (li as Element).tagName.toLowerCase() === "li") {
       // A checklist item carries a checkbox — emit "- [ ]" / "- [x]" and drop the input from the text
@@ -264,7 +277,7 @@ function serializeList(listEl: Element, ordered: boolean): string {
         marker = checkbox.checked ? "- [x] " : "- [ ] ";
         checkbox.remove();
       } else {
-        marker = ordered ? `${++i}. ` : "- ";
+        marker = ordered ? `${i++}. ` : "- ";
       }
       s += `${marker}${serializeChildren(li).trim()}\n`;
     }

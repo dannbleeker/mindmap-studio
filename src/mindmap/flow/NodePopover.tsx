@@ -31,7 +31,7 @@ function useBarPlace(nodeId: string, height: number) {
       const at = [left, right, s.width, BAR_W_MAX] as const;
       const top = n.internals.positionAbsolute.y * zoom + ty;
       const bottom = top + (n.measured?.height ?? 0) * zoom;
-      const under = top >= 0 && top < height && bottom + height + BELOW < s.height;
+      const under = bottom > 0 && top < height && bottom + height + BELOW < s.height;
       const side = under ? Position.Bottom : Position.Top;
       return `${popoverAlign(...at)} ${popoverShift(...at)} ${side}`;
     },

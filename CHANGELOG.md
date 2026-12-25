@@ -461,6 +461,15 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   in as markers.
 - In an exported .svg, the link and note marks stay on the title's line in topics with tags.
 - A branch set to Fishbone keeps the map's line style at its head, and the linking hint goes away however linking ends.
+- The central topic takes the Style tab's fill, gradient, picture, text colour, shape, corners and shadow. They were
+  saved but not drawn.
+- A link to a map that is in the Trash or not on this device says so, instead of selecting a topic in another map.
+- The open Version history shows the versions saved while editing.
+- With storage full, saving a theme or a filter and importing preferences say so instead of losing the change.
+- A relationship's words can be clicked, double-clicked and right-clicked as its line can.
+- Deleting several topics says how many sub-topics went with them.
+- In an interactive .html, Reset view and switching to the outline go back to the start after scrolling too.
+- Printed notes keep their heading with the first note, and the XMind and FreeMind import notes name what is left out.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

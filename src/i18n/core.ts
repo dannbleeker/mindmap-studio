@@ -628,8 +628,7 @@ export const CORE_EN = {
   "hint.pickDifferentMap": "Pick a different map to merge in.",
   "hint.mapLoadFailed": "Couldn't load that map.",
   "hint.deleteFailed": "Couldn't delete this map.",
-  "hint.styleNotStored":
-    "Couldn't store that: the browser's storage is full. Styles with a picture take the most.",
+  "hint.notStored": "Couldn't store that: the browser's storage is full.",
   "hint.inboxNotStored": "Couldn't store the Inbox. The change is lost when you close the app.",
   "hint.mergeFailed": "Couldn't merge that map.",
   "hint.noMatchesToExtract": "No matches to extract — adjust the filter first.",
@@ -659,6 +658,7 @@ export const CORE_EN = {
   "hint.playbackBlocked": "Exit playback to edit.",
   "hint.mapInTrash": "That map is in the Trash. Restore it first.",
   "hint.mapGone": "That map no longer exists.",
+  "hint.linkedMapMissing": "The map in that link isn't on this device.",
   "hint.undoStale": "The map has changed since. Use Undo instead.",
   "hint.keptAsVersion": ". The copy from your library is in History.",
   "hint.viewDeleted": 'Deleted view "{name}".',

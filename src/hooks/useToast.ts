@@ -28,16 +28,21 @@ export function useToast(): UseToast {
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = useCallback((kind: ToastKind, message: string, opts?: ToastOptions) => {
-    setToast({ kind, message, action: opts?.action });
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(null), opts?.durationMs ?? 4000);
-  }, []);
-
   const dismiss = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
     setToast(null);
   }, []);
+
+  const showToast = useCallback(
+    (kind: ToastKind, message: string, opts?: ToastOptions) => {
+      if (opts?.yields && timer.current) return;
+      setToast({ kind, message, action: opts?.action });
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(dismiss, opts?.durationMs ?? 4000);
+    },
+    [dismiss],
+  );
 
   const showHint = useCallback(
     (message: string) => (message ? showToast("info", message) : dismiss()),

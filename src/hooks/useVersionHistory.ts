@@ -88,13 +88,18 @@ export function useVersionHistory({
 
   // Throttled auto-snapshot for version history (best-effort, never blocks the save). App calls this
   // from persist() on edit-driven saves only; the throttle keeps pure reloads from spamming history.
-  const maybeSnapshot = useCallback((d: MindMapDoc) => {
-    const last = lastSnapshotByMap.current.get(d.id) ?? 0;
-    if (Date.now() - last >= SNAPSHOT_THROTTLE_MS) {
-      lastSnapshotByMap.current.set(d.id, Date.now());
-      saveVersion(d, Date.now()).catch(() => {});
-    }
-  }, []);
+  const maybeSnapshot = useCallback(
+    (d: MindMapDoc) => {
+      const last = lastSnapshotByMap.current.get(d.id) ?? 0;
+      if (Date.now() - last >= SNAPSHOT_THROTTLE_MS) {
+        lastSnapshotByMap.current.set(d.id, Date.now());
+        saveVersion(d, Date.now())
+          .then(refreshVersions)
+          .catch(() => {});
+      }
+    },
+    [refreshVersions],
+  );
 
   async function saveVersionNow() {
     const d = liveDocRef.current;

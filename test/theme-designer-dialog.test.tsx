@@ -28,6 +28,18 @@ describe("ThemeDesignerDialog (C3)", () => {
     expect(screen.getByLabelText("Theme preview")).toBeTruthy();
   });
 
+  it("says so when a theme can't be stored, and doesn't list it", async () => {
+    const user = userEvent.setup();
+    const { onChange } = setup();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await user.click(screen.getByRole("button", { name: "Save theme" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/storage is full/);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+
   it("saves a named theme to storage and surfaces it, then deletes it", async () => {
     const user = userEvent.setup();
     const { onChange } = setup();

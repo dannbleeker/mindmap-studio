@@ -65,7 +65,7 @@ export function ThemeDesignerDialog({
   const [themes, setThemes] = useState<CustomTheme[]>(() => getCustomThemes());
   const [draft, setDraft] = useState<CustomTheme>(() => newCustomTheme(t("theme.myTheme")));
   const fileRef = useRef<HTMLInputElement>(null);
-  const [notATheme, setNotATheme] = useState(false);
+  const [problem, setProblem] = useState("");
 
   const set = (patch: Partial<CustomTheme>) => setDraft((d) => ({ ...d, ...patch }));
   const setPalette = (i: number, color: string) =>
@@ -80,7 +80,9 @@ export function ThemeDesignerDialog({
     });
 
   const persist = (list: CustomTheme[], saved?: CustomTheme) => {
-    saveCustomThemes(list);
+    const stored = saveCustomThemes(list);
+    setProblem(stored ? "" : t("hint.notStored"));
+    if (!stored) return;
     setThemes(list);
     onChange(saved);
   };
@@ -91,7 +93,6 @@ export function ThemeDesignerDialog({
       : [...themes, clean];
     persist(list, clean);
     setDraft(clean);
-    setNotATheme(false);
   };
   const remove = () => {
     persist(themes.filter((t) => t.id !== draft.id));
@@ -117,7 +118,7 @@ export function ThemeDesignerDialog({
       // Give the imported theme a fresh id so it doesn't clobber an existing one.
       theme = parseCustomTheme({ ...blank, ...parsed, id: blank.id });
     }
-    setNotATheme(!theme);
+    setProblem(theme ? "" : t("theme.notATheme"));
     if (theme) setDraft(theme);
   };
 
@@ -331,9 +332,9 @@ export function ThemeDesignerDialog({
           style={{ display: "none" }}
         />
       </div>
-      {notATheme ? (
+      {problem ? (
         <p role="alert" style={{ margin: "8px 0 0", fontSize: 13, color: "var(--ed-danger)" }}>
-          {t("theme.notATheme")}
+          {problem}
         </p>
       ) : null}
     </Dialog>

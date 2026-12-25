@@ -8,15 +8,14 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AgendaPanel,
   InfoPanel,
   MapsPanel,
   NoteEditorPanel,
   NotesPanel,
   OutlinePanel,
-  StatsPanel,
   StyleBar,
 } from "../src/Panels";
+import { AgendaPanel } from "../src/components/AgendaPanel";
 import { WalkBar } from "../src/components/CanvasBars";
 import { FilterPanel } from "../src/components/FilterPanel";
 import { HistoryPanel } from "../src/components/HistoryPanel";
@@ -24,6 +23,7 @@ import { InboxPanel } from "../src/components/InboxPanel";
 import { MarkerTagIndex } from "../src/components/MarkerTagIndex";
 import { RelationshipsPanel } from "../src/components/RelationshipsPanel";
 import { SlideDeckEditorPanel } from "../src/components/SlideDeckEditorPanel";
+import { StatsPanel } from "../src/components/StatsPanel";
 import { StylesPanel } from "../src/components/StylesPanel";
 import type { NamedStyle } from "../src/hooks/useNamedStyles";
 import type { SelectedNode, SelectionFields } from "../src/mindmap";

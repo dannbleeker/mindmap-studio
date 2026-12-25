@@ -11,7 +11,6 @@ import {
   useState,
 } from "react";
 import { ProgressPie } from "./ProgressPie";
-import { type AgendaItem, agendaBuckets, agendaIsEmpty } from "./agenda";
 import { CategoryPicker } from "./components/CategoryPicker";
 import { InspectorResizer } from "./components/InspectorResizer";
 import { editorPrompt } from "./components/editorDialogs";
@@ -46,7 +45,7 @@ import {
 } from "./mindmap";
 import { isSaveKey } from "./mindmap/flow/editorKeys";
 import { shapeOverlayPath, shapePath } from "./mindmap/flow/shapes";
-import type { MapNode, MindMapDoc, NodeShape, NodeStyle, NumberStyle } from "./model/types";
+import type { MapNode, NodeShape, NodeStyle, NumberStyle } from "./model/types";
 import { htmlToNote, linkUrl, pairedBrackets, renderNote } from "./noteFormat";
 import {
   type Backlink,
@@ -72,7 +71,6 @@ import {
   toggleList,
 } from "./richTextCommands";
 import { comparable } from "./search";
-import { mapStats } from "./stats";
 import {
   type Sticker,
   searchStickers,
@@ -80,7 +78,7 @@ import {
   stickerCategoryLabel,
   stickerDataUrl,
 } from "./stickers";
-import { formatDateShort, parseNaturalDate, todayISO } from "./taskDate";
+import { parseNaturalDate, todayISO } from "./taskDate";
 import { controlStyle, inputStyle } from "./ui";
 import {
   WRAP_MAX,
@@ -1216,118 +1214,6 @@ export function OutlinePanel({
             </Fragment>
           );
         })}
-      </div>
-    </Panel>
-  );
-}
-
-// Map statistics: a read-only at-a-glance summary of the whole map (topics, depth, task health,
-// content tallies). Numbers come from the pure mapStats() so they're unit-tested independently.
-export function StatsPanel({ doc }: { doc: MindMapDoc }) {
-  const s = mapStats(doc);
-  const pct = Math.round(s.completion * 100);
-  const row = (label: string, value: string | number, accent?: string) => (
-    <div
-      key={label}
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "baseline",
-        gap: 8,
-        padding: "3px 12px",
-        fontSize: fontSize.md,
-      }}
-    >
-      <span style={{ color: colors.muted }}>{label}</span>
-      <span style={{ fontWeight: fontWeight.semibold, color: accent ?? colors.text }}>{value}</span>
-    </div>
-  );
-  return (
-    <Panel>
-      <div style={panelTitle}>📊 {t("app.mapStatistics")}</div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        <PanelSection>{t("toolbar.structure")}</PanelSection>
-        {row("Topics", s.topics)}
-        {row("Leaves", s.leaves)}
-        {row(t("panel.maxDepth"), s.maxDepth)}
-        {s.floating > 0 ? row(t("panel.floatingTopics"), s.floating) : null}
-        <PanelSection>{t("panel.tasks")}</PanelSection>
-        {row("Tasks", s.tasks)}
-        {row("Completed", `${s.completed} / ${s.tasks} (${pct}%)`)}
-        {row("Overdue", s.overdue, s.overdue > 0 ? colors.danger : undefined)}
-        <PanelSection>{t("panel.content")}</PanelSection>
-        {row("Words", s.words)}
-        {row(t("panel.readingTime"), s.readingMinutes <= 1 ? "~1 min" : `~${s.readingMinutes} min`)}
-        {row("Notes", s.notes)}
-        {row("Attachments", s.attachments)}
-        {row(t("panel.distinctTags"), s.tags)}
-        {row(t("panel.distinctMarkers"), s.markers)}
-        {row("Relationships", s.links)}
-        {row("Boundaries", s.boundaries)}
-      </div>
-    </Panel>
-  );
-}
-
-// Read-only agenda: every dated, unfinished task bucketed into overdue / today / this week (#9).
-// Click a row to jump to that topic. Buckets come from the pure agendaBuckets() so they're unit-
-// tested independently; `today` is injected so the panel renders deterministically in tests.
-export function AgendaPanel({
-  doc,
-  today,
-  onPick,
-}: {
-  doc: MindMapDoc;
-  /** Injected ISO "YYYY-MM-DD" (the app passes todayISO()) so the buckets stay deterministic. */
-  today: string;
-  onPick: (id: string) => void;
-}) {
-  const buckets = agendaBuckets(doc, today);
-  const group = (label: string, items: AgendaItem[], accent?: string) => {
-    if (items.length === 0) return null;
-    return (
-      <div key={label}>
-        <PanelSection>
-          {label} ({items.length})
-        </PanelSection>
-        {items.map((it) => (
-          <button
-            key={it.id}
-            type="button"
-            onClick={() => onPick(it.id)}
-            title={t("panel.dueOn", { topic: it.topic || t("common.untitled"), due: it.due })}
-            style={{
-              ...listRow,
-              display: "flex",
-              gap: 8,
-              alignItems: "baseline",
-              padding: "2px 10px",
-            }}
-          >
-            <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
-              {it.topic || t("common.untitled")}
-            </span>
-            <span style={{ flexShrink: 0, fontSize: fontSize.sm, color: accent ?? colors.faint }}>
-              {formatDateShort(it.due)}
-            </span>
-          </button>
-        ))}
-      </div>
-    );
-  };
-  return (
-    <Panel>
-      <div style={panelTitle}>🗓 {t("app.agenda")}</div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        {agendaIsEmpty(buckets) ? (
-          <div style={{ padding: "4px 10px", fontSize: fontSize.md, color: colors.faint }}>
-            {t("panel.noOverdueOr")}
-          </div>
-        ) : null}
-        {group("Overdue", buckets.overdue, colors.danger)}
-        {group("Today", buckets.today, colors.text)}
-        {group(t("panel.thisWeek"), buckets.thisWeek)}
-        {group("Later", buckets.later)}
       </div>
     </Panel>
   );

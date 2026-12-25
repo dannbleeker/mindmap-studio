@@ -11,14 +11,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import {
-  AgendaPanel,
-  InfoPanel,
-  MapsPanel,
-  NoteEditorPanel,
-  OutlinePanel,
-  StatsPanel,
-} from "./Panels";
+import { InfoPanel, MapsPanel, NoteEditorPanel, OutlinePanel } from "./Panels";
 import { Breadcrumb, type Crumb } from "./components/Breadcrumb";
 import { Dialog } from "./components/Dialog";
 import { DocumentTabs } from "./components/DocumentTabs";
@@ -213,6 +206,12 @@ const MarkerTagIndex = lazy(() =>
 );
 const RelationshipsPanel = lazy(() =>
   import("./components/RelationshipsPanel").then((m) => ({ default: m.RelationshipsPanel })),
+);
+const StatsPanel = lazy(() =>
+  import("./components/StatsPanel").then((m) => ({ default: m.StatsPanel })),
+);
+const AgendaPanel = lazy(() =>
+  import("./components/AgendaPanel").then((m) => ({ default: m.AgendaPanel })),
 );
 const SlideDeckEditorPanel = lazy(() =>
   import("./components/SlideDeckEditorPanel").then((m) => ({ default: m.SlideDeckEditorPanel })),
@@ -461,7 +460,9 @@ export function App() {
   // Panel open/close + Power-Filter + saved-filter presets (with their localStorage persistence) all
   // live in usePanels; App threads `panels` into <Toolbar> and `filter`/`savedFilters` into the
   // FilterPanel. Auto-numbering (`panels.numbered`) draws hierarchical outline numbers on the canvas.
-  const { panels, filter, savedFilters } = usePanels();
+  const { panels, filter, savedFilters } = usePanels(
+    useCallback(() => showHint(t("hint.notStored")), [showHint]),
+  );
   // Quick-capture inbox: a map-independent "Unfiled" bucket (persisted in IndexedDB). Filing an item
   // adds it to the current map as a floating topic, then drops it from the inbox.
   const inbox = useInbox(useCallback(() => showHint(t("hint.inboxNotStored")), [showHint]));
@@ -707,6 +708,7 @@ export function App() {
       // proceed to clear prefs + reload regardless
     }
     clearAllLocalPreferences();
+    history.replaceState(null, "", location.pathname); // its ?map= is gone too
     location.reload();
   }, []);
   const [searchAllOpen, setSearchAllOpen] = useState(false);
@@ -1633,6 +1635,12 @@ export function App() {
       if (cancelled) return;
       setMaps(lib);
       const existing = new Set(lib.map((m) => m.id));
+      const linkMissing = !!deepLinkId && !existing.has(deepLinkId);
+      if (linkMissing) {
+        const trashed = await loadMap(deepLinkId).catch(() => null);
+        if (cancelled) return;
+        showHint(t(trashed ? "hint.mapInTrash" : "hint.linkedMapMissing"));
+      }
       let openTabIds = session ? session.openTabIds.filter((id) => existing.has(id)) : [];
       // Active map: a valid deep-link wins (and joins the open set); else the persisted active tab;
       // else the first surviving tab. A single dead map doesn't drop the whole workspace.
@@ -1653,7 +1661,7 @@ export function App() {
           activeTabId: activeId,
         });
         // Focus the deep-linked node after the canvas mounts (the pendingFocus effect, keyed on doc).
-        if (deepLinkNodeId) pendingFocus.current = deepLinkNodeId;
+        if (deepLinkNodeId && !linkMissing) pendingFocus.current = deepLinkNodeId;
         load(restored);
         setView("editor");
       } else {
@@ -1665,7 +1673,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [load, restoreSession, boot]);
+  }, [load, restoreSession, boot, showHint]);
 
   // A restored canvas session is one-shot: drop it once the (re)mounted canvas has consumed it, so a
   // later in-place remount that keeps the same map id (a version restore bumps restoreRev) starts from
@@ -2544,14 +2552,22 @@ export function App() {
                   key: "stats",
                   label: PANEL_LABELS.stats.tab,
                   onClose: () => panels.setStatsOpen(false),
-                  node: <StatsPanel doc={liveDoc} />,
+                  node: (
+                    <Suspense fallback={null}>
+                      <StatsPanel doc={liveDoc} />
+                    </Suspense>
+                  ),
                 });
               if (panels.agendaOpen)
                 entries.push({
                   key: "agenda",
                   label: PANEL_LABELS.agenda.tab,
                   onClose: () => panels.setAgendaOpen(false),
-                  node: <AgendaPanel doc={liveDoc} today={todayISO()} onPick={showTopic} />,
+                  node: (
+                    <Suspense fallback={null}>
+                      <AgendaPanel doc={liveDoc} today={todayISO()} onPick={showTopic} />
+                    </Suspense>
+                  ),
                 });
               if (panels.mapsOpen)
                 entries.push({
@@ -2809,13 +2825,11 @@ export function App() {
                   setCanUndo(u);
                   setCanRedo(r);
                 }}
-                onDelete={(topic, descendants) => {
+                onDelete={(what, descendants) => {
                   const detail =
-                    descendants > 0
-                      ? ` and ${descendants} sub-topic${descendants === 1 ? "" : "s"}`
-                      : "";
+                    descendants > 0 ? ` and ${t("count.subTopics", { n: descendants })}` : "";
                   const after = liveDocRef.current;
-                  showToast("info", `Deleted “${topic}”${detail}`, {
+                  showToast("info", `Deleted ${what}${detail}`, {
                     action: {
                       label: t("cmd.undo"),
                       // Undo takes back the newest edit, which by now may be another one.
@@ -3393,7 +3407,10 @@ export function App() {
                 confirmText: t("settings.prefsFile.confirmAction"),
               });
               if (!ok) return;
-              applySettings(parsed);
+              if (applySettings(parsed).length < keys.length) {
+                refuse(t("hint.notStored"));
+                return;
+              }
               location.reload();
             })();
           }}

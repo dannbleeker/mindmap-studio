@@ -30,7 +30,7 @@ interface Options {
 
 export function useNamedStyles({ selectedNode, showHint }: Options) {
   const [namedStyles, setNamedStyles] = useStoredList(KEY, cleanStyles, () =>
-    showHint(t("hint.styleNotStored")),
+    showHint(t("hint.notStored")),
   );
 
   // Capture the selected node's style under `name` (replacing any same-named entry). A node with no

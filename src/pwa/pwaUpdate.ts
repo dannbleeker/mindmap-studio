@@ -17,6 +17,8 @@ export interface ToastAction {
 export interface ToastOptions {
   action?: ToastAction;
   durationMs?: number;
+  /** Only when no other message is up. */
+  yields?: boolean;
 }
 export type ShowToast = (kind: ToastKind, message: string, opts?: ToastOptions) => void;
 
@@ -50,7 +52,7 @@ export const initPwaUpdateToast = (showToast: ShowToast): void => {
   // it to module scope so the manual "Check for updates" path can drive it too.
   cachedUpdateSW = registerSW({
     onNeedRefresh: () => showUpdateAvailableToast(),
-    onOfflineReady: () => toast?.("success", "Ready to use offline."),
+    onOfflineReady: () => toast?.("success", "Ready to use offline.", { yields: true }),
   });
 };
 

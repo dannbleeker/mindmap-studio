@@ -110,12 +110,13 @@ export function getCustomThemes(): CustomTheme[] {
   }
 }
 
-/** Persist the whole custom-theme list (best-effort). */
-export function saveCustomThemes(themes: CustomTheme[]): void {
+/** Persist the whole custom-theme list. False when it couldn't be stored (quota / private mode). */
+export function saveCustomThemes(themes: CustomTheme[]): boolean {
   try {
     localStorage.setItem(CUSTOM_THEMES_KEY, JSON.stringify(themes));
+    return true;
   } catch {
-    // storage is best-effort (quota / private mode)
+    return false;
   }
 }
 

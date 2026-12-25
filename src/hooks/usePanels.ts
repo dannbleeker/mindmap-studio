@@ -201,7 +201,7 @@ function buildCriteria(
   };
 }
 
-export function usePanels(): UsePanels {
+export function usePanels(onFiltersLost?: () => void): UsePanels {
   // Durable panels restore from "mindmap-panels"; the rest start closed each session.
   const persisted = readPersistedPanels();
   const [outlineOpen, setOutlineOpen] = useState(!!persisted.outlineOpen);
@@ -298,7 +298,11 @@ export function usePanels(): UsePanels {
     });
 
   // --- Saved Power-Filter presets (persisted app-wide, reusable across maps) ---
-  const [savedFilters, setSavedFilters] = useStoredList(SAVED_FILTERS_KEY, cleanSavedFilters);
+  const [savedFilters, setSavedFilters] = useStoredList(
+    SAVED_FILTERS_KEY,
+    cleanSavedFilters,
+    onFiltersLost,
+  );
 
   const saveCurrentFilter = (name: string) => {
     const criteria = buildCriteria(

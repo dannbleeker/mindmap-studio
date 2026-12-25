@@ -35,6 +35,17 @@ describe("useToast", () => {
     expect(result.current.toast).toBeNull();
   });
 
+  it("a message that yields leaves the one that is up", () => {
+    const { result } = renderHook(() => useToast());
+    const offline = () => result.current.showToast("success", "Offline", { yields: true });
+    act(() => result.current.showHint("first"));
+    act(offline);
+    expect(result.current.toast?.message).toBe("first");
+    act(() => vi.advanceTimersByTime(4000));
+    act(offline);
+    expect(result.current.toast?.message).toBe("Offline");
+  });
+
   it("a new toast resets the pending auto-dismiss timer", () => {
     const { result } = renderHook(() => useToast());
     act(() => result.current.showHint("first"));

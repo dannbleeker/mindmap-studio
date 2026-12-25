@@ -18,7 +18,8 @@ import { Dialog } from "./Dialog";
 // The custom-theme designer (C3). Edit a theme's name / 6-colour branch palette / background / node
 // fill / font / branch weight with a live preview, save it (it then appears in the Theme dropdown after
 // the built-ins), delete it, or export / import it as a .json. Self-contained + lazy-loaded so its
-// storage plumbing stays out of the entry bundle. `onChange` re-reads the theme list (dropdown refresh).
+// storage plumbing stays out of the entry bundle. `onChange` re-reads the theme list (dropdown refresh);
+// it gets the theme that was saved, if any.
 
 // `label` is a getter: a plain `label: t("…")` here resolves ONCE at import and never follows a later
 // `setLocale`. `value` (the actual CSS font-family, also the <option> value/React key) stays literal.
@@ -54,7 +55,7 @@ export function ThemeDesignerDialog({
   onChange,
 }: {
   onClose: () => void;
-  onChange: () => void;
+  onChange: (saved?: CustomTheme) => void;
 }) {
   const isMobile = useIsMobile();
   const [themes, setThemes] = useState<CustomTheme[]>(() => getCustomThemes());
@@ -70,17 +71,17 @@ export function ThemeDesignerDialog({
       return { ...d, palette };
     });
 
-  const persist = (list: CustomTheme[]) => {
+  const persist = (list: CustomTheme[], saved?: CustomTheme) => {
     saveCustomThemes(list);
     setThemes(list);
-    onChange();
+    onChange(saved);
   };
   const save = () => {
     const clean = { ...draft, name: draft.name.trim() || "My theme" };
     const list = themes.some((t) => t.id === clean.id)
       ? themes.map((t) => (t.id === clean.id ? clean : t))
       : [...themes, clean];
-    persist(list);
+    persist(list, clean);
     setDraft(clean);
     setNotATheme(false);
   };

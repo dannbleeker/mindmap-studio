@@ -38,7 +38,7 @@ is generated from the bindings themselves, so it can't drift.)
 - **Alt+Left / Alt+Right** -- back / forward through the topics you've visited.
 - **Ctrl+K** -- the command palette: run any action, jump to any topic, switch to any map.
 - **Ctrl+Shift+L** -- start a relationship from the selected node (Enter completes it).
-- **Drag a node** onto another to re-parent it; **Shift-drag to empty canvas** detaches it;
+- **Drag a node** onto another to re-parent it; **drop it on empty canvas with Shift held** to detach it;
   **Ctrl-drag onto a node** drops a copy.
 
 ## Viewing

@@ -134,7 +134,7 @@ export function Layouts({ ctx }: { ctx: StartContext }) {
               style={{ padding: 16, alignItems: "center", gap: 8 }}
               onClick={() => ctx.onOpen(blankDoc(), l.kind)}
             >
-              <span aria-hidden="true" style={{ fontSize: 22, color: "var(--st-accent)" }}>
+              <span aria-hidden="true" style={{ fontSize: 22, color: "var(--st-accent-ink)" }}>
                 ❖
               </span>
               <span className="st-card-title">{l.label}</span>
@@ -157,7 +157,7 @@ export function Layouts({ ctx }: { ctx: StartContext }) {
               style={{ padding: 16, alignItems: "center", gap: 8 }}
               onClick={() => ctx.onOpen(backdropDoc(b.kind))}
             >
-              <span aria-hidden="true" style={{ fontSize: 22, color: "var(--st-accent)" }}>
+              <span aria-hidden="true" style={{ fontSize: 22, color: "var(--st-accent-ink)" }}>
                 ◎
               </span>
               <span className="st-card-title">{b.label}</span>

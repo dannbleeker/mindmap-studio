@@ -52,6 +52,7 @@ export function editorThemeVars(dark: boolean, highContrast = false): CSSPropert
       "--ed-muted": dark ? "#dcdcdc" : "#232323",
       "--ed-faint": dark ? "#cfcfcf" : "#2c2c2c",
       "--ed-accent": dark ? "#5fd39a" : "#0a6b40",
+      "--ed-accent-ink": dark ? "#5fd39a" : "#0a6b40",
       "--ed-accent-hover": dark ? "#7ee0af" : "#085432",
       "--ed-accent-tint": dark ? "rgba(95,211,154,0.26)" : "rgba(10,107,64,0.16)",
       "--ed-accent-ring": dark ? "rgba(120,224,175,0.85)" : "rgba(10,107,64,0.85)",
@@ -90,6 +91,8 @@ export function editorThemeVars(dark: boolean, highContrast = false): CSSPropert
     "--ed-muted": dark ? "#a39e93" : "#706a5f",
     "--ed-faint": dark ? "#969186" : "#7a7468",
     "--ed-accent": EDITOR_ACCENT,
+    // The accent as text: the emerald itself is too dark to read on the dark card, and a little pale on white.
+    "--ed-accent-ink": dark ? "#4fbf8b" : "#187750",
     "--ed-accent-hover": EDITOR_ACCENT_HOVER,
     "--ed-accent-tint": dark ? "rgba(27,138,94,0.18)" : "rgba(27,138,94,0.10)",
     "--ed-accent-ring": "rgba(27,138,94,0.30)",
@@ -152,6 +155,8 @@ export const colors = {
   controlBg: "var(--ed-sidebar, #f4f2ec)",
   /** Accent — active chip background + border, the lit toggle state (emerald). */
   accent: "var(--ed-accent, #1b8a5e)",
+  /** The accent as text or an icon, legible on the card in light and dark. */
+  accentInk: "var(--ed-accent-ink, #187750)",
   /** Accent used as the history-timeline range slider tint. */
   accentSlider: "var(--ed-accent, #1b8a5e)",
   /** Active marker chip background (a soft emerald tint, distinct from the solid accent fill). */

@@ -579,7 +579,7 @@ export function MenuCheckboxItem({
         if (closeOnSelect) ctx?.close();
       }}
       style={
-        checked ? { color: "var(--ed-accent)", background: "var(--ed-accent-tint)" } : undefined
+        checked ? { color: "var(--ed-accent-ink)", background: "var(--ed-accent-tint)" } : undefined
       }
     >
       {icon}

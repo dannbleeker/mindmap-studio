@@ -15,8 +15,8 @@ travels with it, re-coloured to match its new branch. There is no cut-and-paste 
 the drag *is* the move. Because the underlying model updates atomically, **Ctrl+Z**
 puts it back if you misjudged the drop.
 
-Two modifier keys change what a drag means. **Shift-drag onto empty canvas** *detaches*
-the branch -- it becomes a floating topic instead of snapping back home. **Ctrl-drag onto
+Two modifier keys change what a drag means. **Dropping on empty canvas with Shift held**
+(press it once you are dragging) *detaches* the branch -- it becomes a floating topic instead of snapping back home. **Ctrl-drag onto
 another topic** drops a *copy* of the branch there, leaving the original where it was --
 the quick way to fork a checklist you're about to adapt.
 

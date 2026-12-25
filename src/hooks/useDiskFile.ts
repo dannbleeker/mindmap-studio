@@ -227,10 +227,11 @@ export function useDiskFile({
       const handle = await pickSaveHandle(d);
       if (!handle) return; // cancelled
       await writeMapToHandle(handle, d);
+      // Save As binds a (new) file → add to Open Recent (best-effort: the file itself is written). Before
+      // the binding, whose new file name makes the app read that list again.
+      await noteRecentFile(d.id, handle.name).catch(() => {});
       await bindFileHandle(d.id, handle);
       await recordMtime(d.id, handle);
-      // Save As binds a (new) file → add to Open Recent (best-effort: the file itself is written)
-      await noteRecentFile(d.id, handle.name).catch(() => {});
       markWritten(d);
       showHint(`Saved ${handle.name}`);
     } catch (err) {

@@ -323,6 +323,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Excel numbers such as 2.3 no longer import as 2.2999999999999998.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
+- Copying a branch too large to keep in the browser's storage pastes that branch, not the one copied before it.
+- "Open recent" lists a file as soon as it is saved under a new name.
+- Changing the font or branch weight of the custom theme in use shows at once.
+- In dark mode, green text and overdue dates on the Board are light enough to read.
+- Exports show the whole of a branch line that goes around other topics, as in Timeline, and a summary's label lies
+  over the lines and topics near it.
+- Undo takes back a new topic in one step when its name has `@` links or `#tags`.
 - In Free layout, topics from Quick add, pasted text, the outline or a branch folded until now get a free place
   instead of covering other topics.
 - Tags in exports break into rows where the canvas breaks them, so they no longer run into the title, and markers keep

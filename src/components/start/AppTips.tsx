@@ -59,7 +59,7 @@ export function AppTips({ onOpenCommandPalette }: { onOpenCommandPalette?: () =>
         {TIPS.map((tip) => {
           const inner = (
             <>
-              <div style={{ fontSize: 22, color: "var(--st-accent)" }} aria-hidden="true">
+              <div style={{ fontSize: 22, color: "var(--st-accent-ink)" }} aria-hidden="true">
                 {tip.icon}
               </div>
               <h3>{tip.title}</h3>

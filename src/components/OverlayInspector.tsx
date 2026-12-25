@@ -195,7 +195,7 @@ export function OverlayInspector({
             style={{
               border: `1px solid ${!current ? "var(--ed-accent)" : "var(--ed-border)"}`,
               background: !current ? "var(--ed-accent-tint)" : "var(--ed-card)",
-              color: !current ? "var(--ed-accent)" : "var(--ed-ink)",
+              color: !current ? "var(--ed-accent-ink)" : "var(--ed-ink)",
               borderRadius: 7,
               cursor: "pointer",
               fontSize: 12.5,

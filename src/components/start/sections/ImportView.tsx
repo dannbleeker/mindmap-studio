@@ -88,7 +88,7 @@ export function ImportView({ ctx }: { ctx: StartContext }) {
             <div key={f.ext} className="st-card" style={{ padding: "12px 14px" }}>
               <div
                 className="start-mono"
-                style={{ color: "var(--st-accent)", fontSize: 12, fontWeight: 600 }}
+                style={{ color: "var(--st-accent-ink)", fontSize: 12, fontWeight: 600 }}
               >
                 {f.ext}
               </div>

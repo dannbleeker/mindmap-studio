@@ -3603,7 +3603,7 @@ export function InfoPanel({
                                   style={{
                                     ...listRow,
                                     padding: 0,
-                                    color: colors.accent,
+                                    color: colors.accentInk,
                                     textDecoration: "underline",
                                   }}
                                 >

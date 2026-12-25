@@ -108,7 +108,8 @@ Keyboard-first, just like MindManager:
   **🧲 Free layout**, **Ctrl/⌘ + arrows** instead nudge the topic 10 px
 - **Drag** a node onto another — re-parent it (drop on the top/bottom edge to reorder it
   before/after instead of nesting; beside a main branch on the other side, it moves to that side)
-- **Shift-drag onto empty canvas** — detach the branch to a floating topic; **Ctrl/⌘-drag onto a
+- **Drag, then hold Shift as you drop on empty canvas** — detach the branch to a floating topic (held from the
+  start, Shift draws a selection box); **Ctrl/⌘-drag onto a
   topic** — drop a *copy* of the branch (or of every selected one) there, original untouched
 - **Ctrl/⌘ + C** — copy the selected branch (a multi-selection copies every selected branch);
   **Ctrl/⌘ + Shift + V** — paste them under the selection, re-numbered, in one undo step. The

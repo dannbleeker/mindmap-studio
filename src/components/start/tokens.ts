@@ -25,6 +25,8 @@ export function startThemeVars(dark: boolean): CSSProperties {
     "--st-muted": dark ? "#a39e93" : "#706a5f",
     "--st-danger": dark ? "#ec8583" : "#b23b3a",
     "--st-accent": ACCENT,
+    // The accent as text: the emerald itself is too dark to read on the dark card, and a little pale on white.
+    "--st-accent-ink": dark ? "#4fbf8b" : "#187750",
     "--st-accent-hover": ACCENT_HOVER,
     "--st-accent-tint": dark ? "rgba(27,138,94,0.18)" : "rgba(27,138,94,0.10)",
     "--st-accent-ring": "rgba(27,138,94,0.30)",

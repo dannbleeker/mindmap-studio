@@ -104,7 +104,7 @@
   font-weight: 600;
 }
 .st-nav-item[aria-current="true"] .st-nav-icon {
-  color: var(--st-accent);
+  color: var(--st-accent-ink);
 }
 .st-nav-icon {
   width: 18px;
@@ -207,7 +207,7 @@
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--st-accent);
+  color: var(--st-accent-ink);
   font-weight: 600;
 }
 .st-section-title {
@@ -230,7 +230,7 @@
 .st-link {
   background: none;
   border: none;
-  color: var(--st-accent);
+  color: var(--st-accent-ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -324,7 +324,7 @@
 }
 .st-pill:hover {
   border-color: var(--st-accent);
-  color: var(--st-accent);
+  color: var(--st-accent-ink);
 }
 .st-tag {
   display: inline-flex;
@@ -332,7 +332,7 @@
   border-radius: 999px;
   padding: 2px 9px;
   background: var(--st-accent-tint);
-  color: var(--st-accent);
+  color: var(--st-accent-ink);
   font-size: 11px;
   font-weight: 600;
 }
@@ -451,6 +451,7 @@
   --ed-ink: var(--st-ink);
   --ed-page: var(--st-accent-tint);
   --ed-accent: var(--st-accent);
+  --ed-accent-ink: var(--st-accent-ink);
   --ed-shadow-pop: var(--st-shadow);
   min-width: 132px;
   padding: 4px;

@@ -736,7 +736,7 @@ export function MapPanel({
               <span style={{ fontSize: 12, fontWeight: 600 }}>{t("panel.taskProgress")}</span>
               <span
                 className="mm-mono"
-                style={{ fontSize: 11.5, fontWeight: 700, color: "var(--ed-accent)" }}
+                style={{ fontSize: 11.5, fontWeight: 700, color: "var(--ed-accent-ink)" }}
               >
                 {counts.done}/{counts.withProgress}
               </span>

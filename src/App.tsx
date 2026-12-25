@@ -949,9 +949,9 @@ export function App() {
   }, [handleCache, scheduleFileSave, setMapDirty]);
   markFileBehindRef.current = markFileBehind;
 
-  // Open-Recent list (disk files), refreshed when the active map changes / on entering the editor.
+  // Open-Recent list (disk files), refreshed when the active map or its file changes / on entering the editor.
   const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: doc.id/view are re-fetch triggers, not read in the effect
+  // biome-ignore lint/correctness/useExhaustiveDependencies: doc.id/view/fileName are re-fetch triggers, not read in the effect
   useEffect(() => {
     let alive = true;
     listRecentFiles()
@@ -962,7 +962,7 @@ export function App() {
     return () => {
       alive = false;
     };
-  }, [doc.id, view]);
+  }, [doc.id, view, fileName]);
 
   // Refresh the history list whenever the panel opens, or another map does while it's open.
   // biome-ignore lint/correctness/useExhaustiveDependencies: doc.id is a re-fetch trigger, read by ref
@@ -3161,7 +3161,16 @@ export function App() {
         <Suspense fallback={null}>
           <ThemeDesignerDialog
             onClose={() => setThemeDesignerOpen(false)}
-            onChange={reloadCustomThemes}
+            onChange={(saved) => {
+              reloadCustomThemes();
+              // A change to the font or branch weight of the theme in use shows at once, as its colours do.
+              const before = customThemes.find((c) => c.id === saved?.id);
+              if (!saved || !before || saved.id !== theme.id) return;
+              if (saved.fontFamily !== before.fontFamily)
+                mapRef.current?.setFontFamily(saved.fontFamily);
+              if (saved.branchGrowth !== before.branchGrowth)
+                mapRef.current?.setBranchGrowth(saved.branchGrowth);
+            }}
           />
         </Suspense>
       )}

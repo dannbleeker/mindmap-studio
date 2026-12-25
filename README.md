@@ -180,7 +180,7 @@ GitHub Pages).
   boundary / note / marker from the keyboard), an inline **`#tag`** picker, **`[[` / `@`**
   name-based link autocomplete, **smart Ctrl+V** (image / outline / URL / internal branch routed
   automatically), **sort children** (by name / priority / due / progress), and drag modifiers
-  (**Shift-drag** detaches a topic to floating, **Ctrl-drag** copies the subtree).
+  (**Shift** held at the drop detaches a topic to floating, **Ctrl-drag** copies the subtree).
 - **Deep links & history** — every topic has a copyable **deep link** (`?node=` URL), in-note
   links can jump to any topic or map, and **Alt+← / Alt+→** walk your navigation history.
 - **Scales to big maps** — viewport virtualisation keeps the canvas responsive above ~500 nodes.

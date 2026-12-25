@@ -66,7 +66,7 @@
 }
 .mm-rail-btn[aria-pressed="true"] {
   background: var(--ed-accent-tint);
-  color: var(--ed-accent);
+  color: var(--ed-accent-ink);
 }
 /* A 3px accent edge on the active rail item — selection should be the strongest state, not the faintest
    (the tint alone is weak, especially in dark mode). Matches the doctab/dock-tab accent-edge language. */
@@ -313,7 +313,7 @@
 }
 .mm-tbtn[aria-pressed="true"] {
   background: var(--ed-accent-tint);
-  color: var(--ed-accent);
+  color: var(--ed-accent-ink);
 }
 .mm-tbtn:disabled {
   opacity: 0.45;
@@ -347,7 +347,7 @@
 .mm-tbtn-accent {
   border: 1px solid var(--ed-accent);
   background: var(--ed-accent-tint);
-  color: var(--ed-accent);
+  color: var(--ed-accent-ink);
 }
 .mm-tbtn-accent:hover {
   background: var(--ed-accent);
@@ -421,7 +421,7 @@
 .mm-toggle-btn.is-on {
   background: var(--ed-accent-tint);
   border-color: var(--ed-accent);
-  color: var(--ed-accent);
+  color: var(--ed-accent-ink);
 }
 
 /* ── Dropdown / popover menu ──────────────────────────────────────────────── */
@@ -735,7 +735,7 @@
 }
 .mm-inspector-min:hover {
   background: var(--ed-accent-tint);
-  color: var(--ed-accent);
+  color: var(--ed-accent-ink);
 }
 .mm-inspector-path {
   font-size: 11px;
@@ -837,7 +837,7 @@
 }
 .mm-inspector .mm-prim-btn:not(.mm-keep-color):hover {
   background: var(--ed-accent-tint) !important;
-  color: var(--ed-accent) !important;
+  color: var(--ed-accent-ink) !important;
 }
 .mm-inspector .mm-prim-btn:not(.mm-keep-color)[aria-pressed="true"] {
   background: var(--ed-accent) !important;
@@ -1361,7 +1361,7 @@
   font-weight: 700;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-  color: var(--ed-accent, #1b8a5e);
+  color: var(--ed-accent-ink, #1b8a5e);
 }
 .mm-shortcuts-group dl {
   margin: 0;

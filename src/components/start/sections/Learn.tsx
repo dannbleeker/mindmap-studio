@@ -78,7 +78,7 @@ export function Learn() {
       <div className="st-principles">
         {PRINCIPLES.map((p) => (
           <div key={p.id} className="st-card st-principle">
-            <div style={{ fontSize: 22, color: "var(--st-accent)" }} aria-hidden="true">
+            <div style={{ fontSize: 22, color: "var(--st-accent-ink)" }} aria-hidden="true">
               {p.icon}
             </div>
             <h3>{p.title}</h3>

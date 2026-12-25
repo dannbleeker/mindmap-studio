@@ -62,6 +62,7 @@ import { isNativeExt, readMapFromHandle } from "./io/fileSystem";
 import { fileToMapImage } from "./io/image";
 import { parseLibraryFolders, serializeLibrary, tryParseLibrary } from "./io/library";
 import { toMarkdown } from "./io/markdown";
+import { readText } from "./io/readText";
 import { mapToTsv } from "./io/tableExport";
 import { isDangerousUrl } from "./io/urlSafety";
 import {
@@ -1179,7 +1180,7 @@ export function App() {
       let text: string;
       try {
         await (await importDispatch()).assertImportSize(files[0]);
-        text = await files[0].text();
+        text = await readText(files[0]);
       } catch (err) {
         return fail(importError(err));
       }

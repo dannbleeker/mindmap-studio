@@ -116,6 +116,11 @@ describe("read / write round-trip", () => {
     expect(await readMapFile(file)).toMatchObject({ id: "m1", title: "Round trip" });
   });
 
+  it("readMapFile keeps the letters of a file that was saved again as ANSI", async () => {
+    const bytes = Uint8Array.from(serializeDoc(docOf("Rødgrød")), (c) => c.charCodeAt(0));
+    expect((await readMapFile(new File([bytes], `x${NATIVE_EXT}`))).title).toBe("Rødgrød");
+  });
+
   it("readMapFromHandle reads through the handle", async () => {
     const { handle } = fakeHandle("a.mmst", { content: serializeDoc(docOf("Via handle")) });
     expect((await readMapFromHandle(handle)).title).toBe("Via handle");

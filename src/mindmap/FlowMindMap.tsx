@@ -121,6 +121,7 @@ import {
   detachBranch,
   distributeNodes,
   findAnyNode,
+  findNode,
   findParent,
   groupBranch,
   groupNodes,
@@ -216,7 +217,7 @@ import {
 } from "./flow/selectionResolve";
 import { moveShapeAndCapture } from "./flow/shapeCapture";
 import { type GuideLine, computeSnap } from "./flow/snap";
-import type { EdgeData, FlowEdge, TopicNode as TopicNodeT } from "./flow/types";
+import type { EdgeData, FlowEdge, TopicData, TopicNode as TopicNodeT } from "./flow/types";
 import { useLatestRef } from "./flow/useLatestRef";
 import { isViewIntent, onlyFoldsChanged } from "./flow/viewOnly";
 import { shouldVirtualize } from "./flow/virtualize";
@@ -506,6 +507,8 @@ function FlowInner({
   // The id of the node just created via an add-and-edit (Tab/Enter/＋), so leaving it empty (Escape or
   // click-away) can discard it instead of stranding a blank node — MindManager-style. Cleared on commit.
   const justAddedRef = useRef<string | null>(null);
+  // The map on both sides of the edit that added it.
+  const addedRef = useRef<{ before: MindMapDoc; after: MindMapDoc } | null>(null);
   // Set to a node id by runSlashCommand: the editor is about to unmount and its blur would otherwise
   // commit/discard the "/query" buffer, clobbering the command's effect. This makes the next
   // commit/cancel for that id a no-op. Self-clears when consumed; also reset on entering a fresh edit.
@@ -771,6 +774,7 @@ function FlowInner({
         }
         // Track the key for the next click; a non-keyed apply clears it, breaking the coalesce chain.
         coalesceRef.current = coalesceKey !== undefined ? { key: coalesceKey, at: now } : null;
+        if (edit) addedRef.current = { before: docRef.current, after: result.doc };
         sync(result.doc, result.selectId, animate);
         onChangeRef.current?.(result.doc);
       }
@@ -787,6 +791,41 @@ function FlowInner({
       return true;
     },
     [sync, fireSelect, selectOnly, clearOtherSelections, reportHistory],
+  );
+  // Drilled in, only one branch is drawn: its top topic's id, or null when the whole map is shown.
+  const drilledRoot = useCallback((): string | null => {
+    const shown = viewDoc(docRef.current, drillIdRef.current).root.id;
+    return shown === docRef.current.root.id ? null : shown;
+  }, []);
+  // New topics have to land where they are drawn: drilled in, beside the branch's top topic is not on
+  // the canvas, and neither is anything floating. Both become children of that topic instead.
+  const newSibling = useCallback(
+    (id: string): OpResult =>
+      id === drilledRoot() ? addChild(docRef.current, id) : addSibling(docRef.current, id),
+    [drilledRoot],
+  );
+  const newFreeTopic = useCallback(
+    (topic: string, link?: string, at?: { x: number; y: number }): OpResult => {
+      const parent = drilledRoot();
+      if (!parent) return addFloatingTopic(docRef.current, topic, link, at);
+      const added = addChild(docRef.current, parent);
+      const id = added.selectId;
+      if (!id) return added;
+      let { doc } = topic ? setTopic(added.doc, id, topic) : added;
+      if (link) doc = setHyperlink(doc, id, link).doc;
+      return { doc, selectId: id };
+    },
+    [drilledRoot],
+  );
+  // For the edits that put a topic elsewhere in the map: not to where it would vanish from the canvas.
+  const applyInView = useCallback(
+    (result: OpResult, moved = result.selectId ? [result.selectId] : []): boolean => {
+      const shown = viewDoc(result.doc, drillIdRef.current);
+      const gone = drilledRoot() !== null && moved.some((id) => !findNode(shown, id));
+      if (gone) onHintRef.current?.(t("canvas.hint.leavesBranch"));
+      return gone ? false : apply(result);
+    },
+    [apply, drilledRoot],
   );
   // Where every topic sits, to seed free-canvas mode from. Drilled in, the canvas holds one branch laid
   // out as if it were the map, so the whole map is laid out afresh instead.
@@ -824,15 +863,19 @@ function FlowInner({
 
   // Enter inline edit for a node; `seed` is the character to start typing with (type-to-edit),
   // or null for a normal edit (seed the existing topic + select all).
-  const startEdit = useCallback((id: string, seed: string | null = null) => {
-    if (readOnlyRef.current) {
-      onReadOnlyRef.current?.();
-      return;
-    }
-    suppressCommitRef.current = null; // a fresh edit is never a leftover slash-command suppression
-    setEditSeed(seed);
-    setEditingId(id);
+  const allowEdit = useCallback((): boolean => {
+    if (readOnlyRef.current) onReadOnlyRef.current?.();
+    return !readOnlyRef.current;
   }, []);
+  const startEdit = useCallback(
+    (id: string, seed: string | null = null) => {
+      if (!allowEdit()) return;
+      suppressCommitRef.current = null; // a fresh edit is never a leftover slash-command suppression
+      setEditSeed(seed);
+      setEditingId(id);
+    },
+    [allowEdit],
+  );
 
   // Undo/redo restore a snapshot (doc + its selection anchor) without recording it. Passing the anchor
   // as sync's nextSelected re-selects it — and re-fires it to the inspector — so undo restores what was
@@ -913,7 +956,10 @@ function FlowInner({
         node.image
       )
         return false;
-      const r = deleteNode(docRef.current, id);
+      // Adding it may have opened its folded parent: with nothing else changed, go back to before.
+      const added = addedRef.current;
+      const r: OpResult =
+        added?.after === docRef.current ? { doc: added.before } : deleteNode(docRef.current, id);
       if (r.doc === docRef.current) return false; // couldn't remove (shouldn't happen for a non-root)
       const past = historyRef.current.past;
       const anchor = past.length > 0 ? past[past.length - 1].anchor : (r.selectId ?? null);
@@ -1041,10 +1087,7 @@ function FlowInner({
         // drag-out-to-detach) instead of snapping back; a plain empty drop still snaps back.
         if (mods?.shift && dragId !== docRef.current.root.id) {
           const d = detachBranch(docRef.current, dragId);
-          if (d.doc !== docRef.current) {
-            apply(d);
-            return;
-          }
+          if (d.doc !== docRef.current && applyInView(d)) return;
         }
         sync(docRef.current); // no valid target → snap back to the computed layout
         return;
@@ -1070,7 +1113,7 @@ function FlowInner({
       if (r.doc !== docRef.current) apply(r);
       else sync(docRef.current); // snap back to the computed layout
     },
-    [apply, sync, findDropTarget, snapFor, getNodes],
+    [applyInView, apply, sync, findDropTarget, snapFor, getNodes],
   );
 
   // Centre + select a node by id (shared by the imperative handle and the in-map jump links).
@@ -1128,7 +1171,7 @@ function FlowInner({
       // On-node hover ＋ affordances (#1): add a child/sibling and drop straight into editing it.
       // These never commit the node's own text (no inline-edit in flight), unlike commitAndAdd.
       addChild: (id: string) => apply(addChild(docRef.current, id), true),
-      addSibling: (id: string) => apply(addSibling(docRef.current, id), true),
+      addSibling: (id: string) => apply(newSibling(id), true),
       // Escape passes the live editor buffer (`html`) so we can tell a typed-but-uncommitted new topic
       // from an empty one: an existing node just reverts (no commit), a brand-new node keeps what you
       // typed (commit) or — if still empty — is discarded rather than left as a blank box.
@@ -1176,8 +1219,7 @@ function FlowInner({
         // A step of its own: a new topic left empty is dropped together with its undo step.
         if (changed(findAnyNode(docRef.current, id), rich, plain))
           apply(setTopicRich(docRef.current, id, rich, plain));
-        const d = docRef.current;
-        apply(what === "child" ? addChild(d, id) : addSibling(d, id), true);
+        apply(what === "child" ? addChild(docRef.current, id) : newSibling(id), true);
       },
       toggleCollapse: (id: string) => apply(toggleCollapse(docRef.current, id), false, true),
       // On-canvas wrap-width grip (10b Layer 2): merge a maxWidth onto the node's style. Coalesced by
@@ -1249,7 +1291,7 @@ function FlowInner({
             apply(addChild(d, id), true);
             return;
           case "sibling":
-            apply(addSibling(d, id), true);
+            apply(newSibling(id), true);
             return;
           case "todo":
             apply(setProgress(d, id, 0));
@@ -1327,6 +1369,7 @@ function FlowInner({
       spellcheck,
     };
   }, [
+    newSibling,
     clearOtherSelections,
     editingId,
     editSeed,
@@ -1366,9 +1409,10 @@ function FlowInner({
     return out;
   }, [renderDoc]);
 
-  // Brace-map fork connectors — only in the brace layout; positions resolve in the overlay.
+  // Brace-map fork connectors — only in the brace layout (free layout draws its own connectors);
+  // positions resolve in the overlay.
   const braces = useMemo<BraceGroup[]>(
-    () => (direction === "brace" ? computeBraces(renderDoc) : []),
+    () => (direction === "brace" && !renderDoc.meta?.freeform ? computeBraces(renderDoc) : []),
     [direction, renderDoc],
   );
 
@@ -1748,14 +1792,14 @@ function FlowInner({
           apply(addChild(docRef.current, intent.id), true);
           break;
         case "addSibling":
-          apply(addSibling(docRef.current, intent.id), true);
+          apply(newSibling(intent.id), true);
           break;
         // Indent / outdent apply to the WHOLE selection (one undo step) when several are selected —
         // not just the anchor — so multi-select restructuring matches multi-select Delete.
         case "outdent": {
           const ids = selectedIdsRef.current;
-          if (ids.size > 1) apply(outdentSelection(docRef.current, ids));
-          else apply(outdent(docRef.current, intent.id));
+          if (ids.size > 1) applyInView(outdentSelection(docRef.current, ids), [...ids]);
+          else applyInView(outdent(docRef.current, intent.id));
           break;
         }
         case "indent": {
@@ -1811,7 +1855,8 @@ function FlowInner({
           }
           // Paste a clone under the same parent → a sibling (or floating if the node has no parent).
           const parent = findParent(docRef.current, intent.id);
-          apply(pasteBranch(docRef.current, parent?.id ?? null, structuredClone(n)));
+          if (!applyInView(pasteBranch(docRef.current, parent?.id ?? null, structuredClone(n))))
+            break;
           onHintRef.current?.(t("canvas.hint.branchDuplicated"));
           break;
         }
@@ -1831,6 +1876,8 @@ function FlowInner({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [
+    applyInView,
+    newSibling,
     apply,
     undoAction,
     redoAction,
@@ -1898,8 +1945,7 @@ function FlowInner({
       let doc = docRef.current;
       for (const id of ids) doc = op(doc, id).doc;
       const key = coalesceKey && `${coalesceKey}:${ids.join()}`;
-      if (doc !== docRef.current) apply({ doc }, false, false, key);
-      return true;
+      return doc === docRef.current || apply({ doc }, false, false, key);
     },
     [apply],
   );
@@ -1917,8 +1963,7 @@ function FlowInner({
   const withSelectedLink = useCallback(
     (op: (doc: MindMapDoc, id: string) => OpResult): boolean => {
       const id = selectedEdgeIdRef.current;
-      if (!id) return false;
-      apply(op(docRef.current, id));
+      if (!id || !apply(op(docRef.current, id))) return false;
       // Re-resolve the selected edge from the UPDATED doc so the inspector's controls (direction /
       // width / dash / curve highlights) reflect the edit live — the SelectedEdge handed to the app
       // is otherwise captured at selection time and would show stale state after a preset / control.
@@ -1933,9 +1978,7 @@ function FlowInner({
   const withSelectedOverlay = useCallback(
     (op: (sel: SelectedOverlay) => OpResult): boolean => {
       const sel = selectedOverlayRef.current;
-      if (!sel) return false;
-      apply(op(sel));
-      return true;
+      return !!sel && apply(op(sel));
     },
     [apply],
   );
@@ -2044,10 +2087,15 @@ function FlowInner({
         }
         const range = document.createRange();
         for (const n of getNodes()) {
-          if (keep && !keep.has(n.id)) continue;
+          if ((keep && !keep.has(n.id)) || n.hidden) continue; // hidden: filtered out of the canvas
           const label = labels.get(n.id);
+          const d = n.data as TopicData;
+          const cap = Number.parseFloat({ ...d.condStyle, ...d.style }.maxWidth ?? "") || 320;
+          // Scrolled out of view a big map's topics leave the DOM. A box is as wide as its text up to the
+          // cap, so in one below that nothing wrapped.
+          const unwrapped = !label && (n.measured?.width ?? cap) < cap - 1;
           rects.set(n.id, {
-            singleLineText: label ? singleLineLabel(label, range) : undefined,
+            singleLineText: label ? singleLineLabel(label, range) : unwrapped ? d.topic : undefined,
             x: n.position.x,
             y: n.position.y,
             w: n.measured?.width ?? 0,
@@ -2055,7 +2103,7 @@ function FlowInner({
           });
         }
         // Not on the canvas (in a folded branch, or outside the one drilled into): there is no picture.
-        if (!rects.has(rootId ?? shown.root.id)) return null;
+        if (!getNodes().some((n) => n.id === (rootId ?? shown.root.id))) return null;
         const cssVar = (themeRef.current ?? mindManagerTheme).cssVar;
         const svg = buildFlowSvg(
           // Same sides as the canvas, so connectors leave each branch on the side it's drawn on.
@@ -2065,7 +2113,9 @@ function FlowInner({
           cssVar,
           numberedRef.current,
           todayISO(),
-          directionRef.current === "brace" ? computeBraces(exportDoc) : undefined,
+          directionRef.current === "brace" && !exportDoc.meta?.freeform
+            ? computeBraces(exportDoc)
+            : undefined,
           exportDoc.meta?.freeform ? "freeform" : directionRef.current,
           transparent,
           withSideHint(shown, sideHintRef.current),
@@ -2086,13 +2136,11 @@ function FlowInner({
       // not necessarily the selected one). Return false if the node no longer exists.
       setNodeImage: (id, image) => {
         if (!findAnyNode(docRef.current, id)) return false;
-        apply(setImage(docRef.current, id, image));
-        return true;
+        return apply(setImage(docRef.current, id, image));
       },
       addNodeAttachment: (id, attachment) => {
         if (!findAnyNode(docRef.current, id)) return false;
-        apply(addAttachment(docRef.current, id, attachment));
-        return true;
+        return apply(addAttachment(docRef.current, id, attachment));
       },
       setNote: (id, note) => apply(setNote(docRef.current, id, note)),
       toggleSelectedIcon: (icon) =>
@@ -2100,19 +2148,16 @@ function FlowInner({
       bulkToggleSelectedIcon: (icon) => {
         const ids = [...selectedIdsRef.current];
         if (ids.length === 0) return false;
-        apply(bulkToggleIcon(docRef.current, ids, icon));
-        return true;
+        return apply(bulkToggleIcon(docRef.current, ids, icon));
       },
       bulkToggleSelectedTag: (tag) => {
         const ids = [...selectedIdsRef.current];
         if (ids.length === 0) return false;
-        apply(bulkToggleTag(docRef.current, ids, tag));
-        return true;
+        return apply(bulkToggleTag(docRef.current, ids, tag));
       },
       replaceTopics: (query, replacement, scope) => {
         const res = replaceTopics(docRef.current, query, replacement, scope);
-        if (res.count > 0) apply({ doc: res.doc });
-        return res.count;
+        return res.count > 0 && !apply({ doc: res.doc }) ? null : res.count;
       },
       replaceDoc: (next) => apply({ doc: next }),
       setAllExpanded: (expanded) => apply(setAllExpanded(docRef.current, expanded), false, true),
@@ -2205,9 +2250,8 @@ function FlowInner({
         return docRef.current !== before;
       },
       detachBranch: (id) => {
-        const before = docRef.current;
-        apply(detachBranch(docRef.current, id));
-        return docRef.current !== before;
+        const r = detachBranch(docRef.current, id);
+        return r.doc !== docRef.current && applyInView(r);
       },
       renameMap: (title) => apply(setTopic(docRef.current, docRef.current.root.id, title)),
       renameNode: (id, topic) => apply(setTopic(docRef.current, id, topic)),
@@ -2246,23 +2290,19 @@ function FlowInner({
       setSelectedTags: (tags) => withSelected((id) => apply(setTags(docRef.current, id, tags))),
       setNodeTags: (id, tags) => {
         if (!findAnyNode(docRef.current, id)) return false;
-        apply(setTags(docRef.current, id, tags));
-        return true;
+        return apply(setTags(docRef.current, id, tags));
       },
       setNodeMarkers: (id, icons) => {
         if (!findAnyNode(docRef.current, id)) return false;
-        apply(setIcons(docRef.current, id, icons));
-        return true;
+        return apply(setIcons(docRef.current, id, icons));
       },
       setNodePriority: (id, priority) => {
         if (!findAnyNode(docRef.current, id)) return false;
-        apply(setPriority(docRef.current, id, priority));
-        return true;
+        return apply(setPriority(docRef.current, id, priority));
       },
       setNodeDue: (id, due) => {
         if (!findAnyNode(docRef.current, id)) return false;
-        apply(setDue(docRef.current, id, due));
-        return true;
+        return apply(setDue(docRef.current, id, due));
       },
       renameTag: (from, to) => apply(renameTag(docRef.current, from, to)),
       deleteTag: (tag) => apply(deleteTag(docRef.current, tag)),
@@ -2282,8 +2322,7 @@ function FlowInner({
         if (scope === "branch" && !scopeId) return false;
         const r = shiftDates(docRef.current, days, scopeId);
         if (r.doc === docRef.current) return false; // nothing dated in scope → no-op, report false
-        apply(r);
-        return true;
+        return apply(r);
       },
       addSelectedAttachment: (attachment) =>
         withSelected((id) => apply(addAttachment(docRef.current, id, attachment))),
@@ -2291,10 +2330,16 @@ function FlowInner({
         withSelected((id) => apply(removeAttachment(docRef.current, id, index))),
       addSubtreeToSelected: (nodes) =>
         withSelected((id) => apply(addSubtree(docRef.current, id, nodes))),
-      addStickyNote: (color) => apply(addStickyNote(docRef.current, undefined, color)),
+      addStickyNote: (color) => {
+        const added = addStickyNote(docRef.current, undefined, color);
+        const parent = drilledRoot();
+        return apply(
+          parent && added.selectId ? reparent(added.doc, added.selectId, parent) : added,
+        );
+      },
       addFloatingTopic: (text) => {
         const t = text.trim();
-        return !!t && apply(addFloatingTopic(docRef.current, t), true);
+        return !!t && apply(newFreeTopic(t), true);
       },
       setSelectedRollup: (mapId) =>
         withSelected((id) => apply(setRollup(docRef.current, id, mapId || undefined))),
@@ -2359,6 +2404,9 @@ function FlowInner({
       setBackdropColor: (color) => apply(setBackdropColor(docRef.current, color)),
     }),
     [
+      applyInView,
+      drilledRoot,
+      newFreeTopic,
       fitView,
       wholeMapPositions,
       applySide,
@@ -2477,7 +2525,7 @@ function FlowInner({
               }
             }
             const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-            apply(addFloatingTopic(docRef.current, topic, link, at));
+            apply(newFreeTopic(topic, link, at));
           }}
           // Double-click the empty canvas to drop a new floating topic and edit it straight away (#6).
           // Node double-clicks stopPropagation (→ inline edit), so only bare-pane double-clicks reach
@@ -2485,7 +2533,7 @@ function FlowInner({
           onDoubleClick={(e) => {
             if ((e.target as HTMLElement)?.classList?.contains("react-flow__pane")) {
               const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-              apply(addFloatingTopic(docRef.current, "", undefined, at), true);
+              apply(newFreeTopic("", undefined, at), true);
             }
           }}
           // Right-click the bare pane → a canvas menu (add topic / paste branch / fit / reset zoom). The
@@ -2611,7 +2659,7 @@ function FlowInner({
             }}
             onEdgeDoubleClick={(_, edge) => {
               // Inline-edit a relationship's label right on the canvas (double-click the line).
-              if (edge.type === "crosslink") setEditingLinkId(edge.id);
+              if (edge.type === "crosslink" && allowEdit()) setEditingLinkId(edge.id);
             }}
             onPaneClick={() => {
               setLinkingFrom(null);
@@ -2696,6 +2744,7 @@ function FlowInner({
             <Summaries
               summaries={summaries}
               onCommitLabel={handleCommitSummaryLabel}
+              allowEdit={allowEdit}
               selectedId={selectedOverlay?.kind === "summary" ? selectedOverlay.id : null}
               onSelect={handleSelectSummaryOverlay}
               onContextMenu={(e, id) => openOverlayMenu(e, { kind: "summary", id })}
@@ -2703,6 +2752,7 @@ function FlowInner({
             <Callouts
               items={calloutItems}
               onCommit={handleCommitCallout}
+              allowEdit={allowEdit}
               onDelete={handleDeleteCallout}
               selectedId={selectedOverlay?.kind === "callout" ? selectedOverlay.id : null}
               onSelect={handleSelectCallout}
@@ -2934,7 +2984,7 @@ function FlowInner({
                 }
                 const items: [string, () => void, boolean?][] = [
                   [t("canvas.menu.addChild"), () => apply(addChild(docRef.current, id), true)],
-                  [t("canvas.menu.addSibling"), () => apply(addSibling(docRef.current, id), true)],
+                  [t("canvas.menu.addSibling"), () => apply(newSibling(id), true)],
                   [t("common.rename"), () => startEdit(id)],
                   [t("canvas.menu.addNote"), () => editingApi.openNote(id)],
                   [t("canvas.menu.linkTo"), () => setLinkingFrom(id)],
@@ -2987,7 +3037,7 @@ function FlowInner({
                 else if (id !== docRef.current.root.id)
                   items.push([
                     t("canvas.menu.detach"),
-                    () => apply(detachBranch(docRef.current, id)),
+                    () => applyInView(detachBranch(docRef.current, id)),
                   ]);
                 items.push([t("common.delete"), () => deleteNodeWithUndo(id), true]);
                 // Live marker/priority state so the quick-setters reflect the node (and toggle off).
@@ -3252,7 +3302,7 @@ function FlowInner({
                 label={t("canvas.pane.addTopic")}
                 onSelect={() => {
                   const at = screenToFlowPosition({ x: paneMenu.x, y: paneMenu.y });
-                  apply(addFloatingTopic(docRef.current, "", undefined, at), true);
+                  apply(newFreeTopic("", undefined, at), true);
                 }}
               />
               {getBranches().length ? (
@@ -3261,9 +3311,10 @@ function FlowInner({
                   onSelect={() => {
                     const clips = getBranches();
                     if (clips.length === 0) return;
-                    // Drop each copied branch in as a floating topic, folded into one undo step.
+                    // Drop each copied branch in as a floating topic (drilled in: under the branch's top
+                    // topic), folded into one undo step.
                     let doc = docRef.current;
-                    for (const c of clips) doc = pasteBranch(doc, null, c).doc;
+                    for (const c of clips) doc = pasteBranch(doc, drilledRoot(), c).doc;
                     apply({ doc });
                   }}
                 />

@@ -1681,8 +1681,10 @@ export function replaceTopics(
   // A literal replacement must stay literal: String.replace would read "$&" / "$$" in it.
   const repl: string | (() => string) = scope.regex ? replacement : () => replacement;
   const next = structuredClone(doc);
+  const now = opsClock();
   let count = 0;
   const walk = (n: MapNode) => {
+    const before = count;
     if (inTopics) {
       const replaced = n.topic.replace(re(), repl as string);
       if (replaced !== n.topic) {
@@ -1698,6 +1700,7 @@ export function replaceTopics(
         count += 1;
       }
     }
+    if (count > before) touch(n, now);
     for (const c of n.children) walk(c);
   };
   walk(next.root);

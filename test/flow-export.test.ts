@@ -22,7 +22,7 @@ import {
   resolveSummaryStyle,
 } from "../src/mindmap/flow/style";
 import { widthUnits } from "../src/mindmap/flow/text";
-import type { CrossLink, MindMapDoc } from "../src/model/types";
+import type { CrossLink, MapNode, MindMapDoc } from "../src/model/types";
 import { STICKERS, stickerImage } from "../src/stickers";
 
 const PNG =
@@ -1321,5 +1321,81 @@ describe("what the canvas shows is in the export", () => {
     expect(svg).not.toContain(cssVar["--root-bgcolor"]); // not drawn as a central topic
     expect(svg).toContain(`fill="${palette[0]}"`); // the branch's own colour
     expect(svg).toContain("1.1");
+  });
+});
+
+describe("topic details match the canvas", () => {
+  const draw = (over: Partial<MapNode>, r: NodeRect = { x: 0, y: 0, w: 160, h: 90 }) =>
+    buildFlowSvg(
+      {
+        schemaVersion: 1,
+        id: "d",
+        title: "R",
+        root: {
+          id: "r",
+          topic: "R",
+          children: [{ id: "a", topic: "Topic", children: [], ...over }],
+        },
+      },
+      new Map([["a", r]]),
+      ["#123456"],
+      {},
+    );
+
+  it("puts the fold count on the side the branch grows to", () => {
+    const fold = { collapsed: true, children: [{ id: "x", topic: "x", children: [] }] };
+    expect(draw({ ...fold, side: "right" })).toContain('<circle cx="160" cy="90" r="9"');
+    expect(draw({ ...fold, side: "left" })).toContain('<circle cx="0" cy="90" r="9"');
+  });
+
+  it("writes the task line under the chips", () => {
+    const svg = draw({ task: { priority: 1, resources: ["Ann"] } });
+    const chip = Number(svg.match(/y="([\d.-]+)"[^>]*height="16" rx="5"/)?.[1]);
+    const line = Number(svg.match(/y="([\d.-]+)"[^>]*>[^<]*Ann/)?.[1]);
+    expect(line).toBeGreaterThan(chip + 16);
+  });
+
+  it("keeps underlined and struck-through text", () => {
+    expect(draw({ style: { textDecoration: "line-through" } })).toContain(
+      'text-decoration="line-through"',
+    );
+  });
+
+  it("draws a geometric outline as heavy as the canvas does", () => {
+    expect(draw({ style: { shape: "diamond" } })).toContain('stroke="#123456" stroke-width="2"');
+  });
+
+  it("leads a branch to the tip of a geometric outline", () => {
+    const d = (style: MapNode["style"]) =>
+      buildFlowSvg(
+        {
+          schemaVersion: 1,
+          id: "d",
+          title: "R",
+          root: { id: "r", topic: "R", children: [{ id: "a", topic: "A", style, children: [] }] },
+        },
+        new Map([
+          ["r", { x: 0, y: 0, w: 100, h: 40 }],
+          ["a", { x: 200, y: 200, w: 100, h: 80 }],
+        ]),
+        ["#123456"],
+        {},
+      ).match(/<path d="(M[^"]*Z)" fill="#123456"/)?.[1] ?? "";
+    const endY = (path: string) => Number(path.split(" L ")[1].split(" ")[1]);
+    expect(endY(d({}))).toBeLessThan(215);
+    expect(Math.abs(endY(d({ shape: "diamond" })) - 240)).toBeLessThan(3);
+  });
+
+  it("cuts a legend label that doesn't fit its box", () => {
+    const tag = "a tag with a name that goes on for much longer than the legend is wide";
+    const d: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: { id: "r", topic: "R", tags: [tag], children: [] },
+      meta: { legend: true },
+    };
+    const svg = buildFlowSvg(d, new Map([["r", { x: 0, y: 0, w: 400, h: 90 }]]), ["#123456"], {});
+    expect(svg).toMatch(/>a tag with a name[^<]*…<\/text>/);
   });
 });

@@ -461,3 +461,24 @@ describe("a branch layout on a floating topic", () => {
     expect(pos.get("f1")?.y).toBeGreaterThan(pos.get("f")?.y ?? Number.NaN);
   });
 });
+
+describe("radial layout", () => {
+  it("keeps the topics of a full ring clear of each other", () => {
+    for (const count of [8, 24]) {
+      const kids = Array.from({ length: count }, (_, i) => ({
+        id: `k${i}`,
+        topic: `K${i}`,
+        children: [{ id: `k${i}x`, topic: "x", children: [] }],
+      }));
+      const { nodes, edges } = project({ ...doc, root: { id: "r", topic: "R", children: kids } });
+      const boxes = [...computeLayout(nodes, edges, size, "radial").values()];
+      const overlaps = boxes.flatMap((a, i) =>
+        boxes
+          .slice(i + 1)
+          .filter((b) => Math.abs(a.x - b.x) < 100 && Math.abs(a.y - b.y) < 40)
+          .map((b) => [a, b]),
+      );
+      expect(overlaps).toEqual([]);
+    }
+  });
+});

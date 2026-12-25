@@ -127,12 +127,13 @@ export interface MindMapHandle {
   /** Replace the query across matching topics and/or note bodies (per `scope`, default topics only);
    *  returns the count of fields changed. */
   /** Replace `query` with `replacement` across topics/notes (per scope). `regex` treats the query as a
-   *  pattern, `matchCase` is case-sensitive. Returns the replacement count, or -1 for an invalid regex. */
+   *  pattern, `matchCase` is case-sensitive. Returns the replacement count, -1 for an invalid regex,
+   *  or null when the map can't be edited right now. */
   replaceTopics: (
     query: string,
     replacement: string,
     scope?: { topics?: boolean; notes?: boolean; regex?: boolean; matchCase?: boolean },
-  ) => number;
+  ) => number | null;
   /** Collapse (false) or expand (true) every branch below the root. */
   setAllExpanded: (expanded: boolean) => void;
   /** Swap in a new state of the SAME map (e.g. refreshed roll-ups) as one undoable edit. */

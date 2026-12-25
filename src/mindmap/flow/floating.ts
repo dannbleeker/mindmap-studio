@@ -1,6 +1,8 @@
 import type { InternalNode } from "@xyflow/react";
 import type { BranchGrowth } from "../../model/types";
 import type { LayoutKind } from "../contract";
+import { isGeometric } from "./shapes";
+import type { TopicData } from "./types";
 
 // Floating-edge geometry: connect a node's border to another's, on the ray between their
 // centres — so edges route correctly in ANY layout (side, org-chart, radial, fishbone, …)
@@ -12,6 +14,13 @@ export interface Box {
   cy: number;
   w: number;
   h: number;
+  /** Drawn as an outline (diamond, ellipse…) that fills its box only at the middle of each side. */
+  outline?: boolean;
+}
+
+/** Whether a topic is one of those: a branch has to enter it at the middle of a side. */
+export function hasOutline(d: Pick<TopicData, "isRoot" | "style" | "condStyle">): boolean {
+  return !d.isRoot && isGeometric(d.style?.shape ?? d.condStyle?.shape);
 }
 
 export interface FloatingPoints {
@@ -44,7 +53,7 @@ export function nodeBox(node: InternalNode): Box {
   const h = node.measured?.height ?? 0;
   const x = node.internals.positionAbsolute.x;
   const y = node.internals.positionAbsolute.y;
-  return { cx: x + w / 2, cy: y + h / 2, w, h };
+  return { cx: x + w / 2, cy: y + h / 2, w, h, outline: hasOutline(node.data as TopicData) };
 }
 
 export function getFloatingPoints(source: InternalNode, target: InternalNode): FloatingPoints {
@@ -152,7 +161,8 @@ export function branchWidths(
 /** The single origin on the parent's `side` + the child's near-end entry, both tucked INTO the boxes
  *  (by `overlap`) so the branch always touches and the chunky bases merge into one trunk. The child
  *  entry slides toward the origin's level ("enter from the near end"): the top child connects at its
- *  lower end, the bottom child at its upper end, a level child at its mid. */
+ *  lower end, the bottom child at its upper end, a level child at its mid. An outlined child has nothing
+ *  drawn at its ends: always at its mid. */
 export function branchEndpoints(
   parent: Box,
   child: Box,
@@ -171,6 +181,7 @@ export function branchEndpoints(
   const cb = child.cy + child.h / 2;
   // Clamp the entry to the child's near edge, leaving a small inset so it lands on the rounded end.
   const slide = (lo: number, hi: number, v: number): number => {
+    if (child.outline) return (lo + hi) / 2;
     const pad = Math.min(endInset, (hi - lo) / 2);
     return Math.max(lo + pad, Math.min(hi - pad, v));
   };

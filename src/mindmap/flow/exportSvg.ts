@@ -19,6 +19,7 @@ import {
   computeAxisByParent,
   crosslinkBezier,
   floatingPoints,
+  hasOutline,
   isTaperBranch,
 } from "./floating";
 import { type Rect, boundaryPath, dashArray, matchBorderColor, r2 } from "./geometry";
@@ -120,6 +121,7 @@ function textBlock(
   fontFamily?: string,
   anchor: "start" | "middle" = "start",
   dimPrefix?: string,
+  decoration?: string,
 ): string {
   if (lines.length === 0) return "";
   const lineHeight = fontSize * 1.2;
@@ -128,7 +130,7 @@ function textBlock(
   const w =
     weight && weight !== "400" && weight !== "normal" ? ` font-weight="${esc(weight)}"` : "";
   const anchorAttr = anchor === "middle" ? ` text-anchor="middle"` : "";
-  const attrs = `x="${r2(x)}"${anchorAttr} font-family="${esc(fontFamily || "sans-serif")}" font-size="${fontSize}" fill="${esc(color)}"${w}`;
+  const attrs = `x="${r2(x)}"${anchorAttr} font-family="${esc(fontFamily || "sans-serif")}" font-size="${fontSize}" fill="${esc(color)}"${w}${decoration ? ` text-decoration="${esc(decoration)}"` : ""}`;
   // A leading outline number is de-emphasised (matches the canvas span at opacity 0.55).
   const lead = dimPrefix ? `<tspan opacity="0.55">${esc(dimPrefix)} </tspan>` : "";
   if (lines.length === 1) {
@@ -523,6 +525,8 @@ export function buildFlowSvg(
   // (the SAME computation FlowMindMap.sync() stashes on data.attachBow → canvas == export).
   const allBranchBoxes = [...rects.entries()].map(([id, r]) => ({ id, box: boxOf(r) }));
 
+  const outlined = new Set(nodes.filter((n) => hasOutline(n.data)).map((n) => n.id));
+
   // Edges.
   for (const e of edges) {
     const sr = rects.get(e.source);
@@ -578,7 +582,7 @@ export function buildFlowSvg(
     } else if (!braces) {
       // Brace map replaces the tapered ribbons with "{" forks (drawn below), so skip them here.
       const parent = boxOf(sr);
-      const child = boxOf(tr);
+      const child = { ...boxOf(tr), outline: outlined.has(e.target) };
       const side: AttachSide = attachSideFor(parent, child, axisByParent.get(e.source) ?? "h");
       // Same shared decision + the SAME obstacle bow the canvas computes in sync() → canvas == export.
       // Only the tapered ribbon honours the bow, so skip it for the other styles (as sync does).
@@ -674,10 +678,12 @@ export function buildFlowSvg(
         ? 0
         : Number.parseFloat(st?.borderRadius ?? "11") || 11;
     const border = st?.border
-      ? parseBorder(st.border)
+      ? (parseBorder(st.border) ??
+        (geom ? { width: Number.parseFloat(st.border) || 2, color: d.branchColor } : null))
       : d.isRoot || filledMain || underlineLeaf
         ? null
         : { width: 1.5, color: d.branchColor };
+    if (geom && border) border.width = st?.border ? border.width : 2; // an outline is drawn heavier
     const strokeAttr = border
       ? ` stroke="${esc(border.color)}" stroke-width="${border.width}"`
       : "";
@@ -718,12 +724,12 @@ export function buildFlowSvg(
     if (d.image && imageUrl) {
       // Clamp to the same caps the canvas uses (max 200×140, and never wider than the box) so the
       // image renders at the same size on screen and in the export (canvas == export).
-      const iw = Math.min(d.image.width ?? 120, 200, r.w - 2 * pad);
+      const iw = Math.min(d.image.width ?? 120, 200, r.w - 2 * pad - ins.left - ins.right);
       const ih = Math.min(d.image.height ?? 120, 140);
       parts.push(
-        `<image x="${r2(r.x + pad)}" y="${r2(r.y + pad)}" width="${r2(iw)}" height="${r2(ih)}" href="${esc(imageUrl)}" preserveAspectRatio="xMidYMid meet"/>`,
+        `<image x="${r2(r.x + pad + ins.left)}" y="${r2(r.y + pad + ins.top)}" width="${r2(iw)}" height="${r2(ih)}" href="${esc(imageUrl)}" preserveAspectRatio="xMidYMid meet"/>`,
       );
-      textTop = r.y + pad + ih;
+      textTop = r.y + pad + ins.top + ih;
     }
 
     // Markers as fixed-size tiles in a centred row above the title (matches the canvas marker row →
@@ -750,8 +756,8 @@ export function buildFlowSvg(
       textTop += 18;
     }
 
-    // The priority/progress/due chips sit in a reserved strip at the bottom; the inline task-info line
-    // (start ▸ duration ▸ resources) sits just above them. Both reserved so the title doesn't overlap.
+    // Under the title, as on the canvas: a strip with the priority/progress/due chips, then the inline
+    // task-info line (start ▸ duration ▸ resources). Both reserved so the title doesn't overlap.
     const taskInfo = taskInfoLine({
       start: d.start,
       durationDays: d.durationDays,
@@ -781,9 +787,10 @@ export function buildFlowSvg(
       tags.push({ tag, x: tagLeft + tagX, w, row: tagRow });
       tagX += w + 4;
     }
-    const bottom = r.y + r.h - (tags.length ? (tagRow + 1) * TAG_ROW : 0);
+    const tagTop = r.y + r.h - ins.bottom - (tags.length ? (tagRow + 1) * TAG_ROW : 0);
+    const bottom = tagTop - (taskInfo ? 15 : 0); // of the chips
     for (const { tag, x, w, row } of tags) {
-      const y = bottom + row * TAG_ROW - 2;
+      const y = tagTop + row * TAG_ROW - 2;
       parts.push(
         `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="15" rx="6" fill="rgba(0,0,0,0.06)"/>`,
         `<text x="${r2(x + 6)}" y="${r2(y + 11)}" font-family="sans-serif" font-size="11" fill="${esc(textColor)}">${esc(tag)}</text>`,
@@ -815,13 +822,14 @@ export function buildFlowSvg(
           nonEmpty,
           r.x + r.w / 2,
           textTop,
-          bottom - chipRow - (taskInfo ? 15 : 0) - ins.bottom,
+          bottom - chipRow,
           fontSize,
           textColor,
           d.isRoot ? "700" : (st?.fontWeight ?? (filledMain ? "600" : undefined)),
           st?.fontFamily ?? d.fontFamily,
           "middle",
           numberPrefix,
+          st?.textDecoration,
         ),
       );
     }
@@ -861,18 +869,18 @@ export function buildFlowSvg(
       );
       badgeX += chipW + 4;
     }
-    // Inline task-info line (start ▸ duration ▸ resources), just above the chip strip — mirrors the
+    // Inline task-info line (start ▸ duration ▸ resources), just below the chip strip — mirrors the
     // canvas TopicNode line (canvas == export).
     if (taskInfo) {
       parts.push(
-        `<text x="${r2(r.x + r.w / 2)}" y="${r2(bottom - chipRow - 5)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="${esc(textColor)}" opacity="0.65">${esc(taskInfo)}</text>`,
+        `<text x="${r2(r.x + r.w / 2)}" y="${r2(tagTop - 5)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="${esc(textColor)}" opacity="0.65">${esc(taskInfo)}</text>`,
       );
     }
     // Collapsed-branch indicator: a small circle showing the hidden-subtopic count at the box's
-    // bottom-right corner — matches the canvas affordance, so an export shows that content is folded
-    // away (a collapsed branch no longer looks like a leaf).
+    // bottom corner, on the side the branch grows to — matches the canvas affordance, so an export shows
+    // that content is folded away (a collapsed branch no longer looks like a leaf).
     if (d.collapsed && d.hasChildren) {
-      const cx = r.x + r.w;
+      const cx = d.tipLeft ? r.x : r.x + r.w;
       const cy = r.y + r.h;
       const label = d.hiddenCount ? String(d.hiddenCount) : "+";
       parts.push(
@@ -914,8 +922,19 @@ type LegendRows = ReturnType<typeof buildLegend>;
 
 function legendSize(entries: LegendRows): { w: number; h: number } {
   if (entries.length === 0) return { w: 0, h: 0 };
-  const longest = Math.max(6, ...entries.map((e) => e.label.length));
-  return { w: Math.min(240, 28 + longest * 6.2), h: 24 + entries.length * LEGEND_ROW };
+  const longest = Math.max(37, ...entries.map((e) => estimateTextWidth(e.label, 11)));
+  return { w: Math.min(240, 36 + longest), h: 24 + entries.length * LEGEND_ROW };
+}
+
+/** The label, cut short with an ellipsis when it is wider than the legend has room for. */
+function fitLabel(label: string, room: number): string {
+  if (estimateTextWidth(label, 11) <= room) return label;
+  let out = "";
+  for (const ch of label) {
+    if (estimateTextWidth(`${out}${ch}…`, 11) > room) break;
+    out += ch;
+  }
+  return `${out.trimEnd()}…`;
 }
 
 /** SVG for the map legend box anchored at the viewBox's top-left — one row per marker / tag / rule
@@ -946,7 +965,7 @@ function emitLegend(entries: LegendRows, vbX: number, vbY: number): string {
       );
     }
     out.push(
-      `<text x="${r2(x + 25)}" y="${r2(ry + 10)}" font-family="sans-serif" font-size="11" fill="#23211c">${esc(e.label)}</text>`,
+      `<text x="${r2(x + 25)}" y="${r2(ry + 10)}" font-family="sans-serif" font-size="11" fill="#23211c">${esc(fitLabel(e.label, w - 34))}</text>`,
     );
   });
   return out.join("");

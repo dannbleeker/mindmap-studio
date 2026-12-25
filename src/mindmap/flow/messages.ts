@@ -83,6 +83,8 @@ export const CANVAS_EN = {
   "canvas.hint.linkingKeyboard": "Linking — arrow to a target, Enter to link, Esc to cancel.",
   "canvas.hint.linkingPointer":
     "Linking — click or arrow to a target, Enter to link, Esc to cancel.",
+  "canvas.hint.leavesBranch":
+    "That would take the topic out of the branch you're looking at. Show the whole map first.",
   "canvas.hint.selectToDuplicate": "Select a topic to duplicate (not the central one).",
   "canvas.hint.branchDuplicated": "Branch duplicated.",
   "canvas.hint.nothingToPaste": "Nothing to paste — copy a branch first (Ctrl/⌘+C).",

@@ -72,7 +72,7 @@ function Boundaries({
   // boxes still track drags live — same output, just not recomputed when nothing geometric changed.
   const boxes = useMemo<BoundaryBox[]>(() => {
     if (boundaries.length === 0) return [];
-    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const byId = new Map(nodes.filter((n) => !n.hidden).map((n) => [n.id, n]));
     const out: BoundaryBox[] = [];
     for (const b of boundaries) {
       let minX = Number.POSITIVE_INFINITY;

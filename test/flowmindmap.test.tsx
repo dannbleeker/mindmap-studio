@@ -183,7 +183,7 @@ describe("FlowMindMap canvas", () => {
 
     const blob = h.exportSvg();
     expect(blob).toBeInstanceOf(Blob);
-    let count = 0;
+    let count: number | null = 0;
     run(() => {
       count = h.replaceTopics("Alpha", "Omega");
     });
@@ -1698,5 +1698,92 @@ describe("round 4: copy, export and placement", () => {
     expect(results).toEqual([false, false, false, null]);
     expect(onDelete).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("round 5: drilled in, read-only and filtered", () => {
+  const last = (onChange: { mock: { lastCall?: unknown[] } }) =>
+    onChange.mock.lastCall?.[0] as MindMapDoc;
+  const key = (init: KeyboardEventInit) =>
+    run(() => document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init })));
+
+  it("adds new topics inside the branch drilled into, where they are drawn", () => {
+    const { h, onChange, container } = mount(baseDoc(), { drillId: "a" });
+    const kids = () => findAnyNode(last(onChange), "a")?.children.length;
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    key({ key: "Enter" });
+    expect(kids()).toBe(2);
+    expect(container.querySelector("[contenteditable=true]")).not.toBeNull();
+    run(() => h.addStickyNote());
+    expect(kids()).toBe(3);
+    run(() => h.addFloatingTopic("Loose"));
+    expect(kids()).toBe(4);
+    const pane = container.querySelector(".react-flow__pane") as Element;
+    run(() => fireEvent.doubleClick(pane, { clientX: 300, clientY: 200 }));
+    expect(kids()).toBe(5);
+    expect(last(onChange).floatingTopics ?? []).toEqual([]);
+    expect(last(onChange).root.children).toHaveLength(baseDoc().root.children.length);
+  });
+
+  it("doesn't move a topic out of the branch drilled into, and says so", () => {
+    const onHint = vi.fn();
+    const { h, onChange } = mount(baseDoc(), { drillId: "a", onHint });
+    let detached: unknown;
+    run(() => {
+      detached = h.detachBranch("a1");
+    });
+    expect(detached).toBe(false);
+    expect(onHint).toHaveBeenCalledWith(expect.stringMatching(/Show the whole map first/));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("folds the parent again when the topic Tab added to it is dropped", () => {
+    const d = baseDoc();
+    d.root.children[0].collapsed = true;
+    const { onChange, container } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    key({ key: "Tab" });
+    expect(findAnyNode(last(onChange), "a")?.collapsed).toBeFalsy();
+    const editor = container.querySelector("[contenteditable=true]") as Element;
+    run(() => fireEvent.keyDown(editor, { key: "Escape" }));
+    expect(last(onChange)).toEqual(d);
+  });
+
+  it("opens no label editor in read-only mode, and keeps the selection on a refused delete", () => {
+    const d = baseDoc();
+    d.root.children[0].callouts = [{ id: "c", text: "Bubble", dx: 20, dy: 20 }];
+    d.summaries = [{ id: "s", nodeIds: ["a"], label: "Sum" }];
+    const onReadOnly = vi.fn();
+    const { h, container } = mount(d, { readOnly: true, onReadOnly });
+    for (const text of ["Bubble", "Sum"]) {
+      const label = [...container.querySelectorAll("span,button,div")].find(
+        (el) => el.children.length === 0 && el.textContent === text,
+      ) as Element;
+      onReadOnly.mockClear();
+      run(() => fireEvent.click(label));
+      run(() => fireEvent.doubleClick(label));
+      expect(onReadOnly).toHaveBeenCalledTimes(1);
+    }
+    expect(container.querySelector(".react-flow textarea, .react-flow input")).toBeNull();
+    let results: unknown[] = [];
+    run(() => {
+      results = [h.deleteOverlay(), h.replaceTopics("Alpha", "X")];
+    });
+    expect(results).toEqual([false, null]);
+  });
+
+  it("lets the mouse reach a callout", () => {
+    const d = baseDoc();
+    d.root.children[0].callouts = [{ id: "c", text: "Bubble", dx: 20, dy: 20 }];
+    const { container } = mount(d);
+    const bubble = container.querySelector('[title="Delete callout"]')?.parentElement;
+    expect(bubble?.style.pointerEvents).toBe("auto");
+  });
+
+  it("leaves topics the filter hides out of the export", async () => {
+    const { h } = mount(baseDoc(), { litIds: new Set(["root", "a", "a1"]), hideUnmatched: true });
+    const svg = await (h.exportSvg() as Blob).text();
+    expect(svg).toContain("Alpha");
+    expect(svg).not.toContain("Beta");
   });
 });

@@ -1,5 +1,5 @@
 // Name-based link autocomplete for the inline topic editor: type `[[` (wiki-link) or `@` (mention) and
-// pick a topic/map by name to author a link. Like the slash menu, the fiddly parts — detecting the
+// pick a topic by name to author a link. Like the slash menu, the fiddly parts — detecting the
 // trigger token at the caret and rewriting the buffer on select — are pure functions here so they're
 // unit-tested; TopicNode owns the DOM caret + popup, FlowMindMap owns the candidate list + link op.
 

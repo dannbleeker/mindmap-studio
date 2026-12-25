@@ -524,6 +524,7 @@ function layoutFreeform(ctx: Ctx): void {
 }
 
 // --- radial (hub: root centred, descendants on rings by depth) -------------
+const RADIAL_GAP = 10;
 function layoutRadial(ctx: Ctx): void {
   const { root, branchChildren, size } = ctx;
   const kids = root.data.collapsed ? [] : (branchChildren.get(root.id) ?? []);
@@ -538,14 +539,38 @@ function layoutRadial(ctx: Ctx): void {
   const span = Math.max(...xs) - minX || 1;
   let maxNode = DEFAULT_SIZE.width;
   for (const n of ctx.nodes) maxNode = Math.max(maxNode, size(n.id).width, size(n.id).height);
-  const ring = maxNode + 90;
+  // Leave a small angular gap so the first and last branches don't touch.
+  const angleOf = (x: number | undefined) =>
+    (((x ?? 0) - minX) / span) * 2 * Math.PI * 0.92 - Math.PI / 2;
+  // Wide enough that the topics on one ring clear each other, sideways or up and down.
+  let ring = maxNode + 90;
+  const rings = new Map<number, { angle: number; id: string }[]>();
+  for (const d of h.descendants())
+    if (d.depth > 0)
+      rings.set(d.depth, [...(rings.get(d.depth) ?? []), { angle: angleOf(d.x), id: d.data }]);
+  for (const [depth, row] of rings) {
+    for (let i = 0; i < row.length; i++) {
+      // The next few round the ring: further on they are further apart.
+      for (let step = 1; step <= Math.min(6, row.length - 1); step++) {
+        const a = row[i];
+        const b = row[(i + step) % row.length];
+        const across = Math.abs(Math.cos(a.angle) - Math.cos(b.angle)) * depth;
+        const down = Math.abs(Math.sin(a.angle) - Math.sin(b.angle)) * depth;
+        const [sa, sb] = [size(a.id), size(b.id)];
+        const clear = Math.min(
+          ((sa.width + sb.width) / 2 + RADIAL_GAP) / across,
+          ((sa.height + sb.height) / 2 + RADIAL_GAP) / down,
+        );
+        if (Number.isFinite(clear)) ring = Math.max(ring, clear);
+      }
+    }
+  }
   for (const d of h.descendants()) {
     if (d.depth === 0) {
       place(ctx, d.data, 0, 0);
       continue;
     }
-    // Leave a small angular gap so the first and last branches don't touch.
-    const angle = (((d.x ?? 0) - minX) / span) * 2 * Math.PI * 0.92 - Math.PI / 2;
+    const angle = angleOf(d.x);
     const radius = d.depth * ring;
     place(ctx, d.data, radius * Math.cos(angle), radius * Math.sin(angle));
   }

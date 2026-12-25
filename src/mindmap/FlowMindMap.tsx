@@ -648,7 +648,10 @@ function FlowInner({
   // an edit gives each the place it is drawn at, and a new one the place it gets in the stack.
   const settled = useCallback(
     (doc: MindMapDoc): MindMapDoc => {
-      if (!doc.meta?.freeform || !hasUnplaced(doc)) return doc;
+      // The branch that is shown alone counts as open there, also when it is folded on the map.
+      const lacks = (d: MindMapDoc) =>
+        hasUnplaced(d) || hasUnplaced(viewDoc(d, drillIdRef.current));
+      if (!doc.meta?.freeform || !lacks(doc)) return doc;
       const live = getNodes() as TopicNodeT[];
       const drilled = drillIdRef.current !== null;
       const drawn = new Map([
@@ -656,9 +659,12 @@ function FlowInner({
         ...(dragFrom.current ?? positionsOf(live)),
       ]);
       const kept = pinDrawn(doc, drawn);
-      return hasUnplaced(kept)
-        ? pinDrawn(kept, positionsOf(wholeMapNodes(kept, drilled ? [] : live)))
-        : kept;
+      if (!lacks(kept)) return kept;
+      const whole = pinDrawn(kept, positionsOf(wholeMapNodes(kept, drilled ? [] : live)));
+      const branch = viewDoc(whole, drillIdRef.current);
+      return hasUnplaced(branch)
+        ? pinDrawn(whole, positionsOf(wholeMapNodes(branch, live)))
+        : whole;
     },
     [getNodes, wholeMapNodes],
   );
@@ -716,6 +722,10 @@ function FlowInner({
         rollupTitles: rollupTitlesRef.current,
       });
       sideHintRef.current = recordSides(sideHintRef.current, view, nodes);
+      // What was folded away on the map gets its place now, and an undo back to here gives it the same.
+      const places = drillPlaces.current?.at;
+      if (places)
+        for (const [id, at] of positionsOf(nodes)) if (!places.has(id)) places.set(id, at);
       // The top topic of a drilled-in branch is always shown open: no toggle on it.
       if (shown !== newDoc)
         for (const n of nodes)
@@ -943,14 +953,16 @@ function FlowInner({
     (added: OpResult): OpResult => {
       const id = added.selectId;
       if (!id || !added.doc.meta?.freeform || findAnyNode(added.doc, id)?.pos) return added;
-      const boxes = getNodes()
-        .filter((n) => !n.hidden)
-        .map((n) => ({
-          id: n.id,
-          ...n.position,
-          w: n.measured?.width ?? DEFAULT_SIZE.width,
-          h: n.measured?.height ?? DEFAULT_SIZE.height,
-        }));
+      // What isn't shown is in the way as well: hidden by the filter, or outside the branch shown alone.
+      const shown = getNodes();
+      const onCanvas = new Set(shown.map((n) => n.id));
+      const outside = drillIdRef.current ? wholeMapNodes().filter((n) => !onCanvas.has(n.id)) : [];
+      const boxes = [...shown, ...outside].map((n) => ({
+        id: n.id,
+        ...n.position,
+        w: n.measured?.width ?? DEFAULT_SIZE.width,
+        h: n.measured?.height ?? DEFAULT_SIZE.height,
+      }));
       const parent = findParent(added.doc, id);
       // A floating topic's sibling goes below it.
       const beside = boxes.find((n) => n.id === (parent?.id ?? selectedRef.current));
@@ -974,7 +986,7 @@ function FlowInner({
       for (let hit = boxes.find(inTheWay); hit; hit = boxes.find(inTheWay)) y = hit.y + hit.h + 16;
       return { ...added, doc: setNodePos(added.doc, id, x, y).doc };
     },
-    [getNodes],
+    [getNodes, wholeMapNodes],
   );
   // Apply a pure op: persist + re-render; optionally enter edit on the resulting node. False when View
   // mode turned it down, so a caller doesn't report (or clean up after) an edit that never happened.

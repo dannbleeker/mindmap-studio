@@ -50,6 +50,9 @@ const FONTS: { value: string; label: string }[] = [
   },
 ];
 
+/** Shown for a branch colour the theme does not have. */
+const NO_COLOUR = "#888888";
+
 export function ThemeDesignerDialog({
   onClose,
   onChange,
@@ -66,7 +69,11 @@ export function ThemeDesignerDialog({
   const set = (patch: Partial<CustomTheme>) => setDraft((d) => ({ ...d, ...patch }));
   const setPalette = (i: number, color: string) =>
     setDraft((d) => {
-      const palette = [...d.palette];
+      // An imported theme can have fewer colours than there are swatches: those between get the one shown.
+      const palette = Array.from(
+        { length: Math.max(d.palette.length, i + 1) },
+        (_, k) => d.palette[k] ?? NO_COLOUR,
+      );
       palette[i] = color;
       return { ...d, palette };
     });
@@ -180,7 +187,7 @@ export function ThemeDesignerDialog({
                   // biome-ignore lint/suspicious/noArrayIndexKey: the six palette slots are positional + fixed.
                   key={i}
                   type="color"
-                  value={draft.palette[i] ?? "#888888"}
+                  value={draft.palette[i] ?? NO_COLOUR}
                   onChange={(e) => setPalette(i, e.target.value)}
                   aria-label={t("theme.branchColourN", { n: i + 1 })}
                   style={swatch}

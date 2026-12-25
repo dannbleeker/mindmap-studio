@@ -324,6 +324,16 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- Replace all in notes shows in an open note. Before, typing there brought the old text back.
+- Ctrl-dragging a topic onto the selected topic copies it there. Before, the selected topic moved along.
+- Topics: editing one at the right edge moves the map, so the whole format bar can be reached, and the `/`, `[[`
+  and `#` menus open upwards or to the left where there is no room.
+- Notes: pasting over a selection that runs into a table leaves no empty bullets.
+- Theme designer: changing a later branch colour of an imported theme with few colours no longer loses the theme.
+- Interactive HTML: the view button is readable in dark mode.
+- Standalone HTML: the page title is the map's title, not its file name.
+- Paste topics: closing `#`s of a Markdown heading are left out.
+- The book's EPUB marks its chapters with drawings, as the format asks.
 - Notes: text pasted over several list items or paragraphs replaces them, as typing does. Before, it was lost
   from the saved note, and the list with it.
 - Notes: undoing typing puts the caret back where the typing was, not at the start of the note.

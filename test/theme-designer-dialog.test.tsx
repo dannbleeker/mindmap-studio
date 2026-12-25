@@ -91,3 +91,15 @@ describe("importing a theme", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+it("keeps an imported theme of few colours whole when a later one is changed", async () => {
+  const user = userEvent.setup();
+  setup();
+  const input = document.querySelector("input[type=file]") as HTMLInputElement;
+  const theme = JSON.stringify({ name: "Imp", palette: ["#ff0000", "#00ff00", "#0000ff"] });
+  fireEvent.change(input, { target: { files: [new File([theme], "x.json")] } });
+  await screen.findByDisplayValue("Imp");
+  fireEvent.input(screen.getByLabelText("Branch colour 6"), { target: { value: "#123456" } });
+  await user.click(screen.getByRole("button", { name: "Save theme" }));
+  expect(getCustomThemes().find((x) => x.name === "Imp")?.palette).toHaveLength(6);
+});

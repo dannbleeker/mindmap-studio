@@ -319,9 +319,18 @@ function deleteSelected(root: HTMLElement, range: Range): void {
   const apart = !!first && !!last && upTo(first, true) && endsAtStartOf(range, last);
   const isCell = (el: HTMLElement | null) => !!el && /^T[DH]$/.test(el.tagName);
   const cells = isCell(first) || isCell(last);
-  if (cells)
-    for (const n of coveredLines(range).flat()) n.parentNode?.removeChild(n); // the table keeps its shape
-  else range.deleteContents();
+  if (cells) {
+    // The table keeps its shape; lines outside it go.
+    for (const line of coveredLines(range)) {
+      const el = lineOf(line[0]);
+      for (const n of line) n.parentNode?.removeChild(n);
+      if (!el || el === first || isCell(el) || el.textContent?.trim() || el.querySelector("img"))
+        continue;
+      const list = el.closest("ul,ol");
+      el.remove();
+      if (list && root.contains(list) && !list.querySelector("li")) list.remove();
+    }
+  } else range.deleteContents();
   if (first?.isConnected) {
     range.selectNodeContents(first);
     range.collapse(false);

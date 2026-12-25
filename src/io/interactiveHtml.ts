@@ -127,7 +127,6 @@ const CSS = `
   /* Expand/collapse only act on the outline — hide them in visual mode. Search stays (it switches
      to the outline so hits are visible). */
   .mode-visual #expand, .mode-visual #collapse { display: none; }
-  button.ctl[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 `;
 
 // Static runtime — no map content is interpolated here, so there is no XSS surface.
@@ -152,7 +151,6 @@ const SCRIPT = `
     body.classList.toggle('mode-outline', !visual);
     if (modeBtn) {
       modeBtn.textContent = visual ? 'Outline view' : 'Visual map';
-      modeBtn.setAttribute('aria-pressed', visual ? 'false' : 'true');
     }
   }
   if (modeBtn) modeBtn.addEventListener('click', function () {
@@ -267,7 +265,7 @@ export function buildInteractiveHtml(doc: MindMapDoc, svg?: string): string {
   // native <text> (no scripts / handlers / foreignObject), so it carries no scripting surface.
   const visual = hasVisual ? `<div id="visual">${svg}</div>` : "";
   const modeToggle = hasVisual
-    ? `<button type="button" class="ctl" id="mode" aria-pressed="false" title="${escapeHtml(t("io.html.modeToggleTitle"))}">${escapeHtml(t("io.html.outlineView"))}</button>`
+    ? `<button type="button" class="ctl" id="mode" title="${escapeHtml(t("io.html.modeToggleTitle"))}">${escapeHtml(t("io.html.outlineView"))}</button>`
     : "";
   return `<!doctype html>
 <html lang="${getLocale()}">

@@ -702,6 +702,11 @@ describe("pasting over a selection of several lines", () => {
     expect(paste("one\n\ntwo\n\nthree", ["one", 0], ["three", 0], "Z")).toBe("Z\n\nthree");
   });
 
+  it("leaves no empty bullets before a table", () => {
+    const note = "- x1\n- x2\n- x3\n\n| A | B |\n| --- | --- |\n| c | d |";
+    expect(paste(note, ["x1", 0], ["A", 1], "Z")).toBe("- Z\n\n|  | B |\n| --- | --- |\n| c | d |");
+  });
+
   it("keeps the cells of a table", () => {
     const table = "| A | B |\n| --- | --- |\n| c | d |";
     expect(paste(table, ["A", 1], ["d", 0], "Z")).toBe("| AZ |  |\n| --- | --- |\n|  | d |");

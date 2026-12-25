@@ -16,6 +16,15 @@ describe("parseOutline", () => {
     ]);
   });
 
+  it("leaves out the closing marks of a heading", () => {
+    const [top] = parseOutline("# Top ##\n## C# ##\n- a #");
+    expect([top.topic, top.children[0].topic, top.children[0].children[0].topic]).toEqual([
+      "Top",
+      "C#",
+      "a #",
+    ]);
+  });
+
   it("uses heading levels for depth", () => {
     expect(shape(parseOutline("# A\n## B\n## C\n### D"))).toEqual([
       { topic: "A", children: [leaf("B"), { topic: "C", children: [leaf("D")] }] },

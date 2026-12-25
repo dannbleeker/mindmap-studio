@@ -280,7 +280,7 @@ export function useMapExports(
         return;
       }
       downloadBlob(
-        new Blob([wrapSvgHtml(clean, baseName())], { type: "text/html" }),
+        new Blob([wrapSvgHtml(clean, getDoc().title || baseName())], { type: "text/html" }),
         `${baseName()}.html`,
       );
     },

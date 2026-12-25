@@ -475,6 +475,14 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Renaming a map or folder on Start selects the old name, so typing replaces it.
 - An unsafe web link is refused with a message and leaves the topic's own link in place.
 - A topic with `<` in it comes back unchanged from a Mermaid file.
+- With Hide non-matches on, a dragged topic or a dropped file no longer lands on a hidden topic.
+- Right-angle lines, as in org charts, reach topics drawn as a star, parallelogram or trapezoid.
+- With several topics selected, Bold can be turned off, and Progress can be set whichever was clicked first.
+- The Bold button knows numeric weights, as in the OKR example, and the topic you are drilled into.
+- Slides in an exported .html deck start at their top, and ↑ / ↓ scroll a long slide while presenting.
+- A damaged theme file without colours is refused instead of crashing the editor.
+- The Reduce motion setting also stops topics sliding when a branch is folded.
+- "Add another link" says so when it refuses an unsafe address.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

@@ -28,6 +28,7 @@ import { dropTagColor, renameTagInRules } from "../../tagColors";
 import { addDaysISO } from "../../taskDate";
 import type { SelectionFields } from "../contract";
 import { walkTree } from "./nodeWalk";
+import { isBoldTopic } from "./weight";
 
 // Pure tree-edit transforms on the canonical MindMapDoc. Each returns a NEW doc (the input
 // is never mutated) plus, where relevant, the id to select next. This is the model-first
@@ -219,10 +220,15 @@ export function selectionFields(doc: MindMapDoc, ids: Iterable<string>): Selecti
   const start = new Set<string | undefined>();
   const due = new Set<string | undefined>();
   let count = 0;
+  let bold = true;
+  let withRoot = false;
   for (const id of ids) {
     const node = findAnyNode(doc, id);
     if (!node) continue;
     count++;
+    const isRoot = node.id === doc.root.id;
+    if (isRoot) withRoot = true;
+    if (!isBoldTopic(node.style?.fontWeight, isRoot)) bold = false;
     progress.add(node.task?.progress);
     priority.add(nodePriority(node));
     start.add(node.task?.start);
@@ -236,6 +242,8 @@ export function selectionFields(doc: MindMapDoc, ids: Iterable<string>): Selecti
       start: start.size > 1,
       due: due.size > 1,
     },
+    bold: bold && count > 0,
+    withRoot,
   };
 }
 

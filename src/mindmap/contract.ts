@@ -52,6 +52,9 @@ export interface SelectionFields {
   count: number;
   /** True when the selected nodes hold more than one distinct value for that field. */
   mixed: { progress: boolean; priority: boolean; start: boolean; due: boolean };
+  /** Whether all of them are bold, and whether the central topic, bold by default, is one of them. */
+  bold: boolean;
+  withRoot: boolean;
 }
 
 /** A relationship (cross-link) edge surfaced to the app's inspector when one is selected. Resolved —

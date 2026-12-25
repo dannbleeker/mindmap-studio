@@ -280,6 +280,7 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
   // any key (or a click) resumes. Held separately so it overlays both the audience slide + sidebar.
   const [blackout, setBlackout] = useState<"black" | "white" | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const slideRef = useRef<HTMLDivElement>(null);
 
   // Focus management for the full-screen overlay (it behaves as a modal dialog): move focus into it on
   // enter so keyboard + screen-reader users land inside the presentation, and restore focus to whatever
@@ -361,6 +362,13 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         prev();
+      } else if (
+        (e.key === "ArrowDown" || e.key === "ArrowUp") &&
+        document.activeElement === overlayRef.current
+      ) {
+        // The focus is on the overlay, not in the slide, which may be longer than the screen.
+        e.preventDefault();
+        slideRef.current?.scrollBy?.({ top: e.key === "ArrowDown" ? 60 : -60 });
       } else if (e.key === "p" || e.key === "P") {
         e.preventDefault();
         togglePresenter();
@@ -410,6 +418,7 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
       >
         <div
           key={index} // each slide starts at its top
+          ref={slideRef}
           style={{
             flex: 1,
             overflow: "auto",

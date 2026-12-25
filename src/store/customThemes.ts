@@ -83,6 +83,7 @@ export function parseCustomTheme(raw: unknown): CustomTheme | null {
     typeof background !== "string" ||
     typeof nodeFill !== "string" ||
     !Array.isArray(palette) ||
+    palette.length === 0 ||
     !palette.every((c) => typeof c === "string")
   )
     return null;

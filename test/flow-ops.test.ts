@@ -1889,7 +1889,18 @@ describe("selectionFields", () => {
     expect(selectionFields(base(), ["a1", "a2"])).toEqual({
       count: 2,
       mixed: { progress: false, priority: false, start: false, due: false },
+      bold: false,
+      withRoot: false,
     });
+  });
+
+  it("says whether all are bold, the central topic by default", () => {
+    const d = base();
+    const [first] = d.root.children;
+    first.style = { fontWeight: "700" };
+    expect(selectionFields(d, [d.root.id, first.id])).toMatchObject({ bold: true, withRoot: true });
+    d.root.style = { fontWeight: "400" };
+    expect(selectionFields(d, [d.root.id, first.id]).bold).toBe(false);
   });
 
   it("reaches floating topics and skips unknown ids (count = resolved only)", () => {

@@ -45,6 +45,7 @@ import {
 } from "./mindmap";
 import { isSaveKey } from "./mindmap/flow/editorKeys";
 import { shapeOverlayPath, shapePath } from "./mindmap/flow/shapes";
+import { isBoldTopic } from "./mindmap/flow/weight";
 import type { MapNode, NodeShape, NodeStyle, NumberStyle } from "./model/types";
 import { htmlToNote, linkUrl, pairedBrackets, renderNote } from "./noteFormat";
 import {
@@ -360,7 +361,8 @@ export function StyleBar({
   fillColor,
   branchColor,
   style,
-  boldByDefault,
+  boldByDefault = false,
+  allBold = false,
 }: {
   onStyle: (patch: Partial<NodeStyle>) => void;
   /** Set the per-node branch/connector colour (separate from NodeStyle); enables the Branch picker. */
@@ -379,6 +381,8 @@ export function StyleBar({
   style?: NodeStyle;
   /** The central topic is bold unless its style says otherwise. */
   boldByDefault?: boolean;
+  /** In bulk mode: whether all the selected topics are bold. */
+  allBold?: boolean;
 }) {
   // The Wrap slider is the one StyleBar control that reflects current state (the rest are write-only); seed
   // it from the selection and re-seed when the selected node changes.
@@ -509,7 +513,7 @@ export function StyleBar({
   const isTint = reflect && s?.fill === "tint";
   const isGradient = reflect && s?.fill === "gradient";
   const noBorder = reflect && !s?.border;
-  const isBold = reflect && (s?.fontWeight || (boldByDefault ? "bold" : "")) === "bold";
+  const isBold = reflect ? isBoldTopic(s?.fontWeight, boldByDefault) : allBold;
   const isRaised = reflect && s?.shadow === true;
   const isFlat = reflect && !s?.shadow;
   const fillEq = (c: string) => reflect && (s?.background ?? "").toLowerCase() === c.toLowerCase();
@@ -1527,8 +1531,11 @@ export function InfoPanel({
     // Bulk mode with differing progress values: force the editable-step view with no active step + a
     // "Mixed" hint (suppress the anchor's pie/active step so it can't imply one rolled-up value).
     const progressMixed = !!mixed.progress;
-    const info = progressMixed ? null : nodeProgress(n);
-    const derived = !progressMixed && hasTaskDescendants(n);
+    // Several topics show the value they share, never the roll-up of the one clicked first.
+    const own = n.task?.progress;
+    const shared = own === undefined ? null : { progress: own, done: 0, total: 0 };
+    const info = progressMixed ? null : multi ? shared : nodeProgress(n);
+    const derived = !multi && hasTaskDescendants(n);
     const pct = info ? toPercent(info.progress) : null;
     return (
       <PropRow label={t("panel.progress")}>
@@ -1709,7 +1716,8 @@ export function InfoPanel({
                     fillColor={node?.style?.background}
                     branchColor={node?.branchColor}
                     style={multi ? undefined : (node?.style ?? {})}
-                    boldByDefault={isRoot}
+                    boldByDefault={multi ? fields?.withRoot : isRoot}
+                    allBold={multi && fields?.bold}
                   />
                   {!multi && (
                     // Markers lead the Details tab in single + bulk; Style keeps the per-item sticker

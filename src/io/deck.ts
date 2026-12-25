@@ -89,7 +89,9 @@ const DECK_SCRIPT = `
     if (notesBtn) notesBtn.addEventListener('click', toggleNotes);
     var i = 0;
     function show(n) {
+      var was = i;
       i = Math.max(0, Math.min(n, slides.length - 1));
+      if (i !== was) document.getElementById('stage').scrollTop = 0;
       for (var k = 0; k < slides.length; k++) slides[k].style.display = k === i ? 'flex' : 'none';
       counter.textContent = (i + 1) + ' / ' + slides.length;
       prev.disabled = i === 0;

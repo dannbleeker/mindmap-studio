@@ -474,7 +474,7 @@ hyperlink(s), callout text, attachment names, and resources — so "the node wit
 attachment" is findable by the file name.
 
 **Operator search.** For sharper questions, the same box takes scoped operators (they can be
-combined, and combine as AND):
+combined: different operators combine as AND, while several `tag:` or several `marker:` match any of them):
 
 | Operator | Matches |
 |---|---|
@@ -1122,7 +1122,8 @@ updates**.
 | Enter / Shift + Enter (in Find) | Next / previous match |
 | Ctrl + O / Ctrl + S / Ctrl + Shift + S | Open file / save to file / save as |
 | Ctrl + `,` | Settings & preferences |
-| Arrow keys / Esc (in Present) | Navigate / exit slides |
+| ← / → / Esc (in Present) | Navigate / exit slides |
+| ↑ / ↓ (in Present) | Scroll a slide that is longer than the screen |
 | P / B / W (in Present) | Presenter view / black curtain / white curtain |
 
 (All of these — Ctrl works as ⌘ on a Mac.) The same list is built into the app: press the **?**

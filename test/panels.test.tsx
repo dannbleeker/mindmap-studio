@@ -832,6 +832,8 @@ describe("InfoPanel", () => {
     renderInfo(selected, tasked, 3, undefined, {
       count: 3,
       mixed: { progress: true, priority: true, start: false, due: true },
+      bold: false,
+      withRoot: false,
     });
     // The due date is NOT pre-filled with the anchor's value (would silently overwrite all on edit).
     expect((screen.getByLabelText("Due date") as HTMLInputElement).value).toBe("");
@@ -873,6 +875,8 @@ describe("InfoPanel", () => {
     renderInfo(selected, tasked, 2, undefined, {
       count: 2,
       mixed: { progress: false, priority: false, start: false, due: false },
+      bold: false,
+      withRoot: false,
     });
     expect((screen.getByLabelText("Due date") as HTMLInputElement).value).toBe("2026-07-01");
     expect(screen.queryByText("Mixed")).toBeNull();
@@ -997,6 +1001,19 @@ describe("StyleBar", () => {
     await userEvent.click(bold);
     expect(onStyle).toHaveBeenLastCalledWith({ fontWeight: "400" });
     rerender(<StyleBar onStyle={onStyle} style={{ fontWeight: "400" }} boldByDefault />);
+    await userEvent.click(bold);
+    expect(onStyle).toHaveBeenLastCalledWith({ fontWeight: "bold" });
+  });
+
+  it("takes a numeric weight for bold, and unbolds several topics", async () => {
+    const onStyle = vi.fn();
+    const { rerender } = render(<StyleBar onStyle={onStyle} style={{ fontWeight: "700" }} />);
+    const bold = screen.getByRole("button", { name: "Bold" });
+    expect(bold.getAttribute("aria-pressed")).toBe("true");
+    rerender(<StyleBar onStyle={onStyle} allBold />);
+    await userEvent.click(bold);
+    expect(onStyle).toHaveBeenLastCalledWith({ fontWeight: "" });
+    rerender(<StyleBar onStyle={onStyle} />);
     await userEvent.click(bold);
     expect(onStyle).toHaveBeenLastCalledWith({ fontWeight: "bold" });
   });

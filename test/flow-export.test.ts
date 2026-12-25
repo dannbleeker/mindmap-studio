@@ -1357,7 +1357,7 @@ describe("what the canvas shows is in the export", () => {
       return new Set([...svg.matchAll(/y="([\d.-]+)"[^>]*height="15" rx="6"/g)].map((m) => m[1]))
         .size;
     };
-    expect(rows([63, 34])).toBe(1); // 101 px in a box with room for 100: whole pixels
+    expect(rows([63, 34])).toBe(1); // 101 px in a box with room for 100: its width is rounded
     expect(rows([90, 34])).toBe(2);
     expect(rows()).toBe(2); // not drawn: estimated
   });

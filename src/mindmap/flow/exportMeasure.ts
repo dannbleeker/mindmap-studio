@@ -8,6 +8,9 @@ export const EXPORT_TOPIC_ATTR = "data-export-topic";
 /** The marker on each tag chip of a topic (TopicNode). */
 export const EXPORT_TAG_ATTR = "data-export-tag";
 
+/** The marker on the rows of a topic's tag chips (TopicNode). */
+export const EXPORT_TAGS_ATTR = "data-export-tags";
+
 /** The marker on the row of a topic's task chips (TopicNode): priority, progress, date, attachments. */
 export const EXPORT_CHIPS_ATTR = "data-export-chips";
 
@@ -26,10 +29,16 @@ export const tagWidths = (node: Element) => widthsOf(node, `[${EXPORT_TAG_ATTR}]
 /** The same for its task chips. */
 export const chipWidths = (node: Element) => widthsOf(node, `[${EXPORT_CHIPS_ATTR}] > *`);
 
+/** The room its rows of markers, chips and tags have. */
+export const rowWidth = (node: Element) =>
+  widthsOf(node, `[${EXPORT_MARKERS_ATTR}], [${EXPORT_CHIPS_ATTR}], [${EXPORT_TAGS_ATTR}]`)?.[0];
+
 function widthsOf(node: Element, chips: string): number[] | undefined {
-  const widths = Array.from(
-    node.querySelectorAll<HTMLElement>(chips),
-    (chip) => chip.offsetWidth, // not the client rect, which the zoom scales
+  // To a fraction of a pixel, or it isn't known which of them share a row. The zoom scales the client rects.
+  const shown = node.getBoundingClientRect().width;
+  const zoom = shown / (node as HTMLElement).offsetWidth;
+  const widths = Array.from(node.querySelectorAll<HTMLElement>(chips), (chip) =>
+    shown ? chip.getBoundingClientRect().width / zoom : chip.offsetWidth,
   );
   return widths.every((w) => w > 0) ? widths : undefined;
 }

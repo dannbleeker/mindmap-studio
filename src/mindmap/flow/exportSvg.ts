@@ -76,6 +76,8 @@ export type NodeRect = Rect & {
   tagWidths?: number[];
   chipWidths?: number[];
   markerWidths?: number[];
+  /** The width that the rows of these have there. */
+  rowWidth?: number;
   infoLines?: string[];
 };
 
@@ -802,10 +804,15 @@ export function buildFlowSvg(
 
     const hpad = underlineLeaf ? 8 : pad;
     const contentW = Math.max(16, r.w - 2 * hpad - ins.left - ins.right);
+    // What the canvas puts side by side has to fit within the border too. A guessed width is on the wide
+    // side, so there a row may reach into the padding rather than start one that the box has no room for.
+    const rowW = r.rowWidth ?? contentW - (geom ? 0 : 2 * (border?.width ?? 0));
+    const fits = (x: number, w: number, measured: boolean) =>
+      x + w <= rowW + (!measured ? hpad : r.rowWidth ? 0.1 : 1);
     // Markers as fixed-size tiles in centred rows above the title (matches the canvas marker row →
     // canvas == export): vector markers draw as <image>, an emoji / unknown marker draws as its glyph
     // in the SAME row (it used to fall into the title text — a placement + sizing mismatch).
-    const markers = markerRows(d.icons ?? [], contentW, r.markerWidths);
+    const markers = markerRows(d.icons ?? [], rowW, r.markerWidths);
     if (markers.length) {
       const top = textTop;
       for (const { icon: ic, row, x, w } of markers) {
@@ -819,7 +826,7 @@ export function buildFlowSvg(
         } else {
           parts.push(
             overPicture(
-              `<text x="${r2(mx + w / 2)}" y="${r2(my + 12)}" font-family="sans-serif" font-size="13" text-anchor="middle" fill="${esc(textColor)}">${esc(w < contentW - 4 ? ic : fitLabel(ic, w, 13, estimateLabelWidth))}</text>`,
+              `<text x="${r2(mx + w / 2)}" y="${r2(my + 12)}" font-family="sans-serif" font-size="13" text-anchor="middle" fill="${esc(textColor)}">${esc(w < rowW - 4 ? ic : fitLabel(ic, w, 13, estimateLabelWidth))}</text>`,
             ),
           );
         }
@@ -847,11 +854,10 @@ export function buildFlowSvg(
     let tagX = 0;
     let tagRow = 0;
     const guessed = (d.tags ?? []).map((tag) => widthUnits(tag) * 5.5 + 12);
-    const tagWidths = r.tagWidths?.length === guessed.length ? r.tagWidths : guessed;
+    const drawnTags = r.tagWidths?.length === guessed.length ? r.tagWidths : null;
     for (const [i, tag] of (d.tags ?? []).entries()) {
-      const w = Math.min(contentW, tagWidths[i]);
-      // The browser gives whole pixels, so a few of them mustn't start a row the canvas lacks.
-      if (tagX > 0 && tagX + w > contentW + (r.tagWidths ? 4 : 0)) {
+      const w = Math.min(contentW, (drawnTags ?? guessed)[i]);
+      if (tagX > 0 && !fits(tagX, w, !!drawnTags)) {
         tagX = 0;
         tagRow += 1;
       }
@@ -863,11 +869,10 @@ export function buildFlowSvg(
     let chipX = 0;
     let chipRows = 0;
     const chipCount = [d.priority, d.progress, d.due, d.attachmentCount].filter(Boolean).length;
-    const drawnChips = r.chipWidths?.length === chipCount ? r.chipWidths : [];
+    const drawnChips = r.chipWidths?.length === chipCount ? r.chipWidths : null;
     const addChip = (guess: number, draw: (x: number, y: number, w: number) => string[]) => {
-      const w = drawnChips[chips.length] ?? guess;
-      // A box is often just as wide as its chips: a few px of doubt mustn't start a row the canvas lacks.
-      if (chipX > 0 && chipX + w > contentW + 4) chipX = 0;
+      const w = drawnChips?.[chips.length] ?? guess;
+      if (chipX > 0 && !fits(chipX, w, !!drawnChips)) chipX = 0;
       if (chipX === 0) chipRows += 1;
       chips.push({ x: chipX, row: chipRows - 1, draw: (x, y) => draw(x, y, w) });
       chipX += w + 6;

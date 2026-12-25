@@ -46,6 +46,7 @@ import {
   EXPORT_CHIPS_ATTR,
   EXPORT_INFO_ATTR,
   EXPORT_MARKERS_ATTR,
+  EXPORT_TAGS_ATTR,
   EXPORT_TAG_ATTR,
   EXPORT_TOPIC_ATTR,
 } from "./exportMeasure";
@@ -1461,7 +1462,10 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
           </div>
         ) : null}
         {tags?.length ? (
-          <div style={{ marginTop: 4, display: "flex", gap: 4, flexWrap: "wrap" }}>
+          <div
+            {...{ [EXPORT_TAGS_ATTR]: "" }}
+            style={{ marginTop: 4, display: "flex", gap: 4, flexWrap: "wrap" }}
+          >
             {tags.map((t) => (
               <span key={t} style={chipStyle} {...{ [EXPORT_TAG_ATTR]: "" }}>
                 {t}

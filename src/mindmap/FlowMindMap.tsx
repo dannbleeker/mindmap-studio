@@ -91,6 +91,7 @@ import {
   chipWidths,
   labelLines,
   markerWidths,
+  rowWidth,
   tagWidths,
 } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg, drawnRects, mapBounds } from "./flow/exportSvg";
@@ -3018,7 +3019,7 @@ function FlowInner({
         const range = document.createRange();
         const inside = new Map<
           string,
-          Pick<NodeRect, "tagWidths" | "chipWidths" | "markerWidths" | "infoLines">
+          Pick<NodeRect, "tagWidths" | "chipWidths" | "markerWidths" | "rowWidth" | "infoLines">
         >();
         const drawn = relay
           ? []
@@ -3033,6 +3034,7 @@ function FlowInner({
               tagWidths: tagWidths(node),
               chipWidths: chipWidths(node),
               markerWidths: markerWidths(node),
+              rowWidth: rowWidth(node),
               infoLines: info ? labelLines(info, range) : undefined,
             });
         }

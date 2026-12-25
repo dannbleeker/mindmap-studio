@@ -191,3 +191,14 @@ it("reads a paste with very many line separators at once", () => {
   expect(parsePaste(`${"\u2028".repeat(100_000)}a\tb\nc\td`)).toHaveLength(2);
   expect(performance.now() - start).toBeLessThan(1500); // took 9 s
 });
+
+it("reads one column, or one cell, with a line break in a cell", () => {
+  const topics = (text: string) => parsePaste(text).map((n) => n.topic);
+  expect(topics('Rent\r\n"Travel\nand hotel"\r\nFood\r\n')).toEqual([
+    "Rent",
+    "Travel and hotel",
+    "Food",
+  ]);
+  expect(topics('"line one\nline two"\r\n')).toEqual(["line one line two"]);
+  expect(topics('"Hello" she said\nGoodbye')).toEqual(['"Hello" she said', "Goodbye"]);
+});

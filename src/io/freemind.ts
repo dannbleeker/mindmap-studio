@@ -87,15 +87,24 @@ export function fromFreemind(text: string): MindMapDoc {
 
   // FreeMind's id of a topic → ours, for the links between topics.
   const ids = new Map<string, string>();
-  const toNode = (o: Xml): MapNode => {
+  // A Freeplane clone names its original in place of a text of its own.
+  const originals = new Map<string, Xml>();
+  const index = (o: Xml): void => {
+    if (o?.["@_ID"]) originals.set(String(o["@_ID"]), o);
+    for (const child of asList(o?.node)) index(child);
+  };
+  index(rootEl);
+  const toNode = (own: Xml): MapNode => {
     fmId += 1;
+    const original = originals.get(String(own?.["@_TREE_ID"] ?? own?.["@_CONTENT_ID"] ?? ""));
+    const o: Xml = original ? { ...original, ...own } : own;
     const node: MapNode = {
       id: `fm${fmId}`,
       // A topic formatted in FreeMind / Freeplane has no TEXT attribute, only rich content.
       topic: String(o?.["@_TEXT"] ?? "").trim() || richTextOf(o, "NODE"),
-      children: asList(o?.node).map(toNode),
+      children: asList(own?.node).map(toNode),
     };
-    if (o?.["@_ID"]) ids.set(String(o["@_ID"]), node.id);
+    if (own?.["@_ID"]) ids.set(String(own["@_ID"]), node.id);
     const link = o?.["@_LINK"];
     if (typeof link === "string" && link && !isDangerousUrl(link)) {
       node.hyperlink = link.replace(/^#(?!map=|node=)/, "#node=");

@@ -25,7 +25,7 @@ import "./messages";
 
 import { strFromU8 } from "fflate";
 import type { MapNode, MindMapDoc } from "../model/types";
-import { escapeXml, zipOoxml } from "./ooxml";
+import { escapeXml, relatedPart, zipOoxml } from "./ooxml";
 import { parseXml, parseXmlOrdered, walkOrdered } from "./parseXml";
 import { singleTree } from "./singleTree";
 import { unzipOrThrow } from "./zip";
@@ -174,20 +174,6 @@ function listLevel(p: Xml, style: string): number {
   if (!numPr && styled) return Number(styled[1]) - 1;
   if (!numPr || numPr["w:numId"]?.["@_w:val"] === "0") return -1; // numId 0 takes numbering off
   return Number(numPr["w:ilvl"]?.["@_w:val"]) || 0;
-}
-
-/** The part of the package that `from` (a part's path, or "" for the package itself) names for `role`: Word for
- *  the web calls the main one `word/document2.xml`. */
-function relatedPart(files: Record<string, Uint8Array>, from: string, role: string): string | null {
-  const folder = from.slice(0, from.lastIndexOf("/") + 1);
-  const rels = files[`${folder}_rels/${from.slice(folder.length)}.rels`];
-  if (!rels) return null;
-  const found = asList(parseXml(strFromU8(rels))?.Relationships?.Relationship).find((r: Xml) =>
-    String(r?.["@_Type"] ?? "").endsWith(`/${role}`),
-  );
-  const target = String((found as Xml)?.["@_Target"] ?? "");
-  const path = target.startsWith("/") ? target.slice(1) : folder + target.replace(/^\.\//, "");
-  return target && files[path] ? path : null;
 }
 
 /** Style id → style name. The id is in the language of the Word that wrote the file ("Overskrift1");

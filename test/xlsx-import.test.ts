@@ -455,3 +455,20 @@ describe("a note with several lines", () => {
     expect(fromXlsx(buildXlsx(doc)).root.note).toBe("one\ntwo\n\nthree");
   });
 });
+
+it("reads the first sheet by the name the workbook gives its part", () => {
+  const files = unzipSync(buildXlsx(roundTripDoc));
+  const { "xl/worksheets/sheet1.xml": sheet, ...rest } = files;
+  const rels = strFromU8(rest["xl/_rels/workbook.xml.rels"]).replace("sheet1.xml", "sheet.xml");
+  const warnings: string[] = [];
+  const doc = fromXlsx(
+    zipSync({
+      ...rest,
+      "xl/_rels/workbook.xml.rels": strToU8(rels),
+      "xl/worksheets/sheet.xml": sheet,
+    }),
+    warnings,
+  );
+  expect(doc.root.topic).toBe(fromXlsx(buildXlsx(roundTripDoc)).root.topic);
+  expect(warnings).toEqual([]);
+});

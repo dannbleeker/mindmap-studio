@@ -59,6 +59,11 @@ export function parseTable(text: string): string[][] | null {
     const rows = splitRows(block, "\t");
     return rows.some((r) => r.length > 1) ? rows : null;
   }
+  // One column, or one cell, with a line break in it: spreadsheets put that in quotes.
+  if (/^"/m.test(block)) {
+    const rows = splitRows(block, "\t");
+    if (rows.some(([cell]) => cell.includes("\n"))) return rows;
+  }
   if (/^[ \t]+\S|^[-*+•]\s|^\d+[.)]\s/m.test(block)) return null;
   // "Milk 12,50": a list of amounts, where the comma is a decimal one.
   const amount = /^[^,]*\s[-+−]?\p{Sc}?\d[\d.]*,\d+[^,\d]*$/u;

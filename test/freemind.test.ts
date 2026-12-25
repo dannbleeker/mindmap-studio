@@ -141,3 +141,11 @@ describe("code in a note", () => {
     expect(fromFreemind(toFreemind(doc)).root.note).toBe(note);
   });
 });
+
+it("gives a Freeplane clone what its original says", () => {
+  const { root } = fromFreemind(
+    '<map><node TEXT="R"><node TEXT="Costs" ID="ID_2" LINK="https://example.com"><node TEXT="Rent" ID="ID_3"/></node><node TEXT="Q1" ID="ID_4"><node TREE_ID="ID_2"><node TREE_ID="ID_3"/></node><node CONTENT_ID="ID_2"/></node></node></map>',
+  );
+  expect(topics(root)).toEqual(["R", ["Costs", ["Rent"]], ["Q1", ["Costs", ["Rent"]], ["Costs"]]]);
+  expect(root.children[1].children[0].hyperlink).toBe("https://example.com");
+});

@@ -378,6 +378,14 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Quick add and Paste branch say so when the filter hides what they added.
 - An export keeps a topic's link and note icons in its box, and the outline number of a picture without text.
 - Ctrl+U in a note no longer shows an underline that isn't kept. **Reset** takes off an imported font size too.
+- Drilled into a branch, topics keep their outline number, and the styles a relationship gives them.
+- **Branch layout** is no longer offered on the topic at the top of the canvas, where it did nothing.
+- After bold goes over text that was partly bold, all of it stays selected for the next format.
+- Bold and other formats go around inline code in a note instead of putting markers into it.
+- A copied spreadsheet column with a line break in a cell pastes as one topic for each cell.
+- Freeplane clones come in with the text of their original instead of blank.
+- An Excel file whose first sheet has another file name can be imported.
+- PowerPoint files with speaker notes have the notes master that belongs with those.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

@@ -36,6 +36,7 @@ const REL_LAYOUT = `${R}/slideLayout`;
 const REL_SLIDE = `${R}/slide`;
 const REL_THEME = `${R}/theme`;
 const REL_NOTESSLIDE = `${R}/notesSlide`;
+const REL_NOTESMASTER = `${R}/notesMaster`;
 const REL_IMAGE = `${R}/image`;
 
 const CT_PRESENTATION =
@@ -44,6 +45,8 @@ const CT_MASTER = "application/vnd.openxmlformats-officedocument.presentationml.
 const CT_LAYOUT = "application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml";
 const CT_SLIDE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
 const CT_NOTES = "application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml";
+const CT_NOTESMASTER =
+  "application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml";
 const CT_THEME = "application/vnd.openxmlformats-officedocument.theme+xml";
 
 // Geometry in EMU (914400 per inch). 16:9 slide.
@@ -173,9 +176,9 @@ function notesSlideXml(note: string): string {
   return `${XML_DECL}<p:notes xmlns:a="${A}" xmlns:r="${R}" xmlns:p="${P}"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${body}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`;
 }
 
-// A notes slide's rels point back at its parent slide.
+// A notes slide's rels point back at its parent slide, and at the one notes master.
 function notesSlideRels(slideIndex: number): string {
-  return `${XML_DECL}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL_SLIDE}" Target="../slides/slide${slideIndex}.xml"/></Relationships>`;
+  return `${XML_DECL}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL_SLIDE}" Target="../slides/slide${slideIndex}.xml"/><Relationship Id="rId2" Type="${REL_NOTESMASTER}" Target="../notesMasters/notesMaster1.xml"/></Relationships>`;
 }
 
 const THEME = `${XML_DECL}<a:theme xmlns:a="${A}" name="Office Theme"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Office"><a:majorFont><a:latin typeface="Calibri Light"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Office"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/></a:ln><a:ln w="12700" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/></a:ln><a:ln w="19050" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
@@ -183,6 +186,15 @@ const THEME = `${XML_DECL}<a:theme xmlns:a="${A}" name="Office Theme"><a:themeEl
 const EMPTY_SPTREE = `<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree>`;
 
 const MASTER = `${XML_DECL}<p:sldMaster xmlns:a="${A}" xmlns:r="${R}" xmlns:p="${P}"><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>${EMPTY_SPTREE}</p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>`;
+
+// Where the picture of the slide and the notes go on a page of notes (6858000 × 9144000). A deck with notes has to
+// have it, with a theme part of its own.
+const NOTES_MASTER = `${XML_DECL}<p:notesMaster xmlns:a="${A}" xmlns:r="${R}" xmlns:p="${P}"><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>${EMPTY_SPTREE.replace(
+  "</p:spTree>",
+  `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image Placeholder"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg" idx="2"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="1143000"/><a:ext cx="5486400" cy="3086100"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes Placeholder"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" sz="quarter" idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="4400550"/><a:ext cx="5486400" cy="3600450"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody></p:sp></p:spTree>`,
+)}</p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:notesMaster>`;
+
+const NOTES_MASTER_RELS = `${XML_DECL}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL_THEME}" Target="../theme/theme2.xml"/></Relationships>`;
 
 const LAYOUT = `${XML_DECL}<p:sldLayout xmlns:a="${A}" xmlns:r="${R}" xmlns:p="${P}" type="blank" preserve="1"><p:cSld name="Blank">${EMPTY_SPTREE}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`;
 
@@ -216,26 +228,38 @@ function contentTypesXml(slideCount: number, notesIndices: number[], hasImages: 
     .map(
       (i) => `<Override PartName="/ppt/notesSlides/notesSlide${i}.xml" ContentType="${CT_NOTES}"/>`,
     )
+    .concat(
+      notesIndices.length > 0
+        ? `<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="${CT_NOTESMASTER}"/><Override PartName="/ppt/theme/theme2.xml" ContentType="${CT_THEME}"/>`
+        : [],
+    )
     .join("");
   const png = hasImages ? `<Default Extension="png" ContentType="image/png"/>` : "";
   return `${XML_DECL}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${png}<Override PartName="/ppt/presentation.xml" ContentType="${CT_PRESENTATION}"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="${CT_MASTER}"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="${CT_LAYOUT}"/><Override PartName="/ppt/theme/theme1.xml" ContentType="${CT_THEME}"/>${slides}${notes}</Types>`;
 }
 
-function presentationXml(slideCount: number): string {
+// The notes master's relationship comes after those of the slides.
+function presentationXml(slideCount: number, hasNotes: boolean): string {
   const sldIds = Array.from(
     { length: slideCount },
     (_, i) => `<p:sldId id="${256 + i}" r:id="rId${2 + i}"/>`,
   ).join("");
-  return `${XML_DECL}<p:presentation xmlns:a="${A}" xmlns:r="${R}" xmlns:p="${P}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${sldIds}</p:sldIdLst><p:sldSz cx="${SLIDE_W}" cy="${SLIDE_H}" type="screen16x9"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`;
+  const notes = hasNotes
+    ? `<p:notesMasterIdLst><p:notesMasterId r:id="rId${2 + slideCount}"/></p:notesMasterIdLst>`
+    : "";
+  return `${XML_DECL}<p:presentation xmlns:a="${A}" xmlns:r="${R}" xmlns:p="${P}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>${notes}<p:sldIdLst>${sldIds}</p:sldIdLst><p:sldSz cx="${SLIDE_W}" cy="${SLIDE_H}" type="screen16x9"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`;
 }
 
-function presentationRelsXml(slideCount: number): string {
+function presentationRelsXml(slideCount: number, hasNotes: boolean): string {
   const slides = Array.from(
     { length: slideCount },
     (_, i) =>
       `<Relationship Id="rId${2 + i}" Type="${REL_SLIDE}" Target="slides/slide${i + 1}.xml"/>`,
   ).join("");
-  return `${XML_DECL}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL_MASTER}" Target="slideMasters/slideMaster1.xml"/>${slides}</Relationships>`;
+  const notes = hasNotes
+    ? `<Relationship Id="rId${2 + slideCount}" Type="${REL_NOTESMASTER}" Target="notesMasters/notesMaster1.xml"/>`
+    : "";
+  return `${XML_DECL}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL_MASTER}" Target="slideMasters/slideMaster1.xml"/>${slides}${notes}</Relationships>`;
 }
 
 /**
@@ -258,14 +282,19 @@ export function buildPptx(
   const parts: Record<string, string | Uint8Array> = {
     "[Content_Types].xml": contentTypesXml(slides.length, notesIndices, hasImages),
     "_rels/.rels": ROOT_RELS,
-    "ppt/presentation.xml": presentationXml(slides.length),
-    "ppt/_rels/presentation.xml.rels": presentationRelsXml(slides.length),
+    "ppt/presentation.xml": presentationXml(slides.length, notesIndices.length > 0),
+    "ppt/_rels/presentation.xml.rels": presentationRelsXml(slides.length, notesIndices.length > 0),
     "ppt/theme/theme1.xml": THEME,
     "ppt/slideMasters/slideMaster1.xml": MASTER,
     "ppt/slideMasters/_rels/slideMaster1.xml.rels": MASTER_RELS,
     "ppt/slideLayouts/slideLayout1.xml": LAYOUT,
     "ppt/slideLayouts/_rels/slideLayout1.xml.rels": LAYOUT_RELS,
   };
+  if (notesIndices.length > 0) {
+    parts["ppt/notesMasters/notesMaster1.xml"] = NOTES_MASTER;
+    parts["ppt/notesMasters/_rels/notesMaster1.xml.rels"] = NOTES_MASTER_RELS;
+    parts["ppt/theme/theme2.xml"] = THEME;
+  }
   slides.forEach((slide, i) => {
     const n = i + 1;
     const hasNote = notes[i].length > 0;

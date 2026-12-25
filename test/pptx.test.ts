@@ -249,3 +249,22 @@ describe("buildPptx", () => {
     });
   });
 });
+
+it("has a notes master when a slide has notes, and only then", () => {
+  const root = {
+    id: "r",
+    topic: "R",
+    children: [{ id: "a", topic: "A", note: "Say this", children: [] }],
+  };
+  const files = unzipSync(buildPptx({ schemaVersion: 1, id: "d", title: "R", root }));
+  const text = (name: string) => strFromU8(files[name]);
+  expect(XMLValidator.validate(text("ppt/notesMasters/notesMaster1.xml"))).toBe(true);
+  const id = /notesMasterId r:id="(rId\d+)"/.exec(text("ppt/presentation.xml"))?.[1];
+  expect(text("ppt/_rels/presentation.xml.rels").match(new RegExp(`"${id}"`, "g"))).toHaveLength(1);
+  expect(text("ppt/_rels/presentation.xml.rels")).toContain(`Id="${id}" Type=`);
+  expect(text("[Content_Types].xml")).toContain("/ppt/notesMasters/notesMaster1.xml");
+  expect(text("[Content_Types].xml")).toContain("/ppt/theme/theme2.xml");
+  const plain = { ...root, children: [] };
+  const without = unzipSync(buildPptx({ schemaVersion: 1, id: "d", title: "R", root: plain }));
+  expect(Object.keys(without).some((name) => name.includes("notes"))).toBe(false);
+});

@@ -1023,6 +1023,7 @@ export const CORE_EN = {
   "panel.imageUrl": "Image URL",
   "panel.insertLink": "Insert link",
   "panel.linkUrl": "Link URL",
+  "panel.badUrl": "That address doesn't work here. Use {examples}",
 
   // Rich-text toolbar. The KEY names in the tooltips (Ctrl+B) stay inside the message: a locale may
   // write the modifier differently, and splitting them would make the tooltip unassemblable.

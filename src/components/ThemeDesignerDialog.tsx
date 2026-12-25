@@ -138,7 +138,7 @@ export function ThemeDesignerDialog({
       open
       onClose={onClose}
       title={t("theme.themeDesigner")}
-      style={{ width: "min(94vw, 540px)", padding: 20, boxShadow: "var(--ed-shadow-pop)" }}
+      style={{ width: "min(94vw, 540px)", padding: 20 }}
     >
       {themes.length > 0 ? (
         <div style={{ marginBottom: 12 }}>

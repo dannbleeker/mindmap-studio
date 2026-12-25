@@ -2648,18 +2648,31 @@ export function NotesPanel({
       }
       el.scrollTop = el.scrollHeight;
     });
-  const insertImage = async () => {
-    const url = withScheme(
-      (
+  // Asks for an address until it is one that `ok` takes; "" when cancelled.
+  const askUrl = async (title: string, label: string, examples: string, ok: RegExp) => {
+    let typed: string | undefined;
+    for (;;) {
+      typed = (
         await editorPrompt({
-          title: t("panel.insertImage"),
-          label: t("panel.imageUrl"),
-          placeholder: "https://… or data:image/…",
+          title: typed ? t("panel.badUrl", { examples }) : title,
+          label,
+          placeholder: examples,
+          defaultValue: typed,
         })
-      )?.trim() ?? "",
+      )?.trim();
+      if (!typed) return "";
+      const url = withScheme(typed).replace(/\s/g, "%20");
+      if (ok.test(url)) return url;
+    }
+  };
+  const insertImage = async () => {
+    const url = await askUrl(
+      t("panel.insertImage"),
+      t("panel.imageUrl"),
+      "https://… or data:image/…",
+      /^(https?:\/\/|data:image\/)\S+$/i,
     );
-    if (!url || !/^(https?:\/\/|data:image\/)\S+$/i.test(url)) return;
-    appendBlock(`![](${linkUrl(url)})`);
+    if (url) appendBlock(`![](${linkUrl(url)})`);
   };
   // Insert an inline link. With text selected, wrap it (createLink → <a>, which htmlToNote serialises
   // to [text](url)); with nothing selected, append the URL as its own markdown link. The selection is
@@ -2668,17 +2681,14 @@ export function NotesPanel({
   const insertLink = async () => {
     const range = ref.current && rangeWithin(ref.current)?.cloneRange();
     const hasText = !!range && range.toString().trim().length > 0;
-    const url = withScheme(
-      (
-        await editorPrompt({
-          title: t("panel.insertLink"),
-          label: t("panel.linkUrl"),
-          placeholder: "https://… or mailto:…",
-        })
-      )?.trim() ?? "",
-    );
     // The link targets renderNote accepts: any other would come back as literal markdown.
-    if (!url || !/^(https?:\/\/|mailto:|#(node|map)=)\S+$/i.test(url)) return;
+    const url = await askUrl(
+      t("panel.insertLink"),
+      t("panel.linkUrl"),
+      "https://… or mailto:…",
+      /^(https?:\/\/|mailto:|#(node|map)=)\S+$/i,
+    );
+    if (!url) return;
     if (hasText && range) {
       edit(() => {
         const s = window.getSelection();

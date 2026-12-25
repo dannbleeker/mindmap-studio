@@ -112,7 +112,7 @@ export function BranchExportDialog({
       open
       onClose={onClose}
       title={t("panel.exportBranchNamed", { name: branchName || t("common.untitled") })}
-      style={{ width: "min(92vw, 340px)", padding: space.xxl, boxShadow: "var(--ed-shadow-pop)" }}
+      style={{ width: "min(92vw, 340px)", padding: space.xxl }}
     >
       <p style={{ margin: `0 0 ${space.lg}px`, color: "var(--ed-muted)", fontSize: 13 }}>
         {t("panel.exportJustThisTopicAnd")}

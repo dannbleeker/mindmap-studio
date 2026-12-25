@@ -695,12 +695,14 @@ describe("InfoPanel", () => {
 
   it("ignores a non-http(s) link URL (🔗 Link)", async () => {
     const onNoteChange = vi.fn();
-    const prompt = vi.spyOn(window, "prompt").mockReturnValue("javascript:alert(1)");
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue(null); // asked again, and given up
+    prompt.mockReturnValueOnce("javascript:alert(1)");
     renderInfo(selected, node, undefined, undefined, undefined, [], noop, undefined, undefined, {
       onNoteChange,
     });
     await userEvent.click(screen.getByRole("tab", { name: "Notes" })); // the note toolbar lives here (P3)
     await userEvent.click(screen.getByRole("button", { name: "🔗 Link" }));
+    expect(prompt).toHaveBeenCalledTimes(2);
     expect(onNoteChange).not.toHaveBeenCalled();
     prompt.mockRestore();
   });
@@ -1337,6 +1339,28 @@ describe("NotesPanel (paste hardening, F2)", () => {
     for (const call of onChange.mock.calls) expect(String(call[0])).not.toContain("onerror");
   });
 
+  it("asks again for a link that can't be used, and takes one with spaces", async () => {
+    const onChange = vi.fn();
+    const answers = ["ftp://x.dk/a", "example.com/my file.pdf"];
+    const ask = vi.spyOn(window, "prompt").mockImplementation(() => answers.shift() ?? null);
+    render(
+      <NotesPanel
+        selected={{ id: "a", topic: "A", note: "" }}
+        value=""
+        onChange={onChange}
+        onBlur={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Link/ }));
+    const link = "[https://example.com/my%20file.pdf](https://example.com/my%20file.pdf)";
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(link));
+    expect(ask.mock.calls[1]).toEqual([
+      "That address doesn't work here. Use https://… or mailto:…",
+      "ftp://x.dk/a",
+    ]);
+    ask.mockRestore();
+  });
+
   it("inserts a checklist via the Checklist button (#10)", () => {
     const onChange = vi.fn();
     render(
@@ -1389,7 +1413,8 @@ describe("NotesPanel (paste hardening, F2)", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("![](https://x.test/c.png)"));
     // a javascript: URL is rejected — no further onChange
     onChange.mockClear();
-    prompt.mockReturnValue("javascript:alert(1)");
+    prompt.mockReturnValue(null); // asked again, and given up
+    prompt.mockReturnValueOnce("javascript:alert(1)");
     fireEvent.click(screen.getByRole("button", { name: /Image/ }));
     await new Promise((r) => setTimeout(r, 0)); // flush the rejected prompt's microtask
     expect(onChange).not.toHaveBeenCalled();

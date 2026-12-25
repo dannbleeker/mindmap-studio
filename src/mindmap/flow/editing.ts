@@ -26,8 +26,9 @@ export interface EditingApi {
   /** Add a sibling after a node and edit it (the on-node hover ＋ sibling affordance). */
   addSibling: (id: string) => void;
   /** Leave edit mode (Escape). `html` is the live editor buffer: an existing node reverts to its
-   *  committed text, but a brand-new node keeps what you typed (or is discarded if still empty). */
-  cancelEdit: (html?: string) => void;
+   *  committed text, but a brand-new node keeps what you typed (or is discarded if still empty).
+   *  True when what was typed is dropped. */
+  cancelEdit: (html?: string) => boolean;
   /** Collapse/expand a node from its toggle. */
   toggleCollapse: (id: string) => void;
   /** Set a topic's text-wrap width from the on-canvas right-edge drag grip (10b Layer 2). `maxWidth` is
@@ -55,12 +56,14 @@ export interface EditingApi {
    *  being edited (you can't wiki-link a topic to itself). */
   linkCandidates: (excludeId: string) => LinkCandidate[];
   /** Attach a name-based link chosen from the autocomplete to a node: the first link becomes the
-   *  node's primary `hyperlink`, further ones its additional `hyperlinks`. */
-  addNodeLink: (id: string, link: string) => void;
+   *  node's primary `hyperlink`, further ones its additional `hyperlinks`. False when it was there. */
+  addNodeLink: (id: string, link: string) => boolean;
+  /** Undo a link or tag picked while typing the topic. */
+  dropPicked: (id: string, picked: { link?: string; tag?: string }) => void;
   /** Every tag used anywhere in the map — feeds the inline `#tag` accelerator's suggestion list. */
   tagCandidates: () => string[];
-  /** Add a tag to a node (deduped) — the inline `#tag` accelerator's commit. */
-  addNodeTag: (id: string, tag: string) => void;
+  /** Add a tag to a node (deduped) — the inline `#tag` accelerator's commit. False when it was there. */
+  addNodeTag: (id: string, tag: string) => boolean;
 }
 
 export const EditingContext = createContext<EditingApi | null>(null);

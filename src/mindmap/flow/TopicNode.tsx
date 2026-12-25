@@ -17,7 +17,7 @@ import {
 } from "react";
 import { Badge, DateChip } from "../../Badge";
 import { ProgressPie } from "../../ProgressPie";
-import { edit, startHistory } from "../../editHistory";
+import { edit, settle, startHistory } from "../../editHistory";
 import { t } from "../../i18n/registry";
 import { isWordMarker, markerImage } from "../../icons";
 import { foldSourceBreaks, sanitizeRich } from "../../io/richText";
@@ -623,18 +623,29 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
     (cand: LinkCandidate) => {
       const el = editRef.current;
       if (!el || !linkTrigger) return;
-      edit(el, () => {
-        if (el.children.length === 0) {
-          // Plain buffer (no markup): recompute the whole string — simple + exercised by the tests.
-          const { text, caret } = applyLinkSelection(el.textContent ?? "", linkTrigger, cand.label);
-          el.textContent = text;
-          placeCaret(el, caret);
-        } else {
-          // Formatted buffer: splice only the token range so bold/italic/colour runs survive.
-          replaceTokenRange(el, linkTrigger.start, linkTrigger.end, cand.label);
-        }
-      });
-      editing?.addNodeLink(id, cand.link);
+      const { link } = cand;
+      const also = editing?.addNodeLink(id, link)
+        ? (on: boolean) => (on ? editing.addNodeLink(id, link) : editing.dropPicked(id, { link }))
+        : undefined;
+      edit(
+        el,
+        () => {
+          if (el.children.length === 0) {
+            // Plain buffer (no markup): recompute the whole string — simple + exercised by the tests.
+            const { text, caret } = applyLinkSelection(
+              el.textContent ?? "",
+              linkTrigger,
+              cand.label,
+            );
+            el.textContent = text;
+            placeCaret(el, caret);
+          } else {
+            // Formatted buffer: splice only the token range so bold/italic/colour runs survive.
+            replaceTokenRange(el, linkTrigger.start, linkTrigger.end, cand.label);
+          }
+        },
+        also,
+      );
       setLinkTrigger(null);
       setLinkItems([]);
     },
@@ -651,17 +662,23 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
       const before = (el.textContent ?? "").slice(0, tagTrigger.start);
       const last = !el.textContent?.slice(tagTrigger.end).trim();
       const start = last ? before.trimEnd().length : tagTrigger.start;
-      edit(el, () => {
-        if (el.children.length === 0) {
-          const all = el.textContent ?? "";
-          const { text, caret } = applyLinkSelection(all, { ...tagTrigger, start }, "");
-          el.textContent = text;
-          placeCaret(el, caret);
-        } else {
-          replaceTokenRange(el, start, tagTrigger.end, "");
-        }
-      });
-      editing?.addNodeTag(id, tag);
+      const also = editing?.addNodeTag(id, tag)
+        ? (on: boolean) => (on ? editing.addNodeTag(id, tag) : editing.dropPicked(id, { tag }))
+        : undefined;
+      edit(
+        el,
+        () => {
+          if (el.children.length === 0) {
+            const all = el.textContent ?? "";
+            const { text, caret } = applyLinkSelection(all, { ...tagTrigger, start }, "");
+            el.textContent = text;
+            placeCaret(el, caret);
+          } else {
+            replaceTokenRange(el, start, tagTrigger.end, "");
+          }
+        },
+        also,
+      );
       setTagTrigger(null);
       setTagItems([]);
     },
@@ -1075,7 +1092,8 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
                     fontSize: 13,
                     // A word of another app's stays on one line, cut short where it doesn't fit.
                     ...(isWordMarker(ic) && {
-                      lineHeight: "14px",
+                      lineHeight: "16px", // room for a "g"
+                      margin: "-1px 0",
                       maxWidth: "100%",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -1173,8 +1191,14 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
                       if (el) edit(el, () => toggleInline(el, tag));
                     },
                     commitAndAdd: (what) => editing?.commitAndAdd(id, html, what),
-                    save: () => editing?.saveEdit(id, html),
-                    cancel: () => editing?.cancelEdit(html),
+                    save: () => {
+                      editing?.saveEdit(id, html);
+                      if (editRef.current) settle(editRef.current, true);
+                    },
+                    cancel: () => {
+                      const el = editRef.current;
+                      if (editing?.cancelEdit(html) && el) settle(el, false);
+                    },
                   });
                 }}
                 onBlur={() => editing?.commitEdit(id, editRef.current?.innerHTML ?? "")}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { edit, startHistory } from "../src/editHistory";
+import { edit, settle, startHistory } from "../src/editHistory";
 
 let root: HTMLDivElement;
 const type = (html: string) => {
@@ -95,4 +95,25 @@ it("forgets the oldest steps of a long session", () => {
   for (let i = 0; i < 300; i++) put(`<p>${i}</p>`);
   for (let i = 0; i < 300; i++) undo();
   expect(root.innerHTML).toBe("<p>100</p>");
+});
+
+it("undoes and redoes what was done elsewhere with a step, unless that is kept", () => {
+  const also = vi.fn();
+  edit(
+    root,
+    () => {
+      root.innerHTML = "<p>linked</p>";
+    },
+    also,
+  );
+  type("<p>linked on</p>");
+  undo();
+  expect(also).not.toHaveBeenCalled();
+  undo();
+  redo();
+  expect(also.mock.calls).toEqual([[false], [true]]);
+  settle(root, false);
+  settle(root, false);
+  expect(also).toHaveBeenCalledTimes(3);
+  expect(also).toHaveBeenLastCalledWith(false);
 });

@@ -11,6 +11,8 @@ type Place = number[];
 interface Step {
   html: string;
   selection: [Place, Place] | null;
+  /** What came with this step outside the editor, such as a link: undone and redone with it. */
+  also?: (on: boolean) => void;
 }
 
 /** The children before `count` as they will be when read back from HTML, where adjacent text is one. */
@@ -92,12 +94,18 @@ class EditHistory {
     this.typedAt = 0;
   }
 
-  run(command: () => void): void {
+  run(command: () => void, also?: Step["also"]): void {
     this.root.focus();
     this.mark();
     command();
-    this.record(false);
+    this.record(false, also);
     this.tell();
+  }
+
+  /** Take back all that came along with the steps, for text that is dropped; or keep it from now on. */
+  settle(keep: boolean): void {
+    for (const step of this.steps.slice(1, this.at + 1).reverse()) if (!keep) step.also?.(false);
+    for (const step of this.steps) step.also = undefined;
   }
 
   /** Before a change: where to put the selection when it is undone. */
@@ -106,8 +114,8 @@ class EditHistory {
     if (step.html === this.root.innerHTML) step.selection = selectionIn(this.root);
   }
 
-  private record(typed: boolean): void {
-    const step = { html: this.root.innerHTML, selection: selectionIn(this.root) };
+  private record(typed: boolean, also?: Step["also"]): void {
+    const step: Step = { html: this.root.innerHTML, selection: selectionIn(this.root), also };
     if (step.html === this.steps[this.at].html) return;
     const now = Date.now();
     const goesOn = typed && this.at > 0 && now - this.typedAt < TYPING_MS;
@@ -125,6 +133,8 @@ class EditHistory {
   private go(by: -1 | 1): void {
     const step = this.steps[this.at + by];
     if (!step) return;
+    if (by < 0) this.steps[this.at].also?.(false);
+    else step.also?.(true);
     this.at += by;
     this.typedAt = 0;
     this.root.innerHTML = step.html; // what this editor held a moment ago
@@ -150,7 +160,13 @@ export function startHistory(root: HTMLElement): void {
   else histories.set(root, new EditHistory(root));
 }
 
-/** Run a command on an editor's contents, as one step to undo. */
-export function edit(root: HTMLElement, command: () => void): void {
-  histories.get(root)?.run(command);
+/** Run a command on an editor's contents, as one step to undo. `also` takes back (false) or does again (true)
+ *  what was done elsewhere with it. */
+export function edit(root: HTMLElement, command: () => void, also?: (on: boolean) => void): void {
+  histories.get(root)?.run(command, also);
+}
+
+/** The text is saved, or dropped: what was done elsewhere with its steps stays, or is taken back. */
+export function settle(root: HTMLElement, saved: boolean): void {
+  histories.get(root)?.settle(saved);
 }

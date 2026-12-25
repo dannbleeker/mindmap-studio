@@ -474,6 +474,27 @@ describe("FlowMindMap canvas", () => {
     expect(doc.root.children.find((n) => n.id === "b")?.hyperlink).toBe("#node=a"); // linked to Alpha
   });
 
+  it("link autocomplete: undoing the pick takes the link back, and so does Escape", () => {
+    const onHistory = vi.fn();
+    const { container, h, onChange } = mount(baseDoc(), { onHistory });
+    const link = () => findAnyNode(onChange.mock.calls.at(-1)?.[0] as MindMapDoc, "b")?.hyperlink;
+    run(() => h.focusNode("b"));
+    run(() => fireEvent.keyDown(document, { key: "F2" }));
+    const editable = container.querySelector('[contenteditable="true"]') as HTMLElement;
+    typeInEditor(editable, "[[Al");
+    run(() => fireEvent.keyDown(editable, { key: "Enter" }));
+    expect(link()).toBe("#node=a");
+    run(() => fireEvent.keyDown(editable, { key: "z", ctrlKey: true }));
+    expect(link()).toBeUndefined();
+    expect(editable.textContent).toBe("[[Al");
+    expect(onHistory).toHaveBeenLastCalledWith(false, false);
+    run(() => fireEvent.keyDown(editable, { key: "y", ctrlKey: true }));
+    expect(link()).toBe("#node=a");
+    run(() => fireEvent.keyDown(editable, { key: "Escape" }));
+    expect(link()).toBeUndefined();
+    expect(onHistory).toHaveBeenLastCalledWith(false, false);
+  });
+
   it("link autocomplete: a second link on the same node lands in the extras (hyperlinks[])", () => {
     const { container, h, onChange } = mount();
     // b already has a primary link, so the autocomplete should add to the extras.

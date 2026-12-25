@@ -1903,20 +1903,21 @@ function FlowInner({
         if (id && suppressCommitRef.current === id) {
           suppressCommitRef.current = null;
           justAddedRef.current = null;
-          return;
+          return false;
         }
         const wasJustAdded = !!id && id === justAddedRef.current;
         justAddedRef.current = null;
-        if (!id || !wasJustAdded) return; // existing node → plain cancel (its committed text stands)
+        if (!id || !wasJustAdded) return true; // existing node → plain cancel (its committed text stands)
         const { rich, plain } = parse(html ?? "");
         if (!plain.trim()) {
           discardJustAdded(id);
-          return;
+          return false;
         }
         const n = findAnyNode(docRef.current, id);
         if (changed(n, rich, plain))
           apply(setTopicRich(docRef.current, id, rich, plain), false, false, `name:${id}`);
         tellIfHidden(id);
+        return false;
       },
       commitEdit: (id: string, html: string) => {
         setEditingId(null);
@@ -2078,7 +2079,8 @@ function FlowInner({
       // any further ones its additional hyperlinks. Edit stays open — the user keeps typing the topic.
       addNodeLink: (id: string, link: string) => {
         const n = findAnyNode(docRef.current, id);
-        apply(
+        if (n?.hyperlink === link || n?.hyperlinks?.includes(link)) return false;
+        return apply(
           n?.hyperlink
             ? addHyperlink(docRef.current, id, link)
             : setHyperlink(docRef.current, id, link),
@@ -2086,6 +2088,28 @@ function FlowInner({
           false,
           `name:${id}`, // part of naming the topic, for undo
         );
+      },
+      dropPicked: (id: string, { link, tag }: { link?: string; tag?: string }) => {
+        const n = findAnyNode(docRef.current, id);
+        if (!n) return;
+        const doc = docRef.current;
+        apply(
+          tag !== undefined
+            ? setTags(doc, id, n.tags?.filter((x) => x !== tag) ?? [])
+            : n.hyperlink === link
+              ? setHyperlink(doc, id, "")
+              : removeHyperlink(doc, id, n.hyperlinks?.indexOf(link ?? "") ?? -1),
+          false,
+          false,
+          `name:${id}`,
+        );
+        // With nothing else changed there is nothing left to undo on the map either.
+        const { past, future } = historyRef.current;
+        const before = past.at(-1);
+        if (!before || !sameContent(before.doc, docRef.current)) return;
+        historyRef.current = { past: past.slice(0, -1), future };
+        coalesceRef.current = null;
+        reportHistory();
       },
       // Inline #tag accelerator: every tag used anywhere in the map (deduped), for the suggestion list.
       tagCandidates: () => {
@@ -2101,11 +2125,11 @@ function FlowInner({
       // Commit an inline-picked tag: add it to the node's tags (setTags dedupes). Edit stays open.
       addNodeTag: (id: string, tag: string) => {
         const t = tag.trim();
-        if (!t) return;
+        if (!t) return false;
         const n = findAnyNode(docRef.current, id);
         const tags = n?.tags ?? [];
-        if (tags.some((x) => x.toLowerCase() === t.toLowerCase())) return; // already tagged
-        apply(setTags(docRef.current, id, [...tags, t]), false, false, `name:${id}`);
+        if (tags.some((x) => x.toLowerCase() === t.toLowerCase())) return false; // already tagged
+        return apply(setTags(docRef.current, id, [...tags, t]), false, false, `name:${id}`);
       },
       // Native browser spell-check on the topic editors (view setting; off by default).
       spellcheck,
@@ -2123,6 +2147,7 @@ function FlowInner({
     fireSelect,
     spellcheck,
     discardJustAdded,
+    reportHistory,
   ]);
 
   // Inline relationship-label editing (double-click a cross-link). Mirrors the topic editing context.

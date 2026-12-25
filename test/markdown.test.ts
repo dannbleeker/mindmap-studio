@@ -299,3 +299,24 @@ it("reads nested bullets that open a code block which never closes without going
   expect(performance.now() - start).toBeLessThan(1500); // took 7 s
   expect(doc.root.children.map((n) => n.topic)).toEqual(["```a", "z"]);
 });
+
+describe("a code block left open inside a list item", () => {
+  const top = (md: string) => fromMarkdown(md).root.children.map((n) => n.topic);
+
+  it("ends with that item, so the topics after it stay", () => {
+    expect(top("# r\n- a\n  ```js\n  x\n- b\n- c")).toEqual(["a", "b", "c"]);
+    expect(top("# r\n- a\n  ```\n  x\n# H\n- c").slice(0, 2)).toEqual(["a", "H"]);
+    expect(top("# r\n- <!-- c --> ```js\n  - code\n  ```\n- b\n- c").slice(-2)).toEqual(["b", "c"]);
+  });
+
+  it("is still one when it closes, and one that isn't indented goes on to the end", () => {
+    expect(top("# r\n- a\n  ```\n  - x\nless\n  ```\n- b")).toEqual(["a", "b"]);
+    expect(top("# r\n- a\n```\n- b\n- c")).toEqual(["a"]);
+  });
+
+  it("reads a very long line of dashes at once", () => {
+    const start = performance.now();
+    top(`- \\${"-".repeat(100_000)}x`);
+    expect(performance.now() - start).toBeLessThan(1000); // took 7 s
+  });
+});

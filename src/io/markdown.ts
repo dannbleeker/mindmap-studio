@@ -47,10 +47,16 @@ const indentOf = (line: string): number =>
 /** A line that opens a code fence. (A backtick in what follows a ``` makes it inline code instead.) */
 const FENCE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}(?=[^`]*$)|~{3,})/;
 
-/** The lines whose bullet opens a code fence that closes within that item. Worked out from the last line up,
- *  so that no line is read again for each bullet above it. */
-function fencedItems(lines: string[]): Set<number> {
-  const found = new Set<number>();
+/** A line that begins a list item or a heading. */
+const ITEM = /^\s*(?:[-*+]|\d+[.)]|#{1,6})(?:\s|$)/;
+
+/** The lines whose bullet opens a code fence that closes within that item; and for an indented fence that
+ *  doesn't, the line where the next item or heading ends it. Worked out from the last line up, so that no line
+ *  is read again for each one above it. */
+function readFences(lines: string[]): { closed: Set<number>; endAt: Map<number, number> } {
+  const closed = new Set<number>();
+  const endAt = new Map<number, number>();
+  const items: { line: number; indent: number }[] = []; // items and headings, nearest and deepest last
   const starts: { line: number; indent: number }[] = []; // nearest last
   const closers: { line: number; mark: string }[] = []; // nearest last, each longer than those after it
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -58,19 +64,26 @@ function fencedItems(lines: string[]): Set<number> {
     if (!raw.trim()) continue;
     const indent = indentOf(raw);
     while (starts.length && starts[starts.length - 1].indent > indent) starts.pop();
-    const fence = /^\s*[-*+\d]/.test(raw) ? raw.match(FENCE)?.[1] : undefined;
-    if (fence) {
-      const close = closers.findLast((c) => c.mark.startsWith(fence));
-      if (close && close.line < (starts[starts.length - 1]?.line ?? lines.length)) found.add(i);
+    const fence = raw.match(FENCE)?.[1];
+    const close = fence && closers.findLast((c) => c.mark.startsWith(fence))?.line;
+    if (fence && ITEM.test(raw)) {
+      if (close && close < (starts[starts.length - 1]?.line ?? lines.length)) closed.add(i);
+    } else if (fence) {
+      const next = items.findLast((item) => item.indent < indent)?.line;
+      if (next && !(close && close < next)) endAt.set(i, next);
     }
     starts.push({ line: i, indent });
+    if (ITEM.test(raw)) {
+      while (items.length && items[items.length - 1].indent >= indent) items.pop();
+      items.push({ line: i, indent });
+    }
     const mark = raw.match(/^\s*(`{3,}|~{3,})\s*$/)?.[1];
     if (mark) {
       const kept = closers.filter((c) => !mark.startsWith(c.mark));
       closers.splice(0, closers.length, ...kept, { line: i, mark });
     }
   }
-  return found;
+  return { closed, endAt };
 }
 
 function closesFence(line: string, fence: string): boolean {
@@ -162,10 +175,12 @@ export function fromMarkdown(md: string): MindMapDoc {
   let open: MapNode | null = null; // the bullet on the line above, whose text may go on
 
   const lines = splitLines(md);
-  const fenced = fencedItems(lines);
+  const fences = readFences(lines);
+  let fenceEnd: number | undefined;
   const counts = listCounter();
   const dropComments = commentDropper(lines);
   for (const i of lines.keys()) {
+    if (i === fenceEnd) fence = null;
     if (!fence) dropComments(i);
     const raw = lines[i];
     // A fenced code block's lines are code: a "# comment" in one is not a heading.
@@ -177,9 +192,8 @@ export function fromMarkdown(md: string): MindMapDoc {
     fence = raw.match(FENCE)?.[1] ?? null;
     // On a bullet it is a code block only if it closes within that item. If not it is a topic that starts
     // with those characters, and taking it for a fence would drop every topic after it.
-    if (fence && /^\s*[-*+\d]/.test(raw)) {
-      if (!fenced.has(i)) fence = null;
-    }
+    if (fence && ITEM.test(raw) && !fences.closed.has(i)) fence = null;
+    fenceEnd = fences.endAt.get(i);
     const above: MapNode | null = open;
     open = null;
     if (fence || !raw.trim()) continue;
@@ -229,7 +243,7 @@ export function fromMarkdown(md: string): MindMapDoc {
     const isText = bullet[1] !== undefined && !counts(bullet[1], indent);
     const node: MapNode = {
       id: nextId(),
-      topic: plain(isText ? raw : (bullet[2] ?? "")).replace(/^\\(?=[-*_]+[-*_ ]*$)/, ""),
+      topic: plain(isText ? raw : (bullet[2] ?? "")).replace(/^\\(?=[-*_][-*_ ]*$)/, ""),
       children: [],
     };
     while (bullets.length > 0 && bullets[bullets.length - 1].indent >= indent) bullets.pop();

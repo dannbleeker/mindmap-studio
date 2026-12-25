@@ -32,6 +32,14 @@ const FORBIDDEN_TAGS = new Set([
 // and the xlink: namespaced form (same localName); `src` covers <img>/<image>.
 const URL_ATTRS = new Set(["href", "src"]);
 
+/** A paint, filter or font value that would fetch something: only `url(#…)`, into the file itself, is
+ *  harmless. The exported file has no content policy, so opening it would call that server. A backslash can
+ *  spell `url` in a way this check wouldn't see. */
+function loadsRemote(value: string): boolean {
+  const rest = value.replace(/url\(\s*#[^)]*\)/gi, "");
+  return /\\|url\s*\(|image-set\s*\(|@import/i.test(rest);
+}
+
 function scrub(el: Element): void {
   // Snapshot first: removing an attribute mutates the live NamedNodeMap.
   for (const attr of Array.from(el.attributes)) {
@@ -41,7 +49,7 @@ function scrub(el: Element): void {
       continue;
     }
     const local = (attr.localName ?? name).toLowerCase();
-    if (URL_ATTRS.has(local) && !isExportSafeUrl(attr.value)) {
+    if (URL_ATTRS.has(local) ? !isExportSafeUrl(attr.value) : loadsRemote(attr.value)) {
       el.removeAttributeNode(attr);
     }
   }
@@ -57,6 +65,9 @@ function stripFallback(svg: string): string {
     .replace(/\son[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s/>]+)/gi, "")
     .replace(/\s(?:xlink:href|href|src)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s/>]+)/gi, (m) =>
       /(?:javascript|vbscript|data):/i.test(m) ? "" : m,
+    )
+    .replace(/\s([\w:-]+)\s*=\s*("[^"]*"|'[^']*')/g, (m, name: string, value: string) =>
+      /^(?:xlink:)?(?:href|src)$/i.test(name) || !loadsRemote(value) ? m : "",
     );
 }
 

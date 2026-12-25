@@ -27,17 +27,38 @@ function cleanList<T>(list: T[] | undefined, ok: (x: Record<string, unknown>) =>
   return list.every(usable) ? list : list.filter(usable);
 }
 
+const PAINTS = ["color", "background", "border", "branchColor", "accentColor", "fontFamily"];
+
+/** Drop the colours, borders and fonts that aren't plain CSS values. They are drawn as they stand, on
+ *  screen and in exported files, where a `url(…)` would call a server (and a backslash can hide one). */
+function plainPaints<T extends object>(o: T): T {
+  const rec = o as Record<string, unknown>;
+  const bad = PAINTS.filter(
+    (k) =>
+      rec[k] != null && (typeof rec[k] !== "string" || /\\|(?:url|image-set)\s*\(/i.test(rec[k])),
+  );
+  return bad.length ? { ...o, ...Object.fromEntries(bad.map((k) => [k, undefined])) } : o;
+}
+
+/** The same for each entry of a list; a clean list stays the same array. */
+function plainList<T extends object>(list: T[] | undefined): T[] | undefined {
+  return list?.some((x) => plainPaints(x) !== x) ? list.map(plainPaints) : list;
+}
+
 /** Wrong-typed nested fields: everything downstream reads through these without re-checking. */
 function normalizeNested(node: MapNode): void {
   if (node.topicRich !== undefined && typeof node.topicRich !== "string")
     node.topicRich = undefined;
-  if (node.style !== undefined && !isObject(node.style)) node.style = undefined;
+  if (node.style !== undefined)
+    node.style = isObject(node.style) ? plainPaints(node.style) : undefined;
+  if (node.branchColor !== undefined) node.branchColor = plainPaints(node).branchColor;
   if (node.image !== undefined && !(isObject(node.image) && typeof node.image.url === "string"))
     node.image = undefined;
   if (node.callouts !== undefined)
-    node.callouts = cleanList(node.callouts, (c) => typeof c.text === "string")?.map((c) =>
-      // Written into the exported SVG as coordinates.
-      Number.isFinite(c.dx) && Number.isFinite(c.dy) ? c : { ...c, dx: 0, dy: 0 },
+    node.callouts = plainList(cleanList(node.callouts, (c) => typeof c.text === "string"))?.map(
+      (c) =>
+        // Written into the exported SVG as coordinates.
+        Number.isFinite(c.dx) && Number.isFinite(c.dy) ? c : { ...c, dx: 0, dy: 0 },
     );
   if (node.pos !== undefined && !(isObject(node.pos) && isPoint(node.pos))) node.pos = undefined;
   if (node.task !== undefined) {
@@ -136,8 +157,9 @@ function normalizeNode(value: unknown, seen: Set<string>): MapNode {
 const hasNodeIds = (x: Record<string, unknown>): boolean =>
   Array.isArray(x.nodeIds) && x.nodeIds.every((id) => typeof id === "string");
 
-function normalizeMeta(meta: MindMapDoc["meta"]): MindMapDoc["meta"] {
-  if (!isObject(meta)) return undefined;
+function normalizeMeta(raw: MindMapDoc["meta"]): MindMapDoc["meta"] {
+  if (!isObject(raw)) return undefined;
+  const meta = plainPaints(raw);
   const { savedViews, slides } = meta;
   const views = cleanList(savedViews, (v) => isObject(v.viewport) && isPoint(v.viewport));
   const refs = cleanList(slides, (s) => typeof s.nodeId === "string");
@@ -154,19 +176,27 @@ export function normalizeDoc(doc: MindMapDoc): MindMapDoc {
     ...doc,
     id: typeof doc.id === "string" && doc.id ? doc.id : newId(),
     title: typeof doc.title === "string" ? doc.title : "",
-    links: cleanList(doc.links, (l) => typeof l.from === "string" && typeof l.to === "string"),
-    boundaries: cleanList(doc.boundaries, hasNodeIds),
-    summaries: cleanList(doc.summaries, hasNodeIds),
-    rules: cleanList(doc.rules, (r) => isObject(r.style)),
-    shapes: cleanList(
-      doc.shapes,
-      (s) =>
-        isObject(s.pos) &&
-        isPoint(s.pos) &&
-        isObject(s.size) &&
-        Number.isFinite(s.size.w) &&
-        Number.isFinite(s.size.h),
+    links: plainList(
+      cleanList(doc.links, (l) => typeof l.from === "string" && typeof l.to === "string"),
     ),
+    boundaries: plainList(cleanList(doc.boundaries, hasNodeIds)),
+    summaries: plainList(cleanList(doc.summaries, hasNodeIds)),
+    rules: plainList(cleanList(doc.rules, (r) => isObject(r.style)))?.map((r) => {
+      const style = plainPaints(r.style);
+      return style === r.style ? r : { ...r, style };
+    }),
+    shapes: plainList(
+      cleanList(
+        doc.shapes,
+        (s) =>
+          isObject(s.pos) &&
+          isPoint(s.pos) &&
+          isObject(s.size) &&
+          Number.isFinite(s.size.w) &&
+          Number.isFinite(s.size.h),
+      ),
+    ),
+    backdrop: isObject(doc.backdrop) ? plainPaints(doc.backdrop) : undefined,
     meta: normalizeMeta(doc.meta),
     root: normalizeNode(doc.root, seen),
     floatingTopics: Array.isArray(doc.floatingTopics)

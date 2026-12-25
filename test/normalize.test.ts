@@ -277,3 +277,42 @@ describe("normalizeDoc — hostile or hand-edited fields", () => {
     expect(load({}, { callouts }).root.children[0].callouts).toEqual(callouts);
   });
 });
+
+describe("paints from an untrusted file", () => {
+  it("drops colours that would call a server or aren't text, wherever they sit", () => {
+    const evil = "url(http://evil.test/#a)";
+    const doc = normalizeDoc({
+      schemaVersion: 1,
+      id: "d",
+      title: "T",
+      meta: { background: evil, accentColor: "#123456" },
+      root: {
+        id: "r",
+        topic: "R",
+        branchColor: evil,
+        style: { background: "u\\72l(//evil.test)", color: 5, fontWeight: "700" },
+        callouts: [{ id: "c", text: "x", dx: 1, dy: 1, color: evil }],
+        children: [],
+      },
+      links: [{ id: "l", from: "r", to: "r", color: evil }],
+      boundaries: [{ id: "b", nodeIds: ["r"], color: evil }],
+      summaries: [{ id: "s", nodeIds: ["r"], color: evil }],
+      shapes: [{ id: "q", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 1, h: 1 }, color: evil }],
+      rules: [{ id: "u", kind: "tag", style: { border: `1px solid ${evil}` }, branchColor: evil }],
+      backdrop: { kind: "onion", color: evil },
+    } as unknown as MindMapDoc);
+    expect(JSON.stringify(doc)).not.toContain("evil.test");
+    expect(doc.root.style).toEqual({ fontWeight: "700" });
+    expect(doc.meta?.accentColor).toBe("#123456");
+  });
+
+  it("leaves plain colours, gradients and quoted fonts alone", () => {
+    const style = {
+      background: "linear-gradient(#fff, rgb(0 0 0 / 50%))",
+      border: "2px solid #e23",
+      fontFamily: '"Segoe UI", sans-serif',
+    };
+    const doc = { id: "d", title: "T", root: { id: "r", topic: "R", children: [], style } };
+    expect(normalizeDoc(doc as unknown as MindMapDoc).root.style).toBe(style);
+  });
+});

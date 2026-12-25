@@ -11,6 +11,21 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   escapes everything, and `*` or `==` inside a URL or code span is left alone.
 - Security: exported SVG / HTML embeds only pictures stored in the map. A remote picture URL in a crafted
   map made whoever opened the export call out to that server.
+- Security: a colour or border in a crafted map could make whoever opened its SVG / HTML export call out to
+  a server. Such values are dropped when a map is loaded and again when a file is written.
+- Exported pictures show what the canvas shows: tags, relationship types, the whole legend (beside the map,
+  not over it) and long boundary titles. An exported branch keeps its own colours and numbers, and a slide
+  whose topic is folded away gets its outline instead of a blank picture. A border, font or font size set on
+  the central topic now shows on the canvas too.
+- A read-only map, or an older version in playback, no longer reports edits it turned down as done, and an
+  inbox item filed onto one stays in the inbox. Closing or deleting a map no longer opens one from the Trash.
+- Opening a file keeps the map's folder and pin in the library, and takes it out of the Trash.
+- Free layout: a topic added by double-click, from the canvas menu or by dropping a link lands at the
+  pointer. Ctrl/⌘-dragging several selected topics copies all of them. `Ctrl/⌘+C` copies selected text.
+- Import: a Markdown topic that starts with a code fence, or a Markmap file that starts with a rule, no longer
+  loses the topics after it. HTML pasted into a topic keeps its lines apart.
+- Notes: bold, italic and strikethrough can be switched off again after reopening a note, formatting around a
+  web picture no longer doubles it, links don't nest, and code blocks keep their blank lines.
 - Edits no longer get lost or land in the wrong place: a note typed just before selecting another topic
   went to that other topic; the last half second of edits before switching maps was dropped (library and
   linked file); inline edits, menu actions and links on floating topics did nothing; tabbing through a

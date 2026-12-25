@@ -108,7 +108,7 @@ Keyboard-first, just like MindManager:
 - **Drag** a node onto another — re-parent it (drop on the top/bottom edge to reorder it
   before/after instead of nesting)
 - **Shift-drag onto empty canvas** — detach the branch to a floating topic; **Ctrl/⌘-drag onto a
-  topic** — drop a *copy* of the branch there, original untouched
+  topic** — drop a *copy* of the branch (or of every selected one) there, original untouched
 - **Ctrl/⌘ + C** — copy the selected branch (a multi-selection copies every selected branch);
   **Ctrl/⌘ + Shift + V** — paste them under the selection, re-numbered, in one undo step. The
   branch clipboard persists across maps and reloads, so this is also cross-map copy/paste.

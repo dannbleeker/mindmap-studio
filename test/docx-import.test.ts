@@ -282,4 +282,9 @@ describe("fromDocx structure of ordinary Word files", () => {
     });
     expect(tree(fromDocx(bytes).root)).toBe("Rod[A[a1]]");
   });
+
+  it("leaves out the table of contents, which repeats the headings", () => {
+    const toc = `<w:sdt><w:sdtContent>${styledPara("TOCHeading", "Contents")}${styledPara("TOC1", "Intro 3")}</w:sdtContent></w:sdt>`;
+    expect(read(styledPara("Title", "R") + toc + styledPara("Heading1", "Intro"))).toBe("R[Intro]");
+  });
 });

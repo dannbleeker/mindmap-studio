@@ -58,7 +58,12 @@ function flatten(doc: MindMapDoc): { rows: OutlineRow[]; maxDepth: number } {
     rows.push({
       topic: node.topic.trim() ? node.topic : t("common.untitled"), // an empty row can't hold a place
       depth,
-      note: node.note?.trim().replace(/\s+/g, " ") || undefined,
+      // A picture inside a note would fill the cell with its data: its caption stands in for it.
+      note:
+        node.note
+          ?.replace(/!\[([^\]\n]*)\]\(data:[^)\s]*\)/g, "$1")
+          .trim()
+          .replace(/\s+/g, " ") || undefined,
     });
     for (const child of node.children) walk(child, depth + 1);
   };
@@ -66,7 +71,11 @@ function flatten(doc: MindMapDoc): { rows: OutlineRow[]; maxDepth: number } {
   return { rows, maxDepth };
 }
 
-function cell(ref: string, text: string, bold = false): string {
+/** Excel calls a file damaged when a cell holds more characters than this. */
+const MAX_CELL = 32767;
+
+function cell(ref: string, rawText: string, bold = false): string {
+  const text = rawText.slice(0, MAX_CELL).replace(/[\uD800-\uDBFF]$/, ""); // not half an emoji
   return `<c r="${ref}"${bold ? ' s="1"' : ""} t="inlineStr"><is><t xml:space="preserve">${escapeXml(text)}</t></is></c>`;
 }
 
@@ -301,11 +310,8 @@ export function fromXlsx(bytes: Uint8Array): MindMapDoc {
   if (!sheetEntry) throw new Error(t("io.err.xlsxNoSheet"));
 
   // Parse shared strings if present (real Excel files use them; our exporter does not)
-  const sharedStrings: string[] = [];
   const ssEntry = files["xl/sharedStrings.xml"];
-  if (ssEntry) {
-    sharedStrings.push(...parseSharedStrings(strFromU8(ssEntry)));
-  }
+  const sharedStrings = ssEntry ? parseSharedStrings(strFromU8(ssEntry)) : [];
 
   const rows = parseRows(strFromU8(sheetEntry), sharedStrings);
   if (rows.length === 0) throw new Error(t("io.err.xlsxNoRows"));

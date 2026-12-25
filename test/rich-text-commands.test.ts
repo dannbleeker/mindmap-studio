@@ -10,6 +10,7 @@ import {
   applyColor,
   createLink,
   formatBlock,
+  insertHtml,
   insertText,
   rangeWithin,
   toggleInline,
@@ -538,4 +539,31 @@ describe("formatting lines of which some are done", () => {
     toggleInline(root, "b");
     expect(htmlToNote(root.innerHTML)).toBe("one\n\ntwo\n\nthree");
   });
+});
+
+describe("a triple-clicked line", () => {
+  it.each([
+    [() => formatBlock(root, "h2"), "## one\n\ntwo"],
+    [() => formatBlock(root, "pre"), "```\none\n```\n\ntwo"],
+    [() => toggleList(root, false), "- one\n\ntwo"],
+  ])("is the only one changed", (run, note) => {
+    root.innerHTML = "one<div>two</div>";
+    const r = document.createRange();
+    r.setStart(root.firstChild as Node, 0);
+    r.setEnd(root.querySelector("div") as Node, 0); // how Chromium ends it
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(r);
+    run();
+    expect(htmlToNote(root.innerHTML)).toBe(note);
+  });
+});
+
+it("insertHtml puts markup at the caret", () => {
+  root.innerHTML = "ad";
+  const r = document.createRange();
+  r.setStart(root.firstChild as Node, 1);
+  window.getSelection()?.removeAllRanges();
+  window.getSelection()?.addRange(r);
+  insertHtml(root, "<b>b</b>c");
+  expect(root.innerHTML).toBe("a<b>b</b>cd");
 });

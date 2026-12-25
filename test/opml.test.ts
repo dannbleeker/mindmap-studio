@@ -88,4 +88,11 @@ describe("OPML titles", () => {
     );
     expect(doc.title).toBe("My list");
   });
+
+  it("does without an empty one that carries an attribute", () => {
+    const doc = fromOpml(
+      '<opml><head><title lang="en"/></head><body><outline text="a"/><outline text="b"/></body></opml>',
+    );
+    expect(doc.title).toBe("Imported outline");
+  });
 });

@@ -88,6 +88,23 @@ function cleanNode(node: Node): string {
     : `<${lower}>${inner}</${lower}>`;
 }
 
+/** `html` with the line breaks that only wrap its source turned into spaces, the way a page shows them, or
+ *  null when it has none. For pasted markup: in a topic's own text a line break is one. */
+export function foldSourceBreaks(html: string): string | null {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  let folded = false;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.textContent ?? "";
+    if (!/\S/.test(text) || !/[\r\n]/.test(text)) continue;
+    if (n.parentElement?.closest('pre,[style*="white-space: pre"],[style*="white-space:pre"]'))
+      continue;
+    n.textContent = text.replace(/[ \t\r\n]+/g, " ");
+    folded = true;
+  }
+  return folded ? doc.body.innerHTML : null;
+}
+
 /** Return a safe inline-HTML subset of `html` (allowlisted tags + style; scripts/handlers gone). */
 export function sanitizeRich(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");

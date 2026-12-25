@@ -203,9 +203,16 @@ export function renderNote(md: string): string {
 // of renderNote, so the WYSIWYG editor stores plain markdown (keeping every export/search/presentation
 // path that reads `note` as markdown working). Walks the DOM rather than regexing HTML so it tolerates
 // the tag soup execCommand emits (b/strong, i/em, s/strike/del, ul/ol/li, h1-3, p/div, br, a).
+const BLOCK_TAG = /^(?:P|DIV|H[1-6]|UL|OL|PRE|TABLE|BLOCKQUOTE)$/;
+
 function serializeChildren(node: Node): string {
   let s = "";
-  for (const child of node.childNodes) s += serializeNode(child);
+  for (const child of node.childNodes) {
+    const part = serializeNode(child);
+    // The browser leaves the first line typed into an empty note bare, with the next one in a block.
+    if (part && s && !/[\n\uE003]$/.test(s) && BLOCK_TAG.test(child.nodeName)) s += "\n\n";
+    s += part;
+  }
   return s;
 }
 

@@ -62,3 +62,15 @@ describe("mapToTsv", () => {
     expect(forest.find((n) => n.topic === "Alpha")?.tags).toEqual(["q3", "urgent"]);
   });
 });
+
+it("quotes and line breaks survive a copy and paste", () => {
+  const leaf = (topic: string, tags?: string[]) => ({ id: topic, topic, tags, children: [] });
+  const root = {
+    id: "r",
+    topic: "R",
+    children: [leaf('"Hello"'), leaf('"open'), leaf("z", ["x", 'y"', "a\nb"])],
+  };
+  const rows = parseTable(mapToTsv({ ...doc, root }));
+  expect(rows?.map((r) => r[0])).toEqual(["Topic", "R", '"Hello"', '"open', "z"]);
+  expect(rows?.[4][3]).toBe('x, y", a b');
+});

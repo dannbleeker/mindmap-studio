@@ -336,3 +336,10 @@ describe("code blocks and long lines", () => {
     );
   });
 });
+
+it("keeps the first line typed into an empty note apart from the next", () => {
+  expect(htmlToNote("one<div>two</div><div>three</div>")).toBe("one\n\ntwo\n\nthree");
+  expect(htmlToNote("one<h2>two</h2>")).toBe("one\n\n## two");
+  expect(htmlToNote("one<ul><li>two</li></ul>")).toBe("one\n\n- two");
+  expect(htmlToNote("one<pre>two</pre>")).toBe("one\n\n```\ntwo\n```");
+});

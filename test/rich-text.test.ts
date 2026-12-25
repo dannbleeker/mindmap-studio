@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { hasFormatting, richToPlain, sanitizeRich } from "../src/io/richText";
+import { foldSourceBreaks, hasFormatting, richToPlain, sanitizeRich } from "../src/io/richText";
 import { setTopicRich } from "../src/mindmap/flow/ops";
 import type { MindMapDoc } from "../src/model/types";
 
@@ -110,5 +110,16 @@ describe("blocks inside inline tags", () => {
     const clean = sanitizeRich(html);
     expect(richToPlain(clean)).toBe(text);
     expect(sanitizeRich(clean)).toBe(clean);
+  });
+});
+
+describe("foldSourceBreaks", () => {
+  it("turns the line breaks of wrapped source into spaces", () => {
+    expect(foldSourceBreaks("<p>the mail\r\n  client</p>\n<p>b</p>")).toContain("the mail client");
+  });
+  it("has nothing to do for markup without them, or where they show", () => {
+    expect(foldSourceBreaks("<p>a</p>\n<p>b</p>")).toBeNull();
+    expect(foldSourceBreaks("<pre>a\nb</pre>")).toBeNull();
+    expect(foldSourceBreaks("")).toBeNull();
   });
 });

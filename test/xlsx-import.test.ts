@@ -4,7 +4,7 @@
 //      zipped with fflate, verifying the shared-string path + depth-from-column logic.
 //   3. Error case: a zip without xl/worksheets/sheet1.xml throws.
 
-import { strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { buildXlsx, fromXlsx } from "../src/io/xlsx";
 import type { MindMapDoc } from "../src/model/types";
@@ -335,5 +335,31 @@ describe("fromXlsx – files from other writers", () => {
       }),
     ).root;
     expect(back.children.map((c) => c.children.length)).toEqual([0, 1]);
+  });
+
+  it("keeps a cell within what Excel can open, without a note picture's data", () => {
+    const root = {
+      id: "r",
+      topic: "x".repeat(40000),
+      note: `see ![plan](data:image/png;base64,${"A".repeat(40000)}) here`,
+      children: [],
+    };
+    const { topic } = fromXlsx(buildXlsx({ ...roundTripDoc, root })).root;
+    expect(topic).toHaveLength(32767);
+    const sheet = strFromU8(
+      unzipSync(buildXlsx({ ...roundTripDoc, root }))["xl/worksheets/sheet1.xml"],
+    );
+    expect(sheet).toContain(">see plan here<");
+  });
+
+  it("reads a workbook with a very long list of shared strings", () => {
+    const si = "<si><t>a</t></si>".repeat(130_000);
+    const sheet =
+      '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>129999</v></c></row></sheetData></worksheet>';
+    const bytes = zipSync({
+      "xl/worksheets/sheet1.xml": strToU8(sheet),
+      "xl/sharedStrings.xml": strToU8(`<sst>${si}</sst>`),
+    });
+    expect(fromXlsx(bytes).root.topic).toBe("a");
   });
 });

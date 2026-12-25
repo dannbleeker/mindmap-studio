@@ -52,7 +52,8 @@ export function fromOpml(text: string): MindMapDoc {
 
   const rawTitle = opml.head?.title;
   // A tag with attributes comes back as an object.
-  const title = String((rawTitle?.["#text"] ?? rawTitle) || t("io.title.importedOutline"));
+  const titleText = typeof rawTitle === "object" ? rawTitle?.["#text"] : rawTitle;
+  const title = String(titleText || t("io.title.importedOutline"));
   const toNode = (o: Xml): MapNode => {
     opmlId += 1;
     const node: MapNode = {

@@ -246,14 +246,26 @@ export function applyColor(root: HTMLElement, color: string): void {
 /** Insert plain text at the selection, mirroring `execCommand("insertText", …)` — used by the paste
  *  handler, which deliberately strips HTML. Leaves the caret after the inserted text. */
 export function insertText(root: HTMLElement, text: string): void {
+  insertNodes(root, [document.createTextNode(text)]);
+}
+
+/** Insert markup at the selection, caret after it. The caller has sanitised it. */
+export function insertHtml(root: HTMLElement, cleanHtml: string): void {
+  const holder = document.createElement("template");
+  holder.innerHTML = cleanHtml;
+  insertNodes(root, [...holder.content.childNodes]);
+}
+
+function insertNodes(root: HTMLElement, nodes: Node[]): void {
   const range = rangeWithin(root);
-  if (!range) return;
+  if (!range || nodes.length === 0) return;
   range.deleteContents();
-  const node = document.createTextNode(text);
-  range.insertNode(node);
+  const holder = document.createDocumentFragment();
+  holder.append(...nodes);
+  range.insertNode(holder);
   const sel = window.getSelection();
   const after = document.createRange();
-  after.setStartAfter(node);
+  after.setStartAfter(nodes[nodes.length - 1]);
   after.collapse(true);
   sel?.removeAllRanges();
   sel?.addRange(after);
@@ -367,6 +379,16 @@ function lineRuns(units: Node[][]): Node[][][] {
   return runs.filter((run) => run.length > 0);
 }
 
+/** Whether a selection runs up to the start of `node` and takes in nothing of it. */
+function endsAtStartOf(range: Range, node: Node): boolean {
+  if (!node.contains(range.endContainer) || node.contains(range.startContainer)) return false;
+  const inside = document.createRange();
+  inside.setStart(node, 0);
+  inside.setEnd(range.endContainer, range.endOffset);
+  const part = inside.cloneContents();
+  return !part.textContent && !part.querySelector("img,br,input");
+}
+
 /** The root-level units a range covers: each block-level child is its own unit, and a run of loose
  *  inline/text siblings collapses into one (that run is a "line" as far as the user is concerned). */
 function coveredUnits(root: HTMLElement, range: Range): Node[][] {
@@ -378,7 +400,8 @@ function coveredUnits(root: HTMLElement, range: Range): Node[][] {
     run = [];
   };
   for (const child of Array.from(root.childNodes)) {
-    const hit = range.intersectsNode(child);
+    // Not a block the selection only ends at the start of: a triple-click reaches into the next line.
+    const hit = range.intersectsNode(child) && !endsAtStartOf(range, child);
     if (isLineBreak(child)) {
       flush();
     } else if (isBlockEl(child) || isStructure(child)) {

@@ -184,12 +184,16 @@ function styleNames(files: Record<string, Uint8Array>): Map<string, string> {
   );
 }
 
-/** Depth from a named style (Title → 0; Heading1 → 1; Heading2 → 2; …); -1 if none. */
-function styleDepth(p: Xml, names: Map<string, string>): number {
+/** The name of a paragraph's style, or "" for none. */
+function styleName(p: Xml, names: Map<string, string>): string {
   const style = p?.["w:pPr"]?.["w:pStyle"];
-  if (style == null) return -1;
-  const id: string = String(style["@_w:val"] ?? style["@_w:styleId"] ?? style ?? "");
-  const val = names.get(id) || id;
+  if (style == null) return "";
+  const id = String(style["@_w:val"] ?? style["@_w:styleId"] ?? style ?? "");
+  return names.get(id) || id;
+}
+
+/** Depth from a named style (Title → 0; Heading1 → 1; Heading2 → 2; …); -1 if none. */
+function styleDepth(val: string): number {
   if (/^Title$/i.test(val)) return 0;
   const m = /^Heading\s*(\d+)$/i.exec(val);
   return m ? Number(m[1]) : -1;
@@ -242,8 +246,10 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     const text = paraText(markup).trim();
     if (!text) continue;
     const p = parseXml(`<p>${markup}</p>`)?.p;
+    const style = styleName(p, names);
+    if (/^toc ?(\d+|heading)$/i.test(style)) continue; // the contents list repeats the headings
     const indent = paraIndent(p);
-    const sd = styleDepth(p, names);
+    const sd = styleDepth(style);
     if (sd >= 0) bodyDepth = sd + 1;
     const list = listLevel(p);
     const level = list >= 0 ? list : Math.round(indent / TWIPS_PER_LEVEL);

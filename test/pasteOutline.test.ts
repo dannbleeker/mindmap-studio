@@ -45,6 +45,8 @@ describe("parseOutline", () => {
       "31. december: Nytår",
     ]);
     expect(topics("1. One\n2. Two\n3) Three")).toEqual(["One", "Two", "Three"]);
+    expect(topics("1. A\n2. B\n4. D\n5. E")).toEqual(["A", "B", "D", "E"]); // one was taken out
+    expect(topics("1. A\n2. B\n2. C\n3. D")).toEqual(["A", "B", "C", "D"]);
     expect(topics("1. One\n1. Two\n1. Three")).toEqual(["One", "Two", "Three"]);
   });
 

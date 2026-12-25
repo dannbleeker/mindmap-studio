@@ -58,19 +58,20 @@ function underlinedLevel(lines: string[], i: number): number {
 }
 
 /** Takes the comments that begin on line `i` out of `lines`, over as many lines as they run. One that is not
- *  closed, or that stands in inline code or behind a backslash, is text. */
-function dropComments(lines: string[], i: number): void {
+ *  closed, or that stands in inline code or behind a backslash, is text. False when nothing further on
+ *  closes one, so that a file full of them isn't searched to its end each time. */
+function dropComments(lines: string[], i: number): boolean {
   let from = 0;
   for (;;) {
     const start = lines[i].indexOf("<!--", from);
-    if (start < 0) return;
+    if (start < 0) return true;
     const before = lines[i].slice(0, start);
     from = start + 4;
-    if (before.endsWith("\\") || before.split("`").length % 2 === 0) continue;
+    if (before.endsWith("\\") || (before.match(/`+/g)?.length ?? 0) % 2 === 1) continue;
     let end = i;
     let close = lines[i].indexOf("-->", from);
     while (close < 0 && ++end < lines.length) close = lines[end].indexOf("-->");
-    if (close < 0) return;
+    if (close < 0) return false;
     const rest = lines[end].slice(close + 3);
     for (let k = i + 1; k <= end; k++) lines[k] = "";
     lines[i] = before + rest;
@@ -99,8 +100,9 @@ export function fromMarkdown(md: string): MindMapDoc {
 
   const lines = splitLines(md);
   const counts = listCounter();
+  let comments = true;
   for (const i of lines.keys()) {
-    if (!fence) dropComments(lines, i);
+    if (!fence && comments) comments = dropComments(lines, i);
     const raw = lines[i];
     // A fenced code block's lines are code: a "# comment" in one is not a heading.
     if (fence) {

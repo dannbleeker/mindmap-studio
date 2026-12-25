@@ -14,7 +14,9 @@ export function listCounter(): (number: string, at: number) => boolean {
   let latest = 0;
   return (number, at) => {
     const n = Number.parseInt(number, 10);
-    if (n > 1 && n !== (last.get(at) ?? 0) + 1 && n !== latest + 1) return false;
+    const before = last.get(at);
+    const goesOn = before !== undefined && n >= before && n <= before + 2; // one left out, or there twice
+    if (n > 1 && !goesOn && n !== latest + 1) return false;
     latest = n;
     last.set(at, n);
     return true;

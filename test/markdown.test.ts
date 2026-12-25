@@ -156,7 +156,14 @@ describe("fromMarkdown comments", () => {
 
   it("keeps one that is not closed, or stands in code", () => {
     expect(topics("- a <!-- b\n- c")).toEqual(["a <!-- b", "c"]);
+    expect(topics("- use ``<!-- x -->`` here")).toEqual(["use ``<!-- x -->`` here"]);
     expect(topics("- `<!-- x -->`")).toEqual(["`<!-- x -->`"]);
+  });
+
+  it("is quick about a file full of comments that never close", () => {
+    const start = performance.now();
+    expect(topics("- <!--\n".repeat(40_000))).toHaveLength(40_000);
+    expect(performance.now() - start).toBeLessThan(3000); // searched to the end each time: 12 s
   });
 
   it("keeps a topic that looks like one through an export", () => {

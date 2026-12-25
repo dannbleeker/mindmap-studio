@@ -1,5 +1,5 @@
 import type { MapNode } from "../model/types";
-import { isRule, splitLines } from "./lines";
+import { isRule, listCounter, splitLines } from "./lines";
 
 // Parse a pasted text block into a forest of topics — the "Paste text → map" capture path.
 // Forgiving by design, because people paste all sorts of outlines:
@@ -63,6 +63,7 @@ export function parseOutline(text: string): MapNode[] {
   pid = 0;
   const forest: MapNode[] = [];
   const stack: { node: MapNode; key: number }[] = [];
+  const counts = listCounter();
 
   for (const raw of splitLines(text)) {
     if (!raw.trim() || isRule(raw) || /^\s*={2,}\s*$/.test(raw)) continue; // also a heading's underline
@@ -81,12 +82,17 @@ export function parseOutline(text: string): MapNode[] {
     } else {
       const indent = indentStr.replace(/\t/g, "  ").length;
       key = 100 + indent; // list/plain lines always sit below any heading
-      body = body
-        .replace(
-          /^(?:([-*+•‣◦·▪]|\d+[.)])(?:\s+|$)|[o§]\t+|(?:\d+(?:\.\d+)*|[a-z]|[ivx]+)[.)]\t+)/i,
-          "",
-        )
-        .trim();
+      const number = body.match(/^(\d+)[.)](?:\s|$)/)?.[1];
+      const tabbed = /^\S+\t/.test(body); // as Word writes its lists
+      const isText = number !== undefined && !counts(number, key) && !tabbed;
+      body = (
+        isText
+          ? body
+          : body.replace(
+              /^(?:([-*+•‣◦·▪]|\d+[.)])(?:\s+|$)|[o§]\t+|(?:\d+(?:\.\d+)*|[a-z]|[ivx]+)[.)]\t+)/i,
+              "",
+            )
+      ).trim();
     }
     if (!body) continue;
 

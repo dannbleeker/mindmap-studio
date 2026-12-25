@@ -38,6 +38,16 @@ describe("parseOutline", () => {
     ]);
   });
 
+  it("keeps a number that is no list marker", () => {
+    const topics = (text: string) => parseOutline(text).map((n) => n.topic);
+    expect(topics("24. december: Juleaften\n31. december: Nytår")).toEqual([
+      "24. december: Juleaften",
+      "31. december: Nytår",
+    ]);
+    expect(topics("1. One\n2. Two\n3) Three")).toEqual(["One", "Two", "Three"]);
+    expect(topics("1. One\n1. Two\n1. Three")).toEqual(["One", "Two", "Three"]);
+  });
+
   it("nests bullets under the nearest heading and ignores blank lines", () => {
     expect(shape(parseOutline("# Root\n\n- one\n- two\n  - sub\n"))).toEqual([
       { topic: "Root", children: [leaf("one"), { topic: "two", children: [leaf("sub")] }] },

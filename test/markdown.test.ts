@@ -143,7 +143,40 @@ describe("fromMarkdown headings of the other kind", () => {
   });
 });
 
+describe("fromMarkdown comments", () => {
+  const topics = (md: string) => fromMarkdown(md).root.children.map((n) => n.topic);
+
+  it("leaves comments out, over several lines too", () => {
+    expect(topics("# T\n<!--\n# old\n- hidden\n-->\n- a <!-- markmap: fold -->\n- b")).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(topics("# T\n## S <!-- fold -->")).toEqual(["S"]);
+  });
+
+  it("keeps one that is not closed, or stands in code", () => {
+    expect(topics("- a <!-- b\n- c")).toEqual(["a <!-- b", "c"]);
+    expect(topics("- `<!-- x -->`")).toEqual(["`<!-- x -->`"]);
+  });
+
+  it("keeps a topic that looks like one through an export", () => {
+    const doc = fromMarkdown("# T\n- x");
+    doc.root.children[0].topic = "<!-- note -->";
+    expect(topics(toMarkdown(doc))).toEqual(["<!-- note -->"]);
+  });
+});
+
 describe("fromMarkdown list dialects", () => {
+  it("keeps a number that is no list marker", () => {
+    const { root } = fromMarkdown("# T\n24. december\n31. december\n\n1. One\n2. Two");
+    expect(root.children.map((n) => n.topic)).toEqual([
+      "24. december",
+      "31. december",
+      "One",
+      "Two",
+    ]);
+  });
+
   const outline = (n: MapNode): unknown[] => [n.topic, ...n.children.map(outline)];
 
   it("nests by relative indent, so 3- and 4-space lists keep their depth", () => {

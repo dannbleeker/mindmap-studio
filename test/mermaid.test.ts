@@ -69,6 +69,16 @@ describe("Mermaid mindmap round-trip", () => {
     expect(out).toContain('root(("Root"))');
   });
 
+  it("never writes an empty label, which Mermaid refuses", () => {
+    const empty = {
+      ...doc,
+      root: { ...doc.root, topic: "", children: [{ id: "e", topic: "", children: [] }] },
+    };
+    const out = toMermaid(empty);
+    expect(out).toContain('root((" "))');
+    expect(out).toContain('[" "]');
+  });
+
   it("preserves the topic tree, including parens in a topic", () => {
     const back = fromMermaid(toMermaid(doc));
     expect(topics(back.root)).toEqual(topics(doc.root));

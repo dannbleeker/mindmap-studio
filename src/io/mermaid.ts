@@ -23,11 +23,14 @@ function escapeMermaid(t: string): string {
     .replace(/^`/, "#96;"); // or the label opens a Markdown string
 }
 
+// Mermaid refuses the whole diagram over one label without text.
+const label = (topic: string) => escapeMermaid(topic) || " ";
+
 export function toMermaid(doc: MindMapDoc): string {
-  const lines = ["mindmap", `  root(("${escapeMermaid(doc.root.topic)}"))`];
+  const lines = ["mindmap", `  root(("${label(doc.root.topic)}"))`];
   const walk = (node: MapNode, depth: number) => {
     for (const child of node.children) {
-      lines.push(`${"  ".repeat(depth)}["${escapeMermaid(child.topic)}"]`);
+      lines.push(`${"  ".repeat(depth)}["${label(child.topic)}"]`);
       walk(child, depth + 1);
     }
   };

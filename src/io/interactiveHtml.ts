@@ -76,9 +76,9 @@ const CSS = `
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--fg);
+  body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--fg);
     font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
-  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center;
+  header { flex: none; display: flex; gap: 12px; align-items: center;
     flex-wrap: wrap; padding: 12px 18px; background: var(--bg); border-bottom: 1px solid var(--line); }
   header h1 { font-size: 17px; margin: 0; font-weight: 650; }
   .spacer { flex: 1; }
@@ -88,7 +88,7 @@ const CSS = `
   button.ctl { font: 600 12px/1 inherit; color: var(--fg); background: var(--card);
     border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; cursor: pointer; }
   button.ctl:hover { border-color: var(--accent); }
-  #scroll { height: calc(100vh - 56px); overflow: auto; }
+  #scroll { flex: 1; min-height: 0; overflow: auto; }
   #pan { transform-origin: 0 0; padding: 20px 24px 80px; will-change: transform; }
   ul { list-style: none; margin: 0; padding: 0; }
   ul.children { margin-left: 18px; padding-left: 14px; border-left: 1px dashed var(--line); }
@@ -116,7 +116,7 @@ const CSS = `
   mark { background: var(--hit); color: inherit; border-radius: 3px; padding: 0 1px; }
   li.dim > .row .topic { opacity: .35; }
   li.hidden { display: none; }
-  footer { padding: 8px 18px; font-size: 11px; color: var(--muted);
+  footer { flex: none; padding: 8px 18px; font-size: 11px; color: var(--muted);
     border-top: 1px solid var(--line); }
   /* Visual map layer (C1): the faithful SVG render, shown/hidden by the body mode class. The outline
      (#tree) is the other mode; only one shows at a time inside the shared pan/zoom #pan. */
@@ -242,6 +242,7 @@ const SCRIPT = `
     scale = Math.min(3, Math.max(0.3, scale * d)); apply();
   }, { passive: false });
   scroll.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'touch') return; // scrolls already
     if (e.target.closest('a, button, .topic, .note, #q')) return;
     dragging = true; sx = e.clientX - tx; sy = e.clientY - ty; scroll.setPointerCapture(e.pointerId);
   });

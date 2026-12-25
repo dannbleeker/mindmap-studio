@@ -515,6 +515,16 @@ function layoutGrid(ctx: Ctx, opts?: { singleRow?: boolean }): void {
 // conversion. A node added after entering freeform has no `pos` yet: fall back to an offset beside
 // its parent (siblings stacked down), or a cascade for a parentless (floating) root, below what is there. Nodes are in
 // tree order (parents before children), so a parent is always positioned before its children.
+type Span = { x: number; w: number };
+/** In Free layout, whether new topics under this one go to its left: where its others are, or where it is itself
+ *  seen from its own parent. */
+export const growsLeft = (at: Span, children: Span[], parent?: Span): boolean =>
+  children.length > 0
+    ? children.every((c) => c.x + c.w / 2 < at.x)
+    : !!parent && at.x + at.w <= parent.x;
+/** The room between a topic and what is put beside it in Free layout. */
+export const FREE_GAP = 48;
+
 function layoutFreeform(ctx: Ctx): void {
   const { nodes, branchChildren, positions } = ctx;
   // A topic that was measured while it was blank still has that size when it has just been named.
@@ -547,6 +557,23 @@ function layoutFreeform(ctx: Ctx): void {
     taken.push(box);
     positions.set(id, { x: box.x, y: box.y });
   };
+  const span = (id: string | undefined): Span[] => {
+    const at = id === undefined ? undefined : positions.get(id);
+    return id !== undefined && at ? [{ x: at.x, w: size(id).width }] : [];
+  };
+  const goesLeft = new Map<string, boolean>();
+  const isLeft = (parent: string): boolean => {
+    const known = goesLeft.get(parent);
+    if (known !== undefined) return known;
+    const placed = (branchChildren.get(parent) ?? []).flatMap((k) => {
+      const at = ctx.byId.get(k)?.data.pos;
+      return at ? [{ x: at.x, w: size(k).width }] : [];
+    });
+    const [at] = span(parent);
+    const left = growsLeft(at, placed, span(parentOf.get(parent))[0]);
+    goesLeft.set(parent, left);
+    return left;
+  };
   let cascade = 0;
   for (const n of nodes) {
     const p = n.data.pos;
@@ -559,7 +586,10 @@ function layoutFreeform(ctx: Ctx): void {
     if (parent && pp) {
       const k = rowsUsed.get(parent) ?? 0;
       rowsUsed.set(parent, k + rowsOf(n.id));
-      placeFree(n.id, pp.x + size(parent).width + 48, pp.y + k * 56);
+      const x = isLeft(parent)
+        ? pp.x - FREE_GAP - size(n.id).width
+        : pp.x + size(parent).width + FREE_GAP;
+      placeFree(n.id, x, pp.y + k * 56);
     } else {
       placeFree(n.id, cascade * 60, cascade * 60);
       cascade += 1;

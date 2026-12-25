@@ -1142,6 +1142,7 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
                   outline: "none",
                   display: "inline-block",
                   minWidth: 16,
+                  overflowWrap: "anywhere", // the browser has a value of its own for what can be edited
                   textAlign: box.textAlign ?? "left", // as when it is shown, also from right to left
                 }}
                 // Also re-sync on keyup/click so the link menu tracks caret moves (arrow keys, clicks),

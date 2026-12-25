@@ -266,6 +266,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
               background: "var(--mm-node-bg, #ffffff)",
               padding: "0 4px",
               borderRadius: 4,
+              unicodeBidi: "plaintext",
               pointerEvents: "none",
               opacity: dimOpacity,
             }}

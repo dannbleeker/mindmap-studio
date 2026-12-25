@@ -22,6 +22,7 @@ const labelChipBase: CSSProperties = {
   fontSize: 12,
   fontWeight: 600,
   whiteSpace: "nowrap",
+  unicodeBidi: "plaintext", // as a topic's title: Hebrew and Arabic run from right to left
   cursor: "text",
   pointerEvents: "auto",
 };

@@ -150,6 +150,10 @@ const weightAttr = (weight?: string) =>
 const isRtl = (text: string) =>
   /^\P{L}*(?=[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc])\p{L}/u.test(text);
 
+const RTL = ' direction="rtl" unicode-bidi="isolate"';
+/** The words of a one-line label, from right to left where that is how they run. */
+const labelText = (text: string) => (isRtl(text) ? `<tspan${RTL}>${esc(text)}</tspan>` : esc(text));
+
 /** For each drawn line of a title whether it runs from right to left. Every line that was typed has a direction
  *  of its own, and the drawn lines it wraps to share that. */
 function rtlLines(lines: string[], title: string): boolean[] {
@@ -200,9 +204,7 @@ function textBlock(
   const drawn = (line: string, i: number) => {
     const icons = i < lines.length - 1 ? "" : line === tail.trim() ? line : tail;
     const own = line.slice(0, line.length - icons.length);
-    const look =
-      (decoration ? ` text-decoration="${esc(decoration)}"` : "") +
-      (rtl[i] ? ' direction="rtl" unicode-bidi="isolate"' : "");
+    const look = (decoration ? ` text-decoration="${esc(decoration)}"` : "") + (rtl[i] ? RTL : "");
     const title = look && own ? `<tspan${look}>${esc(own)}</tspan>` : esc(own);
     return `${i === 0 ? lead : ""}${title}${icons}`;
   };
@@ -290,7 +292,7 @@ function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
     const { stroke } = resolveBoundaryStyle(boundary.color, doc.meta?.accentColor);
     return [
       `<rect x="${r2(tab.x)}" y="${r2(tab.y)}" width="${r2(tab.w)}" height="${tab.h}" rx="6" fill="${esc(stroke)}"/>`,
-      `<text x="${r2(tab.x + 6)}" y="${r2(tab.y + 13.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="${readableTextOn(stroke)}">${esc(label)}</text>`,
+      `<text x="${r2(tab.x + 6)}" y="${r2(tab.y + 13.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="${readableTextOn(stroke)}">${labelText(label)}</text>`,
     ];
   });
 }
@@ -331,7 +333,7 @@ function emitSummaries(summaries: ReturnType<typeof summaryBoxes>): string[] {
     out.push(`<path d="M ${d}" fill="none" stroke="${esc(ss.stroke)}" stroke-width="2"/>`);
     out.push(
       `<rect x="${r2(label.x)}" y="${r2(label.y + 1)}" width="${r2(label.w)}" height="20" rx="8" fill="${esc(ss.labelBg)}" stroke="${esc(ss.labelBorder)}"/>`,
-      `<text x="${r2(label.x + 6)}" y="${r2(label.y + 15)}" font-family="sans-serif" font-size="12" font-weight="600" fill="${esc(ss.labelColor)}">${esc(text)}</text>`,
+      `<text x="${r2(label.x + 6)}" y="${r2(label.y + 15)}" font-family="sans-serif" font-size="12" font-weight="600" fill="${esc(ss.labelColor)}">${labelText(text)}</text>`,
     );
   }
   return out;
@@ -383,8 +385,12 @@ function emitCallouts(callouts: CalloutBox[]): string[] {
   const out: string[] = [];
   for (const c of callouts) {
     const cs = resolveCalloutStyle(c.color);
+    const rtl = rtlLines(c.lines, c.text);
+    const words = (l: string, i: number) => (rtl[i] ? `<tspan${RTL}>${esc(l)}</tspan>` : esc(l));
     const tspans = c.lines
-      .map((l, i) => `<tspan x="${r2(c.x + 8)}" y="${r2(c.y + 15 + i * 16)}">${esc(l)}</tspan>`)
+      .map(
+        (l, i) => `<tspan x="${r2(c.x + 8)}" y="${r2(c.y + 15 + i * 16)}">${words(l, i)}</tspan>`,
+      )
       .join("");
     out.push(
       `<line x1="${r2(c.ax)}" y1="${r2(c.ay)}" x2="${r2(c.x)}" y2="${r2(c.y + 10)}" stroke="${esc(cs.connector)}" stroke-width="1.5" stroke-dasharray="3 3"/>`,
@@ -711,7 +717,7 @@ export function buildFlowSvg(
         const w = linkLabelWidth(label);
         overLines.push(
           `<rect x="${r2(labelX - w / 2)}" y="${r2(labelY - 9)}" width="${r2(w)}" height="18" rx="4" fill="${esc(nodeBg)}"/>`,
-          `<text x="${r2(labelX)}" y="${r2(labelY + 4)}" text-anchor="middle" font-family="sans-serif" font-size="12" fill="${esc(clColor)}">${esc(label)}</text>`,
+          `<text x="${r2(labelX)}" y="${r2(labelY + 4)}" text-anchor="middle" font-family="sans-serif" font-size="12" fill="${esc(clColor)}">${labelText(label)}</text>`,
         );
       }
     } else if (!forked.has(e.source)) {

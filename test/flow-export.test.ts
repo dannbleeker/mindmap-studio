@@ -599,6 +599,21 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
     expect(draw(shown)).not.toContain("Phase 1");
   });
 
+  it("runs labels in Hebrew or Arabic from right to left as well", () => {
+    const svg = buildFlowSvg(
+      {
+        ...doc,
+        root: { ...doc.root, callouts: [{ id: "co", text: "הערה!", dx: 40, dy: 0 }] },
+        summaries: [{ id: "s", nodeIds: ["b"], label: "סיכום." }],
+        boundaries: [{ id: "bo", nodeIds: ["a"], label: "גבול!" }],
+      },
+      rects,
+      palette,
+      cssVar,
+    );
+    expect(svg.match(/direction="rtl"/g)).toHaveLength(3);
+  });
+
   it("runs a title that starts in Hebrew or Arabic from right to left", () => {
     const draw = (topic: string) =>
       buildFlowSvg({ ...doc, root: { ...doc.root, topic } }, rects, palette, cssVar);

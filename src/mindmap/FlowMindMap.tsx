@@ -106,7 +106,7 @@ import {
   undo as undoHistory,
 } from "./flow/history";
 import { keyIntent } from "./flow/keyIntent";
-import { DEFAULT_SIZE, computeLayout, estimateSizeOf } from "./flow/layout";
+import { DEFAULT_SIZE, FREE_GAP, computeLayout, estimateSizeOf, growsLeft } from "./flow/layout";
 import type { LinkCandidate } from "./flow/linkAutocomplete";
 import { LinkEditContext } from "./flow/linkEdit";
 import { FIT_MAX_ZOOM } from "./flow/nodeChrome";
@@ -1090,7 +1090,19 @@ function FlowInner({
       // A floating topic's sibling goes below it.
       const beside = boxes.find((n) => n.id === (parent?.id ?? selectedRef.current));
       if (!beside) return added;
-      const x = parent ? beside.x + beside.w + 48 : beside.x;
+      const boxOf = (n: MapNode | null) => boxes.find((b) => n && b.id === n.id);
+      const left =
+        parent &&
+        growsLeft(
+          beside,
+          parent.children.flatMap((n) => (n.id !== id && boxOf(n)) || []),
+          boxOf(findParent(added.doc, parent.id)),
+        );
+      const x = left
+        ? beside.x - FREE_GAP - DEFAULT_SIZE.width
+        : parent
+          ? beside.x + beside.w + FREE_GAP
+          : beside.x;
       let y = parent ? beside.y : beside.y + beside.h + 16;
       boxes.push(...openingBoxes(parent, [id], boxes, x, beside.y));
       const inTheWay = (n: (typeof boxes)[number]) =>
@@ -1100,6 +1112,25 @@ function FlowInner({
         n.y + n.h + 8 > y;
       for (let hit = boxes.find(inTheWay); hit; hit = boxes.find(inTheWay)) y = hit.y + hit.h + 16;
       return { ...added, doc: setNodePos(added.doc, id, x, y).doc };
+    },
+    [mapBoxes],
+  );
+  // The text of a topic that was edited. One just put to the left of its parent, as wide as a blank one, grows
+  // away from it.
+  const named = useCallback(
+    (id: string, rich: string | undefined, plain: string): OpResult => {
+      const doc = docRef.current;
+      const result = setTopicRich(doc, id, rich, plain);
+      const node = findAnyNode(doc, id);
+      const parent = findParent(doc, id);
+      if (!doc.meta?.freeform || !node?.pos || node.topic || !parent) return result;
+      const boxes = mapBoxes();
+      const beside = boxes.find((b) => b.id === parent.id);
+      const own = boxes.find((b) => b.id === id);
+      if (!beside || !own) return result;
+      const edge = beside.x - FREE_GAP;
+      if (Math.abs(node.pos.x + DEFAULT_SIZE.width - edge) > 1) return result;
+      return { ...result, doc: setNodePos(result.doc, id, edge - own.w, node.pos.y).doc };
     },
     [mapBoxes],
   );
@@ -1956,8 +1987,7 @@ function FlowInner({
           return false;
         }
         const n = findAnyNode(docRef.current, id);
-        if (changed(n, rich, plain))
-          apply(setTopicRich(docRef.current, id, rich, plain), false, false, `name:${id}`);
+        if (changed(n, rich, plain)) apply(named(id, rich, plain), false, false, `name:${id}`);
         tellIfHidden(id);
         return false;
       },
@@ -1977,8 +2007,7 @@ function FlowInner({
         justAddedRef.current = null;
         if (wasJustAdded && !plain.trim() && discardJustAdded(id)) return;
         const n = id ? findAnyNode(docRef.current, id) : null;
-        if (changed(n, rich, plain))
-          apply(setTopicRich(docRef.current, id, rich, plain), false, false, `name:${id}`);
+        if (changed(n, rich, plain)) apply(named(id, rich, plain), false, false, `name:${id}`);
         if (wasJustAdded) tellIfHidden(id);
       },
       saveEdit: (id: string, html: string) => {
@@ -1987,8 +2016,7 @@ function FlowInner({
         const added = addedRef.current;
         const justAdded = added?.after === docRef.current;
         // Still the same new topic: cleared and left empty after this, it goes without a trace as well.
-        const named = setTopicRich(docRef.current, id, rich, plain);
-        if (apply(named, false, false, `name:${id}`) && added && justAdded)
+        if (apply(named(id, rich, plain), false, false, `name:${id}`) && added && justAdded)
           added.after = docRef.current;
       },
       commitAndAdd: (id: string, html: string, what: "sibling" | "child") => {
@@ -1996,7 +2024,7 @@ function FlowInner({
         if (id === justAddedRef.current && plain.trim()) tellIfHidden(id);
         // A step of its own: a new topic left empty is dropped together with its undo step.
         if (changed(findAnyNode(docRef.current, id), rich, plain))
-          apply(setTopicRich(docRef.current, id, rich, plain), false, false, `name:${id}`);
+          apply(named(id, rich, plain), false, false, `name:${id}`);
         apply(what === "child" ? addChild(docRef.current, id) : newSibling(id), true);
       },
       toggleCollapse: (id: string) => apply(toggleCollapse(docRef.current, id), false, true),
@@ -2175,6 +2203,7 @@ function FlowInner({
       spellcheck,
     };
   }, [
+    named,
     tellIfHidden,
     newSibling,
     clearOtherSelections,

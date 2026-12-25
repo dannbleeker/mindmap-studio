@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeLayout } from "../src/mindmap/flow/layout";
 import { project } from "../src/mindmap/flow/project";
-import type { MindMapDoc } from "../src/model/types";
+import type { MapNode, MindMapDoc } from "../src/model/types";
 
 const size = () => ({ width: 100, height: 40 });
 
@@ -203,6 +203,23 @@ describe("flow layout (alternate kinds)", () => {
     // b and c lack pos → beside their parent: root x(100) + width(100) + 48 = 248, below a and each other
     expect(pos.get("b")).toEqual({ x: 248, y: 188 });
     expect(pos.get("c")).toEqual({ x: 248, y: 236 });
+  });
+
+  it("freeform goes on to the left in a branch that is left of its parent", () => {
+    const at = (id: string, x: number, children: MapNode[] = []): MapNode => ({
+      ...{ id, topic: id, pos: { x, y: 0 }, children },
+    });
+    const root = at("r", 0, [
+      at("l", -200, [
+        { id: "l1", topic: "l1", children: [{ id: "l11", topic: "l11", children: [] }] },
+      ]),
+      at("m", -200, [at("m1", 300), { id: "m2", topic: "m2", children: [] }]),
+    ]);
+    const p = project({ schemaVersion: 1, id: "f", title: "F", meta: { freeform: true }, root });
+    const pos = computeLayout(p.nodes, p.edges, size, "freeform");
+    expect(pos.get("l1")?.x).toBe(-200 - 48 - 100);
+    expect(pos.get("l11")?.x).toBe(-200 - 2 * 148);
+    expect(pos.get("m2")?.x).toBe(-200 + 148); // where its sibling is
   });
 
   it("grid tiles the root's branches and keeps each branch's subtree below it", () => {

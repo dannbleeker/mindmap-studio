@@ -268,3 +268,17 @@ describe("CommandPalette (generic)", () => {
     expect(input.getAttribute("aria-activedescendant")).toBe(after[1].id);
   });
 });
+
+it("isn't taken over by a mouse at rest", () => {
+  render(<CommandPalette commands={cmds()} onClose={vi.fn()} />);
+  const row = screen.getAllByRole("option")[1];
+  const move = (movementX: number) => {
+    const e = createEvent.mouseMove(row);
+    Object.defineProperties(e, { movementX: { value: movementX }, movementY: { value: 0 } });
+    fireEvent(row, e);
+  };
+  move(0);
+  expect(row.getAttribute("aria-selected")).toBe("false");
+  move(3);
+  expect(row.getAttribute("aria-selected")).toBe("true");
+});

@@ -21,6 +21,7 @@ import { t } from "../../i18n/registry";
 import { markerImage } from "../../icons";
 import { foldSourceBreaks, sanitizeRich } from "../../io/richText";
 import { renderNote } from "../../noteFormat";
+import { pointerMoved } from "../../pointerMoved";
 import { priorityColor, priorityLabel } from "../../priority";
 import type { ProgressInfo } from "../../progress";
 import { toPercent } from "../../progress";
@@ -1147,7 +1148,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                       // Keep focus in the editor (a blur would commit/discard the node before the
                       // command runs); the click still fires.
                       onMouseDown={(e) => e.preventDefault()}
-                      onMouseEnter={() => setSlashIndex(i)}
+                      onMouseMove={(e) => pointerMoved(e) && setSlashIndex(i)}
                       onClick={() => editing?.runSlashCommand(id, cmd.id)}
                       data-active={i === slashIndex || undefined}
                       className="mm-slash-item"
@@ -1166,7 +1167,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                       type="button"
                       aria-pressed={i === linkIndex}
                       onMouseDown={(e) => e.preventDefault()}
-                      onMouseEnter={() => setLinkIndex(i)}
+                      onMouseMove={(e) => pointerMoved(e) && setLinkIndex(i)}
                       onClick={() => selectLink(cand)}
                       data-active={i === linkIndex || undefined}
                       className="mm-slash-item"
@@ -1193,7 +1194,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                         type="button"
                         aria-pressed={i === tagIndex}
                         onMouseDown={(e) => e.preventDefault()}
-                        onMouseEnter={() => setTagIndex(i)}
+                        onMouseMove={(e) => pointerMoved(e) && setTagIndex(i)}
                         onClick={() => selectTag(tag)}
                         data-active={i === tagIndex || undefined}
                         className="mm-slash-item"

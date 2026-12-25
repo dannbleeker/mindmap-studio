@@ -334,6 +334,8 @@ export interface SavedView {
   drillId: string | null;
   /** The active Power-Filter criteria, or null when no filter was on. */
   criteria: FilterCriteria | null;
+  /** Whether that filter hides the other topics instead of dimming them. */
+  hide?: boolean;
 }
 
 export interface MindMapDoc {

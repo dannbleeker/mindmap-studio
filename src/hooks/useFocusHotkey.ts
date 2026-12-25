@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { onBackgroundEscape } from "../modal";
+import { modalOpen, onBackgroundEscape } from "../modal";
 
 // Focus mode (#9): Ctrl/⌘+. drills the canvas into the selected topic (re-roots the view at it, with
 // the existing "Drilled into…" breadcrumb to step back out); pressing it again, or Esc, exits. Drill
@@ -22,7 +22,7 @@ export function useFocusHotkey(opts: {
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
         return;
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ".") {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === "." && !modalOpen()) {
         e.preventDefault();
         setDrillId(drillId ? null : selectedId); // toggle: exit if drilled, else focus the selection
       }

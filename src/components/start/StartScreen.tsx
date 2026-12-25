@@ -50,6 +50,7 @@ export function StartScreen({
   maps: unknown[];
 }) {
   const [section, setSection] = useState<StartSection>("start");
+  const [visit, setVisit] = useState(0); // "All maps" in the sidebar leaves the folder that is open
   const [cmdk, setCmdk] = useState(false);
   const [rev, setRev] = useState(0);
   const [pending, setPending] = useState<PendingMapAction>(null);
@@ -100,14 +101,17 @@ export function StartScreen({
       <StartSidebar
         active={section}
         mapCount={mapCount}
-        onNavigate={setSection}
+        onNavigate={(to) => {
+          setSection(to);
+          setVisit((n) => n + 1);
+        }}
         onNewMap={() => onOpen(blankDoc())}
       />
       <div className="st-main">
         <StartHeader title={TITLES[section]} onCommand={() => setCmdk(true)} />
         <div className="st-scroll">
           {section === "start" ? <StartHome ctx={ctx} /> : null}
-          {section === "all" ? <AllMaps ctx={ctx} /> : null}
+          {section === "all" ? <AllMaps key={visit} ctx={ctx} /> : null}
           {section === "recent" ? <Recent ctx={ctx} /> : null}
           {section === "templates" ? <Templates ctx={ctx} /> : null}
           {section === "examples" ? <Examples ctx={ctx} /> : null}

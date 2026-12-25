@@ -99,6 +99,7 @@ import { findAnyNode, newMapFromBranch } from "./mindmap/flow/ops";
 import { anyMobileSheetOpen, closeMobileSheets } from "./mobileSheets";
 import { mapCovered, modalOpen, onBackgroundEscape } from "./modal";
 import { contentOf } from "./model/content";
+import { duplicateOf } from "./model/duplicate";
 import { normalizeDoc } from "./model/normalize";
 import { sampleDoc } from "./model/sampleMap";
 import type { MapNode, MindMapDoc } from "./model/types";
@@ -155,6 +156,7 @@ import { setTagColor, tagColor } from "./tagColors";
 import { todayISO } from "./taskDate";
 import { buildTemplate } from "./templates";
 import { controlStyle, inputStyle, timeAgo } from "./ui";
+import { dropUrlParam } from "./urlParam";
 import { resolveChromeDark, useAppearance } from "./useAppearance";
 import { useFind } from "./useFind";
 import { useHighContrast } from "./useHighContrast";
@@ -288,6 +290,22 @@ export function App() {
     });
     return { done, finish };
   });
+  /** Keep the canvas's viewport and undo steps for when `map` is shown again. */
+  const stashSession = useCallback((map: MindMapDoc) => {
+    // An entry for the open map means that playback shows its history, and put the map's own aside.
+    if (!mapRef.current || sessionCache.current.has(map.id)) return;
+    const { viewport, history } = mapRef.current.getSession();
+    sessionCache.current.set(map.id, {
+      doc: map,
+      viewport,
+      history: { past: history.past.slice(-CACHED_UNDO_DEPTH), future: history.future },
+    });
+    while (sessionCache.current.size > MAX_SESSIONS) {
+      const oldest = sessionCache.current.keys().next().value;
+      if (oldest === undefined) break;
+      sessionCache.current.delete(oldest);
+    }
+  }, []);
   const [maps, setMaps] = useState<MapSummary[]>([]);
   // Start screen vs editor. Default to the editor so a returning user's last map restores without a
   // flash; the boot effect flips to "start" only when there's no map to restore (first run / empty
@@ -392,6 +410,7 @@ export function App() {
 
   function changeLayout(value: LayoutKind) {
     setLayout(value);
+    dropUrlParam("layout");
     try {
       localStorage.setItem("mindmap-layout", value);
     } catch {
@@ -796,7 +815,11 @@ export function App() {
     setDoc,
     refreshMaps,
     showHint,
-    onRestored: () => markFileBehindRef.current(),
+    onRestored: () => {
+      sessionCache.current.delete(liveDocRef.current.id); // set aside for playback
+      markFileBehindRef.current();
+    },
+    beforePlayback: () => stashSession(liveDocRef.current),
     flushEdits: () => flushNoteRef.current(),
     mayRestore: () => {
       if (viewOnly) showHint(t("hint.viewOnlyBlocked"));
@@ -858,23 +881,7 @@ export function App() {
         flushFileSaveRef.current();
         setSelected(null); // or Back would record the outgoing map's topic as visited in this one
       }
-      if (prev && prev.id !== next.id && mapRef.current) {
-        const session = mapRef.current.getSession();
-        sessionCache.current.delete(prev.id); // re-insert to bump LRU recency
-        sessionCache.current.set(prev.id, {
-          doc: prev,
-          viewport: session.viewport,
-          history: {
-            past: session.history.past.slice(-CACHED_UNDO_DEPTH),
-            future: session.history.future,
-          },
-        });
-        while (sessionCache.current.size > MAX_SESSIONS) {
-          const oldest = sessionCache.current.keys().next().value;
-          if (oldest === undefined) break;
-          sessionCache.current.delete(oldest);
-        }
-      }
+      if (prev.id !== next.id) stashSession(prev);
       // Changed since, on the Start screen, by a restored backup or in another tab: undoing in it would
       // undo that as well.
       const session = sessionCache.current.get(next.id);
@@ -888,7 +895,15 @@ export function App() {
       ensureOpen(next.id); // register/activate this map's tab (the registry follows the active map)
       persist(next);
     },
-    [persist, ensureOpen, flushPendingSave, cancelPendingSave, remountCanvas, setPlayback],
+    [
+      persist,
+      ensureOpen,
+      flushPendingSave,
+      cancelPendingSave,
+      remountCanvas,
+      setPlayback,
+      stashSession,
+    ],
   );
 
   // "Paste text → map" dialog (parse a pasted outline → new map or under the selection) — own hook.
@@ -1044,18 +1059,18 @@ export function App() {
     const queue = window.launchQueue;
     if (!queue) return;
     queue.setConsumer((params) => {
-      const handle = params.files?.[0];
-      if (!handle) return;
       void (async () => {
         await boot.done; // or the last session's map would open over it
-        try {
-          // `.mmst`/`.json` open natively (bound for save-back); `.mmap` imports one-way.
-          if (isNativeExt(handle.name))
-            await adoptOpenedFile(await readMapFromHandle(handle), handle);
-          else await importForeignFile(handle);
-        } catch (err) {
-          setError(importError(err));
-          showHint(importError(err)); // the banner is part of the editor; the toast shows on Start too
+        for (const handle of params.files ?? []) {
+          try {
+            // `.mmst`/`.json` open natively (bound for save-back); `.mmap` imports one-way.
+            if (isNativeExt(handle.name))
+              await adoptOpenedFile(await readMapFromHandle(handle), handle);
+            else await importForeignFile(handle);
+          } catch (err) {
+            setError(importError(err));
+            showHint(importError(err)); // the banner is part of the editor; the toast shows on Start too
+          }
         }
       })();
     });
@@ -1308,11 +1323,7 @@ export function App() {
   }
 
   function duplicateMap() {
-    const copy = structuredClone(liveDocRef.current);
-    copy.id = crypto.randomUUID();
-    copy.title = `${liveDocRef.current.title} (copy)`;
-    copy.root = { ...copy.root, topic: copy.title, topicRich: undefined };
-    load(copy);
+    load(duplicateOf(liveDocRef.current));
   }
 
   // "New map from this topic": copy the selected branch out into a fresh standalone library map and
@@ -1561,10 +1572,11 @@ export function App() {
   // A restored canvas session is one-shot: drop it once the (re)mounted canvas has consumed it, so a
   // later in-place remount that keeps the same map id (a version restore bumps restoreRev) starts from
   // a clean session rather than re-applying a stale viewport / undo stack.
+  const playing = playback !== null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the remount inputs (doc.id, restoreRev).
   useEffect(() => {
-    sessionCache.current.delete(doc.id);
-  }, [doc.id, restoreRev]);
+    if (!playing) sessionCache.current.delete(doc.id); // playback set it aside for when it ends
+  }, [doc.id, restoreRev, playing]);
 
   // Keep the URL's ?map= in sync with the active map (so it's shareable / bookmarkable); clear it on
   // the start screen. replaceState — no history spam. Other params (?layout, ?theme) are preserved.
@@ -1921,6 +1933,7 @@ export function App() {
           viewport: vp,
           drillId,
           criteria: active ? filter.criteria : null,
+          ...(active && filter.hide ? { hide: true } : {}),
         });
         showHint(replaced ? t("hint.viewReplaced", { name }) : t("hint.viewSaved", { name }));
       },
@@ -1932,6 +1945,7 @@ export function App() {
         if (v.criteria) {
           if (!panels.filterOpen) panels.toggleFilter();
           savedFilters.apply(v.criteria);
+          filter.setHide(!!v.hide);
         } else if (panels.filterOpen) {
           panels.toggleFilter(); // closing also clears the filter
         }
@@ -1948,11 +1962,8 @@ export function App() {
               label: t("cmd.undo"),
               run: async () => {
                 if (liveDocRef.current.id === mapId && mapRef.current) {
-                  savedViews.add(v.name, {
-                    viewport: v.viewport,
-                    drillId: v.drillId,
-                    criteria: v.criteria,
-                  });
+                  const { id: _, name, ...view } = v;
+                  savedViews.add(name, view);
                   return;
                 }
                 // Another map or the Start screen is open by now: put the view back on the one it was deleted from.
@@ -2706,7 +2717,7 @@ export function App() {
                   }
                   onRestore={() => {
                     const id = playback.snaps[playback.index].id;
-                    setPlayback(null);
+                    setPlayback((p) => p && { ...p, playing: false }); // it ends once that is confirmed
                     void restoreVersion(id);
                   }}
                   onExit={() => setPlayback(null)}

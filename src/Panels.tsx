@@ -1430,7 +1430,18 @@ export function RelationshipsPanel({
                 {l.toTopic || t("common.untitled")}
               </button>
               {l.label ? (
-                <span style={{ color: colors.muted, whiteSpace: "nowrap" }}>· {l.label}</span>
+                <span
+                  title={l.label}
+                  style={{
+                    color: colors.muted,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    flexShrink: 99, // before the topics do
+                  }}
+                >
+                  · {l.label}
+                </span>
               ) : null}
             </div>
           ))}
@@ -1746,7 +1757,15 @@ export function SlideDeckEditorPanel({
             style={{ padding: "4px 10px", borderTop: `1px solid ${colors.border}` }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              <span style={{ flex: 1, fontSize: fontSize.sm, color: colors.text }}>
+              <span
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  overflowWrap: "anywhere",
+                  fontSize: fontSize.sm,
+                  color: colors.text,
+                }}
+              >
                 {i + 1}. {row.heading}
                 {row.ref.nodeId === OVERVIEW_SLIDE_ID ? " (overview)" : ""}
               </span>
@@ -1793,7 +1812,7 @@ export function SlideDeckEditorPanel({
           value={addId}
           onChange={(e) => setAddId(e.target.value)}
           aria-label={t("panel.addASlide")}
-          style={{ width: "auto", flex: 1 }}
+          style={{ width: "auto", flex: 1, minWidth: 0 }}
         >
           <option value="">{t("panel.addASlide2")}</option>
           {topics.map((t) => (

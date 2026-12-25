@@ -1,6 +1,7 @@
 import { downloadBlob } from "../../io/download";
 import { safeFileStem } from "../../io/fileName";
 import { contentOf } from "../../model/content";
+import { duplicateOf, withTitle } from "../../model/duplicate";
 import type { MindMapDoc } from "../../model/types";
 import { loadMap, markFileStale, saveMap, setMapPinned } from "../../store/mapStore";
 import type { MapEntry } from "./MapCard";
@@ -35,12 +36,7 @@ export async function handleMapAction(
       return;
     }
     case "duplicate": {
-      const copy: MindMapDoc = { ...structuredClone(doc), id: crypto.randomUUID() };
-      copy.title = `${doc.title} (copy)`;
-      // The central topic usually is the title. An imported map can have one of its own, which stays.
-      if (doc.root.topic === doc.title)
-        copy.root = { ...copy.root, topic: copy.title, topicRich: undefined };
-      await saveMap(copy);
+      await saveMap(duplicateOf(doc));
       ctx.onLibraryChange();
       return;
     }
@@ -57,16 +53,14 @@ export async function handleMapAction(
   }
 }
 
-/** Apply a rename to the stored map — updates the title + the root topic, then saves. The UI lives in
+/** Apply a rename to the stored map — updates the title, and the root topic that shows it, then saves. The UI lives in
  *  the themed rename dialog (StartScreen / MapDialogs); this is the store op it calls on confirm. */
 export async function renameMapTitle(id: string, title: string): Promise<void> {
   const name = title.trim();
   if (!name) return;
   const doc = await loadMap(id);
   if (!doc) return;
-  const before = contentOf(doc);
-  doc.title = name;
-  doc.root = { ...doc.root, topic: name, topicRich: undefined };
-  await saveMap(doc);
-  if (contentOf(doc) !== before) await markFileStale(id);
+  const renamed = withTitle(doc, name);
+  await saveMap(renamed);
+  if (contentOf(renamed) !== contentOf(doc)) await markFileStale(id);
 }

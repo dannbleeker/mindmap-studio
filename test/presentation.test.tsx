@@ -191,3 +191,24 @@ describe("Presentation overlay", () => {
     document.removeEventListener("keydown", behind);
   });
 });
+
+describe("Presentation, on its own", () => {
+  it("keeps its clock by the time, not by the ticks it got", () => {
+    vi.useFakeTimers();
+    render(<Presentation doc={doc} onExit={vi.fn()} />);
+    vi.setSystemTime(Date.now() + 300_000); // the computer slept
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.getByText("5:01")).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it("keeps Tab inside", () => {
+    render(<Presentation doc={doc} onExit={vi.fn()} />);
+    const exit = screen.getByRole("button", { name: /Exit/ });
+    exit.focus();
+    fireEvent.keyDown(exit, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Next/ }));
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(exit);
+  });
+});

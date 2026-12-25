@@ -181,7 +181,9 @@ function MoveDialog({
           className="st-btn"
           style={{ ...wide, opacity: 0.85 }}
           onClick={async () => {
-            const f = await createFolder(`Folder ${folders.length + 1}`);
+            let n = 1;
+            while (folders.some((folder) => folder.name === `Folder ${n}`)) n++;
+            const f = await createFolder(`Folder ${n}`);
             if (f) onMove(f.id);
           }}
         >

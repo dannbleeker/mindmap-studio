@@ -39,6 +39,8 @@ interface Options {
   flushEdits?: () => void;
   /** Whether the map may be replaced right now. Says why when not. */
   mayRestore?: () => boolean;
+  /** The canvas is about to give way to old versions, and comes back after. */
+  beforePlayback?: () => void;
 }
 
 /**
@@ -59,6 +61,7 @@ export function useVersionHistory({
   onRestored,
   flushEdits,
   mayRestore,
+  beforePlayback,
 }: Options) {
   const [versions, setVersions] = useState<VersionMeta[]>([]);
   const [restoreRev, setRestoreRev] = useState(0);
@@ -134,6 +137,7 @@ export function useVersionHistory({
         id: liveDocRef.current.id,
         meta: { ...structuredClone(v.meta), folderId, pinned, trashedAt: undefined },
       };
+      setPlayback(null);
       liveDocRef.current = next;
       setLiveDoc(next);
       setDoc(next);
@@ -162,6 +166,7 @@ export function useVersionHistory({
       // Leaving playback mounts a new canvas from `doc`, which is otherwise only set when a map loads:
       // without this it would come back as it was then, and the next edit would save that over the rest.
       flushEdits?.();
+      beforePlayback?.();
       setDoc(liveDocRef.current);
       setPlayback({ snaps, index: 0, playing: true });
     } catch {

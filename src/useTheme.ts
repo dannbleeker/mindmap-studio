@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type CanvasTheme, canvasThemes, themeById } from "./mindmap/theme";
 import { type CustomTheme, customToCanvasTheme, getCustomThemes } from "./store/customThemes";
+import { dropUrlParam } from "./urlParam";
 
 // Canvas style/theme selection, persisted across sessions. Returns the resolved theme object plus a
 // setter keyed by theme id — resolving custom themes (C3) as well as the four built-ins.
@@ -30,6 +31,7 @@ export function useTheme(): UseTheme {
 
   const setThemeId = (id: string) => {
     setId(id);
+    dropUrlParam("theme");
     try {
       localStorage.setItem(KEY, id);
     } catch {

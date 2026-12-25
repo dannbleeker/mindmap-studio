@@ -3,6 +3,7 @@ import "./presentMessages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { renderNote } from "../noteFormat";
+import { useIsMobile } from "../useIsMobile";
 import { presenterContext } from "./presenter";
 import { type Slide, resolveSlides } from "./slides";
 import { mmss, pacingColor } from "./timer";
@@ -80,13 +81,17 @@ function PresenterSidebar({
 }) {
   const ctx = presenterContext(slides, index);
   const clockColor = pacingColor(elapsed, budgetMin * 60);
+  const isMobile = useIsMobile();
   return (
     <aside
       aria-label={t("present.presenterView")}
       style={{
-        width: "clamp(280px, 30vw, 420px)",
+        // On a phone it goes below the slide.
+        ...(isMobile
+          ? { height: "50%", borderTop: "1px solid #4a4490" }
+          : { width: "clamp(280px, 30vw, 420px)", borderLeft: "1px solid #4a4490" }),
         flexShrink: 0,
-        borderLeft: "1px solid #4a4490",
+        boxSizing: "border-box",
         background: "#171339",
         display: "flex",
         flexDirection: "column",
@@ -181,7 +186,16 @@ function PresenterSidebar({
             · {index + 1} / {slides.length}
           </span>
         </h2>
-        <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>
+        <ol
+          style={{
+            listStyle: "none",
+            margin: 0,
+            padding: 0,
+            display: "grid",
+            gap: 4,
+            gridTemplateColumns: "minmax(0, 1fr)",
+          }}
+        >
           {ctx.agenda.map((item) => (
             <li key={item.index}>
               <button
@@ -233,7 +247,9 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
   // Presenter pacing timer: seconds elapsed since entering Present, a running/paused flag, and an
   // optional total-talk budget (minutes; 0 = off) that drives the green→amber→red pacing colour.
   const [elapsed, setElapsed] = useState(0);
+  const elapsedRef = useRef(0);
   const [running, setRunning] = useState(true);
+  const startedAt = useRef(Date.now()); // had it never been paused
   const [budgetMin, setBudgetMin] = useState(0);
   // Blackout: B blacks the screen / W whites it (a standard "pull attention to the speaker" control);
   // any key (or a click) resumes. Held separately so it overlays both the audience slide + sidebar.
@@ -272,7 +288,12 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
   // time still passes, matching a real presenter clock).
   useEffect(() => {
     if (!running) return;
-    const id = window.setInterval(() => setElapsed((s) => s + 1), 1000);
+    // Read off the clock: a sleeping computer or a tab in the background doesn't tick.
+    startedAt.current = Date.now() - elapsedRef.current * 1000;
+    const id = window.setInterval(() => {
+      elapsedRef.current = Math.round((Date.now() - startedAt.current) / 1000);
+      setElapsed(elapsedRef.current);
+    }, 1000);
     return () => window.clearInterval(id);
   }, [running]);
 
@@ -294,7 +315,16 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
         setBlackout(null);
         return;
       }
-      if (e.key === "Escape") {
+      if (e.key === "Tab") {
+        // The editor is still there behind the overlay: go round instead of into it.
+        const stops = [
+          ...(overlayRef.current?.querySelectorAll<HTMLElement>("button:enabled, a[href]") ?? []),
+        ];
+        const at = stops.indexOf(document.activeElement as HTMLElement);
+        if (e.shiftKey ? at > 0 : at >= 0 && at < stops.length - 1) return;
+        e.preventDefault();
+        stops.at(e.shiftKey ? -1 : 0)?.focus();
+      } else if (e.key === "Escape") {
         e.preventDefault();
         onExit();
       } else if (e.key === "ArrowRight" || e.key === " ") {
@@ -321,6 +351,7 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
     return () => window.removeEventListener("keydown", onKey, true);
   }, [next, prev, onExit, togglePresenter, blackout]);
 
+  const isMobile = useIsMobile();
   const slide = slides[index];
   const clockColor = pacingColor(elapsed, budgetMin * 60);
 
@@ -337,7 +368,14 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
     >
       {/* The audience slide + the (optional) presenter sidebar share one row, so
           turning on presenter view never changes the slide content itself. */}
-      <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
+      <div
+        style={{
+          flex: 1,
+          display: "flex",
+          flexDirection: isMobile ? "column" : "row",
+          minHeight: 0,
+        }}
+      >
         <div
           key={index} // each slide starts at its top
           style={{
@@ -346,6 +384,7 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
             display: "flex",
             flexDirection: "column",
             padding: "48px clamp(24px, 8vw, 120px)",
+            boxSizing: "border-box",
             maxWidth: 1000,
             margin: "0 auto",
             width: "100%",
@@ -436,6 +475,8 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
           type="button"
           onClick={() => {
             setElapsed(0);
+            elapsedRef.current = 0;
+            startedAt.current = Date.now();
             setRunning(true);
           }}
           aria-label={t("present.resetTimer")}

@@ -93,3 +93,11 @@ it("Esc goes to the mode furthest in front", () => {
   offs[1]();
   expect(drill).toHaveBeenCalledOnce();
 });
+
+it("leaves the map alone behind a dialog", () => {
+  const setDrillId = vi.fn();
+  renderHook(() => useFocusHotkey({ enabled: true, drillId: null, selectedId: "n1", setDrillId }));
+  document.body.innerHTML = '<div aria-modal="true"></div>';
+  press(".", { ctrlKey: true });
+  expect(setDrillId).not.toHaveBeenCalled();
+});

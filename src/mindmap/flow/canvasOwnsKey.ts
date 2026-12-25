@@ -21,7 +21,7 @@ if (typeof document !== "undefined") {
           at.closest(NOT_A_PANEL) || mapCovered() || !document.querySelector(".react-flow")
             ? null
             : { at, key: e.key };
-      else if (e.key !== pressed?.key) pressed = null;
+      else if (e.key !== pressed?.key && e.key !== "Tab") pressed = null;
     },
     true,
   );
@@ -34,13 +34,14 @@ if (typeof document !== "undefined") {
   );
 }
 const repeatsLostKey = (e: KeyboardEvent) =>
-  pressed?.key === e.key &&
+  !!pressed &&
+  (pressed.key === e.key || e.key === "Tab") && // Tab goes on to the control that came next
   (document.activeElement ?? document.body) === document.body &&
   (!pressed.at.isConnected || pressed.at.matches(":disabled"));
 
 /** Whether a document-level keydown is the canvas's to act on. False while a modal (a dialog, the
  *  command palette, the presentation) covers the map, and for an unmodified key pressed inside a widget
- *  that handles its own keys, or for the key that made the focused control go away, pressed again; Ctrl/⌘
+ *  that handles its own keys, or for the key that made the focused control go away, pressed again, or Tab after it; Ctrl/⌘
  *  shortcuts such as undo still work from there. */
 export function canvasOwnsKey(e: KeyboardEvent): boolean {
   if (modalOpen()) return false;

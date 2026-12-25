@@ -194,6 +194,18 @@ export function branchWidths(
   };
 }
 
+/** Where a box's left, right, top and bottom are drawn, halfway along each: an outline such as a star or a
+ *  parallelogram lies within its box there. */
+function drawnSides(box: Box): Record<AttachSide, number> {
+  const { cx, cy, w, h } = box;
+  return {
+    left: cx - (outlineReach(box, -1, 0) ?? w / 2),
+    right: cx + (outlineReach(box, 1, 0) ?? w / 2),
+    top: cy - (outlineReach(box, 0, -1) ?? h / 2),
+    bottom: cy + (outlineReach(box, 0, 1) ?? h / 2),
+  };
+}
+
 /** The single origin on the parent's `side` + the child's near-end entry, both tucked INTO the boxes
  *  (by `overlap`) so the branch always touches and the chunky bases merge into one trunk. The child
  *  entry slides toward the origin's level ("enter from the near end"): the top child connects at its
@@ -207,17 +219,11 @@ export function branchEndpoints(
   endInset = 9,
 ): FloatingPoints {
   const ov = Math.min(overlap, parent.w / 2, parent.h / 2, child.w / 2, child.h / 2);
-  const pl = parent.cx - parent.w / 2;
-  const pr = parent.cx + parent.w / 2;
-  const pt = parent.cy - parent.h / 2;
-  const pb = parent.cy + parent.h / 2;
-  const cl = child.cx - child.w / 2;
-  const cr = child.cx + child.w / 2;
-  const ct = child.cy - child.h / 2;
-  const cb = child.cy + child.h / 2;
+  const { left: pl, right: pr, top: pt, bottom: pb } = drawnSides(parent);
+  const { left: cl, right: cr, top: ct, bottom: cb } = drawnSides(child);
   // Clamp the entry to the child's near edge, leaving a small inset so it lands on the rounded end.
   const slide = (lo: number, hi: number, v: number): number => {
-    if (child.outline) return (lo + hi) / 2;
+    if (child.outline) return side === "left" || side === "right" ? child.cy : child.cx;
     const pad = Math.min(endInset, (hi - lo) / 2);
     return Math.max(lo + pad, Math.min(hi - pad, v));
   };
@@ -450,23 +456,12 @@ export type ConnectorStyle = "organic" | "curved" | "elbow" | "straight";
 /** Parent's near-edge centre + child's near-edge centre, on the parent's attach `side` — the endpoints
  *  for the uniform-stroke connector styles (straight / curved / elbow). */
 export function sideEndpoints(parent: Box, child: Box, side: AttachSide): FloatingPoints {
-  const sx =
-    side === "left"
-      ? parent.cx - parent.w / 2
-      : side === "right"
-        ? parent.cx + parent.w / 2
-        : parent.cx;
-  const sy =
-    side === "top"
-      ? parent.cy - parent.h / 2
-      : side === "bottom"
-        ? parent.cy + parent.h / 2
-        : parent.cy;
-  const tx =
-    side === "left" ? child.cx + child.w / 2 : side === "right" ? child.cx - child.w / 2 : child.cx;
-  const ty =
-    side === "top" ? child.cy + child.h / 2 : side === "bottom" ? child.cy - child.h / 2 : child.cy;
-  return { sx, sy, tx, ty };
+  const p = drawnSides(parent);
+  const c = drawnSides(child);
+  if (side === "right") return { sx: p.right, sy: parent.cy, tx: c.left, ty: child.cy };
+  if (side === "left") return { sx: p.left, sy: parent.cy, tx: c.right, ty: child.cy };
+  if (side === "bottom") return { sx: parent.cx, sy: p.bottom, tx: child.cx, ty: c.top };
+  return { sx: parent.cx, sy: p.top, tx: child.cx, ty: c.bottom };
 }
 
 /** A straight (direct) connector: one uniform line from the parent's edge to the child's near edge. */

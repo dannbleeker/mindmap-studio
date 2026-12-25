@@ -254,6 +254,21 @@ describe("branch geometry", () => {
     expect(d.startsWith("M 50 0")).toBe(true);
   });
 
+  it("ends lines where a slanted or star-shaped topic is drawn, not at its box", () => {
+    const parent: Box = { ...box(0, 0, 200, 40), outline: "parallelogram" };
+    const child: Box = { ...box(400, 0, 200, 40), outline: "star" };
+    const flat = sideEndpoints(box(0, 0, 200, 40), box(400, 0, 200, 40), "right");
+    const shaped = sideEndpoints(parent, child, "right");
+    expect(shaped.sx).toBeLessThan(flat.sx - 5);
+    expect(shaped.tx).toBeGreaterThan(flat.tx + 5);
+    expect(branchEndpoints(parent, child, "right")).toEqual({
+      sx: shaped.sx - 7,
+      sy: 0,
+      tx: shaped.tx + 7,
+      ty: 0,
+    });
+  });
+
   it("sideEndpoints: near-edge centres on the parent's attach side", () => {
     const parent = box(0, 0, 100, 40);
     const child = box(260, 0, 100, 40);

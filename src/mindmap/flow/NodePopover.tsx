@@ -4,6 +4,7 @@ import "./messages";
 import { NodeToolbar, Position, useStore } from "@xyflow/react";
 import { CategoryPicker } from "../../components/CategoryPicker";
 import { EditorIcon, type EditorIconName } from "../../components/EditorIcons";
+import { keepFocus } from "../../design/keepFocus";
 import { colors } from "../../design/tokens";
 import type { MindMapDoc } from "../../model/types";
 import { nodePriority } from "../../priority";
@@ -148,6 +149,7 @@ export function NodePopover({
           etc. live behind "More…". Node-tracked via NodeToolbar so it stays put through pan/zoom. */}
       <div
         className="nodrag nopan"
+        onKeyDownCapture={keepFocus}
         style={{
           display: "flex",
           flexDirection: "column",

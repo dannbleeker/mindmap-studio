@@ -61,6 +61,8 @@ describe("canvasOwnsKey", () => {
     press(button, { key: "Enter" });
     button.remove();
     expect(press(document.body, { key: "Enter" })).toBe(false);
+    expect(press(document.body, { key: "Tab" })).toBe(false); // on to the next control
+    expect(press(document.body, { key: "ArrowDown" })).toBe(true);
     expect(press(document.body, { key: "Tab" })).toBe(true);
     expect(press(document.body, { key: "Enter" })).toBe(true);
   });

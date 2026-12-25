@@ -1473,7 +1473,8 @@ function FlowInner({
   // Drag a node onto another to re-parent it; an invalid/empty drop snaps it back. In free-canvas
   // mode a drag instead persists the node's new (alignment-snapped) position (no re-parenting).
   const pressedSelection = useRef<ReadonlySet<string>>(new Set());
-  // The siblings that `id` can be seen to change places with: not one the filter hides, and for a main branch
+  // The siblings that `id` can be seen to change places with: not one the filter hides or outside the branch
+  // drilled into, and for a main branch
   // of a two-sided map only those on its side.
   const passable = useCallback(
     (id: string): ((other: string) => boolean) => {
@@ -1484,7 +1485,9 @@ function FlowInner({
         !docRef.current.meta?.freeform &&
         findParent(docRef.current, id)?.id === (drillIdRef.current ?? docRef.current.root.id);
       return (other) =>
-        !nodes.get(other)?.hidden && (!sided || sideOf(nodes.get(other)) === sideOf(nodes.get(id)));
+        nodes.has(other) &&
+        !nodes.get(other)?.hidden &&
+        (!sided || sideOf(nodes.get(other)) === sideOf(nodes.get(id)));
     },
     [getNodes],
   );
@@ -1664,7 +1667,8 @@ function FlowInner({
     e.stopPropagation();
     startEdit(moved.id);
   };
-  // React Flow leaves a touch on a topic to the drag, so two fingers on topics didn't zoom.
+  // React Flow leaves a touch on a topic to the drag, so a second finger there didn't zoom. From then on the
+  // touch is ours until the last finger is up: React Flow would go on panning with the first one.
   const pinch = useRef<{ at: Viewport; x: number; y: number; apart: number } | null>(null);
   const fingers = (e: React.TouchEvent) => {
     const [a, b] = [e.touches[0], e.touches[1]];
@@ -1676,12 +1680,15 @@ function FlowInner({
     };
   };
   const handleTouchStart = (e: React.TouchEvent) => {
-    const onTopic = (at: EventTarget) => !!(at as Element).closest?.(".react-flow__node.nopan");
-    const both = e.touches.length === 2 && Array.from(e.touches).every((f) => onTopic(f.target));
-    pinch.current = both ? { at: getViewport(), ...fingers(e) } : null;
+    const landed = e.changedTouches[0]?.target;
+    const onTopic = landed instanceof Element && landed.closest(".react-flow__node.nopan");
+    if (e.touches.length === 2 && (onTopic || pinch.current))
+      pinch.current = { at: getViewport(), ...fingers(e) };
   };
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (!pinch.current || e.touches.length !== 2) return;
+    if (!pinch.current) return;
+    e.stopPropagation();
+    if (e.touches.length !== 2) return;
     const { at, ...from } = pinch.current;
     const to = fingers(e);
     const { minZoom, maxZoom } = flowStore.getState();
@@ -1698,7 +1705,7 @@ function FlowInner({
   // last finger is up. A drag that did end has been handled by the time the timer runs.
   const handleTouchEnd = useCallback(
     (e: React.TouchEvent) => {
-      if (e.touches.length < 2) pinch.current = null;
+      if (e.touches.length === 0) pinch.current = null;
       if (e.touches.length > 0 || !draggingRef.current) return;
       setTimeout(() => {
         if (!draggingRef.current) return;

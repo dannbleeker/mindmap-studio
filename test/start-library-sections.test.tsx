@@ -239,6 +239,14 @@ describe("AllMaps section", () => {
     expect(screen.getByText(/No maps match/i)).toBeTruthy();
   });
 
+  it("finds maps in folders from the top level", async () => {
+    libFolders = [{ id: "wk", name: "Work", createdAt: 1 }];
+    libEntries = [{ id: "a", title: "Filed", nodeCount: 1, folderId: "wk" }];
+    render(<AllMaps ctx={mkCtx()} />);
+    await u.type(screen.getByLabelText(/search your maps/i), "filed");
+    expect(screen.getByText("Filed")).toBeTruthy();
+  });
+
   it("shows folder cards + a folder count, and only the unfiled maps at the top level (C2)", () => {
     libFolders = [{ id: "wk", name: "Work", createdAt: 1 }];
     libEntries = [

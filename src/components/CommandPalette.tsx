@@ -162,7 +162,7 @@ export function CommandPalette({
     const named = (c: Command) => (matches(c.label.toLowerCase(), query) ? 0 : 1);
     matched.sort((a, b) => named(a) - named(b));
     const qc = makeQueryCommand?.(q.trim());
-    if (qc) matched.unshift(qc);
+    if (qc) matched.push(qc); // last, so Enter opens what is there rather than making another
     return { items: matched, sections: [] };
   }, [q, commands, makeQueryCommand, recentIds, contextKinds, contextLabel]);
 

@@ -3110,6 +3110,8 @@ function FlowInner({
             // unlabelled. React Flow only knows handles; the drag may end anywhere on a topic.
             nodesConnectable
             connectionMode={ConnectionMode.Loose}
+            // Clicking two grips one after the other is React Flow's own way to connect, not one of ours.
+            connectOnClick={false}
             onConnectEnd={(e, { fromNode, toNode, isValid }) => {
               const { clientX, clientY } = "changedTouches" in e ? e.changedTouches[0] : e;
               const at = screenToFlowPosition({ x: clientX, y: clientY });

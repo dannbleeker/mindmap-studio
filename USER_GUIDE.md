@@ -44,7 +44,8 @@ place and your editor is never touched:
   count and branch preview. Picking one opens it pre-filled.
 - **Layouts** — open a blank map directly in any [layout](#layout) (two-sided, org-chart, radial,
   timeline, fishbone, grid, brace…) or diagram backdrop (onion, funnel, Venn).
-- **Import** — drop in or pick files in any [supported format](#importing).
+- **Import** — drop in or pick files in any [supported format](#importing). Dropping them on any other
+  page of the Start screen works too.
 - **Learn** — a short primer on mind-mapping principles, with a link to the companion book.
 - **About** — what the app is and how your data stays local, plus links to the **book**
   (*Thinking in Maps*, PDF + EPUB), the [user guide](#), the dashboard, and the source.

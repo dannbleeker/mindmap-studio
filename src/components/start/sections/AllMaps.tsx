@@ -37,8 +37,10 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
   const openFolder = folderId ? folders.find((f) => f.id === folderId) : null;
   // A map is "in" the current view if: at the top level, it has no folder (or a since-deleted one);
   // inside a folder, its folderId matches. Keeps orphaned maps reachable at the top.
+  // A search at the top level looks into the folders too.
+  const query = q.trim().toLowerCase();
   const inView = (e: MapEntry) =>
-    folderId ? e.folderId === folderId : !e.folderId || !folderIds.has(e.folderId);
+    folderId ? e.folderId === folderId : !!query || !e.folderId || !folderIds.has(e.folderId);
 
   const sorted = [...entries.filter(inView)].sort((a, b) => {
     if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
@@ -46,11 +48,11 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
     if (sort === "nodes") return b.nodeCount - a.nodeCount;
     return (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
   });
-  const query = q.trim().toLowerCase();
   const shown = query
     ? sorted.filter((e) => (e.title || t("common.untitled")).toLowerCase().includes(query))
     : sorted;
   const countIn = (fid: string) => entries.filter((e) => e.folderId === fid).length;
+  const inFolder = openFolder ? countIn(openFolder.id) : 0;
 
   const submitName = async () => {
     const name = namePrompt?.value ?? "";
@@ -91,7 +93,7 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
           </h2>
           <p className="st-section-sub">
             {openFolder
-              ? `${shown.length} map${shown.length === 1 ? "" : "s"} in this folder.`
+              ? `${inFolder} map${inFolder === 1 ? "" : "s"} in this folder.`
               : `${entries.length} map${entries.length === 1 ? "" : "s"} in your library${folders.length ? ` · ${folders.length} folder${folders.length === 1 ? "" : "s"}` : ""}.`}
           </p>
         </div>

@@ -1308,6 +1308,23 @@ export function App() {
   async function importFromStart(files: File[]) {
     if (await processFiles(files)) setView("editor");
   }
+  // A file dropped where nothing takes it would open in the browser instead. On Start it is an import.
+  const importFromStartRef = useRef(importFromStart);
+  importFromStartRef.current = importFromStart;
+  useEffect(() => {
+    const onDrag = (e: DragEvent) => {
+      if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      if (view !== "start") e.dataTransfer.dropEffect = "none";
+      else if (e.type === "drop") void importFromStartRef.current([...e.dataTransfer.files]);
+    };
+    window.addEventListener("dragover", onDrag);
+    window.addEventListener("drop", onDrag);
+    return () => {
+      window.removeEventListener("dragover", onDrag);
+      window.removeEventListener("drop", onDrag);
+    };
+  }, [view]);
   // Return to the start screen, flushing the current map first so Recent reflects the latest edit.
   async function goHome() {
     if (!(await flushLiveMap())) return;

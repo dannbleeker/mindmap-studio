@@ -577,6 +577,13 @@
   align-items: center;
   gap: 8px;
 }
+/* Tablets, and a zoomed-in desktop. */
+@media (max-width: 900px) {
+  .st-row,
+  .st-toolbar {
+    flex-wrap: wrap;
+  }
+}
 .st-select {
   min-height: 34px;
   padding: 0 10px;
@@ -781,10 +788,6 @@
     border: none;
     background: rgba(0, 0, 0, 0.35);
     cursor: pointer;
-  }
-  .st-row,
-  .st-toolbar {
-    flex-wrap: wrap;
   }
   .st-foot {
     display: none; /* privacy footer is noise on a narrow top bar */

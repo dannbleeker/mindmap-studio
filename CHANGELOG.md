@@ -343,6 +343,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   edited, on the whole map and while showing one branch. What is folded away in one goes along when it is moved.
 - Pasted lines and `.md` lists that begin with a number that doesn't count from 1, such as "24. december", keep it.
 - Comments (`<!-- -->`) in `.md` and Markmap files no longer become topics.
+- In Free layout, a topic added while one branch is shown, or while the filter hides others, no longer lands on top of
+  one that isn't shown. In a folded branch shown alone, moving one topic leaves the others in place.
+- Long names without spaces no longer push buttons off the screen: Undo and the other message bars on a phone, dialog
+  titles, conditional styles, the docked note and tags. The link pickers in Details fit the panel.
+- The picker for a topic in a linked map shows the one that is linked, and can go back to the whole map.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

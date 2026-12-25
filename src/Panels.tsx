@@ -126,6 +126,9 @@ const styleBtn = {
   color: "var(--ed-ink)",
 } as const;
 
+/** No wider than the panel, however long the names in it are. */
+const LINK_PICKER = { width: "auto", maxWidth: "calc(100% - 20px)", margin: "0 10px 4px" } as const;
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // A Start/Due date field that also accepts natural language (A5): type "today", "+7d", "next fri",
@@ -2157,6 +2160,7 @@ export function InfoPanel({
   jumpTargets,
   onJump,
   crossLinkMapId,
+  crossLinkNodeId,
   crossLinkTopics,
   backlinks,
   outgoingLinks,
@@ -2239,6 +2243,7 @@ export function InfoPanel({
   /** When the node's link points at another map, that map's id + its topics — for the cross-map
    *  "…and a topic" refine select (upgrades a whole-map link to `#map=X&node=Y`). */
   crossLinkMapId?: string | null;
+  crossLinkNodeId?: string;
   crossLinkTopics?: { id: string; topic: string; depth: number }[];
   /** Topics that point AT the selected node (incoming #node= links + relationship edges). */
   backlinks: Backlink[];
@@ -2681,6 +2686,8 @@ export function InfoPanel({
                               fontSize: fontSize.sm,
                               padding: "1px 6px",
                               color: "var(--ed-ink)",
+                              maxWidth: "100%",
+                              overflowWrap: "anywhere",
                             }}
                           >
                             {tag} ✕
@@ -2731,6 +2738,8 @@ export function InfoPanel({
                               fontSize: fontSize.sm,
                               padding: "1px 6px",
                               color: "var(--ed-ink)",
+                              maxWidth: "100%",
+                              overflowWrap: "anywhere",
                             }}
                           >
                             {tag} ✕
@@ -2751,6 +2760,8 @@ export function InfoPanel({
                               padding: "1px 6px",
                               color: "var(--ed-muted)",
                               opacity: 0.7,
+                              maxWidth: "100%",
+                              overflowWrap: "anywhere",
                             }}
                           >
                             {tag} +
@@ -2921,7 +2932,7 @@ export function InfoPanel({
                           value=""
                           onChange={(e) => e.target.value && onLinkMap(e.target.value)}
                           aria-label={t("panel.linkToAnother")}
-                          style={{ width: "auto", margin: "0 10px 4px" }}
+                          style={LINK_PICKER}
                         >
                           <option value="">🔗 {t("panel.linkToAMap")}</option>
                           {maps.map((m) => (
@@ -2934,7 +2945,7 @@ export function InfoPanel({
                           value=""
                           onChange={(e) => e.target.value && onJump(e.target.value)}
                           aria-label={t("panel.jumpToAnother")}
-                          style={{ width: "auto", margin: "0 10px 4px" }}
+                          style={LINK_PICKER}
                         >
                           <option value="">↪ {t("panel.jumpToATopic")}</option>
                           {jumpTargets.map((row) => (
@@ -2945,14 +2956,18 @@ export function InfoPanel({
                         </Select>
                         {crossLinkMapId && crossLinkTopics && crossLinkTopics.length > 0 && (
                           <Select
-                            value=""
+                            value={
+                              crossLinkTopics.some((r) => r.id === crossLinkNodeId)
+                                ? crossLinkNodeId
+                                : ""
+                            }
                             onChange={(e) =>
                               onSetHyperlink(
                                 buildMapLink(crossLinkMapId, e.target.value || undefined),
                               )
                             }
                             aria-label={t("panel.focusATopic")}
-                            style={{ width: "auto", margin: "0 10px 4px" }}
+                            style={LINK_PICKER}
                           >
                             <option value="">🗺 {t("panel.andATopicWholeMap")}</option>
                             {crossLinkTopics.map((row) => (
@@ -3487,7 +3502,7 @@ export function NotesPanel({
           color: "var(--ed-muted)",
         }}
       >
-        <span>
+        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
           📝 {selected ? t("panel.noteHeadingNamed", { topic: selected.topic }) : t("app.note")}
         </span>
         {onClose && (
@@ -3555,6 +3570,7 @@ export function NotesPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("mark")}
               title={t("panel.highlightSelection")}
+              aria-label={t("panel.highlightSelection")}
               style={tbBtn}
             >
               <mark>H</mark>

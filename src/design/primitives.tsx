@@ -120,6 +120,8 @@ const CHIP_BASE: CSSProperties = {
   fontSize: fontSize.md,
   lineHeight: 1.4,
   padding: `${space.xxs}px ${space.md + 1}px`,
+  maxWidth: "100%",
+  overflowWrap: "anywhere",
 };
 
 type ChipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "color"> & {

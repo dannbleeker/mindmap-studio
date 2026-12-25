@@ -2273,7 +2273,7 @@ export function App() {
               borderBottom: "1px solid var(--ed-toast-error-border, #f7c1c1)",
             }}
           >
-            <span style={{ flex: 1 }}>{error}</span>
+            <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{error}</span>
             <button
               type="button"
               aria-label={t("app.dismissImportError")}
@@ -2297,7 +2297,7 @@ export function App() {
             }}
           >
             <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-              <span style={{ flex: 1 }}>
+              <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                 {t("app.importedWithNotes", {
                   n: warnings.length,
                   note:
@@ -2351,7 +2351,7 @@ export function App() {
               color: "var(--ed-toast-ink, #26215c)",
             }}
           >
-            <span>
+            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
               ◎{" "}
               {tNodes("app.focusingBranch", {
                 topic: (
@@ -2364,7 +2364,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setFocus(null)}
-              style={{ ...controlStyle, padding: "1px 8px", fontSize: 12 }}
+              style={{ ...controlStyle, padding: "1px 8px", fontSize: 12, flexShrink: 0 }}
             >
               {t("app.showAllEsc")}
             </button>
@@ -2385,7 +2385,7 @@ export function App() {
               color: "var(--ed-toast-ink, #14573a)",
             }}
           >
-            <span>
+            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
               ⤢{" "}
               {tNodes("app.drilledInto", {
                 topic: <strong>{drillTopic || t("common.untitled")}</strong>,
@@ -2394,7 +2394,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setDrillId(null)}
-              style={{ ...controlStyle, padding: "1px 8px", fontSize: 12 }}
+              style={{ ...controlStyle, padding: "1px 8px", fontSize: 12, flexShrink: 0 }}
             >
               {t("app.exitEsc")}
             </button>
@@ -3014,6 +3014,9 @@ export function App() {
                   .map((r) => ({ id: r.id, topic: r.topic, depth: r.depth }))}
                 onJump={(id) => mapRef.current?.setSelectedHyperlink(`${NODE_LINK_PREFIX}${id}`)}
                 crossLinkMapId={crossLinkMapId}
+                crossLinkNodeId={
+                  selectedMapLink?.kind === "map" ? selectedMapLink.nodeId : undefined
+                }
                 crossLinkTopics={crossLinkTopics}
                 backlinks={backlinks}
                 outgoingLinks={outgoingLinks}

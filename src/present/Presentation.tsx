@@ -105,6 +105,7 @@ function PresenterSidebar({
       ref={asideRef}
       aria-label={t("present.presenterView")}
       style={{
+        overflowWrap: "anywhere",
         // On a phone it goes below the slide.
         ...(isMobile
           ? { height: "50%", borderTop: "1px solid #4a4490" }

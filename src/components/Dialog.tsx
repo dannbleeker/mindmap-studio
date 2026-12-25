@@ -108,7 +108,10 @@ export function Dialog({ open, onClose, onOpen, title, ariaLabel, style, childre
             marginBottom: space.xl,
           }}
         >
-          <strong id={titleId} style={{ ...typeScale.title, flex: 1 }}>
+          <strong
+            id={titleId}
+            style={{ ...typeScale.title, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}
+          >
             {title}
           </strong>
           <Button onClick={onClose} aria-label="Close dialog">

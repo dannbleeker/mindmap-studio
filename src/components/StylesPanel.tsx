@@ -236,7 +236,15 @@ export function StylesPanel({
             style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 10px" }}
           >
             <span style={previewSwatch(r.style)} />
-            <span style={{ flex: 1, fontSize: fontSize.sm, color: colors.text }}>
+            <span
+              style={{
+                flex: 1,
+                minWidth: 0,
+                overflowWrap: "anywhere",
+                fontSize: fontSize.sm,
+                color: colors.text,
+              }}
+            >
               {describeRule(r)}
               {describeRuleActions(r)}
             </span>

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MAP_LINK_PREFIX,
   NODE_LINK_PREFIX,
@@ -7,6 +7,17 @@ import {
 } from "../src/mindmap/contract";
 
 describe("classifyLink", () => {
+  it("knows the address of a topic that the app itself gives", () => {
+    vi.stubGlobal("location", { origin: "https://x.org", pathname: "/app/" });
+    expect(classifyLink("https://x.org/app/?map=m%201&node=n")).toEqual({
+      ...{ kind: "map", id: "m 1", nodeId: "n" },
+    });
+    expect(classifyLink("https://x.org/app/?map=m")).toMatchObject({ kind: "map", id: "m" });
+    expect(classifyLink("https://x.org/app/?q=m").kind).toBe("external");
+    expect(classifyLink("https://y.org/app/?map=m").kind).toBe("external");
+    vi.unstubAllGlobals();
+  });
+
   it("recognises an in-map topic jump (#node=)", () => {
     expect(classifyLink(`${NODE_LINK_PREFIX}abc123`)).toEqual({ kind: "node", id: "abc123" });
   });

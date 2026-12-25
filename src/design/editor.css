@@ -6,6 +6,11 @@
  * one product. The canvas itself keeps its own theme system (mindmap/theme.ts) — untouched here.
  */
 
+/* A browser gives form controls a font of its own. */
+:where(button, input, select, textarea) {
+  font-family: inherit;
+}
+
 .mm-editor {
   height: 100%;
   display: flex;

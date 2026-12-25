@@ -6,9 +6,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
-- Text files saved as "ANSI" by older Windows programs keep their letters (æ, ø, å, é) on import.
+- The address from "Copy link to this topic" works as a topic's link: it goes there in the app, not in a new tab.
+- Escape closes the category panel over a topic. Buttons and fields use the app's font everywhere.
+- Files saved as "ANSI" by older Windows programs keep their letters (æ, ø, å, é), on import and with Open.
 - A long word, such as a file name or an address, wraps within the topic while you type it.
 - In Free layout, a topic added to a branch left of the centre goes to its left, beside its siblings.
+  It stays there however long its title gets.
 - Labels of relationships, boundaries, summaries and callouts in Hebrew or Arabic run from right to left.
 - The list of all maps marks pinned maps, as the grid does. Dark high contrast makes accent text clearer.
 - `Ctrl/⌘+Shift+↑/↓` on a row of the Outline moves the topic one place, not two.

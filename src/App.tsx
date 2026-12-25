@@ -2067,6 +2067,11 @@ export function App() {
     setSelectedOverlay(null);
   };
   const sheetDrag = useSheetDrag(dismissSheets);
+  // To a topic picked in a panel, which covers the map on a phone.
+  const showTopic = (id: string) => {
+    if (isMobile) dismissSheets();
+    mapRef.current?.focusNode(id);
+  };
 
   const minimizeInspector = () => {
     if (isMobile) return dismissSheets();
@@ -2400,7 +2405,7 @@ export function App() {
                     <MarkerTagIndex
                       root={liveDoc.root}
                       floatingTopics={liveDoc.floatingTopics}
-                      onPick={(id) => mapRef.current?.focusNode(id)}
+                      onPick={showTopic}
                       onRenameTag={(from, to) => {
                         mapRef.current?.renameTag(from, to);
                         if (!viewOnly && !playback) filter.retag(from, to.trim() || from);
@@ -2432,12 +2437,7 @@ export function App() {
                   key: "relationships",
                   label: PANEL_LABELS.relationships.tab,
                   onClose: () => panels.setRelationshipsOpen(false),
-                  node: (
-                    <RelationshipsPanel
-                      doc={liveDoc}
-                      onPick={(id) => mapRef.current?.focusNode(id)}
-                    />
-                  ),
+                  node: <RelationshipsPanel doc={liveDoc} onPick={showTopic} />,
                 });
               if (panels.statsOpen)
                 entries.push({
@@ -2451,13 +2451,7 @@ export function App() {
                   key: "agenda",
                   label: PANEL_LABELS.agenda.tab,
                   onClose: () => panels.setAgendaOpen(false),
-                  node: (
-                    <AgendaPanel
-                      doc={liveDoc}
-                      today={todayISO()}
-                      onPick={(id) => mapRef.current?.focusNode(id)}
-                    />
-                  ),
+                  node: <AgendaPanel doc={liveDoc} today={todayISO()} onPick={showTopic} />,
                 });
               if (panels.mapsOpen)
                 entries.push({
@@ -2855,7 +2849,8 @@ export function App() {
                 onNoteChange={onNoteChange}
                 onNoteBlur={flushNote}
                 onOpenLink={followInAppLink}
-                onExpandNote={() => panels.setNoteEditorOpen(() => true)}
+                // On a phone the docked editor would open under this sheet.
+                onExpandNote={isMobile ? undefined : () => panels.setNoteEditorOpen(() => true)}
                 markers={MARKER_PALETTE}
                 onToggleMarker={(mk) => {
                   const ok = mapRef.current?.toggleSelectedIcon(mk);

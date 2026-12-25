@@ -1,6 +1,6 @@
-import type { CanvasShape, MindMapDoc } from "../../model/types";
+import type { CanvasShape, MapNode, MindMapDoc } from "../../model/types";
 import { type NodeRectLite, isContainer, nodesInside } from "./canvasShapes";
-import { type OpResult, setNodePositions, setShapePos } from "./ops";
+import { type OpResult, findAnyNode, setNodePositions, setShapePos } from "./ops";
 
 // The smart-container drag transform (Tier 4 item 22), kept OUT of ops.ts so the shape geometry it needs
 // (canvasShapes: nodesInside / isContainer) stays in the lazy canvas chunk rather than being pulled into
@@ -30,5 +30,17 @@ export function moveShapeAndCapture(
   const moves = rects
     .filter((r) => captured.has(r.id))
     .map((r) => ({ id: r.id, x: r.x + dx, y: r.y + dy }));
+  // What is folded away inside goes along too, or it would turn up at its old place.
+  const drawn = new Set(rects.map((r) => r.id));
+  const takeHidden = (nodes: MapNode[]) => {
+    for (const n of nodes) {
+      if (n.pos && !drawn.has(n.id)) moves.push({ id: n.id, x: n.pos.x + dx, y: n.pos.y + dy });
+      takeHidden(n.children);
+    }
+  };
+  for (const id of captured) {
+    const node = findAnyNode(doc, id);
+    if (node?.collapsed) takeHidden(node.children);
+  }
   return setNodePositions(moved, moves);
 }

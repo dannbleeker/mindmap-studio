@@ -103,6 +103,7 @@ import {
   WRAP_MAX,
   WRAP_MIN,
   WRAP_PRESETS,
+  nudgeWrapWidth,
   snapWrapWidth,
   styleToWrapWidth,
   wrapWidthLabel,
@@ -396,6 +397,10 @@ export function StyleBar({
   // it from the selection and re-seed when the selected node changes.
   const [wrapPx, setWrapPx] = useState(() => styleToWrapWidth(wrapWidth));
   useEffect(() => setWrapPx(styleToWrapWidth(wrapWidth)), [wrapWidth]);
+  const setWrap = (px: number) => {
+    setWrapPx(px);
+    onStyle({ maxWidth: wrapWidthToStyle(px) });
+  };
   // Coarse pointers (touch) get larger tap targets than the 18px desktop icons.
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const swSize = coarse ? 26 : 18;
@@ -690,9 +695,14 @@ export function StyleBar({
         aria-label={t("panel.topicWrapWidth")}
         title={t("panel.dragToSet")}
         onChange={(e) => {
-          const px = snapWrapWidth(Number(e.target.value));
-          setWrapPx(px);
-          onStyle({ maxWidth: wrapWidthToStyle(px) });
+          setWrap(snapWrapWidth(Number(e.target.value)));
+        }}
+        // A step of its own is small enough to snap back to the preset it leaves.
+        onKeyDown={(e) => {
+          const px = nudgeWrapWidth(wrapPx, e.key);
+          if (px === null) return;
+          e.preventDefault();
+          setWrap(px);
         }}
         style={{ width: 92, verticalAlign: "middle", cursor: "ew-resize" }}
       />
@@ -2704,7 +2714,7 @@ export function InfoPanel({
                     textColor={node?.style?.color}
                     fillColor={node?.style?.background}
                     branchColor={node?.branchColor}
-                    style={multi ? undefined : node?.style}
+                    style={multi ? undefined : (node?.style ?? {})}
                   />
                   {!multi && (
                     // Markers lead the Details tab in single + bulk; Style keeps the per-item sticker
@@ -2863,6 +2873,7 @@ export function InfoPanel({
                                 {markerImage(m) ? (
                                   <img
                                     src={markerImage(m) as string}
+                                    draggable={false}
                                     alt={m}
                                     width={16}
                                     height={16}
@@ -3895,7 +3906,14 @@ export function StickerBar({ onPick }: { onPick: (sticker: Sticker) => void }) {
         padding: 3,
       }}
     >
-      <img src={stickerDataUrl(s)} alt="" width={22} height={22} style={{ display: "block" }} />
+      <img
+        src={stickerDataUrl(s)}
+        alt=""
+        width={22}
+        height={22}
+        draggable={false}
+        style={{ display: "block" }}
+      />
     </button>
   );
   const grid = (items: Sticker[]) => (
@@ -4020,6 +4038,7 @@ export function MarkerBar({
             {markerImage(marker) ? (
               <img
                 src={markerImage(marker) as string}
+                draggable={false}
                 alt={marker}
                 width={18}
                 height={18}

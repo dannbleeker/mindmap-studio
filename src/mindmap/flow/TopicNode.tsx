@@ -29,6 +29,7 @@ import { isOverdue, taskInfoLine, todayISO } from "../../taskDate";
 import {
   WRAP_MAX,
   WRAP_MIN,
+  nudgeWrapWidth,
   snapWrapWidth,
   styleToWrapWidth,
   wrapWidthLabel,
@@ -512,16 +513,16 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
   };
   // Keyboard parity (the grip is a real button): arrows nudge ±20px, Home = None, End = narrowest.
   const onWrapKeyDown = (e: ReactKeyboardEvent) => {
-    const cur = styleToWrapWidth(ownStyle?.maxWidth);
-    let next: number | null = null;
-    if (e.key === "ArrowRight" || e.key === "ArrowUp") next = cur + 20;
-    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = cur - 20;
-    else if (e.key === "Home") next = WRAP_MAX;
-    else if (e.key === "End") next = WRAP_MIN;
+    const next =
+      e.key === "Home"
+        ? WRAP_MAX
+        : e.key === "End"
+          ? WRAP_MIN
+          : nudgeWrapWidth(styleToWrapWidth(ownStyle?.maxWidth), e.key);
     if (next === null) return;
     e.preventDefault();
     e.stopPropagation();
-    editing?.setWrapWidth(id, wrapWidthToStyle(snapWrapWidth(next)));
+    editing?.setWrapWidth(id, wrapWidthToStyle(next));
   };
   // Hover-peek: show the note's text in a small card when the 📝 indicator is hovered (read it
   // without opening the inspector). Canvas-only.

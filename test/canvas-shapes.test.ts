@@ -219,6 +219,15 @@ describe("smart containers — capture + move (item 22)", () => {
     expect(b?.pos).toEqual({ x: 480, y: 480 }); // outside → untouched
   });
 
+  it("takes along what is folded away inside", () => {
+    const d = docWithNodes();
+    const [a] = d.root.children;
+    a.collapsed = true;
+    a.children = [{ id: "a1", topic: "in", pos: { x: 90, y: 150 }, children: [] }];
+    const { doc } = moveShapeAndCapture(d, "s1", 50, 60, rects);
+    expect(doc.root.children[0].children[0].pos).toEqual({ x: 90 + 50, y: 150 + 60 });
+  });
+
   it("a plain (non-container) shape moves alone, capturing nothing", () => {
     const withRect: MindMapDoc = {
       ...docWithNodes(),

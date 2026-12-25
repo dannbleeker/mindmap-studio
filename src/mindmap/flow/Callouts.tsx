@@ -27,6 +27,7 @@ const BUBBLE_BASE: CSSProperties = {
   lineHeight: 1.3,
   boxShadow: "0 1px 3px rgba(0,0,0,0.15)",
   whiteSpace: "pre-wrap",
+  overflowWrap: "anywhere",
 };
 
 /** A callout resolved to its anchored position in flow space. */

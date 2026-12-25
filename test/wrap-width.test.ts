@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   WRAP_MAX,
   WRAP_MIN,
+  WRAP_PRESETS,
+  nudgeWrapWidth,
   snapWrapWidth,
   styleToWrapWidth,
   wrapWidthLabel,
@@ -66,4 +68,12 @@ describe("wrapWidthLabel", () => {
     expect(wrapWidthLabel(WRAP_MAX)).toBe("None");
     expect(wrapWidthLabel(184)).toBe("184px");
   });
+});
+
+it("moves off a preset with an arrow key", () => {
+  const { px } = WRAP_PRESETS[1];
+  expect(nudgeWrapWidth(px, "ArrowLeft")).toBeLessThan(px);
+  expect(nudgeWrapWidth(px, "ArrowUp")).toBeGreaterThan(px);
+  expect(nudgeWrapWidth(WRAP_MAX, "ArrowLeft")).toBeLessThan(WRAP_MAX);
+  expect(nudgeWrapWidth(px, "a")).toBeNull();
 });

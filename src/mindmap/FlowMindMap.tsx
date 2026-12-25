@@ -49,6 +49,7 @@ import { useIsMobile } from "../useIsMobile";
 import {
   type CanvasSession,
   type DocSnapshot,
+  MARKER_DND_TYPE,
   type MindMapHandle,
   type MindMapProps,
   type SelectedOverlay,
@@ -3154,7 +3155,7 @@ function FlowInner({
           }}
           // Drop a link (or text) from the browser onto the canvas → a new floating topic.
           onDragOver={(e) => {
-            if (movesText(e)) return;
+            if (movesText(e) || e.dataTransfer.types.includes(MARKER_DND_TYPE)) return;
             if (
               e.dataTransfer.types.includes("Files") ||
               e.dataTransfer.types.includes("text/uri-list") ||
@@ -3185,6 +3186,7 @@ function FlowInner({
             const first = raw.split(/\r?\n/).find((l) => l && !l.startsWith("#")) ?? "";
             if (!first) return;
             e.preventDefault();
+            if (/^(data|blob):/i.test(first)) return; // a picture of the app itself, not an address
             let topic = first;
             let link: string | undefined;
             if (/^https?:\/\//i.test(first) && !isDangerousUrl(first)) {

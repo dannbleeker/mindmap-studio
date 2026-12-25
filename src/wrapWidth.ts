@@ -52,3 +52,10 @@ export function wrapWidthLabel(px: number): string {
   const preset = WRAP_PRESETS.find((p) => p.px === px);
   return preset ? preset.label : `${px}px`;
 }
+
+/** The width an arrow key makes of `px`; null for any other key. */
+export function nudgeWrapWidth(px: number, key: string): number | null {
+  if (key === "ArrowRight" || key === "ArrowUp") return snapWrapWidth(px + 20);
+  if (key === "ArrowLeft" || key === "ArrowDown") return snapWrapWidth(px - 20);
+  return null;
+}

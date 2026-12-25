@@ -324,6 +324,19 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- Word, PowerPoint, Excel and MindManager exports work in every time zone. Before, they made no file anywhere
+  west of Greenwich, the Americas included. An export that fails now says so.
+- Import: text files in UTF-16 or with another encoding in their XML declaration keep their letters.
+- Import: line breaks in SimpleMind topics, and Workflowy's formatted text without its HTML tags.
+- PowerPoint export: a topic of two lines is one bullet.
+- Dragging a marker or sticker onto the empty canvas no longer makes a topic of its picture's data.
+- Moving a swimlane or matrix also moves the topics folded away inside it.
+- Callouts: a long word or address wraps inside the bubble.
+- The arrow keys move the wrap slider off its presets.
+- Phones: picking a topic in Agenda, Relationships or Markers & tags closes the panel, so the topic shows. The
+  Notes tab no longer offers a docked editor that would open under it.
+- The Style tab shows no fill, no border and no shadow as chosen for a topic that has no style yet.
+- The topics of the Venn example no longer touch, and the book's PDF keeps the minus and the Cmd sign.
 - Replace all in notes shows in an open note. Before, typing there brought the old text back.
 - Ctrl-dragging a topic onto the selected topic copies it there. Before, the selected topic moved along.
 - Topics: editing one at the right edge moves the map, so the whole format bar can be reached, and the `/`, `[[`

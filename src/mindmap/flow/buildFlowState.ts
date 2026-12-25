@@ -100,7 +100,7 @@ export function buildFlowState(args: BuildFlowStateArgs): {
   const boxById = new Map<string, Box>();
   for (const n of proj.nodes) {
     const p = pos.get(n.id);
-    if (!p) continue;
+    if (!p || (hideUnmatched && litIds && !litIds.has(n.id))) continue; // hidden: nothing to go around
     const z = sizeOf(n.id);
     const at = { cx: p.x + z.width / 2, cy: p.y + z.height / 2, w: z.width, h: z.height };
     boxById.set(n.id, { ...at, outline: outlineOf(n.data) });

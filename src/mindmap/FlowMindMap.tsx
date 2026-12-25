@@ -247,6 +247,8 @@ import { mindManagerTheme } from "./theme";
 const nodeTypes = { topic: TopicNode };
 // Module-level so the mount fit's options object is referentially stable across renders.
 const FIT_VIEW_OPTIONS = { maxZoom: FIT_MAX_ZOOM };
+// Were it a new list on each render, React Flow would listen anew and could miss the key's release.
+const MULTI_SELECT_KEYS = ["Shift", "Meta", "Control"];
 const edgeTypes = { branch: BranchEdge, crosslink: CrosslinkEdge };
 
 /** `target` with what may have changed on the canvas since it was laid out taken from the topic as shown. */
@@ -1349,14 +1351,18 @@ function FlowInner({
   // Drag a node onto another to re-parent it; an invalid/empty drop snaps it back. In free-canvas
   // mode a drag instead persists the node's new (alignment-snapped) position (no re-parenting).
   const pressedSelection = useRef<ReadonlySet<string>>(new Set());
-  // The main branches of a two-sided map that are on the side of `id`: only among those can it be seen to move.
-  const onSideOf = useCallback(
-    (id: string): ((other: string) => boolean) | undefined => {
-      const centre = drillIdRef.current ?? docRef.current.root.id;
-      if (docRef.current.meta?.freeform || directionRef.current !== "side") return undefined;
-      if (findParent(docRef.current, id)?.id !== centre) return undefined;
-      const sides = new Map(getNodes().map((n) => [n.id, (n.data as TopicData).side]));
-      return (other) => sides.get(other) === sides.get(id);
+  // The siblings that `id` can be seen to change places with: not one the filter hides, and for a main branch
+  // of a two-sided map only those on its side.
+  const passable = useCallback(
+    (id: string): ((other: string) => boolean) => {
+      const nodes = new Map(getNodes().map((n) => [n.id, n]));
+      const sideOf = (n?: { data: unknown }) => (n?.data as TopicData | undefined)?.side;
+      const sided =
+        directionRef.current === "side" &&
+        !docRef.current.meta?.freeform &&
+        findParent(docRef.current, id)?.id === (drillIdRef.current ?? docRef.current.root.id);
+      return (other) =>
+        !nodes.get(other)?.hidden && (!sided || sideOf(nodes.get(other)) === sideOf(nodes.get(id)));
     },
     [getNodes],
   );
@@ -2446,10 +2452,10 @@ function FlowInner({
           break;
         }
         case "moveUp":
-          apply(moveSibling(docRef.current, intent.id, "up", onSideOf(intent.id)));
+          apply(moveSibling(docRef.current, intent.id, "up", passable(intent.id)));
           break;
         case "moveDown":
-          apply(moveSibling(docRef.current, intent.id, "down", onSideOf(intent.id)));
+          apply(moveSibling(docRef.current, intent.id, "down", passable(intent.id)));
           break;
         case "delete":
           deleteSelectionWithUndo();
@@ -2526,7 +2532,7 @@ function FlowInner({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [
-    onSideOf,
+    passable,
     applyPlaced,
     applyInView,
     relate,
@@ -3323,7 +3329,7 @@ function FlowInner({
             // to rubber-band a marquee selection; Shift/Ctrl/Cmd-click extends the selection. (#6)
             panOnDrag
             selectionKeyCode="Shift"
-            multiSelectionKeyCode={["Shift", "Meta", "Control"]}
+            multiSelectionKeyCode={MULTI_SELECT_KEYS}
             onSelectionChange={onSelectionChange}
             onNodeClick={(ev, node) => {
               // In "Link to…" mode, the next click on a *different* node completes the relationship —

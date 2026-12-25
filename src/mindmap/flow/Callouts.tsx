@@ -53,6 +53,7 @@ function CalloutEditor({
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     ref.current?.focus();
+    ref.current?.select();
   }, []);
   return (
     <textarea

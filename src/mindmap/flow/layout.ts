@@ -26,7 +26,7 @@ const VROW_GAP = 56; // vertical gap between depth rows (vertical layouts)
 const VCOL_GAP = 26; // horizontal gap between siblings (vertical layouts)
 const GRID_GAP = 90; // gap between grid/matrix cells
 const FLOAT_GAP = 48;
-const DEFAULT_SIZE: LayoutSize = { width: 120, height: 36 };
+export const DEFAULT_SIZE: LayoutSize = { width: 120, height: 36 };
 
 /** Estimate a node's rendered size from its content (used before React Flow measures it). */
 export function estimateSizeOf(nodes: TopicNode[]): SizeOf {
@@ -147,6 +147,7 @@ function computeLayoutComposite(
         data: {
           ...n.data,
           depth: n.data.depth - baseDepth,
+          floating: false, // here it's the root of its own map, not a topic to put below one
           ...(n.id === orNode.id ? { isRoot: true, layout: undefined } : {}),
         },
       }));
@@ -487,13 +488,35 @@ function layoutGrid(ctx: Ctx, opts?: { singleRow?: boolean }): void {
 // --- freeform / whiteboard (each node at its own `pos`; the user owns positions) -------
 // `pos` is top-left (matching React Flow's node.position), so it's stored verbatim — no centre
 // conversion. A node added after entering freeform has no `pos` yet: fall back to an offset beside
-// its parent (siblings stacked down), or a cascade for a parentless (floating) root. Nodes are in
+// its parent (siblings stacked down), or a cascade for a parentless (floating) root, below what is there. Nodes are in
 // tree order (parents before children), so a parent is always positioned before its children.
 function layoutFreeform(ctx: Ctx): void {
   const { nodes, branchChildren, size, positions } = ctx;
   const parentOf = new Map<string, string>();
   for (const [p, kids] of branchChildren) for (const k of kids) parentOf.set(k, p);
-  const placedKids = new Map<string, number>();
+  // Rows taken under each parent. A child takes as many as its own unplaced branch needs.
+  const rowsUsed = new Map<string, number>();
+  const rowsOf = (id: string): number =>
+    Math.max(
+      1,
+      (branchChildren.get(id) ?? [])
+        .filter((k) => !ctx.byId.get(k)?.data.pos)
+        .reduce((sum, k) => sum + rowsOf(k), 0),
+    );
+  const taken: { x: number; y: number; width: number; height: number }[] = [];
+  for (const n of nodes) if (n.data.pos) taken.push({ ...n.data.pos, ...size(n.id) });
+  const placeFree = (id: string, x: number, y: number): void => {
+    const box = { x, y, ...size(id) };
+    const inTheWay = (b: typeof box) =>
+      b.x < box.x + box.width &&
+      b.x + b.width > box.x &&
+      b.y < box.y + box.height + 8 &&
+      b.y + b.height + 8 > box.y;
+    for (let hit = taken.find(inTheWay); hit; hit = taken.find(inTheWay))
+      box.y = hit.y + hit.height + 8;
+    taken.push(box);
+    positions.set(id, { x: box.x, y: box.y });
+  };
   let cascade = 0;
   for (const n of nodes) {
     const p = n.data.pos;
@@ -504,17 +527,18 @@ function layoutFreeform(ctx: Ctx): void {
     const parent = parentOf.get(n.id);
     const pp = parent ? positions.get(parent) : undefined;
     if (parent && pp) {
-      const k = placedKids.get(parent) ?? 0;
-      placedKids.set(parent, k + 1);
-      positions.set(n.id, { x: pp.x + size(parent).width + 48, y: pp.y + k * 56 });
+      const k = rowsUsed.get(parent) ?? 0;
+      rowsUsed.set(parent, k + rowsOf(n.id));
+      placeFree(n.id, pp.x + size(parent).width + 48, pp.y + k * 56);
     } else {
-      positions.set(n.id, { x: cascade * 60, y: cascade * 60 });
+      placeFree(n.id, cascade * 60, cascade * 60);
       cascade += 1;
     }
   }
 }
 
 // --- radial (hub: root centred, descendants on rings by depth) -------------
+const RADIAL_GAP = 10;
 function layoutRadial(ctx: Ctx): void {
   const { root, branchChildren, size } = ctx;
   const kids = root.data.collapsed ? [] : (branchChildren.get(root.id) ?? []);
@@ -529,14 +553,38 @@ function layoutRadial(ctx: Ctx): void {
   const span = Math.max(...xs) - minX || 1;
   let maxNode = DEFAULT_SIZE.width;
   for (const n of ctx.nodes) maxNode = Math.max(maxNode, size(n.id).width, size(n.id).height);
-  const ring = maxNode + 90;
+  // Leave a small angular gap so the first and last branches don't touch.
+  const angleOf = (x: number | undefined) =>
+    (((x ?? 0) - minX) / span) * 2 * Math.PI * 0.92 - Math.PI / 2;
+  // Wide enough that the topics on one ring clear each other, sideways or up and down.
+  let ring = maxNode + 90;
+  const rings = new Map<number, { angle: number; id: string }[]>();
+  for (const d of h.descendants())
+    if (d.depth > 0)
+      rings.set(d.depth, [...(rings.get(d.depth) ?? []), { angle: angleOf(d.x), id: d.data }]);
+  for (const [depth, row] of rings) {
+    for (let i = 0; i < row.length; i++) {
+      // The next few round the ring: further on they are further apart.
+      for (let step = 1; step <= Math.min(6, row.length - 1); step++) {
+        const a = row[i];
+        const b = row[(i + step) % row.length];
+        const across = Math.abs(Math.cos(a.angle) - Math.cos(b.angle)) * depth;
+        const down = Math.abs(Math.sin(a.angle) - Math.sin(b.angle)) * depth;
+        const [sa, sb] = [size(a.id), size(b.id)];
+        const clear = Math.min(
+          ((sa.width + sb.width) / 2 + RADIAL_GAP) / across,
+          ((sa.height + sb.height) / 2 + RADIAL_GAP) / down,
+        );
+        if (Number.isFinite(clear)) ring = Math.max(ring, clear);
+      }
+    }
+  }
   for (const d of h.descendants()) {
     if (d.depth === 0) {
       place(ctx, d.data, 0, 0);
       continue;
     }
-    // Leave a small angular gap so the first and last branches don't touch.
-    const angle = (((d.x ?? 0) - minX) / span) * 2 * Math.PI * 0.92 - Math.PI / 2;
+    const angle = angleOf(d.x);
     const radius = d.depth * ring;
     place(ctx, d.data, radius * Math.cos(angle), radius * Math.sin(angle));
   }
@@ -582,7 +630,7 @@ function layoutFishbone(ctx: Ctx): void {
   // bone (parallel to it), not straight down — the recognisable Ishikawa shape.
   const ux = -Math.cos(Math.PI / 3); // leftward component along the bone
   const uy = Math.sin(Math.PI / 3); // vertical component (× up/down)
-  const step = maxH + 26; // box spacing along the bone
+  const step = maxH / uy + 26; // box spacing along the bone: next to each other it is only `uy` of it
   kids.forEach((kid, i) => {
     const spineX = -((Math.floor(i / 2) + 1) * spineStep);
     const up = i % 2 === 0 ? -1 : 1;
@@ -612,17 +660,20 @@ function placeFloating(ctx: Ctx, edges: FlowEdge[]): void {
   if (floatingRoots.length === 0) return;
   const maxW = Math.max(DEFAULT_SIZE.width, ...nodes.map((n) => size(n.id).width));
   const slot = Math.max(DEFAULT_SIZE.height, ...nodes.map((n) => size(n.id).height)) + ROW_GAP;
-  let bottom = Math.max(0, ...[...positions.values()].map((p) => p.y));
+  let bottom = Math.max(0, ...[...positions].map(([id, p]) => p.y + size(id).height));
   for (const fRoot of floatingRoots) {
     const breadth = tidy(fRoot.id, (id) => branchChildren.get(id) ?? [], slot);
-    let minB = Number.POSITIVE_INFINITY;
-    let maxB = Number.NEGATIVE_INFINITY;
-    for (const b of breadth.values()) {
-      minB = Math.min(minB, b.breadth);
-      maxB = Math.max(maxB, b.breadth);
+    let top = Number.POSITIVE_INFINITY;
+    for (const [id, b] of breadth) {
+      place(ctx, id, b.depth * (maxW + COL_GAP), b.breadth);
+      top = Math.min(top, positions.get(id)?.y ?? top);
     }
-    const offset = bottom + slot + FLOAT_GAP - minB;
-    for (const [id, b] of breadth) place(ctx, id, b.depth * (maxW + COL_GAP), b.breadth + offset);
-    bottom += maxB - minB + slot + FLOAT_GAP;
+    const down = bottom + FLOAT_GAP - top;
+    for (const id of breadth.keys()) {
+      const p = positions.get(id);
+      if (!p) continue;
+      p.y += down;
+      bottom = Math.max(bottom, p.y + size(id).height);
+    }
   }
 }

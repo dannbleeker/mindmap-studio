@@ -313,7 +313,7 @@ export interface FilterCriteria {
   tags: string[];
   /** Due-date constraint (optional, so older saved filters without it still load). */
   due?: DueMode;
-  /** Task-priority constraint: 1=High..3=Low, or 0/undefined for "any". */
+  /** Priority constraint: 1 (highest) .. 9, or 0/undefined for "any". */
   priority?: number;
   /** Completion constraint over the node's rolled-up progress; only task-bearing nodes match.
    *  "" / undefined = any. (Optional, so older saved filters still load.) */
@@ -334,6 +334,8 @@ export interface SavedView {
   drillId: string | null;
   /** The active Power-Filter criteria, or null when no filter was on. */
   criteria: FilterCriteria | null;
+  /** Whether that filter hides the other topics instead of dimming them. */
+  hide?: boolean;
 }
 
 export interface MindMapDoc {

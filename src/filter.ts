@@ -1,3 +1,5 @@
+import { picturesToCaptions } from "./io/noteText";
+import { relinkTopics } from "./model/topicLinks";
 import type { CompletionMode, DueMode, FilterCriteria, MapNode, MindMapDoc } from "./model/types";
 import { nodePriority, priorityLabel } from "./priority";
 import { progressMap } from "./progress";
@@ -101,7 +103,8 @@ function nodeMatches(
 ): boolean {
   // Text matches topic or note, case-insensitive. (The Power Filter has dedicated marker/tag
   // pickers, so its free-text box stays scoped to the prose surfaces.)
-  if (q && !`${n.topic} ${n.note ?? ""}`.toLowerCase().includes(q)) return false;
+  if (q && !`${n.topic} ${picturesToCaptions(n.note ?? "")}`.toLowerCase().includes(q))
+    return false;
   // Marker / tag constraints are AND across categories, OR within one (any selected marker counts).
   if (c.markers.length && !c.markers.some((m) => n.icons?.includes(m))) return false;
   if (c.tags.length && !c.tags.some((t) => n.tags?.includes(t))) return false;
@@ -164,10 +167,12 @@ export function filterToDoc(
   lit: ReadonlySet<string>,
   newId: string,
 ): MindMapDoc | null {
-  if (lit.size === 0 || !lit.has(doc.root.id)) return null;
+  if (lit.size === 0) return null; // (the root is kept even when only floating topics matched)
   const title = `${doc.title} (filtered)`;
+  // What is kept shows: a match may have been in a folded branch.
   const prune = (n: MapNode): MapNode => ({
     ...n,
+    collapsed: undefined,
     children: n.children.filter((c) => lit.has(c.id)).map(prune),
   });
   const both = <T extends { from: string; to: string }>(l: T) => lit.has(l.from) && lit.has(l.to);
@@ -175,7 +180,7 @@ export function filterToDoc(
     ...doc,
     id: newId,
     title,
-    root: { ...prune(doc.root), topic: title },
+    root: { ...prune(doc.root), topic: title, topicRich: undefined },
     links: (doc.links ?? []).filter(both),
     boundaries: (doc.boundaries ?? [])
       .map((b) => ({ ...b, nodeIds: b.nodeIds.filter((id) => lit.has(id)) }))
@@ -183,6 +188,13 @@ export function filterToDoc(
     summaries: (doc.summaries ?? []).filter((s) => s.nodeIds.every((id) => lit.has(id))),
     floatingTopics: (doc.floatingTopics ?? []).filter((f) => lit.has(f.id)).map(prune),
   });
+  if (out.meta) out.meta.pinned = undefined; // the pin is the source map's
+  // A link to a topic left behind opens the map it is in.
+  relinkTopics(
+    [out.root, ...(out.floatingTopics ?? [])],
+    (id) => (id === doc.root.id || lit.has(id) ? id : undefined),
+    (id) => `#map=${doc.id}&node=${id}`,
+  );
   return out;
 }
 

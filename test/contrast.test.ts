@@ -4,7 +4,7 @@
 // or readableTextOn tweak can't silently ship an unreadable pairing. Pure + deterministic (no DOM).
 import { describe, expect, it } from "vitest";
 import { colors } from "../src/design/tokens";
-import { readableTextOn } from "../src/mindmap/flow/style";
+import { fillInk, pageInk, readableTextOn } from "../src/mindmap/flow/style";
 import { canvasThemes } from "../src/mindmap/theme";
 
 // WCAG 2.x relative-luminance contrast ratio between two #rrggbb colours.
@@ -45,10 +45,36 @@ describe("node text contrast (WCAG AA)", () => {
     });
   }
 
+  it("text on the page keeps the theme's ink where it reads, and gets another where it doesn't", () => {
+    for (const { theme } of canvasThemes) {
+      const ink = theme.cssVar["--color"];
+      expect(pageInk(ink, theme.cssVar["--main-bgcolor"])).toBe(ink);
+      for (const page of ["#101828", "#fef9c3", "#777777"])
+        expect(contrastRatio(pageInk(ink, page), page)).toBeGreaterThanOrEqual(AA_LARGE);
+    }
+  });
+
   it("light tint swatches clear AA-body with the default dark topic ink", () => {
     const ink = "#23211c"; // --color / --main-color in the light theme (default topic text)
     for (const tint of colors.fillSwatches) {
       expect(contrastRatio(ink, tint)).toBeGreaterThanOrEqual(AA_BODY);
     }
+  });
+});
+
+describe("fillInk", () => {
+  it("is legible on any fill, and leaves an unknown one to the theme", () => {
+    for (const fill of [
+      "#ffffff",
+      "#e2fbe8",
+      "#fde2e2",
+      "#1f2937",
+      "#3b8bd4",
+      "#808080",
+      "#000000",
+    ])
+      expect(contrastRatio(fillInk(fill) as string, fill)).toBeGreaterThanOrEqual(4);
+    expect(fillInk("rgba(0,0,0,0.5)")).toBeUndefined();
+    expect(fillInk(undefined)).toBeUndefined();
   });
 });

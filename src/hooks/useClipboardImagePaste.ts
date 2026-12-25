@@ -1,8 +1,8 @@
 import { type RefObject, useEffect } from "react";
 import { t } from "../i18n";
 import { fileToMapImage } from "../io/image";
-import { parsePaste } from "../io/pasteTable";
 import type { MindMapHandle } from "../mindmap";
+import { mapCovered } from "../modal";
 
 // Smart Ctrl/⌘+V on the canvas (not while focused in a text field / note editor, where ordinary paste
 // wins). Routes by what's on the clipboard:
@@ -22,6 +22,7 @@ export function useClipboardImagePaste(
   useEffect(() => {
     if (!enabled) return;
     const onPaste = (e: ClipboardEvent) => {
+      if (mapCovered()) return; // the map is behind it
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
         return;
@@ -46,16 +47,18 @@ export function useClipboardImagePaste(
       // Otherwise, plain text → topics under the selection (URL → linked topic; outline → subtree).
       const text = data.getData("text/plain");
       if (!text.trim()) return;
-      const forest = parsePaste(text);
-      if (forest.length === 0) return;
       e.preventDefault();
-      const ok = mapRef.current?.addSubtreeToSelected(forest);
-      if (!ok) {
-        showHint(t("app.selectATopicFirstTo"));
-        return;
-      }
-      const n = forest.reduce((s, node) => s + 1 + countKids(node.children), 0);
-      showHint(t("hint.pastedTopics", { n }));
+      void import("../io/pasteTable").then(({ parsePaste }) => {
+        const forest = parsePaste(text);
+        if (forest.length === 0) return;
+        const ok = mapRef.current?.addSubtreeToSelected(forest);
+        if (!ok) {
+          showHint(t("app.selectATopicFirstTo"));
+          return;
+        }
+        const n = forest.reduce((s, node) => s + 1 + countKids(node.children), 0);
+        showHint(t("hint.pastedTopics", { n }));
+      });
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);

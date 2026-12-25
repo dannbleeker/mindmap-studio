@@ -1,8 +1,9 @@
 import { t } from "../i18n/registry";
 import "./messages";
-import { XMLParser } from "fast-xml-parser";
 import { strFromU8, strToU8, zipSync } from "fflate";
+import { relinkTopics } from "../model/topicLinks";
 import type { CrossLink, MapNode, MindMapDoc } from "../model/types";
+import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { escapeXmlAttr as escapeXml } from "./xml";
 import { unzipOrThrow } from "./zip";
@@ -40,7 +41,7 @@ function guid(): string {
 
 function noteOf(t: Xml): string {
   const n = asList(t?.note)[0];
-  if (typeof n === "string" || typeof n === "number") return String(n).trim();
+  if (typeof n === "string") return n.trim();
   if (n && typeof n === "object") return String(n["#text"] ?? n["@_text"] ?? "").trim();
   return "";
 }
@@ -57,8 +58,7 @@ export function fromSmmx(bytes: Uint8Array): MindMapDoc {
   const files = unzipOrThrow(bytes, ".smmx");
   const xml = files[MINDMAP_PATH];
   if (!xml) throw new Error(`Unsupported .smmx: no ${MINDMAP_PATH}`);
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
-  const tree = parser.parse(strFromU8(xml));
+  const tree = parseXml(strFromU8(xml));
   const mindmap = asList(tree?.["simplemind-mindmaps"]?.mindmap ?? tree?.mindmap)[0];
   const topics = asList(mindmap?.topics?.topic);
   if (topics.length === 0) throw new Error(t("io.err.smmxNoTopics"));
@@ -85,6 +85,11 @@ export function fromSmmx(bytes: Uint8Array): MindMapDoc {
   }
   const root = roots[0] ?? { id: "sm-root", topic: t("io.title.importedSimpleMind"), children: [] };
   const floatingTopics = roots.slice(1);
+  relinkTopics(
+    roots,
+    (id) => byId.get(id)?.node.id,
+    () => undefined,
+  );
 
   // Relations -> cross-links (only those whose endpoints both exist).
   const links: CrossLink[] = [];
@@ -128,16 +133,24 @@ interface Row {
 }
 
 /** Canonical model -> a `.smmx` ZIP (document/mindmap.xml), flat topics + a simple tidy layout. */
-export function toSmmx(doc: MindMapDoc): Uint8Array {
+export function toSmmx(source: MindMapDoc): Uint8Array {
+  const doc = structuredClone(source); // its links are about to change
   const rows: Row[] = [];
   const idMap = new Map<string, number>();
   let nextId = 0;
   let leaf = 0;
+  // Every topic gets a number for an id, in the order they are placed in. Links follow.
+  const trees = [doc.root, ...(doc.floatingTopics ?? [])];
+  const number = (n: MapNode): void => {
+    idMap.set(n.id, nextId++);
+    n.children.forEach(number);
+  };
+  trees.forEach(number);
+  relinkTopics(trees, (id) => idMap.get(id)?.toString());
 
   // Place a subtree, returning its vertical centre; x by depth, y by leaf order (a tidy tree).
   const place = (node: MapNode, parent: number, depth: number): number => {
-    const id = nextId++;
-    idMap.set(node.id, id);
+    const id = idMap.get(node.id) ?? 0;
     const childYs = node.children.map((c) => place(c, id, depth + 1));
     const y = childYs.length > 0 ? (Math.min(...childYs) + Math.max(...childYs)) / 2 : leaf++ * 56;
     const row: Row = { id, parent, text: node.topic, x: depth * 240, y };

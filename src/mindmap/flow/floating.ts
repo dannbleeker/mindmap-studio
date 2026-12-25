@@ -1,6 +1,8 @@
 import type { InternalNode } from "@xyflow/react";
-import type { BranchGrowth } from "../../model/types";
+import type { BranchGrowth, NodeShape } from "../../model/types";
 import type { LayoutKind } from "../contract";
+import { isGeometric, shapePath } from "./shapes";
+import type { TopicData } from "./types";
 
 // Floating-edge geometry: connect a node's border to another's, on the ray between their
 // centres — so edges route correctly in ANY layout (side, org-chart, radial, fishbone, …)
@@ -12,6 +14,16 @@ export interface Box {
   cy: number;
   w: number;
   h: number;
+  /** Drawn as an outline (diamond, ellipse…) that fills its box only at the middle of each side. */
+  outline?: NodeShape;
+}
+
+/** The outline a topic is drawn as, if any: a branch has to enter it at the middle of a side. */
+export function outlineOf(
+  d: Pick<TopicData, "isRoot" | "style" | "condStyle">,
+): NodeShape | undefined {
+  const shape = d.style?.shape ?? d.condStyle?.shape;
+  return !d.isRoot && isGeometric(shape) ? shape : undefined;
 }
 
 export interface FloatingPoints {
@@ -21,14 +33,36 @@ export interface FloatingPoints {
   ty: number;
 }
 
-/** The point on box `a`'s border along the ray toward box `b`'s centre. */
+/** How far along (dx, dy) from its centre a box's own outline lies. Undefined for one without, or whose
+ *  outline (nearly) fills the box. */
+function outlineReach(box: Box, dx: number, dy: number): number | undefined {
+  const { outline, w, h } = box;
+  if (!outline || !w || !h) return undefined;
+  if (outline === "ellipse") return 1 / Math.hypot(dx / (w / 2), dy / (h / 2));
+  const path = shapePath(outline, -w / 2, -h / 2, w, h);
+  if (/[^MLZ\d\s.-]/.test(path)) return undefined; // it has curves
+  const n = (path.match(/-?[\d.]+/g) ?? []).map(Number);
+  for (let i = 0; i < n.length; i += 2) {
+    const [x1, y1, x2, y2] = [n[i], n[i + 1], n[(i + 2) % n.length], n[(i + 3) % n.length]];
+    const [ex, ey] = [x2 - x1, y2 - y1];
+    const cross = dx * ey - dy * ex;
+    if (Math.abs(cross) < 1e-9) continue;
+    const reach = (x1 * ey - y1 * ex) / cross;
+    const along = (x1 * dy - y1 * dx) / cross;
+    if (reach > 0 && along >= -1e-6 && along <= 1 + 1e-6) return reach;
+  }
+  return undefined;
+}
+
+/** The point on the border of `a` along the ray toward box `b`'s centre. */
 function borderPoint(a: Box, b: Box): { x: number; y: number } {
   const dx = b.cx - a.cx;
   const dy = b.cy - a.cy;
   if (dx === 0 && dy === 0) return { x: a.cx, y: a.cy };
   const w2 = a.w / 2 || 1;
   const h2 = a.h / 2 || 1;
-  const scale = Math.min(w2 / (Math.abs(dx) || 1e-6), h2 / (Math.abs(dy) || 1e-6));
+  const scale =
+    outlineReach(a, dx, dy) ?? Math.min(w2 / (Math.abs(dx) || 1e-6), h2 / (Math.abs(dy) || 1e-6));
   return { x: a.cx + dx * scale, y: a.cy + dy * scale };
 }
 
@@ -44,7 +78,7 @@ export function nodeBox(node: InternalNode): Box {
   const h = node.measured?.height ?? 0;
   const x = node.internals.positionAbsolute.x;
   const y = node.internals.positionAbsolute.y;
-  return { cx: x + w / 2, cy: y + h / 2, w, h };
+  return { cx: x + w / 2, cy: y + h / 2, w, h, outline: outlineOf(node.data as TopicData) };
 }
 
 export function getFloatingPoints(source: InternalNode, target: InternalNode): FloatingPoints {
@@ -152,7 +186,8 @@ export function branchWidths(
 /** The single origin on the parent's `side` + the child's near-end entry, both tucked INTO the boxes
  *  (by `overlap`) so the branch always touches and the chunky bases merge into one trunk. The child
  *  entry slides toward the origin's level ("enter from the near end"): the top child connects at its
- *  lower end, the bottom child at its upper end, a level child at its mid. */
+ *  lower end, the bottom child at its upper end, a level child at its mid. An outlined child has nothing
+ *  drawn at its ends: always at its mid. */
 export function branchEndpoints(
   parent: Box,
   child: Box,
@@ -171,6 +206,7 @@ export function branchEndpoints(
   const cb = child.cy + child.h / 2;
   // Clamp the entry to the child's near edge, leaving a small inset so it lands on the rounded end.
   const slide = (lo: number, hi: number, v: number): number => {
+    if (child.outline) return (lo + hi) / 2;
     const pad = Math.min(endInset, (hi - lo) / 2);
     return Math.max(lo + pad, Math.min(hi - pad, v));
   };
@@ -415,6 +451,28 @@ export interface BranchRender {
   dash: string;
 }
 
+/** The box around the centre line of a branch that `bow` arcs aside (taperedRibbonPath's own curve). */
+export function bowedBranchBox(parent: Box, child: Box, side: AttachSide, bow: number) {
+  const { sx, sy, tx, ty } = branchEndpoints(parent, child, side);
+  const horizontal = side === "left" || side === "right";
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const len = Math.hypot(dx, dy) || 1;
+  const c1x = (horizontal ? sx + dx / 2 : sx) - (dy / len) * bow;
+  const c1y = (horizontal ? sy : sy + dy / 2) + (dx / len) * bow;
+  const c2x = (horizontal ? tx - dx / 2 : tx) - (dy / len) * bow;
+  const c2y = (horizontal ? ty : ty - dy / 2) + (dx / len) * bow;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const u = 1 - t;
+    xs.push(u * u * u * sx + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * tx);
+    ys.push(u * u * u * sy + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * ty);
+  }
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
 /** The perpendicular `bow` (signed offset of the tapered ribbon's control points) that routes a branch
  *  AROUND any node box (`others`, minus the two endpoint nodes `srcId`/`tgtId`) its straight path would
  *  otherwise pass behind. Returns 0 when the path is already clear (so a clear branch is byte-identical
@@ -473,35 +531,39 @@ export function bowToClear(
     }
     return out;
   };
-  // Deepest penetration of the bowed centerline into ANY box in `boxes` (>0 = inside box+margin).
-  const deepest = (bow: number, boxes: readonly Box[]): number => {
+  // Whether the bowed centerline runs through ANY box in `boxes` (inside box+margin).
+  const hits = (bow: number, boxes: readonly Box[]): boolean => {
     const c1x = b1x + cnx * bow;
     const c1y = b1y + cny * bow;
     const c2x = b2x + cnx * bow;
     const c2y = b2y + cny * bow;
-    let pen = Number.NEGATIVE_INFINITY;
-    for (const b of boxes) {
-      // Sample t ∈ [0, 1] INCLUSIVE — the endpoints (t=0/1) matter: a box sitting on a fixed branch
-      // endpoint can't be cleared by any bow (the cubic always passes through it), so it must be seen
-      // and the branch left straight rather than displaced with the endpoint still inside the box.
-      for (let i = 0; i <= samples; i++) {
-        const t = i / samples;
-        const u = 1 - t;
-        const px = u * u * u * sx + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * tx;
-        const py = u * u * u * sy + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * ty;
-        const p = Math.min(
-          b.w / 2 + margin - Math.abs(px - b.cx),
-          b.h / 2 + margin - Math.abs(py - b.cy),
-        );
-        if (p > pen) pen = p;
-      }
+    // Sample t ∈ [0, 1] INCLUSIVE — the endpoints (t=0/1) matter: a box sitting on a fixed branch
+    // endpoint can't be cleared by any bow (the cubic always passes through it), so it must be seen
+    // and the branch left straight rather than displaced with the endpoint still inside the box.
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      const u = 1 - t;
+      xs.push(u * u * u * sx + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * tx);
+      ys.push(u * u * u * sy + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * ty);
     }
-    return pen;
+    // The curve stays inside its control points' bounds: most boxes of a wide fan are ruled out here.
+    const loX = Math.min(sx, tx, c1x, c2x);
+    const hiX = Math.max(sx, tx, c1x, c2x);
+    const loY = Math.min(sy, ty, c1y, c2y);
+    const hiY = Math.max(sy, ty, c1y, c2y);
+    return boxes.some((b) => {
+      const w = b.w / 2 + margin;
+      const h = b.h / 2 + margin;
+      if (b.cx + w <= loX || b.cx - w >= hiX || b.cy + h <= loY || b.cy - h >= hiY) return false;
+      return xs.some((x, i) => Math.abs(x - b.cx) < w && Math.abs(ys[i] - b.cy) < h);
+    });
   };
   // Fast path (the common case — a clear branch): only the tight band can block the straight cubic, and
   // if nothing there is penetrated the branch is already clear, so skip the wider scan entirely.
   const tight = band(margin);
-  if (tight.length === 0 || deepest(0, tight) <= 0) return 0;
+  if (tight.length === 0 || !hits(0, tight)) return 0;
   // It grazes → search BOTH perpendicular directions over the full swept region for the smallest |bow|
   // that clears every box; keep the smaller. If neither direction clears within maxBow (boxes straddling
   // the chord, or a box over an endpoint), return 0 — leave the branch straight rather than displace it
@@ -512,7 +574,7 @@ export function bowToClear(
   let bestAbs = Number.POSITIVE_INFINITY;
   for (const dir of [-1, 1] as const) {
     for (let bow = dir * step; Math.abs(bow) <= maxBow; bow += dir * step) {
-      if (deepest(bow, wide) <= 0) {
+      if (!hits(bow, wide)) {
         if (Math.abs(bow) < bestAbs) {
           bestAbs = Math.abs(bow);
           best = bow;

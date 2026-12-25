@@ -3,6 +3,7 @@ import {
   FIT_MAX_ZOOM,
   affordanceScale,
   popoverAlign,
+  popoverShift,
   showNodeAffordances,
 } from "../src/mindmap/flow/nodeChrome";
 
@@ -31,6 +32,25 @@ describe("popoverAlign", () => {
 
   it("anchors to the node's left edge near the pane's left edge", () => {
     expect(popoverAlign(10, 70, 412, 300)).toBe("start");
+  });
+});
+
+describe("popoverShift", () => {
+  it("brings the bar into a phone's pane from a node with too little room on either side", () => {
+    expect(popoverAlign(241, 295, 390, 340)).toBe("end");
+    expect(popoverShift(241, 295, 390, 340)).toBe(49); // from -45 to 4
+    expect(popoverShift(113, 192, 390, 340)).toBe(-67); // from 113 to 46, ending 4 from the edge
+  });
+
+  it("doesn't push a bar shorter than the most it can be past the other edge", () => {
+    const right = 235;
+    expect(right + popoverShift(140, right, 320, 340)).toBeLessThanOrEqual(316);
+  });
+
+  it("leaves a bar that fits, and one whose node is out of view", () => {
+    expect(popoverShift(480, 520, 1000, 300)).toBe(0);
+    expect(popoverShift(900, 960, 1000, 300)).toBe(0);
+    expect(popoverShift(-300, -200, 390, 340)).toBe(0);
   });
 });
 

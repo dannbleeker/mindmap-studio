@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { buildDocx, fromDocx } from "../src/io/docx";
-import type { MindMapDoc } from "../src/model/types";
+import type { MapNode, MindMapDoc } from "../src/model/types";
 
 // ---------------------------------------------------------------------------
 // Helper: make a minimal .docx ZIP from a hand-authored word/document.xml.
@@ -179,5 +179,151 @@ describe("fromDocx – error cases", () => {
 
   it("throws when the bytes are not a valid ZIP", () => {
     expect(() => fromDocx(new Uint8Array([1, 2, 3, 4]))).toThrow();
+  });
+});
+
+describe("fromDocx run text", () => {
+  const docx = (body: string) =>
+    zipSync({
+      "word/document.xml": strToU8(`<w:document><w:body>${body}</w:body></w:document>`),
+    });
+
+  it("keeps the spaces between runs and the text inside links and insertions", () => {
+    const doc = fromDocx(
+      docx(
+        '<w:p><w:r><w:t xml:space="preserve">See </w:t></w:r><w:hyperlink r:id="r1"><w:r><w:t>the plan</w:t></w:r></w:hyperlink><w:ins><w:r><w:t xml:space="preserve"> now</w:t></w:r></w:ins><w:r><w:br/><w:t>please</w:t></w:r></w:p>',
+      ),
+    );
+    expect(doc.root.topic).toBe("See the plan now please");
+  });
+
+  it("keeps numeric-looking text as typed", () => {
+    const doc = fromDocx(
+      docx("<w:p><w:r><w:t>007</w:t></w:r></w:p><w:p><w:r><w:t>1.50</w:t></w:r></w:p>"),
+    );
+    expect(doc.root.topic).toBe("007");
+    expect(doc.root.children[0].topic).toBe("1.50");
+  });
+
+  it("does not splice an anchored text box into the paragraph", () => {
+    const doc = fromDocx(
+      docx(
+        "<w:p><w:r><w:t>Main</w:t></w:r><w:r><w:pict><w:txbxContent><w:p><w:r><w:t>boxed</w:t></w:r></w:p></w:txbxContent></w:pict></w:r></w:p>",
+      ),
+    );
+    expect(doc.root.topic).toBe("Main");
+  });
+
+  it("reads moved text once, at its new place", () => {
+    const doc = fromDocx(
+      docx(
+        "<w:p><w:r><w:t>Stays</w:t></w:r><w:moveFrom><w:r><w:t> moved</w:t></w:r></w:moveFrom></w:p><w:p><w:moveTo><w:r><w:t>moved</w:t></w:r></w:moveTo></w:p>",
+      ),
+    );
+    expect(doc.root.topic).toBe("Stays");
+    expect(doc.root.children[0].topic).toBe("moved");
+  });
+});
+
+describe("fromDocx run details", () => {
+  it("keeps a non-breaking hyphen", () => {
+    const p = "<w:p><w:r><w:t>co</w:t><w:noBreakHyphen/><w:t>op</w:t></w:r></w:p>";
+    expect(fromDocx(makeDocx(wrapDoc(p))).root.topic).toBe("co-op");
+  });
+
+  it("doesn't take text with italics switched off for a note", () => {
+    const off = indentPara(360, "Child").replace("<w:r>", '<w:r><w:rPr><w:i w:val="0"/></w:rPr>');
+    const { root } = fromDocx(makeDocx(wrapDoc(indentPara(0, "Root") + off)));
+    expect(root.note).toBeUndefined();
+    expect(root.children.map((c) => c.topic)).toEqual(["Child"]);
+  });
+});
+
+describe("fromDocx structure of ordinary Word files", () => {
+  const tree = (n: MapNode): string =>
+    n.topic + (n.children.length ? `[${n.children.map(tree).join(",")}]` : "");
+  const plain = (text: string, pPr = "") => `<w:p>${pPr}<w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const item = (level: number, text: string) =>
+    plain(text, `<w:pPr><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr></w:pPr>`);
+  const read = (body: string) => tree(fromDocx(makeDocx(wrapDoc(body))).root);
+
+  it("puts text and lists under the heading they follow", () => {
+    const body =
+      styledPara("Title", "Doc") +
+      styledPara("Heading1", "A") +
+      item(0, "a1") +
+      item(1, "a1x") +
+      styledPara("Heading1", "B") +
+      plain("b1");
+    expect(read(body)).toBe("Doc[A[a1[a1x]],B[b1]]");
+  });
+
+  it("nests a list by its levels in a file without headings", () => {
+    expect(read(plain("Trip") + item(0, "Pack") + item(1, "Socks") + item(0, "Go"))).toBe(
+      "Trip[Pack[Socks],Go]",
+    );
+  });
+
+  it("keeps the text of tables and content controls, in place", () => {
+    const table = `<w:tbl><w:tr><w:tc>${plain("cell")}</w:tc></w:tr></w:tbl>`;
+    const control = `<w:sdt><w:sdtContent>${plain("control")}</w:sdtContent></w:sdt>`;
+    expect(read(plain("R") + table + plain("middle") + control + plain("end"))).toBe(
+      "R[cell,middle,control,end]",
+    );
+  });
+
+  it("knows a heading by its style's name when the id is in another language", () => {
+    const styles = `<w:styles ${XMLNS}><w:style w:styleId="Overskrift1"><w:name w:val="heading 1"/></w:style></w:styles>`;
+    const bytes = zipSync({
+      "word/document.xml": strToU8(
+        wrapDoc(plain("Rod") + styledPara("Overskrift1", "A") + plain("a1")),
+      ),
+      "word/styles.xml": strToU8(styles),
+    });
+    expect(tree(fromDocx(bytes).root)).toBe("Rod[A[a1]]");
+  });
+
+  it("leaves out the table of contents, which repeats the headings", () => {
+    const toc = `<w:sdt><w:sdtContent>${styledPara("TOCHeading", "Contents")}${styledPara("TOC1", "Intro 3")}</w:sdtContent></w:sdt>`;
+    expect(read(styledPara("Title", "R") + toc + styledPara("Heading1", "Intro"))).toBe("R[Intro]");
+  });
+});
+
+describe("fromDocx – chapters without a title", () => {
+  const outline = (...rows: [string, string][]) =>
+    fromDocx(makeDocx(wrapDoc(rows.map(([style, text]) => styledPara(style, text)).join("")))).root;
+
+  it("keeps them side by side", () => {
+    const root = outline(["Heading1", "Ch 1"], ["Heading2", "1.1"], ["Heading1", "Ch 2"]);
+    expect(root.topic).toBe("Imported outline");
+    expect(root.children.map((c) => c.topic)).toEqual(["Ch 1", "Ch 2"]);
+    expect(root.children[0].children.map((c) => c.topic)).toEqual(["1.1"]);
+  });
+
+  it("takes a single one as the centre", () => {
+    expect(outline(["Heading1", "Plan"], ["Heading2", "1"], ["Heading2", "2"]).topic).toBe("Plan");
+  });
+
+  it("keeps plain lines before the first one beside them", () => {
+    const root = outline(["", "Report"], ["", "By Ann"], ["Heading1", "Intro"], ["", "text"]);
+    expect(root.children.map((c) => c.topic)).toEqual(["By Ann", "Intro"]);
+    expect(root.children[1].children.map((c) => c.topic)).toEqual(["text"]);
+  });
+
+  it("puts a heading that skips a level under a heading, not under text", () => {
+    const root = outline(
+      ["Title", "Report"],
+      ["", "By Jane"],
+      ["Heading2", "Background"],
+      ["", "why"],
+      ["Heading4", "Detail"],
+    );
+    expect(root.children.map((c) => c.topic)).toEqual(["By Jane", "Background"]);
+    expect(root.children[1].children.map((c) => c.topic)).toEqual(["why", "Detail"]);
+  });
+
+  it("nests Word's numbered list styles", () => {
+    const root = outline(["Title", "T"], ["List Bullet", "one"], ["List Bullet 2", "one a"]);
+    expect(root.children[0].children.map((c) => c.topic)).toEqual(["one a"]);
   });
 });

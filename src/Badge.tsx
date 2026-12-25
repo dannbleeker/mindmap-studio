@@ -51,7 +51,10 @@ export function DateChip({
   if (variant === "text") {
     return (
       <span
-        style={{ color: overdue ? "#b42318" : "#8a8780", fontWeight: overdue ? 600 : 400 }}
+        style={{
+          color: overdue ? "var(--ed-danger, #b42318)" : "var(--ed-muted, #706a5f)",
+          fontWeight: overdue ? 600 : 400,
+        }}
         title={title}
       >
         {label}

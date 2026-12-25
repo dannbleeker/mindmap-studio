@@ -36,6 +36,8 @@ export interface StartContext {
   requestRename?: (id: string, title: string) => void;
   /** Open the themed delete-confirm dialog for a map (instead of a native window.confirm). */
   requestDelete?: (id: string, title: string) => void;
+  /** Open the "Move to folder" dialog for a map. */
+  requestMove?: (id: string, title: string) => void;
   /** Trigger a manual PWA update check (About → "Check for updates"). App maps the result to a
    *  toast; the Start screen now renders that toast surface, so the result is visible here. */
   onCheckForUpdates?: () => void;

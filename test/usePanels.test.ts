@@ -11,6 +11,20 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe("usePanels — a filter on a tag", () => {
+  it("follows the tag when it is renamed, and lets go when it is deleted", () => {
+    const { result } = renderHook(() => usePanels());
+    act(() => result.current.filter.toggleTag("red"));
+    act(() => result.current.filter.toggleTag("blue"));
+    act(() => result.current.filter.retag("red", "crimson"));
+    expect(result.current.filter.criteria.tags).toEqual(["crimson", "blue"]);
+    act(() => result.current.filter.retag("crimson", "blue"));
+    expect(result.current.filter.criteria.tags).toEqual(["blue"]);
+    act(() => result.current.filter.retag("blue"));
+    expect(result.current.filter.criteria.tags).toEqual([]);
+  });
+});
+
 describe("usePanels — panel toggles + persistence", () => {
   it("defaults every panel closed (and numbering off) from an empty localStorage", () => {
     const { result } = renderHook(() => usePanels());
@@ -283,5 +297,18 @@ describe("usePanels — saved-filter presets", () => {
     const { result } = renderHook(() => usePanels());
     expect(result.current.savedFilters.list).toHaveLength(1);
     expect(result.current.savedFilters.list[0].name).toBe("Seeded");
+  });
+});
+
+it("fills in what a hand-edited saved filter leaves out", () => {
+  localStorage.setItem(
+    "mindmap-saved-filters",
+    JSON.stringify([{ id: "x", name: "Urgent", criteria: { text: 3, tags: ["a", 1] } }]),
+  );
+  const { result } = renderHook(() => usePanels());
+  expect(result.current.savedFilters.list[0].criteria).toEqual({
+    text: "",
+    markers: [],
+    tags: ["a"],
   });
 });

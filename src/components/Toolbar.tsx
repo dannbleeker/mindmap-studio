@@ -1,5 +1,12 @@
-import { type ChangeEvent, type FormEvent, type ReactNode, type RefObject, useRef } from "react";
-import { BrainstormTimer } from "../BrainstormTimer";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  lazy,
+  useRef,
+} from "react";
 import {
   Menu,
   MenuCheckboxItem,
@@ -11,6 +18,7 @@ import {
 import { examples } from "../examples";
 import type { SaveState } from "../hooks/useIdbAutosave";
 import { t } from "../i18n";
+import { IMPORT_ACCEPT } from "../io/importAccept";
 import { MAP_PARTS, buildMapPart } from "../mapParts";
 import type { LayoutKind, MindMapHandle, SelectedNode } from "../mindmap";
 import { STICKY_NOTE_COLORS, type StickyNoteColor } from "../mindmap/flow/ops";
@@ -22,6 +30,11 @@ import { SHORTCUT_BINDINGS } from "../shortcuts";
 import type { MapSummary } from "../store/mapStore";
 import { buildTemplate, insertableTemplates, templateSubtree, templates } from "../templates";
 import { EditorIcon, type EditorIconName } from "./EditorIcons";
+
+// Not needed to draw the first screen, and every visit downloads what is.
+const BrainstormTimer = lazy(() =>
+  import("../BrainstormTimer").then((m) => ({ default: m.BrainstormTimer })),
+);
 
 // Remember the last-chosen export format, BY ITS STABLE ID, so the Export menu can pin a one-click
 // "Last used" row at the top — the common case is re-exporting the same format. Best-effort
@@ -233,7 +246,6 @@ export interface ToolbarFind {
   goTo: (id: string) => void;
   runSearch: (event: FormEvent) => void;
   /** Advance to the next / previous match (the overlay's ▾ ▴ buttons; Enter / Shift+Enter). */
-  findNext: () => void;
   findPrev: () => void;
   runReplace: () => void;
 }
@@ -356,6 +368,7 @@ function TBtn({
   ghost,
   primary,
   disabled,
+  keepFocus,
   onClick,
 }: {
   icon?: EditorIconName;
@@ -366,6 +379,8 @@ function TBtn({
   ghost?: boolean;
   primary?: boolean;
   disabled?: boolean;
+  /** Leave the focus in the editor that has it, for the action to deal with. */
+  keepFocus?: boolean;
   onClick?: () => void;
 }) {
   const cls = [
@@ -385,6 +400,7 @@ function TBtn({
       aria-label={text ? undefined : label}
       aria-pressed={active}
       disabled={disabled}
+      onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
       onClick={onClick}
     >
       {icon && <EditorIcon name={icon} size={17} />}
@@ -511,6 +527,7 @@ export function Toolbar({
           icon="undo"
           label={t("toolbar.undo")}
           disabled={!history.canUndo || modes.viewOnly}
+          keepFocus
           onClick={history.undo}
         />
         <TBtn
@@ -764,7 +781,7 @@ export function Toolbar({
                   ref={importInputRef}
                   id="mmap-input"
                   type="file"
-                  accept=".mmst,.mmap,.mmp,.md,.markdown,.json,.opml,.mm,.mmd,.mermaid,.xmind,.smmx,.docx,.xlsx,.itmz,.mind,.mup,.textpack,.textbundle"
+                  accept={IMPORT_ACCEPT}
                   multiple
                   onChange={(e) => {
                     io.handleFile(e);
@@ -830,8 +847,10 @@ export function Toolbar({
           {/* Grouped into Structure / Analysis / Workflow so 12 flat toggles read as three short lists,
               and the duplicate leading icons (layers ×2, grid ×2, note ×2) are de-collided to distinct
               glyphs within the menu. */}
+          {/* On a phone each opens as a sheet, right under this one: get out of its way. */}
           <MenuLabel>{t("toolbar.structure")}</MenuLabel>
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("text")}
             label={PANEL_LABELS.outline.menu}
             checked={panels.outlineOpen}
@@ -839,6 +858,7 @@ export function Toolbar({
             onSelect={() => panels.setOutlineOpen((v) => !v)}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("layers")}
             label={PANEL_LABELS.maps.menu}
             checked={panels.mapsOpen}
@@ -846,6 +866,7 @@ export function Toolbar({
             onSelect={() => panels.setMapsOpen((v) => !v)}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("settings")}
             label={PANEL_LABELS.info.menu}
             checked={panels.infoOpen || panels.infoMinimized}
@@ -858,6 +879,7 @@ export function Toolbar({
             }}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("note")}
             label={PANEL_LABELS.note.menu}
             checked={panels.noteEditorOpen}
@@ -866,6 +888,7 @@ export function Toolbar({
           />
           <MenuLabel>{t("toolbar.analysis")}</MenuLabel>
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("star")}
             label={PANEL_LABELS.index.menu}
             checked={panels.indexOpen}
@@ -873,6 +896,7 @@ export function Toolbar({
             onSelect={() => panels.setIndexOpen((v) => !v)}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("filter")}
             label={PANEL_LABELS.filter.menu}
             checked={panels.filterOpen}
@@ -880,6 +904,7 @@ export function Toolbar({
             onSelect={panels.toggleFilter}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("palette")}
             label={PANEL_LABELS.styles.menu}
             checked={panels.stylesOpen}
@@ -887,6 +912,7 @@ export function Toolbar({
             onSelect={() => panels.setStylesOpen((v) => !v)}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("link")}
             label={PANEL_LABELS.relationships.menu}
             checked={panels.relationshipsOpen}
@@ -894,6 +920,7 @@ export function Toolbar({
             onSelect={() => panels.setRelationshipsOpen((v) => !v)}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("grid")}
             label={PANEL_LABELS.stats.menu}
             checked={panels.statsOpen}
@@ -902,6 +929,7 @@ export function Toolbar({
           />
           <MenuLabel>{t("toolbar.workflow")}</MenuLabel>
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("history")}
             label={PANEL_LABELS.history.menu}
             checked={panels.historyOpen}
@@ -909,6 +937,7 @@ export function Toolbar({
             onSelect={() => panels.setHistoryOpen((v) => !v)}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("calendar")}
             label={PANEL_LABELS.agenda.menu}
             checked={panels.agendaOpen}
@@ -916,6 +945,7 @@ export function Toolbar({
             onSelect={() => panels.setAgendaOpen((v) => !v)}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("paste")}
             label={PANEL_LABELS.inbox.menu}
             checked={panels.inboxOpen}
@@ -923,6 +953,7 @@ export function Toolbar({
             onSelect={() => panels.setInboxOpen((v) => !v)}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("board")}
             label={t("toolbar.boardKanban")}
             checked={panels.boardOpen}
@@ -930,6 +961,7 @@ export function Toolbar({
             onSelect={() => panels.setBoardOpen((v) => !v)}
           />
           <MenuCheckboxItem
+            closeOnSelect={isMobile}
             icon={mi("present")}
             label={PANEL_LABELS.deck.menu}
             checked={panels.deckEditorOpen}
@@ -1112,26 +1144,14 @@ export function Toolbar({
             onSelect={() => views.onSave()}
           />
           {views.list.map((v) => (
-            <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 2 }}>
-              <button
-                type="button"
-                className="mm-menu-item"
-                style={{ flex: 1 }}
-                onClick={() => views.onApply(v.id)}
-              >
-                {mi("fit")}
-                {v.name}
-              </button>
-              <button
-                type="button"
-                className="mm-menu-item"
-                aria-label={t("toolbar.deleteView", { name: v.name })}
+            <div key={v.id} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 2 }}>
+              <MenuItem icon={mi("fit")} label={v.name} onSelect={() => views.onApply(v.id)} />
+              <MenuItem
+                label="✕"
+                ariaLabel={t("toolbar.deleteView", { name: v.name })}
                 title={t("toolbar.deleteView", { name: v.name })}
-                style={{ flex: "0 0 auto" }}
-                onClick={() => views.onDelete(v.id)}
-              >
-                ✕
-              </button>
+                onSelect={() => views.onDelete(v.id)}
+              />
             </div>
           ))}
         </Menu>
@@ -1299,8 +1319,8 @@ export function Toolbar({
                       icon={mi("plus")}
                       label={s.name}
                       onSelect={() => {
-                        m()?.addShape(s.kind);
-                        showHint(t("hint.shapeAdded", { shape: s.name.toLowerCase() }));
+                        if (m()?.addShape(s.kind))
+                          showHint(t("hint.shapeAdded", { shape: s.name.toLowerCase() }));
                       }}
                     />
                   ))}
@@ -1504,18 +1524,24 @@ export function Toolbar({
               placeholder={t("toolbar.quickAdd")}
               aria-label={t("toolbar.quickAddTopic")}
               title={t("toolbar.typeATopicAndPress")}
+              // One line is all the field can hold: several go straight in, as an outline.
+              onPaste={(e) => {
+                const text = e.clipboardData.getData("text/plain");
+                if (!text.trim().includes("\n")) return;
+                e.preventDefault();
+                m()?.quickAdd(text);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   const v = e.currentTarget.value.trim();
-                  if (v) {
-                    m()?.quickAdd(v);
-                    e.currentTarget.value = "";
-                  }
+                  if (v && m()?.quickAdd(v)) e.currentTarget.value = "";
                 }
               }}
               style={{ width: 130 }}
             />
-            <BrainstormTimer />
+            <Suspense>
+              <BrainstormTimer />
+            </Suspense>
           </>
         )}
       </div>

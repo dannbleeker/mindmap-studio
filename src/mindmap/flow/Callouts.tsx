@@ -18,6 +18,7 @@ export interface CalloutAnchor {
 // Bubble layout (colours come per-callout from the resolved style → a recoloured callout re-tints).
 const BUBBLE_BASE: CSSProperties = {
   position: "absolute",
+  width: "max-content", // what it is in has no width of its own
   maxWidth: 180,
   minWidth: 36,
   padding: "3px 8px",
@@ -84,6 +85,7 @@ function Callouts({
   items,
   onCommit,
   onDelete,
+  allowEdit,
   selectedId,
   onSelect,
   onContextMenu,
@@ -91,6 +93,8 @@ function Callouts({
   items: CalloutAnchor[];
   onCommit: (nodeId: string, calloutId: string, text: string) => void;
   onDelete: (nodeId: string, calloutId: string) => void;
+  /** False when the map can't be edited right now (it tells the user why). */
+  allowEdit: () => boolean;
   selectedId?: string | null;
   onSelect?: (nodeId: string, calloutId: string) => void;
   /** Right-click a callout → open its context menu (recolour / delete). */
@@ -103,7 +107,7 @@ function Callouts({
   // bubbles still follow drags live — identical placement, just no redundant per-render math.
   const placed = useMemo<PlacedCallout[]>(() => {
     if (items.length === 0) return [];
-    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const byId = new Map(nodes.filter((n) => !n.hidden).map((n) => [n.id, n]));
     const out: PlacedCallout[] = [];
     for (const { nodeId, callout } of items) {
       const n = byId.get(nodeId);
@@ -157,6 +161,7 @@ function Callouts({
             <div
               style={{
                 ...BUBBLE_BASE,
+                pointerEvents: "auto", // the layer it is in lets the mouse through
                 background: style.bg,
                 color: style.text,
                 border: `1px solid ${style.stroke}`,
@@ -199,7 +204,9 @@ function Callouts({
                   >
                     ×
                   </button>
-                  <span onDoubleClick={() => setEditingId(callout.id)}>{callout.text || "…"}</span>
+                  <span onDoubleClick={() => allowEdit() && setEditingId(callout.id)}>
+                    {callout.text || "…"}
+                  </span>
                 </>
               )}
             </div>

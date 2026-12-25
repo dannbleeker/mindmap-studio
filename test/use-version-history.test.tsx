@@ -103,6 +103,21 @@ describe("useVersionHistory", () => {
     expect(hook.result.current.restoreRev).toBe(rev0 + 1);
   });
 
+  it("restoreVersion refuses a version listed for a map that has since been left", async () => {
+    store.listVersions.mockResolvedValue([{ id: "v1", at: 1 } as never]);
+    store.loadVersion.mockResolvedValue(doc({ title: "Of the first map" }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { hook, liveDocRef, setDoc } = setup(doc({ id: "first" }));
+    await act(async () => {
+      await hook.result.current.refreshVersions();
+    });
+    liveDocRef.current = doc({ id: "second" });
+    await act(async () => {
+      await hook.result.current.restoreVersion("v1");
+    });
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+
   it("restoreVersion aborts when the user cancels the confirm", async () => {
     store.loadVersion.mockResolvedValue(doc({ title: "X" }));
     vi.spyOn(window, "confirm").mockReturnValue(false);
@@ -146,5 +161,37 @@ describe("useVersionHistory", () => {
     });
     // at the last frame it stops playing (doesn't loop)
     expect(hook.result.current.playback?.playing).toBe(false);
+  });
+
+  it("startPlayback hands the canvas the live doc, so leaving playback doesn't bring back an old one", async () => {
+    store.loadAllVersions.mockResolvedValue([{ at: 1 } as never, { at: 2 } as never]);
+    const { hook, liveDocRef, setDoc } = setup();
+    const edited = doc({ title: "Edited since it was opened" });
+    liveDocRef.current = edited;
+    await act(async () => {
+      await hook.result.current.startPlayback();
+    });
+    expect(setDoc).toHaveBeenCalledWith(edited);
+  });
+});
+
+describe("restoring a locked map", () => {
+  it("is refused before it asks anything", async () => {
+    const mayRestore = vi.fn(() => false);
+    const setDoc = vi.fn();
+    const { result } = renderHook(() =>
+      useVersionHistory({
+        liveDocRef: { current: doc() },
+        setLiveDoc: vi.fn(),
+        setDoc,
+        refreshMaps: vi.fn(),
+        showHint: vi.fn(),
+        mayRestore,
+      }),
+    );
+    await act(() => result.current.restoreVersion("v1"));
+    expect(mayRestore).toHaveBeenCalled();
+    expect(store.loadVersion).not.toHaveBeenCalled();
+    expect(setDoc).not.toHaveBeenCalled();
   });
 });

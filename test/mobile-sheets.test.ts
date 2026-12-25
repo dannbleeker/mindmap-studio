@@ -56,7 +56,7 @@ describe("anyMobileSheetOpen", () => {
 });
 
 describe("closeMobileSheets", () => {
-  it("closes every left-dock panel and minimizes the inspector", () => {
+  it("closes every left-dock panel and the inspector, which is not left minimized", () => {
     const p = panels({ filterOpen: true });
     closeMobileSheets(p);
     expect(p.setOutlineOpen).toHaveBeenCalled();
@@ -65,7 +65,9 @@ describe("closeMobileSheets", () => {
     expect(p.setRelationshipsOpen).toHaveBeenCalled();
     expect(p.setInboxOpen).toHaveBeenCalled();
     expect(p.toggleFilter).toHaveBeenCalledTimes(1); // open filter → toggled off (also clears it)
-    expect(p.setInfoMinimized).toHaveBeenCalled();
+    const minimize = (p.setInfoMinimized as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0][0] as () => boolean;
+    expect(minimize()).toBe(false); // or a phone could not open it again
     expect(p.setInfoOpen).toHaveBeenCalled();
     // the close setters receive a function that returns false
     const updater = (p.setOutlineOpen as unknown as { mock: { calls: unknown[][] } }).mock

@@ -1,4 +1,5 @@
 import type { MapNode } from "../model/types";
+import { isRule, splitLines } from "./lines";
 
 // Parse a pasted text block into a forest of topics — the "Paste text → map" capture path.
 // Forgiving by design, because people paste all sorts of outlines:
@@ -15,10 +16,20 @@ function nextId(): string {
   return `p${pid}`;
 }
 
+const CODE_SLOT = "\uE000";
+
+/** `text` without its markdown emphasis. Not the signs in "2 * 3 * 4" or "2*3*4", nor the ones in A__B__C. */
+const dropEmphasis = (text: string): string =>
+  text
+    .replace(/(^|[^\p{L}\p{N}*])\*(?![\s*])([^*]*[^*\s])\*(?![\p{L}\p{N}*])/gu, "$1$2") // first, as it can sit inside bold
+    .replace(/\*\*(?!\s)([^*]*[^*\s])\*\*/g, "$1")
+    .replace(/(^|[^\p{L}\p{N}_/])__(?!\s)([^_]*[^_\s])__(?![\p{L}\p{N}_/])/gu, "$1$2")
+    .replace(/(^|[^\p{L}\p{N}])\*(?!\s)([^*]*[^*\s])\*(?![\p{L}\p{N}])/gu, "$1$2");
+
 // Inline-markdown shorthand on a single outline line (after the heading/list marker is stripped):
 //   - `[ ] task` / `[x] done`  → a task at 0% / 100% (the leading `- ` was already removed upstream)
 //   - `[text](url)` spanning the whole line → topic text + a hyperlink (safe http(s)/mailto/tel only)
-//   - `**bold**` / `_italic_` / `` `code` `` → captured as plain topic text (markers dropped)
+//   - `**bold**` / `*italic*` / `` `code` `` → captured as plain topic text (markers dropped)
 // Pure; keeps the paste path forgiving without a full markdown parser.
 export function parseMdShorthand(body: string): {
   topic: string;
@@ -28,21 +39,23 @@ export function parseMdShorthand(body: string): {
   let topic = body;
   let task: { progress: number } | undefined;
   let hyperlink: string | undefined;
-  const cb = topic.match(/^\[([ xX])\]\s+(.*)$/);
+  const cb = topic.match(/^\[([ xX])\](?:\s+(.*))?$/);
   if (cb) {
     task = { progress: cb[1].toLowerCase() === "x" ? 1 : 0 };
-    topic = cb[2].trim();
+    topic = (cb[2] ?? "").trim();
   }
   const link = topic.match(/^\[([^\]]+)\]\((\S+)\)$/);
   if (link && /^(https?:\/\/|mailto:|tel:)/i.test(link[2])) {
     hyperlink = link[2];
     topic = link[1].trim();
   }
-  topic = topic
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/__([^_]+)__/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1")
-    .replace(/`([^`]+)`/g, "$1");
+  // Code is taken as it is: set aside, one character in its place, until the emphasis around it is gone.
+  const code: string[] = [];
+  topic = topic.replaceAll(CODE_SLOT, "").replace(/`([^`]+)`/g, (_, span: string) => {
+    code.push(span);
+    return CODE_SLOT;
+  });
+  topic = dropEmphasis(topic).replaceAll(CODE_SLOT, () => code.shift() ?? "");
   return { topic, hyperlink, task };
 }
 
@@ -51,8 +64,8 @@ export function parseOutline(text: string): MapNode[] {
   const forest: MapNode[] = [];
   const stack: { node: MapNode; key: number }[] = [];
 
-  for (const raw of text.split(/\r?\n/)) {
-    if (!raw.trim()) continue;
+  for (const raw of splitLines(text)) {
+    if (!raw.trim() || isRule(raw)) continue;
     const m = raw.match(/^(\s*)(.*)$/);
     const indentStr = m?.[1] ?? "";
     let body = (m?.[2] ?? "").trim();
@@ -65,7 +78,7 @@ export function parseOutline(text: string): MapNode[] {
     } else {
       const indent = indentStr.replace(/\t/g, "  ").length;
       key = 100 + indent; // list/plain lines always sit below any heading
-      body = body.replace(/^([-*+•‣◦]|\d+[.)])\s+/, "").trim();
+      body = body.replace(/^(?:([-*+•‣◦·▪]|\d+[.)])(?:\s+|$)|[o§]\t+)/, "").trim();
     }
     if (!body) continue;
 

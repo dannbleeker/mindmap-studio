@@ -91,3 +91,37 @@ describe("sanitizeSvg", () => {
     expect(out).toContain("https://example.com");
   });
 });
+
+describe("values that would call a server", () => {
+  const svg = (attrs: string) => `<svg xmlns="http://www.w3.org/2000/svg"><rect ${attrs}/></svg>`;
+
+  it("drops a paint, filter or style that loads something, keeping references into the file", () => {
+    const out = sanitizeSvg(
+      svg(
+        'fill="url(http://evil.test/#a)" stroke="URL ( //evil.test/b)" filter="u\\72l(http://evil.test/c)" clip-path="url(#ok)" x="1"',
+      ),
+    );
+    expect(out).not.toContain("evil.test");
+    expect(out).toContain('clip-path="url(#ok)"');
+    expect(out).toContain('x="1"');
+  });
+
+  it("drops one even with a harmless reference before it", () => {
+    expect(sanitizeSvg(svg('fill="url(#a) url(http://evil.test)"'))).not.toContain("evil.test");
+  });
+
+  it("drops it from markup that doesn't parse too", () => {
+    const out = sanitizeSvg('<svg><rect fill="url(http://evil.test/#a)" x="1"><oops</svg>');
+    expect(out).not.toContain("evil.test");
+    expect(out).toContain('x="1"');
+  });
+});
+
+it("gives ids a prefix, so several drawings can share a page", () => {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="c"/></defs><rect clip-path="url(#c)"/><text>id="c" url(#c)</text></svg>';
+  const out = sanitizeSvg(svg, "s1-");
+  expect(out).toContain('<clipPath id="s1-c"');
+  expect(out).toContain('clip-path="url(#s1-c)"');
+  expect(out).toContain('id="c" url(#c)</text>');
+});

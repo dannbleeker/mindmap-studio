@@ -1,4 +1,5 @@
 import { t } from "../i18n/registry";
+import { picturesToCaptions } from "./noteText";
 import "./messages";
 // Word (.docx) import + export: the map as an indented outline document.
 //
@@ -22,10 +23,11 @@ import "./messages";
 // stripped from child topics.  Styling, images, hyperlinks, and rich text are
 // intentionally not imported — only the plain-text topic tree + notes.
 
-import { XMLParser } from "fast-xml-parser";
 import { strFromU8 } from "fflate";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { escapeXml, zipOoxml } from "./ooxml";
+import { parseXml, parseXmlOrdered, walkOrdered } from "./parseXml";
+import { singleTree } from "./singleTree";
 import { unzipOrThrow } from "./zip";
 
 const TWIPS_PER_LEVEL = 360; // 0.25" of left indent per outline level
@@ -54,7 +56,7 @@ function paragraph(runsXml: string, indentTwips = 0): string {
 
 // A note may be multi-line; each non-blank line becomes its own italic paragraph.
 function noteParagraphs(note: string, indentTwips: number): string[] {
-  return note
+  return picturesToCaptions(note)
     .split(/\r?\n/)
     .filter((line) => line.trim())
     .map((line) => paragraph(run(line, { italic: true }), indentTwips));
@@ -62,7 +64,7 @@ function noteParagraphs(note: string, indentTwips: number): string[] {
 
 function bodyXml(doc: MindMapDoc): string {
   const out: string[] = [];
-  const title = doc.title || doc.root.topic || "Mind map";
+  const title = doc.root.topic || doc.title || "Mind map";
   out.push(paragraph(run(title, { bold: true, sizeHalfPt: 36 }))); // 18pt title
   if (doc.root.note?.trim()) out.push(...noteParagraphs(doc.root.note, TWIPS_PER_LEVEL));
 
@@ -80,7 +82,7 @@ function bodyXml(doc: MindMapDoc): string {
       walk(child, depth + 1);
     }
   };
-  walk(doc.root, 0);
+  walk(singleTree(doc), 0);
   return out.join("");
 }
 
@@ -116,18 +118,32 @@ function asList<T>(x: T | T[] | undefined | null): T[] {
   return Array.isArray(x) ? x : [x];
 }
 
-/** Coerce a w:t value (string, or `{ "#text": "…", "@_xml:space": "preserve" }`) to string. */
-function wText(t: Xml): string {
-  if (t == null) return "";
-  if (typeof t === "string" || typeof t === "number") return String(t);
-  return String(t["#text"] ?? "");
-}
+// A text box is anchored in a paragraph without being part of it; <w:moveFrom> is the old place of text
+// that a tracked change moved, which is also at its new place.
+const SKIPPED_IN_PARA = new Set(["w:txbxContent", "w:moveFrom"]);
 
-/** Concatenate all w:t text across all w:r runs in a paragraph element. */
-function paraText(p: Xml): string {
-  return asList(p?.["w:r"])
-    .map((r: Xml) => asList(r?.["w:t"]).map(wText).join(""))
-    .join("");
+/** A paragraph's text in reading order, wherever its runs sit: Word wraps them in <w:hyperlink>,
+ *  <w:ins> (a tracked insertion), content controls and so on. Tabs and line breaks become a space. */
+function paraText(rawParagraph: string): string {
+  let out = "";
+  let inText = false;
+  let skipping = 0;
+  walkOrdered(
+    parseXmlOrdered(rawParagraph),
+    (tag, text) => {
+      if (SKIPPED_IN_PARA.has(tag)) skipping += 1;
+      if (skipping > 0) return;
+      if (tag === "#text") out += inText ? text : "";
+      else if (tag === "w:t") inText = true;
+      else if (tag === "w:noBreakHyphen") out += "-";
+      else if (tag === "w:tab" || tag === "w:br" || tag === "w:cr") out += " ";
+    },
+    (tag) => {
+      if (SKIPPED_IN_PARA.has(tag)) skipping -= 1;
+      if (tag === "w:t") inText = false;
+    },
+  );
+  return out;
 }
 
 /** True when ALL runs in the paragraph carry <w:i/> (i.e. the note-paragraph style we emit). */
@@ -137,7 +153,8 @@ function isAllItalic(p: Xml): boolean {
   return runs.every((r: Xml) => {
     const rPr = r?.["w:rPr"];
     // fast-xml-parser collapses a self-closing tag to `""` or `true` or an empty object.
-    return rPr != null && (rPr["w:i"] !== undefined || rPr["w:i/"] !== undefined);
+    const i = rPr?.["w:i"] ?? rPr?.["w:i/"];
+    return i !== undefined && !/^(0|false|off)$/.test(String(i?.["@_w:val"] ?? ""));
   });
 }
 
@@ -149,11 +166,39 @@ function paraIndent(p: Xml): number {
   return Number(val) || 0;
 }
 
-/** Depth from a named style (Title → 0; Heading1 → 1; Heading2 → 2; …); -1 if none. */
-function styleDepth(p: Xml): number {
+/** The level of a list item (0 = outermost), or -1 for a paragraph outside any list. */
+function listLevel(p: Xml, style: string): number {
+  const numPr = p?.["w:pPr"]?.["w:numPr"];
+  // "List Bullet 2" and the like: the style has the numbering, and its name the level.
+  const styled = /^List(?: Bullet| Number| Continue)? ([2-5])$/i.exec(style);
+  if (!numPr && styled) return Number(styled[1]) - 1;
+  if (!numPr || numPr["w:numId"]?.["@_w:val"] === "0") return -1; // numId 0 takes numbering off
+  return Number(numPr["w:ilvl"]?.["@_w:val"]) || 0;
+}
+
+/** Style id → style name. The id is in the language of the Word that wrote the file ("Overskrift1");
+ *  the name of a built-in style is always the English one. */
+function styleNames(files: Record<string, Uint8Array>): Map<string, string> {
+  const entry = files["word/styles.xml"];
+  const styles = entry ? parseXml(strFromU8(entry))?.["w:styles"]?.["w:style"] : undefined;
+  return new Map(
+    asList(styles).map((s: Xml) => [
+      String(s?.["@_w:styleId"] ?? ""),
+      String(s?.["w:name"]?.["@_w:val"] ?? ""),
+    ]),
+  );
+}
+
+/** The name of a paragraph's style, or "" for none. */
+function styleName(p: Xml, names: Map<string, string>): string {
   const style = p?.["w:pPr"]?.["w:pStyle"];
-  if (style == null) return -1;
-  const val: string = String(style["@_w:val"] ?? style["@_w:styleId"] ?? style ?? "");
+  if (style == null) return "";
+  const id = String(style["@_w:val"] ?? style["@_w:styleId"] ?? style ?? "");
+  return names.get(id) || id;
+}
+
+/** Depth from a named style (Title → 0; Heading1 → 1; Heading2 → 2; …); -1 if none. */
+function styleDepth(val: string): number {
   if (/^Title$/i.test(val)) return 0;
   const m = /^Heading\s*(\d+)$/i.exec(val);
   return m ? Number(m[1]) : -1;
@@ -171,6 +216,7 @@ interface ParaRow {
   depth: number;
   indent: number; // raw twip indent — used for note detection
   italic: boolean;
+  heading: boolean;
 }
 
 export function fromDocx(bytes: Uint8Array): MindMapDoc {
@@ -181,25 +227,41 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
   const xmlEntry = files["word/document.xml"];
   if (!xmlEntry) throw new Error(t("io.err.docxNoDocument"));
 
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
-  const tree = parser.parse(strFromU8(xmlEntry));
-
-  // Navigate to w:body paragraphs.
-  const body =
-    tree?.["w:document"]?.["w:body"] ?? tree?.["w:document"]?.["w:body"] ?? tree?.document?.body;
-  const rawParas = asList(body?.["w:p"] ?? null);
+  // Paragraphs are kept as raw markup and parsed one by one: their text needs document order. They are
+  // collected in that order wherever they sit: in the body, a content control or a table cell.
+  const rawParas: string[] = [];
+  let inPara = false;
+  walkOrdered(
+    parseXmlOrdered(strFromU8(xmlEntry), { stopNodes: ["*.w:p"] }),
+    (tag, text) => {
+      if (tag === "w:p") inPara = true;
+      else if (inPara && tag === "#text") rawParas.push(text);
+    },
+    (tag) => {
+      if (tag === "w:p") inPara = false;
+    },
+  );
 
   if (rawParas.length === 0) throw new Error(t("io.err.docxNoParagraphs"));
 
   // Build (text, depth, indent, italic) rows — skip empty paragraphs.
+  const names = styleNames(files);
   const rows: ParaRow[] = [];
-  for (const p of rawParas) {
-    const text = paraText(p).trim();
+  let bodyDepth = 0; // where plain text goes: under the heading it follows, or beside the first ones
+  for (const markup of rawParas) {
+    const text = paraText(markup).trim();
     if (!text) continue;
+    const p = parseXml(`<p>${markup}</p>`)?.p;
+    const style = styleName(p, names);
+    if (/^toc ?(\d+|heading)$/i.test(style)) continue; // the contents list repeats the headings
     const indent = paraIndent(p);
-    const sd = styleDepth(p);
-    const depth = sd >= 0 ? sd : Math.round(indent / TWIPS_PER_LEVEL);
-    rows.push({ text, depth, indent, italic: isAllItalic(p) });
+    const sd = styleDepth(style);
+    if (sd >= 0) bodyDepth = sd + 1;
+    else if (rows.length > 0) bodyDepth ||= 1;
+    const list = listLevel(p, style);
+    const level = list >= 0 ? list : Math.round(indent / TWIPS_PER_LEVEL);
+    const depth = sd >= 0 ? sd : bodyDepth + level;
+    rows.push({ text, depth, indent, italic: isAllItalic(p), heading: sd >= 0 });
   }
 
   if (rows.length === 0) throw new Error(t("io.err.docxNoParagraphs"));
@@ -211,7 +273,13 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     node: MapNode;
     depth: number;
     indent: number; // raw twip indent of the node paragraph
+    heading: boolean;
   }
+
+  // Chapters side by side, without a title above them, get one: the first isn't the others' parent.
+  const [first] = rows;
+  if (first.heading && rows.some((r, i) => i > 0 && r.heading && r.depth <= first.depth))
+    rows.unshift({ ...first, text: t("io.title.importedOutline"), depth: -1 });
 
   const rootRow = rows[0];
   const root: MapNode = {
@@ -219,7 +287,9 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     topic: rootRow.text.replace(/^•\s*/, ""),
     children: [],
   };
-  const stack: StackEntry[] = [{ node: root, depth: rootRow.depth, indent: rootRow.indent }];
+  const stack: StackEntry[] = [
+    { node: root, depth: rootRow.depth, indent: rootRow.indent, heading: true },
+  ];
 
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
@@ -234,10 +304,10 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
       continue;
     }
 
-    // Pop the stack until we find a node with strictly smaller depth.
-    while (stack.length > 1 && stack[stack.length - 1].depth >= row.depth) {
-      stack.pop();
-    }
+    // Pop the stack until we find a node with strictly smaller depth. A heading never goes under plain
+    // text, whatever level it skips.
+    const isAbove = (e: StackEntry) => e.depth < row.depth && (e.heading || !row.heading);
+    while (stack.length > 1 && !isAbove(stack[stack.length - 1])) stack.pop();
 
     const parent = stack[stack.length - 1];
     const newNode: MapNode = {
@@ -246,7 +316,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
       children: [],
     };
     parent.node.children.push(newNode);
-    stack.push({ node: newNode, depth: row.depth, indent: row.indent });
+    stack.push({ node: newNode, depth: row.depth, indent: row.indent, heading: row.heading });
   }
 
   return {

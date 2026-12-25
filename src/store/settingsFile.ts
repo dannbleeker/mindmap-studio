@@ -52,14 +52,14 @@ export interface SettingsFile {
   prefs: Record<string, string>;
 }
 
-/** Build a settings file from the live localStorage. Keys that aren't set are simply absent (rather
- *  than exported as empty), so importing never clears a preference the source machine didn't have. */
+/** Build a settings file from the live localStorage. Keys that aren't set, or hold an empty list, are
+ *  absent (rather than exported as empty), so importing never clears a preference the source machine didn't have. */
 export function collectSettings(exportedAt: string): SettingsFile {
   const prefs: Record<string, string> = {};
   for (const key of PORTABLE_PREF_KEYS) {
     try {
       const v = localStorage.getItem(key);
-      if (v !== null) prefs[key] = v;
+      if (v !== null && v !== "[]") prefs[key] = v;
     } catch {
       // storage unavailable — export what we can rather than failing outright
     }

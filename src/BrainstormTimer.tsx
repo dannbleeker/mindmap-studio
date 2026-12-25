@@ -8,35 +8,59 @@ const PRESETS = [3, 5, 10, 15];
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
+/** The toolbar goes away on the Start screen. The timer picks up from here when it is back. */
+let last = { left: 0, running: false, finished: false, endsAt: 0 };
+
 export function BrainstormTimer() {
   const [open, setOpen] = useState(false);
-  const [left, setLeft] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [finished, setFinished] = useState(false);
-  const tick = useRef<number | null>(null);
+  const [left, setLeft] = useState(last.left);
+  const [running, setRunning] = useState(last.running);
+  const [finished, setFinished] = useState(last.finished);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  /** When the running timer ends. Read off the clock, not counted: a hidden tab gets few ticks. */
+  const [endsAt, setEndsAt] = useState(last.endsAt);
+  useEffect(() => {
+    last = { left, running, finished, endsAt };
+  }, [left, running, finished, endsAt]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPress = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPress, true);
+    return () => document.removeEventListener("pointerdown", onPress, true);
+  }, [open]);
 
   useEffect(() => {
     if (!running) return;
-    tick.current = window.setInterval(() => {
-      setLeft((s) => {
-        if (s <= 1) {
-          setRunning(false);
-          setFinished(true);
-          return 0;
-        }
-        return s - 1;
-      });
-    }, 1000);
-    return () => {
-      if (tick.current) window.clearInterval(tick.current);
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setLeft(s);
+      if (s > 0) return;
+      setRunning(false);
+      setFinished(true);
     };
-  }, [running]);
+    tick();
+    const id = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [running, endsAt]);
 
-  const start = (min: number) => {
-    setLeft(min * 60);
-    setFinished(false);
+  const run = (seconds: number) => {
+    setLeft(seconds);
+    setEndsAt(Date.now() + seconds * 1000);
     setRunning(true);
+  };
+  const start = (min: number) => {
+    setFinished(false);
+    run(min * 60);
     setOpen(false);
+    buttonRef.current?.focus();
   };
   const reset = () => {
     setRunning(false);
@@ -47,8 +71,19 @@ export function BrainstormTimer() {
   const label = finished ? "⏱ Time's up!" : left > 0 ? `⏱ ${mmss(left)}` : "⏱ Timer";
 
   return (
-    <div style={{ position: "relative", display: "inline-block" }}>
+    <div
+      ref={boxRef}
+      style={{ position: "relative", display: "inline-block" }}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        e.stopPropagation(); // it closes this and nothing else
+        setOpen(false);
+        buttonRef.current?.focus();
+      }}
+    >
       <button
+        ref={buttonRef}
+        aria-expanded={open}
         type="button"
         onClick={() => setOpen((o) => !o)}
         title="Brainstorm timer — timebox an idea sprint"
@@ -75,7 +110,7 @@ export function BrainstormTimer() {
           style={{
             position: "absolute",
             top: "calc(100% + 4px)",
-            left: 0,
+            right: 0, // it is the last in its row
             zIndex: 20,
             background: "var(--ed-card)",
             border: "1px solid var(--ed-border)",
@@ -108,7 +143,7 @@ export function BrainstormTimer() {
           ) : left > 0 && !finished ? (
             <button
               type="button"
-              onClick={() => setRunning(true)}
+              onClick={() => run(left)}
               style={{ ...controlStyle, padding: "2px 8px", fontSize: 12 }}
             >
               Resume

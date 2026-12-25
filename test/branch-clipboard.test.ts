@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { MapNode } from "../src/model/types";
-import { getBranch, getBranches, setBranch, setBranches } from "../src/store/branchClipboard";
+import {
+  clearBranch,
+  getBranch,
+  getBranches,
+  setBranch,
+  setBranches,
+} from "../src/store/branchClipboard";
 
 // The node test env has no localStorage; install a minimal in-memory Storage so the clipboard's real
 // read/write path (and its JSON shape-guard) is exercised, not just the unavailable-storage fallback.
@@ -47,7 +53,7 @@ describe("branchClipboard", () => {
   it("set is best-effort (no throw) when storage is unavailable", () => {
     Reflect.deleteProperty(globalThis, "localStorage");
     expect(() => setBranch(node)).not.toThrow();
-    expect(getBranch()).toBeNull();
+    expect(getBranch()?.topic).toBe("A"); // kept for this session
   });
 
   it("round-trips MULTIPLE copied branches and filters out malformed entries", () => {
@@ -68,5 +74,17 @@ describe("branchClipboard", () => {
   it("getBranches is empty (not throwing) on malformed content", () => {
     localStorage.setItem("mindmap-branch-clipboard", "{ not json");
     expect(getBranches()).toEqual([]);
+  });
+
+  it("pastes a copy too big to store, never the one before it", () => {
+    setBranch(node);
+    localStorage.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    setBranch({ ...node, topic: "Big" });
+    expect(getBranch()?.topic).toBe("Big");
+    expect(localStorage.getItem("mindmap-branch-clipboard")).toBeNull(); // for a reload or another tab
+    clearBranch();
+    expect(getBranch()).toBeNull();
   });
 });

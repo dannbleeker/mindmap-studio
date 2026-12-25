@@ -13,6 +13,22 @@ import { About } from "../src/components/start/sections/About";
 const u = userEvent.setup();
 
 describe("ToastBar", () => {
+  it("closes before the action runs, so a message from the action stays up", async () => {
+    const calls: string[] = [];
+    render(
+      <ToastBar
+        toast={{
+          kind: "info",
+          message: "m",
+          action: { label: "Go", run: () => calls.push("run") },
+        }}
+        onDismiss={() => calls.push("dismiss")}
+      />,
+    );
+    await u.click(screen.getByRole("button", { name: "Go" }));
+    expect(calls).toEqual(["dismiss", "run"]);
+  });
+
   it("renders the message + action and fires run/onDismiss when clicked", async () => {
     const run = vi.fn();
     const onDismiss = vi.fn();

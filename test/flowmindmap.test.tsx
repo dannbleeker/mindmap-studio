@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MindMap } from "../src/mindmap";
 import { FlowMindMap } from "../src/mindmap/FlowMindMap";
 import type { MindMapHandle } from "../src/mindmap/contract";
-import { findAnyNode } from "../src/mindmap/flow/ops";
+import { findAnyNode, setNodePos } from "../src/mindmap/flow/ops";
 import type { MindMapDoc } from "../src/model/types";
 
 // FlowMindMap — the React Flow canvas. Most of its body is the imperative MindMapHandle (the app's
@@ -183,7 +183,7 @@ describe("FlowMindMap canvas", () => {
 
     const blob = h.exportSvg();
     expect(blob).toBeInstanceOf(Blob);
-    let count = 0;
+    let count: number | null = 0;
     run(() => {
       count = h.replaceTopics("Alpha", "Omega");
     });
@@ -195,11 +195,8 @@ describe("FlowMindMap canvas", () => {
     run(() => h.focusNode("a"));
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }));
 
-    let noted = false;
-    run(() => {
-      noted = h.setSelectedNote("hello");
-    });
-    expect(noted).toBe(true); // a node is selected → the withSelected actions take effect
+    run(() => h.setNote("a", "hello"));
+    expect(onChange.mock.lastCall?.[0].root.children[0].note).toBe("hello");
 
     run(() => h.setSelectedImage({ url: "data:image/png;base64,AAAA" }));
     run(() => h.toggleSelectedIcon("⭐"));
@@ -599,6 +596,21 @@ describe("FlowMindMap canvas", () => {
     expect(aKids()).toBe(1); // the blank node is discarded
   });
 
+  it("Escape on a new topic with only an attachment keeps it", () => {
+    const { container, h, onChange } = mount();
+    run(() => h.focusNode("b"));
+    run(() => fireEvent.keyDown(document, { key: "Tab" }));
+    const editable = container.querySelector('[contenteditable="true"]') as Element;
+    run(() =>
+      h.addSelectedAttachment({ name: "x.txt", dataUrl: "data:text/plain;base64,aGk=", size: 2 }),
+    );
+    run(() => fireEvent.keyDown(editable, { key: "Escape" }));
+    const b = (onChange.mock.calls.at(-1)?.[0] as MindMapDoc).root.children.find(
+      (n) => n.id === "b",
+    );
+    expect(b?.children[0]?.attachments).toHaveLength(1);
+  });
+
   it("Escape on a new topic you typed into keeps it (only an empty one is discarded)", () => {
     const { container, h, onChange } = mount();
     run(() => h.focusNode("a"));
@@ -902,8 +914,8 @@ describe("FlowMindMap canvas", () => {
   });
 
   it("read-only mode blocks every edit but still folds branches", () => {
-    const onHint = vi.fn();
-    const { container, onChange } = mount(baseDoc(), { readOnly: true, onHint });
+    const onReadOnly = vi.fn();
+    const { container, onChange } = mount(baseDoc(), { readOnly: true, onReadOnly });
     run(() => fireEvent.click(nodeEl(container, "b")));
     // No action bar and no ＋ affordances, even on hover.
     expect(screen.queryByRole("button", { name: "Topic info" })).toBeNull();
@@ -920,7 +932,7 @@ describe("FlowMindMap canvas", () => {
     run(() => fireEvent.doubleClick(nodeEl(container, "b").firstElementChild as HTMLElement));
     expect(container.querySelector('[contenteditable="true"]')).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
-    expect(onHint).toHaveBeenCalledWith(expect.stringMatching(/Read-only/));
+    expect(onReadOnly).toHaveBeenCalled();
     // No right-click menu.
     run(() => fireEvent.contextMenu(nodeEl(container, "b")));
     expect(screen.queryByRole("menu")).toBeNull();
@@ -1519,5 +1531,766 @@ describe("FlowMindMap canvas", () => {
     const { h } = mount(baseDoc(), { onHistory });
     expect(onHistory).toHaveBeenCalledWith(false, false); // nothing to undo/redo on a fresh mount
     expect(h.getSession().history.past).toHaveLength(0);
+  });
+
+  it("commits an inline edit of a floating topic", () => {
+    const doc = baseDoc();
+    doc.floatingTopics = [{ id: "f", topic: "Float", pos: { x: 400, y: 300 }, children: [] }];
+    const { container, onChange } = mount(doc);
+    fireEvent.doubleClick(within(nodeEl(container, "f") as HTMLElement).getByText("Float"));
+    const editor = container.querySelector('[contenteditable="true"]') as HTMLElement;
+    editor.innerHTML = "Renamed";
+    fireEvent.blur(editor);
+    expect(onChange.mock.lastCall?.[0].floatingTopics[0].topic).toBe("Renamed");
+  });
+
+  it("a plain click on a shape leaves the map, and so redo, untouched", () => {
+    const doc = baseDoc();
+    doc.shapes = [{ id: "s", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 80, h: 40 } }];
+    const { container, onChange } = mount(doc);
+    const shape = [...container.querySelectorAll("rect")].find((r) => r.style.cursor === "move");
+    if (!shape) throw new Error("shape not rendered");
+    fireEvent.pointerDown(shape, { isPrimary: true, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(window, { clientX: 10, clientY: 10 });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.pointerDown(shape, { isPrimary: true, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(window, { clientX: 60, clientY: 10 });
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("a finger moves only a selected shape: on another one it pans, and a tap selects", () => {
+    const doc = baseDoc();
+    doc.shapes = [{ id: "s1", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 100, h: 80 } }];
+    const { container } = mount(doc);
+    const hit = container.querySelector(".mm-shape-hit") as Element;
+    const press = () =>
+      fireEvent.pointerDown(hit, { pointerId: 1, pointerType: "touch", isPrimary: true });
+    run(press);
+    expect(hit.matches(".nopan")).toBe(false); // left to the canvas
+    expect(screen.queryByLabelText("Delete shape")).toBeNull();
+    run(() => fireEvent.click(hit));
+    expect(screen.getByLabelText("Delete shape")).toBeTruthy();
+    run(press);
+    expect(hit.matches(".nopan")).toBe(true);
+  });
+
+  it("a pinch or a right-button drag over a shape doesn't move it", () => {
+    const doc = baseDoc();
+    doc.shapes = [{ id: "s1", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 100, h: 80 } }];
+    const { container, onChange } = mount(doc);
+    const hit = container.querySelector(".nodrag.nopan[fill=transparent]") as Element;
+    const at = (pointerId: number, clientX: number) => ({ pointerId, clientX, clientY: 10 });
+    fireEvent.pointerDown(hit, { ...at(1, 10), isPrimary: true });
+    fireEvent.pointerDown(hit, { ...at(2, 90), isPrimary: false });
+    fireEvent.pointerMove(window, at(2, 190));
+    fireEvent.pointerUp(window, at(2, 190));
+    fireEvent.pointerUp(window, at(1, 60));
+    fireEvent.pointerDown(hit, { ...at(1, 10), isPrimary: true, button: 2 });
+    fireEvent.pointerUp(window, { ...at(1, 60), button: 2 });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("FlowMindMap selection and menus", () => {
+  it("slash menu: the arrow keys move the highlight, and releasing the key keeps it", () => {
+    const { container } = mount();
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    run(() => fireEvent.keyDown(document, { key: "/" }));
+    const editable = container.querySelector('[contenteditable="true"]') as HTMLElement;
+    const selected = () =>
+      [...container.querySelectorAll(".mm-slash-item")].findIndex(
+        (el) => el.getAttribute("aria-pressed") === "true",
+      );
+    expect(selected()).toBe(0);
+    run(() => fireEvent.keyDown(editable, { key: "ArrowDown" }));
+    run(() => fireEvent.keyUp(editable, { key: "ArrowDown" }));
+    expect(selected()).toBe(1);
+  });
+
+  it("undo refreshes the inspector of the selected relationship", () => {
+    const onSelectEdge = vi.fn();
+    const doc = baseDoc();
+    doc.links = [{ id: "l1", from: "a", to: "b", label: "old" }];
+    const { h, container } = mount(doc, { onSelectEdge });
+    run(() =>
+      fireEvent.click(container.querySelector('.react-flow__edge[data-id="l1"]') as Element),
+    );
+    run(() => h.setLinkLabel("new"));
+    expect(onSelectEdge).toHaveBeenLastCalledWith(expect.objectContaining({ label: "new" }));
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    expect(onSelectEdge).toHaveBeenLastCalledWith(expect.objectContaining({ label: "old" }));
+  });
+
+  it("selecting a topic lets go of a selected shape, so Delete removes the topic only", () => {
+    const doc = baseDoc();
+    doc.shapes = [{ id: "s1", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 100, h: 80 } }];
+    const { h, container, onChange } = mount(doc);
+    const hit = container.querySelector(".nodrag.nopan[fill=transparent]") as Element;
+    expect(hit).toBeTruthy();
+    run(() => fireEvent.pointerDown(hit, { isPrimary: true }));
+    run(() => fireEvent.pointerUp(window));
+    expect(screen.getByLabelText("Delete shape")).toBeTruthy();
+    run(() => h.focusNode("b"));
+    expect(screen.queryByLabelText("Delete shape")).toBeNull();
+    run(() => fireEvent.keyDown(document, { key: "Delete" }));
+    const last = onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    expect(findAnyNode(last, "b")).toBeNull();
+    expect(JSON.stringify(last)).toContain('"s1"');
+  });
+});
+
+describe("FlowMindMap selection, undo and seeding", () => {
+  const editable = (container: HTMLElement): HTMLElement => {
+    const el = container.querySelector<HTMLElement>('[contenteditable="true"]');
+    if (!el) throw new Error("no contenteditable in edit mode");
+    return el;
+  };
+
+  it("lets go of a selected relationship when a topic's note is opened", () => {
+    const doc = baseDoc();
+    doc.root.children[0].note = "n";
+    doc.links = [{ id: "l1", from: "a", to: "b" }];
+    const onSelectEdge = vi.fn();
+    const { container } = mount(doc, { onSelectEdge, onOpenNote: vi.fn() });
+    run(() => fireEvent.click(container.querySelector(".react-flow__edge-interaction") as Element));
+    expect(onSelectEdge).toHaveBeenLastCalledWith(expect.objectContaining({ id: "l1" }));
+    run(() => fireEvent.click(screen.getByTitle("Show note")));
+    expect(onSelectEdge).toHaveBeenLastCalledWith(null);
+  });
+
+  it("keeps a rename as its own undo step when the topic Enter added is dropped", () => {
+    const { container, h, onChange } = mount();
+    const last = () => onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    run(() => h.focusNode("a"));
+    run(() => fireEvent.keyDown(document, { key: "F2" }));
+    editable(container).textContent = "Renamed";
+    run(() => fireEvent.keyDown(editable(container), { key: "Enter" })); // commit + add a sibling
+    expect(last().root.children).toHaveLength(3);
+    run(() => fireEvent.keyDown(editable(container), { key: "Escape" })); // left empty: dropped
+    expect(last().root.children.map((c) => c.topic)).toEqual(["Renamed", "Beta"]);
+    run(() => h.undo());
+    expect(last().root.children.map((c) => c.topic)).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("brings hand-placed topics back when free canvas is switched off and on again", () => {
+    const { h, onChange } = mount();
+    const last = () => onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    run(() => h.setFreeform(true));
+    run(() => h.replaceDoc(setNodePos(last(), "a", 700, 300).doc));
+    run(() => h.setFreeform(false));
+    run(() => h.setFreeform(true));
+    expect(findAnyNode(last(), "a")?.pos).toEqual({ x: 700, y: 300 });
+  });
+
+  it("seeds the whole map when free canvas is switched on while drilled into a branch", () => {
+    const { h, onChange } = mount(baseDoc(), { drillId: "a" });
+    run(() => h.setFreeform(true));
+    const doc = onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    const pos = ["root", "a", "a1", "b"].map((id) => findAnyNode(doc, id)?.pos);
+    expect(pos.every(Boolean)).toBe(true);
+    expect(new Set(pos.map((p) => `${p?.x},${p?.y}`)).size).toBe(4);
+  });
+});
+
+describe("round 4: copy, export and placement", () => {
+  it("leaves Ctrl+C to the browser while text is selected, until a topic is clicked", () => {
+    const { container } = mount();
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    const aside = document.body.appendChild(document.createElement("p"));
+    aside.textContent = "selected text";
+    window.getSelection()?.selectAllChildren(aside);
+    const press = () => {
+      const e = new KeyboardEvent("keydown", {
+        key: "c",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      run(() => document.dispatchEvent(e));
+      return e.defaultPrevented;
+    };
+    expect(press()).toBe(false);
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    expect(press()).toBe(true);
+    aside.remove();
+  });
+
+  it("has no picture of a topic that isn't on the canvas", () => {
+    const folded = baseDoc();
+    folded.root.children[0].collapsed = true;
+    expect(mount(folded).h.exportSvg("a1")).toBeNull();
+    const drilled = mount(baseDoc(), { drillId: "a" }).h;
+    expect(drilled.exportSvg("b")).toBeNull();
+    expect(drilled.exportSvg("root")).toBeNull();
+    expect(drilled.exportSvg("a1")).not.toBeNull();
+    expect(drilled.exportSvg()).not.toBeNull();
+  });
+
+  it("puts a topic where the canvas was double-clicked, in free layout only", () => {
+    const added = (freeform: boolean) => {
+      const d = baseDoc();
+      d.meta = { freeform };
+      const { container, onChange } = mount(d);
+      const pane = container.querySelector(".react-flow__pane") as Element;
+      run(() => fireEvent.doubleClick(pane, { clientX: 300, clientY: 200 }));
+      return (onChange.mock.lastCall?.[0] as MindMapDoc).floatingTopics?.at(-1)?.pos;
+    };
+    expect(added(true)).toEqual({ x: expect.any(Number), y: expect.any(Number) });
+    expect(added(false)).toBeUndefined();
+  });
+
+  it("turns edits down in read-only mode without claiming they happened", () => {
+    const { h, onChange, onDelete, container } = mount(baseDoc(), { readOnly: true });
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    let results: unknown[] = [];
+    run(() => {
+      results = [
+        h.addFloatingTopic("x"),
+        h.quickAdd("x"),
+        h.addSubtreeToSelected([{ id: "n", topic: "N", children: [] }]),
+        h.addOutlineChild("a"),
+      ];
+      h.deleteSelected();
+    });
+    expect(results).toEqual([false, false, false, null]);
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("round 5: drilled in, read-only and filtered", () => {
+  const last = (onChange: { mock: { lastCall?: unknown[] } }) =>
+    onChange.mock.lastCall?.[0] as MindMapDoc;
+  const key = (init: KeyboardEventInit) =>
+    run(() => document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init })));
+
+  it("adds new topics inside the branch drilled into, where they are drawn", () => {
+    const { h, onChange, container } = mount(baseDoc(), { drillId: "a" });
+    const kids = () => findAnyNode(last(onChange), "a")?.children.length;
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    key({ key: "Enter" });
+    expect(kids()).toBe(2);
+    expect(container.querySelector("[contenteditable=true]")).not.toBeNull();
+    run(() => h.addStickyNote());
+    expect(kids()).toBe(3);
+    run(() => h.addFloatingTopic("Loose"));
+    expect(kids()).toBe(4);
+    const pane = container.querySelector(".react-flow__pane") as Element;
+    run(() => fireEvent.doubleClick(pane, { clientX: 300, clientY: 200 }));
+    expect(kids()).toBe(5);
+    expect(last(onChange).floatingTopics ?? []).toEqual([]);
+    expect(last(onChange).root.children).toHaveLength(baseDoc().root.children.length);
+  });
+
+  it("doesn't move a topic out of the branch drilled into, and says so", () => {
+    const onHint = vi.fn();
+    const { h, onChange } = mount(baseDoc(), { drillId: "a", onHint });
+    let detached: unknown;
+    run(() => {
+      detached = h.detachBranch("a1");
+    });
+    expect(detached).toBe(false);
+    expect(onHint).toHaveBeenCalledWith(expect.stringMatching(/Show the whole map first/));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("folds the parent again when the topic Tab added to it is dropped", () => {
+    const d = baseDoc();
+    d.root.children[0].collapsed = true;
+    const { onChange, container } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    key({ key: "Tab" });
+    expect(findAnyNode(last(onChange), "a")?.collapsed).toBeFalsy();
+    const editor = container.querySelector("[contenteditable=true]") as Element;
+    run(() => fireEvent.keyDown(editor, { key: "Escape" }));
+    expect(last(onChange)).toEqual(d);
+  });
+
+  it("opens no label editor in read-only mode, and keeps the selection on a refused delete", () => {
+    const d = baseDoc();
+    d.root.children[0].callouts = [{ id: "c", text: "Bubble", dx: 20, dy: 20 }];
+    d.summaries = [{ id: "s", nodeIds: ["a"], label: "Sum" }];
+    const onReadOnly = vi.fn();
+    const { h, container } = mount(d, { readOnly: true, onReadOnly });
+    for (const text of ["Bubble", "Sum"]) {
+      const label = [...container.querySelectorAll("span,button,div")].find(
+        (el) => el.children.length === 0 && el.textContent === text,
+      ) as Element;
+      onReadOnly.mockClear();
+      run(() => fireEvent.click(label));
+      run(() => fireEvent.doubleClick(label));
+      expect(onReadOnly).toHaveBeenCalledTimes(1);
+    }
+    expect(container.querySelector(".react-flow textarea, .react-flow input")).toBeNull();
+    let results: unknown[] = [];
+    run(() => {
+      results = [h.deleteOverlay(), h.replaceTopics("Alpha", "X")];
+    });
+    expect(results).toEqual([false, null]);
+  });
+
+  it("lets the mouse reach a callout", () => {
+    const d = baseDoc();
+    d.root.children[0].callouts = [{ id: "c", text: "Bubble", dx: 20, dy: 20 }];
+    const { container } = mount(d);
+    const bubble = container.querySelector('[title="Delete callout"]')?.parentElement;
+    expect(bubble?.style.pointerEvents).toBe("auto");
+  });
+
+  it("leaves topics the filter hides out of the export", async () => {
+    const { h } = mount(baseDoc(), { litIds: new Set(["root", "a", "a1"]), hideUnmatched: true });
+    const svg = await (h.exportSvg() as Blob).text();
+    expect(svg).toContain("Alpha");
+    expect(svg).not.toContain("Beta");
+  });
+
+  it("Ctrl+S in a topic's editor saves the text and leaves the editor as it is", () => {
+    const { container, onChange } = mount(baseDoc());
+    run(() =>
+      fireEvent.doubleClick(within(nodeEl(container, "a") as HTMLElement).getByText("Alpha")),
+    );
+    const editor = () => nodeEl(container, "a").querySelector("span.nodrag") as HTMLElement;
+    const before = editor();
+    before.textContent = "Typed";
+    run(() => fireEvent.keyDown(before, { key: "s", ctrlKey: true }));
+    expect(findAnyNode(onChange.mock.lastCall?.[0], "a")?.topic).toBe("Typed");
+    expect(editor()).toBe(before);
+    expect(before.textContent).toBe("Typed");
+  });
+
+  it("keeps Redo when a new topic is dropped again without a word", () => {
+    const onHistory = vi.fn();
+    const { h, container } = mount(baseDoc(), { onHistory });
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    run(() => h.quickAdd("x"));
+    run(() => h.undo());
+    expect(onHistory).toHaveBeenLastCalledWith(false, true);
+    run(() => fireEvent.keyDown(document, { key: "Tab" }));
+    const editor = container.querySelector("span.nodrag") as HTMLElement;
+    run(() => fireEvent.keyDown(editor, { key: "Escape" }));
+    expect(onHistory).toHaveBeenLastCalledWith(false, true);
+  });
+
+  it("drilled into a branch, quick add lands there and shapes are refused", () => {
+    const onHint = vi.fn();
+    const { h, onChange } = mount(baseDoc(), { drillId: "a", onHint });
+    run(() => h.quickAdd("Quick"));
+    const kids = findAnyNode(onChange.mock.lastCall?.[0], "a")?.children;
+    expect(kids?.at(-1)?.topic).toBe("Quick");
+    onChange.mockClear();
+    let added = true;
+    run(() => {
+      added = h.addShape("rect");
+    });
+    expect(added).toBe(false);
+    expect(onHint).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("draws no picture for a topic the filter hides", () => {
+    const { h } = mount(baseDoc(), { litIds: new Set(["root", "a"]), hideUnmatched: true });
+    expect(h.exportSvg("b")).toBeNull();
+    expect(h.exportSvg("a")).not.toBeNull();
+  });
+
+  it("selects a topic that is shown after a delete, not one the filter hides", () => {
+    const d = baseDoc();
+    d.root.children.push({ id: "c", topic: "Gamma", children: [] });
+    const onSelect = vi.fn();
+    const { h } = mount(d, { litIds: new Set(["root", "c"]), hideUnmatched: true, onSelect });
+    run(() => h.focusNode("c"));
+    run(() => fireEvent.keyDown(document, { key: "Delete" }));
+    expect(onSelect.mock.lastCall?.[0]?.id).toBe("root");
+  });
+
+  it("drops a new topic that was saved and then cleared", () => {
+    const { container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    run(() => fireEvent.keyDown(document, { key: "Tab" }));
+    const editor = container.querySelector("span.nodrag") as HTMLElement;
+    editor.textContent = "abc";
+    run(() => fireEvent.keyDown(editor, { key: "s", ctrlKey: true }));
+    expect(findAnyNode(onChange.mock.lastCall?.[0], "b")?.children[0].topic).toBe("abc");
+    editor.textContent = "";
+    run(() => fireEvent.blur(editor));
+    expect(findAnyNode(onChange.mock.lastCall?.[0], "b")?.children).toEqual([]);
+  });
+
+  it("keeps undo working from the board, and other keys off the map behind it", () => {
+    const { h, container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    run(() => h.quickAdd("x"));
+    document.body.insertAdjacentHTML("beforeend", "<div data-covers-map></div>");
+    onChange.mockClear();
+    run(() => fireEvent.keyDown(document, { key: "Delete" }));
+    expect(onChange).not.toHaveBeenCalled();
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    document.body.lastElementChild?.remove();
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it("exports a topic with a control character as valid XML", async () => {
+    const d = baseDoc();
+    d.root.children[0].topic = "one\u000btwo";
+    const svg = await (mount(d).h.exportSvg() as Blob).text();
+    expect(new DOMParser().parseFromString(svg, "image/svg+xml").querySelector("parsererror")).toBe(
+      null,
+    );
+  });
+});
+
+describe("round 10: what is selected", () => {
+  const press = (init: KeyboardEventInit) => run(() => fireEvent.keyDown(document, init));
+  const selected = (onSelect: { mock: { lastCall?: unknown[] } }) =>
+    (onSelect.mock.lastCall?.[0] as { id: string } | null)?.id ?? null;
+
+  it("lets go of a topic that the filter hides, so Delete can't take it", () => {
+    const props = { onChange: vi.fn(), onSelect: vi.fn() };
+    const doc = baseDoc();
+    const { container, rerender } = render(<FlowMindMap doc={doc} {...props} />);
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    expect(selected(props.onSelect)).toBe("b");
+    rerender(
+      <FlowMindMap doc={doc} {...props} hideUnmatched litIds={new Set(["root", "a", "a1"])} />,
+    );
+    expect(selected(props.onSelect)).toBeNull();
+    press({ key: "Delete" });
+    expect(props.onChange).not.toHaveBeenCalled();
+  });
+
+  it("selects a floating topic again when its deletion is undone", () => {
+    const d = baseDoc();
+    d.floatingTopics = [{ id: "f", topic: "Floating", pos: { x: 0, y: 200 }, children: [] }];
+    const { container, onSelect } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "f")));
+    press({ key: "Delete" });
+    press({ key: "z", ctrlKey: true });
+    expect(selected(onSelect)).toBe("f");
+  });
+
+  it("selects the topic pressed on, when ending an edit moved it from under the pointer", () => {
+    const { container, onSelect } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    press({ key: "F2" });
+    expect(container.querySelector("[contenteditable=true]")).not.toBeNull();
+    run(() => fireEvent.pointerDown(nodeEl(container, "a"), { button: 0 }));
+    run(() => fireEvent.click(container.querySelector(".react-flow__pane") as Element));
+    expect(selected(onSelect)).toBe("a");
+  });
+
+  it("offers no fold on the top topic of a branch drilled into", () => {
+    const { container } = mount(baseDoc(), { drillId: "a" });
+    expect(nodeEl(container, "a").querySelector(".mm-collapse-toggle")).toBeNull();
+    expect(mount(baseDoc()).container.querySelector(".mm-collapse-toggle")).not.toBeNull();
+  });
+
+  it("keeps the first line's indentation of an outline given to Quick add", () => {
+    const { h, onChange } = mount(baseDoc());
+    run(() => h.quickAdd("  One\n    Two\n  Three"));
+    const added = (onChange.mock.lastCall?.[0] as MindMapDoc).root.children.slice(2);
+    expect(added.map((n) => n.children.length)).toEqual([1, 0]);
+  });
+});
+
+describe("round 11: filtered, drilled in, folded and other selections", () => {
+  const press = (init: KeyboardEventInit) => run(() => fireEvent.keyDown(document, init));
+  const last = (onChange: { mock: { lastCall?: unknown[] } }) =>
+    onChange.mock.lastCall?.[0] as MindMapDoc;
+
+  it("shows a new topic for typing, though the filter doesn't match it", () => {
+    const { container } = mount(baseDoc(), {
+      hideUnmatched: true,
+      litIds: new Set(["root", "a", "a1"]),
+    });
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    press({ key: "Tab" });
+    expect(container.querySelector("[contenteditable=true]")).not.toBeNull();
+    expect(container.querySelector('.react-flow__node[data-id="b"]')).toBeNull();
+  });
+
+  it("opens the folded branch of a topic that is jumped to", () => {
+    const d = baseDoc();
+    d.root.children[0].collapsed = true;
+    const { h, onChange, onSelect } = mount(d);
+    run(() => h.focusNode("a1"));
+    expect(findAnyNode(last(onChange), "a")?.collapsed).toBe(false);
+    expect((onSelect.mock.lastCall?.[0] as { id: string }).id).toBe("a1");
+  });
+
+  it("says why it can't jump to a topic outside the branch drilled into, or one filtered out", () => {
+    const onHint = vi.fn();
+    const drilled = mount(baseDoc(), { drillId: "a", onHint });
+    run(() => drilled.h.focusNode("b"));
+    expect(onHint).toHaveBeenLastCalledWith(expect.stringMatching(/outside the branch/));
+    const litIds = new Set(["root", "a"]);
+    const filtered = mount(baseDoc(), { hideUnmatched: true, litIds, onHint });
+    run(() => filtered.h.focusNode("b"));
+    expect(onHint).toHaveBeenLastCalledWith(expect.stringMatching(/filter hides/));
+  });
+
+  it("deletes a selected background shape with the Delete key", () => {
+    const d = baseDoc();
+    d.shapes = [{ id: "s", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 90, h: 60 } }];
+    const { container, onChange } = mount(d);
+    const shape = container.querySelector("svg:has(title) rect") as Element;
+    const down = new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 });
+    Object.assign(down, { isPrimary: true, pointerId: 1 });
+    run(() => shape.dispatchEvent(down));
+    run(() => window.dispatchEvent(new Event("pointercancel")));
+    press({ key: "Delete" });
+    expect(last(onChange).shapes ?? []).toEqual([]);
+  });
+
+  it("edits the topic that was double-clicked, when ending an edit moved it away", () => {
+    const { container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    press({ key: "F2" });
+    const pane = container.querySelector(".react-flow__pane") as Element;
+    run(() => fireEvent.pointerDown(nodeEl(container, "a"), { button: 0 }));
+    run(() => fireEvent.click(pane));
+    run(() => fireEvent.click(pane));
+    run(() => fireEvent.doubleClick(pane));
+    expect(nodeEl(container, "a").querySelector("[contenteditable=true]")).not.toBeNull();
+    expect(onChange).not.toHaveBeenCalled(); // no new floating topic
+  });
+
+  it("keeps the other topics where they are drawn when one is moved in free layout", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 0, y: 0 };
+    const { container, onChange } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    press({ key: "ArrowDown", ctrlKey: true });
+    const moved = last(onChange);
+    expect(findAnyNode(moved, "a")?.pos).toBeDefined();
+    expect(findAnyNode(moved, "b")?.pos).toBeDefined(); // it was stacked under "a"
+    expect(findAnyNode(moved, "a1")?.pos).toBeUndefined(); // it goes along with "a"
+  });
+});
+
+describe("round 12: selection, undo and folds", () => {
+  const press = (init: KeyboardEventInit) => run(() => fireEvent.keyDown(document, init));
+  const last = (onChange: { mock: { lastCall?: unknown[] } }) =>
+    onChange.mock.lastCall?.[0] as MindMapDoc;
+
+  it("adds a topic that the filter hides without selecting it", () => {
+    const { h, onChange, onSelect } = mount(baseDoc(), {
+      hideUnmatched: true,
+      litIds: new Set(["root", "a", "a1"]),
+    });
+    run(() => h.addStickyNote());
+    expect(last(onChange).floatingTopics).toHaveLength(1);
+    expect(onSelect.mock.lastCall?.[0] ?? null).toBeNull();
+  });
+
+  it("Undo while a new topic is still empty takes back that topic only", () => {
+    const { h, container, onChange } = mount(baseDoc());
+    run(() => h.renameNode("b", "Renamed"));
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    press({ key: "Tab" });
+    const editor = container.querySelector("[contenteditable=true]") as HTMLElement;
+    run(() => editor.focus());
+    run(() => h.undo());
+    expect(findAnyNode(last(onChange), "a")?.children).toHaveLength(1);
+    expect(findAnyNode(last(onChange), "b")?.topic).toBe("Renamed");
+  });
+
+  it("undoes a new topic and its name as one step", () => {
+    const { h, container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    press({ key: "Tab" });
+    const editor = container.querySelector("[contenteditable=true]") as HTMLElement;
+    editor.innerHTML = "Named";
+    run(() => fireEvent.blur(editor));
+    expect(findAnyNode(last(onChange), "a")?.children[1].topic).toBe("Named");
+    run(() => h.undo());
+    expect(findAnyNode(last(onChange), "a")?.children).toHaveLength(1);
+  });
+
+  it("draws a topic for the guided walk without unfolding its branch in the map", () => {
+    const d = baseDoc();
+    d.root.children[0].collapsed = true;
+    const onChange = vi.fn();
+    const { container, rerender } = render(<FlowMindMap doc={d} onChange={onChange} />);
+    const drawn = () => !!container.querySelector('.react-flow__node[data-id="a1"]');
+    expect(drawn()).toBe(false);
+    rerender(<FlowMindMap doc={d} onChange={onChange} revealId="a1" />);
+    expect(drawn()).toBe(true);
+    rerender(<FlowMindMap doc={d} onChange={onChange} />);
+    expect(drawn()).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("sets the priority of every selected topic", () => {
+    const { container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    run(() => fireEvent.keyDown(document, { key: "Control", code: "ControlLeft", ctrlKey: true }));
+    run(() => fireEvent.click(nodeEl(container, "b"), { ctrlKey: true }));
+    press({ key: "!", code: "Digit1", ctrlKey: true, shiftKey: true });
+    expect(["a", "b"].map((id) => findAnyNode(last(onChange), id)?.task?.priority)).toEqual([1, 1]);
+  });
+});
+
+describe("round 13: undo, copies and free layout", () => {
+  const press = (init: KeyboardEventInit) => run(() => fireEvent.keyDown(document, init));
+  const last = (onChange: { mock: { lastCall?: unknown[] } }) =>
+    onChange.mock.lastCall?.[0] as MindMapDoc;
+  const type = (container: HTMLElement, text: string) => {
+    const editor = container.querySelector("[contenteditable=true]") as HTMLElement;
+    editor.innerHTML = text;
+    run(() => fireEvent.blur(editor));
+  };
+
+  it("undoes a later rename of a new topic by itself", () => {
+    const { h, container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    press({ key: "Tab" });
+    type(container, "foo");
+    press({ key: "F2" });
+    type(container, "bar");
+    expect(findAnyNode(last(onChange), "a")?.children[1].topic).toBe("bar");
+    run(() => h.undo());
+    expect(findAnyNode(last(onChange), "a")?.children[1].topic).toBe("foo");
+  });
+
+  it("duplicates every selected topic", () => {
+    const { container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "a1")));
+    run(() => fireEvent.keyDown(document, { key: "Control", code: "ControlLeft", ctrlKey: true }));
+    run(() => fireEvent.click(nodeEl(container, "b"), { ctrlKey: true }));
+    press({ key: "d", ctrlKey: true });
+    expect(findAnyNode(last(onChange), "a")?.children).toHaveLength(2);
+    expect(last(onChange).root.children).toHaveLength(baseDoc().root.children.length + 1);
+  });
+
+  it("gives a new topic a place clear of the others in free layout, and keeps it on detaching", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 0, y: 0 };
+    const { h, container, onChange } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "root")));
+    press({ key: "Tab" });
+    type(container, "New");
+    const added = last(onChange).root.children.at(-1);
+    const at = added?.pos;
+    expect(at).toBeDefined();
+    run(() => h.detachBranch("b"));
+    const { floatingTopics } = last(onChange);
+    expect(floatingTopics?.[0].pos).not.toEqual({ x: 60, y: 60 }); // the spot for lack of a better one
+    expect(findAnyNode(last(onChange), added?.id ?? "")?.pos).toEqual(at);
+  });
+});
+
+describe("round 14: shapes, panels and free layout", () => {
+  const last = (onChange: { mock: { lastCall?: unknown[] } }) =>
+    onChange.mock.lastCall?.[0] as MindMapDoc;
+
+  it("draws shapes behind the topics, and the grips of the selected one in front", () => {
+    const d = baseDoc();
+    d.shapes = [{ id: "s", kind: "ellipse", pos: { x: 0, y: 0 }, size: { w: 200, h: 100 } }];
+    const { container } = mount(d);
+    const drawn = () => [
+      ...container.querySelectorAll<SVGElement>(".react-flow__viewport-portal svg"),
+    ];
+    expect(drawn().map((s) => s.style.zIndex)).toEqual(["-1"]);
+    run(() =>
+      fireEvent.pointerDown(drawn()[0].querySelector("ellipse, path, rect") as Element, {
+        button: 0,
+        isPrimary: true,
+      }),
+    );
+    expect(drawn().map((s) => s.style.zIndex)).toEqual(["-1", ""]);
+    expect(drawn()[1].querySelectorAll("rect")).toHaveLength(5);
+  });
+
+  it("puts the topic text apart from the marks beside it", () => {
+    const d = baseDoc();
+    Object.assign(d.root.children[1], { note: "n", hyperlink: "https://x.dk" });
+    const { container } = mount(d);
+    expect(nodeEl(container, "b").querySelector("[data-export-topic]")?.textContent).toBe("Beta");
+  });
+
+  it("puts the sibling of a floating topic below it in free layout", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 0, y: 0 };
+    d.floatingTopics = [{ id: "f", topic: "F", children: [], pos: { x: -3000, y: 5000 } }];
+    const { container, onChange } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "f")));
+    run(() => fireEvent.keyDown(document, { key: "Enter" }));
+    const editor = container.querySelector("[contenteditable=true]") as HTMLElement;
+    editor.innerHTML = "Next";
+    run(() => fireEvent.blur(editor));
+    const next = last(onChange).floatingTopics?.[1].pos;
+    expect(next?.x).toBe(-3000);
+    expect(next?.y).toBeGreaterThan(5000);
+  });
+
+  it("shows the note as written, with links to topics that work", () => {
+    const d = baseDoc();
+    d.root.children[1].note = "**Bold** [Alpha](#node=a) <img src=x onerror=alert(1)>";
+    const { container, onSelect } = mount(d);
+    const mark = within(nodeEl(container, "b") as HTMLElement).getByText("📝");
+    run(() => fireEvent.mouseEnter(mark));
+    run(() => fireEvent.mouseOver(mark));
+    const peek = container.querySelector("output") as HTMLElement;
+    expect(peek.querySelector("strong, b")?.textContent).toBe("Bold");
+    expect(peek.querySelector("[onerror]")).toBeNull();
+    run(() => fireEvent.click(peek.querySelector("a") as Element));
+    expect(onSelect.mock.lastCall?.[0]?.id ?? onSelect.mock.lastCall?.[0]).toBe("a");
+  });
+
+  it("tells the panel about a line what changed on the canvas", async () => {
+    const d = baseDoc();
+    d.links = [{ id: "l", from: "a", to: "b", label: "old" }];
+    const onSelectEdge = vi.fn();
+    const { container } = mount(d, { onSelectEdge });
+    run(() => fireEvent.click(container.querySelector(".react-flow__edge-interaction") as Element));
+    run(() =>
+      fireEvent.contextMenu(container.querySelector(".react-flow__edge-interaction") as Element),
+    );
+    const both = await screen.findByRole("button", { name: "Arrowheads: both" });
+    run(() => fireEvent.click(both));
+    expect(onSelectEdge.mock.lastCall?.[0]?.arrow).toBe("both");
+  });
+});
+
+describe("round 15: free layout, shapes and relationships", () => {
+  it("opens a free-layout map with every topic at its own place", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 450, y: 500 };
+    d.root.children[0].pos = { x: 0, y: 200 };
+    const { container } = mount(d);
+    const at = (id: string) => (nodeEl(container, id) as HTMLElement).style.transform;
+    expect(at("root")).toBe("translate(450px,500px)");
+    expect(at("a")).toBe("translate(0px,200px)");
+  });
+
+  it("treats a shape as background for a double click, a right click and a lasso", () => {
+    const d = baseDoc();
+    d.shapes = [{ id: "s", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 200, h: 100 } }];
+    const { container, onChange } = mount(d);
+    const surface = container.querySelector(".mm-shape-hit") as Element;
+    run(() => fireEvent.pointerDown(surface, { button: 0, isPrimary: true, shiftKey: true }));
+    expect(screen.queryByRole("button", { name: /delete shape/i })).toBeNull(); // not selected
+    run(() => fireEvent.contextMenu(surface));
+    expect(screen.getByRole("menu")).toBeTruthy();
+    run(() => fireEvent.doubleClick(surface));
+    expect((onChange.mock.lastCall?.[0] as MindMapDoc).floatingTopics).toHaveLength(1);
+  });
+
+  it("has nothing to bend on a straight line", () => {
+    for (const lineJumps of [undefined, true]) {
+      const d = baseDoc();
+      d.meta = { lineJumps };
+      d.links = [{ id: "l", from: "a", to: "b" }];
+      const { container, unmount } = mount(d);
+      run(() =>
+        fireEvent.click(container.querySelector(".react-flow__edge-interaction") as Element),
+      );
+      expect(screen.queryAllByLabelText("Reshape relationship")).toHaveLength(lineJumps ? 0 : 1);
+      unmount();
+    }
   });
 });

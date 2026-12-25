@@ -27,7 +27,7 @@ function BraceConnectors({ braces }: { braces: BraceGroup[] }) {
   // live — same geometry, just not recomputed when nothing geometric changed.
   const resolved = useMemo<ResolvedBrace[]>(() => {
     if (braces.length === 0) return [];
-    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const byId = new Map(nodes.filter((n) => !n.hidden).map((n) => [n.id, n]));
     const rectOf = (id: string): Rect | null => {
       const n = byId.get(id);
       if (!n) return null;
@@ -59,9 +59,9 @@ function BraceConnectors({ braces }: { braces: BraceGroup[] }) {
           {/* parent tee (horizontal) */}
           <div
             style={line({
-              left: g.spineX,
+              left: Math.min(g.spineX, g.parentRightX),
               top: g.parentTeeY,
-              width: g.parentRightX - g.spineX,
+              width: Math.abs(g.spineX - g.parentRightX),
               borderTop: border,
             })}
           />

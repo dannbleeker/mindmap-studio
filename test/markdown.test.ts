@@ -55,8 +55,8 @@ describe("markdown io", () => {
   });
 
   it("nests by indentation and tolerates tabs and *", () => {
-    const doc = fromMarkdown("# Root\n* a\n\ta1\n* b");
-    // "\ta1" is not a bullet line — ignored; a and b are top-level.
+    const doc = fromMarkdown("# Root\n* a\n\t* a1\n* b");
+    expect(doc.root.children[0].children.map((c) => c.topic)).toEqual(["a1"]);
     expect(doc.root.children.map((c) => c.topic)).toEqual(["a", "b"]);
   });
 
@@ -125,5 +125,112 @@ describe("markdown io", () => {
     // anchor to the root rather than crash.
     const doc = fromMarkdown("# Root\n      - orphan");
     expect(doc.root.children.map((c) => c.topic)).toEqual(["orphan"]);
+  });
+});
+
+describe("fromMarkdown headings of the other kind", () => {
+  it("reads an underlined heading and drops closing marks", () => {
+    const { root } = fromMarkdown("Title\n=====\n\nSec\n---\n- a\n\n## H ##\n- C#\n");
+    expect(root.topic).toBe("Title");
+    expect(root.children.map((c) => c.topic)).toEqual(["Sec", "H"]);
+    expect(root.children[0].children.map((c) => c.topic)).toEqual(["a"]);
+    expect(root.children[1].children.map((c) => c.topic)).toEqual(["C#"]);
+  });
+
+  it("takes a line of dashes under a paragraph, a list or a blank line for a rule", () => {
+    const { root } = fromMarkdown("# T\n\none\ntwo\n---\n\n- a\n---\n\n---\n- b\n");
+    expect(root.children.map((c) => c.topic)).toEqual(["a", "b"]);
+  });
+});
+
+describe("fromMarkdown list dialects", () => {
+  const outline = (n: MapNode): unknown[] => [n.topic, ...n.children.map(outline)];
+
+  it("nests by relative indent, so 3- and 4-space lists keep their depth", () => {
+    expect(outline(fromMarkdown("# R\n- a\n    - b\n        - c\n- d").root)).toEqual([
+      "R",
+      ["a", ["b", ["c"]]],
+      ["d"],
+    ]);
+    expect(outline(fromMarkdown("# R\n1. a\n   - b\n2. c").root)).toEqual([
+      "R",
+      ["a", ["b"]],
+      ["c"],
+    ]);
+  });
+
+  it("reads ordered and + bullets, and ignores fenced code", () => {
+    const md = "# R\n1. one\n2) two\n+ three\n```sh\n# not a heading\n- not a bullet\n```\n- four";
+    expect(outline(fromMarkdown(md).root)).toEqual(["R", ["one"], ["two"], ["three"], ["four"]]);
+  });
+
+  it("closes a fence only on a bare fence of the same kind, at least as long", () => {
+    const md = "# R\n````\n```\n# code\n```\n~~~\n````\n- a\n~~~js\n```\n- code\n~~~\n- b";
+    expect(outline(fromMarkdown(md).root)).toEqual(["R", ["a"], ["b"]]);
+  });
+
+  it("doesn't take inline code in triple backticks for a fence", () => {
+    expect(outline(fromMarkdown("# R\n```npm install```\n- a").root)).toContainEqual(["a"]);
+  });
+});
+
+describe("fromMarkdown code in a list item", () => {
+  it("skips a fence that opens right after the list marker", () => {
+    const { root } = fromMarkdown(
+      "# R\n- a\n- ```js\n  # not a heading\n  - not a bullet\n  ```\n- b",
+    );
+    expect(root.children.map((c) => c.topic)).toEqual(["a", "b"]);
+  });
+});
+
+describe("a topic that starts like a code fence", () => {
+  it("doesn't swallow the topics after it", () => {
+    const { root } = fromMarkdown("# T\n- ~~~ wavy\n- next\n  - ```\n- last\n");
+    expect(root.children.map((c) => c.topic)).toEqual(["~~~ wavy", "next", "last"]);
+    expect(root.children[1].children.map((c) => c.topic)).toEqual(["```"]);
+  });
+
+  it("is still a code block when it closes within the item", () => {
+    const { root } = fromMarkdown("# T\n- ```js\n  # not a heading\n\n  ```\n- next\n");
+    expect(root.children.map((c) => c.topic)).toEqual(["next"]);
+  });
+});
+
+describe("fromMarkdown with other line endings", () => {
+  it("reads a file with carriage returns only, and a bullet with a Unicode separator in it", () => {
+    const { root } = fromMarkdown("# Plan\r- One\u2029more\r- Two");
+    expect([root.topic, ...root.children.map((c) => c.topic)]).toEqual(["Plan", "One more", "Two"]);
+  });
+});
+
+describe("a topic of dashes or stars alone", () => {
+  it.each(["---", "***", "_ _ _", "-"])(
+    "%s survives a round trip with what is below it",
+    (topic) => {
+      const root = node("r", "R", [node("a", "A"), node("b", topic, [node("c", "child")])]);
+      const back = fromMarkdown(toMarkdown({ schemaVersion: 1, id: "d", title: "R", root })).root;
+      expect(shape(back)).toEqual(shape(root));
+    },
+  );
+});
+
+describe("a bullet broken over several lines", () => {
+  const topics = (md: string) => fromMarkdown(md).root.children.map((c) => c.topic);
+
+  it("doesn't take in an empty bullet", () => {
+    expect(topics("- a\n-\n- b")).toEqual(["a", "", "b"]);
+    expect(topics("1. a\n2.\n3. c")).toEqual(["a", "", "c"]);
+  });
+
+  it("is one topic", () => {
+    expect(topics("- first line that\n  goes on\n  here\n- second")).toEqual([
+      "first line that goes on here",
+      "second",
+    ]);
+  });
+
+  it("ends at a blank line, a rule, a heading, a table or a fence", () => {
+    for (const rest of ["\ntext", "---\ntext", "## H\ntext", "| a | b |", "```\nx\n```\ntext"])
+      expect(topics(`# T\n- a\n${rest}`)[0]).toBe("a");
   });
 });

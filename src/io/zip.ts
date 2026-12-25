@@ -10,6 +10,9 @@ import { unzipSync } from "fflate";
  *  can claim gigabytes (a zip bomb) and would freeze the tab, since imports run on the main thread. */
 export const MAX_UNZIPPED_BYTES = 64 * 1024 * 1024;
 
+export const tooLargeError = (ext: string): Error =>
+  new Error(t("io.err.zipTooLarge", { ext, mb: MAX_UNZIPPED_BYTES / (1024 * 1024) }));
+
 /** Unzip `bytes`, or throw a friendly "Not a valid <ext> file (could not unzip)" if it isn't a ZIP
  *  (or inflates past MAX_UNZIPPED_BYTES, judged from the declared sizes BEFORE anything is inflated).
  *  `ext` is the user-facing extension label (e.g. ".docx"). */
@@ -30,10 +33,6 @@ export function unzipOrThrow(bytes: Uint8Array, ext: string): Record<string, Uin
   } catch {
     // Say so when the archive is merely too big: "not a valid file" would send the user hunting for
     // corruption that isn't there.
-    throw new Error(
-      tooLarge
-        ? t("io.err.zipTooLarge", { ext, mb: MAX_UNZIPPED_BYTES / (1024 * 1024) })
-        : t("io.err.notZip", { ext }),
-    );
+    throw tooLarge ? tooLargeError(ext) : new Error(t("io.err.notZip", { ext }));
   }
 }

@@ -1,4 +1,5 @@
 import type { Ref } from "react";
+import { withScheme } from "../io/urlSafety";
 import type {
   BackdropKind,
   BranchGrowth,
@@ -94,7 +95,8 @@ export interface SelectedOverlay {
 /** Imperative API a canvas component exposes via its ref. */
 export interface MindMapHandle {
   /** Render the map to a portable SVG. With `rootId` set, scope the render to that node's subtree
-   *  ("Export this branch", B4) — the branch framed to its own bounds at its live canvas positions. */
+   *  ("Export this branch", B4) — the branch framed to its own bounds at its live canvas positions. Null
+   *  when it isn't on the canvas (folded away, or outside the branch drilled into). */
   exportSvg: (rootId?: string, transparent?: boolean) => Blob | null;
   focusNode: (id: string) => void;
   /** Animate the camera to frame a node's whole subtree (zoom + pan) — the cinematic walk's framing. */
@@ -114,8 +116,8 @@ export interface MindMapHandle {
   setNodeImage: (id: string, image: MapImage) => boolean;
   /** Attach a file to a specific node by id (the drag-a-file-onto-a-topic path); false if not found. */
   addNodeAttachment: (id: string, attachment: MapAttachment) => boolean;
-  /** Set the note on the currently-selected node; false if nothing is selected. */
-  setSelectedNote: (note: string) => boolean;
+  /** Set a node's note. By id, not selection: a debounced note edit can land after the selection has moved on. */
+  setNote: (id: string, note: string) => void;
   /** Toggle a marker icon on the selected node; false if nothing is selected. */
   toggleSelectedIcon: (icon: string) => boolean;
   /** Tri-state bulk marker toggle across the whole selection: if every selected topic already has
@@ -126,14 +128,17 @@ export interface MindMapHandle {
   /** Replace the query across matching topics and/or note bodies (per `scope`, default topics only);
    *  returns the count of fields changed. */
   /** Replace `query` with `replacement` across topics/notes (per scope). `regex` treats the query as a
-   *  pattern, `matchCase` is case-sensitive. Returns the replacement count, or -1 for an invalid regex. */
+   *  pattern, `matchCase` is case-sensitive. Returns the replacement count, -1 for an invalid regex,
+   *  or null when the map can't be edited right now. */
   replaceTopics: (
     query: string,
     replacement: string,
     scope?: { topics?: boolean; notes?: boolean; regex?: boolean; matchCase?: boolean },
-  ) => number;
+  ) => number | null;
   /** Collapse (false) or expand (true) every branch below the root. */
   setAllExpanded: (expanded: boolean) => void;
+  /** Swap in a new state of the SAME map (e.g. refreshed roll-ups) as one undoable edit. */
+  replaceDoc: (doc: MindMapDoc) => void;
   /** Expand the map to a detail level: topics deeper than `level` collapse (level 1 = top branches
    *  only). MindManager's detail-level control. */
   setExpandedToLevel: (level: number) => void;
@@ -150,8 +155,9 @@ export interface MindMapHandle {
    *  topics can be dragged into its regions. */
   setBackdrop: (kind: BackdropKind) => void;
   /** Add a free background shape / smart container (rect / ellipse / arrow / chevron / swimlane /
-   *  matrix) at the viewport centre, switch to free-canvas mode, and select it (Tier 4 items 23 + 22). */
-  addShape: (kind: CanvasShapeKind) => void;
+   *  matrix) at the viewport centre, switch to free-canvas mode, and select it (Tier 4 items 23 + 22).
+   *  False if the canvas turned it down. */
+  addShape: (kind: CanvasShapeKind) => boolean;
   /** Add/remove a ring or stage on the current onion/funnel backdrop (no-op for venn). */
   setBackdropRings: (delta: number) => void;
   /** Remove the map's diagram backdrop. */
@@ -196,7 +202,7 @@ export interface MindMapHandle {
   /** Detach a branch into a free-floating topic (re-attach by dragging it back in). False if the node
    *  is the root or already floating. */
   detachBranch: (id: string) => boolean;
-  /** Rename the map — sets the root topic; doc.title follows (the same path as inline root rename). */
+  /** Rename the map. The central topic goes along when it is the title (see `withTitle`). */
   renameMap: (title: string) => void;
   /** Set a specific node's topic text by id (the editable outline's inline rename); root rename
    *  updates doc.title too. No-op if the id isn't found. */
@@ -238,8 +244,9 @@ export interface MindMapHandle {
   setLegend: (on: boolean) => void;
   /** Replace the map's conditional-formatting rules (empty array clears them). */
   setRules: (rules: ConditionalRule[]) => void;
-  /** Replace the custom presentation deck (`meta.slides`); empty array clears it back to the auto deck. */
-  setSlides: (slides: SlideRef[]) => void;
+  /** Replace the custom presentation deck (`meta.slides`); empty array clears it back to the auto deck.
+   *  `coalesceKey` folds a run of same-key calls (typing a speaker note) into one undo step. */
+  setSlides: (slides: SlideRef[], coalesceKey?: string) => void;
   /** Replace the tags on the selected node (empty array clears); false if nothing is selected. */
   setSelectedTags: (tags: string[]) => boolean;
   /** Replace the tags on a SPECIFIC node by id (the Kanban drag-to-retag path) — targets that node
@@ -278,7 +285,8 @@ export interface MindMapHandle {
   addSelectedAttachment: (attachment: MapAttachment) => boolean;
   /** Remove the attachment at `index` from the selected node; false if nothing is selected. */
   removeSelectedAttachment: (index: number) => boolean;
-  /** Graft a forest of nodes (e.g. parsed from pasted text) under the selected node; false if none. */
+  /** Graft a forest of nodes (e.g. parsed from pasted text) under the selected node; false if none, or if
+   *  the map is read-only. */
   addSubtreeToSelected: (nodes: MapNode[]) => boolean;
   /** Add a sticky note — a free-floating topic styled as an amber note card. */
   /** Add a sticky note (default amber, or a named colour from the sticky palette). */
@@ -286,12 +294,12 @@ export interface MindMapHandle {
   /** Bind the selected node to mirror another map (a roll-up source); "" unbinds. False if none selected. */
   setSelectedRollup: (mapId: string) => boolean;
   /** Quick capture: add a named child under the selected node (or the root if none), keeping the
-   *  current selection so repeated calls add siblings under the same parent. */
-  quickAdd: (text: string) => void;
+   *  current selection so repeated calls add siblings under the same parent. False if nothing was added. */
+  quickAdd: (text: string) => boolean;
   /** Add a detached floating topic carrying `text` (the quick-capture inbox's "file onto the map"):
    *  it lands unattached on the canvas for the user to position + selected, in one undo step. Blank
-   *  is ignored. */
-  addFloatingTopic: (text: string) => void;
+   *  is ignored. False if nothing was added. */
+  addFloatingTopic: (text: string) => boolean;
   /** Add an empty child to the selected node and drop straight into editing it (the ⌘K / command
    *  path for "add child"); false if nothing is selected. */
   addChildToSelected: () => boolean;
@@ -369,7 +377,7 @@ export function classifyLink(url: string): ResolvedLink {
       return { kind: "map", id: rest.slice(0, sep), nodeId: rest.slice(sep + "&node=".length) };
     return { kind: "map", id: rest };
   }
-  return { kind: "external", url };
+  return { kind: "external", url: withScheme(url) };
 }
 
 /** Build an in-app map link, optionally targeting a specific topic in that map. The inverse of
@@ -438,7 +446,7 @@ export interface MindMapProps {
    *  Notes tab for the (now-selected) node. */
   onOpenNote?: () => void;
   /** View mode: the map can be read, navigated and folded but not edited (viewOnly.ts). Editing chrome
-   *  (action bar, ＋, context menus, drag) is hidden and blocked edits surface a hint via onHint. */
+   *  (action bar, ＋, context menus, drag) is hidden and a blocked edit is reported via onReadOnly. */
   readOnly?: boolean;
   /** Fires from the selection action bar's ⓘ — the app should open the inspector for the (already
    *  selected) topic. The inspector no longer opens on every selection by default. */
@@ -463,6 +471,8 @@ export interface MindMapProps {
   /** A transient one-line hint from the canvas (e.g. "The central topic can't be deleted") — the app
    *  surfaces it as a toast. For feedback on a refused/no-op action, where `onDelete` wouldn't fire. */
   onHint?: (message: string) => void;
+  /** Fires when an edit was turned down because of `readOnly`; the app says why. */
+  onReadOnly?: () => void;
   /** Canvas style/theme (light, dark, or a palette); image exports inherit it. */
   theme?: MindMapTheme;
   /** Layout: a direction, or an alternate layout (org-chart, radial, timeline, fishbone). */
@@ -481,6 +491,9 @@ export interface MindMapProps {
   /** Drill-in (focus-on-topic): re-root the *view* at this node id so its subtree fills the canvas.
    *  A pure view transform — edits still apply to the full map. null/undefined = the whole map. */
   drillId?: string | null;
+  /** Draw this topic even when a branch above it is folded, without unfolding that branch in the map: a
+   *  guided walk passes through and leaves it as it was. null/undefined = off. */
+  revealId?: string | null;
   /** A session to restore at mount — the viewport + undo/redo stacks captured from a previous
    *  `getSession()` (used by the document-tab switcher so returning to a tab keeps its pan/zoom +
    *  history). Absent → fresh canvas (fit-to-view, empty history). */

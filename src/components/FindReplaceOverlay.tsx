@@ -17,6 +17,13 @@ export function FindReplaceOverlay({ find, onClose }: { find: ToolbarFind; onClo
   // Recent searches (item 18): offered as a datalist on the Find box; a search commits the query.
   const [history, setHistory] = useState<string[]>(() => loadHistory());
 
+  // Closing gives the focus back to where it was.
+  const [opener] = useState(() => document.activeElement);
+  const close = () => {
+    onClose();
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+  };
+
   // Focus the Find box on open so you can type immediately.
   useEffect(() => {
     queryRef.current?.focus();
@@ -38,7 +45,7 @@ export function FindReplaceOverlay({ find, onClose }: { find: ToolbarFind; onClo
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
-          onClose();
+          close();
         }
       }}
     >
@@ -49,7 +56,7 @@ export function FindReplaceOverlay({ find, onClose }: { find: ToolbarFind; onClo
           className="mm-find-close"
           aria-label={t("panel.closeFind")}
           title={t("panel.closeEsc")}
-          onClick={onClose}
+          onClick={close}
         >
           ×
         </button>
@@ -72,7 +79,7 @@ export function FindReplaceOverlay({ find, onClose }: { find: ToolbarFind; onClo
           aria-label={t("panel.findNode")}
           title={
             "Find by text, or use operators:\n" +
-            'tag:foo  marker:flag-red  priority:1  due:overdue  has:note  level:>=2  -exclude  "exact phrase"'
+            'tag:foo  marker:flag  priority:1  due:overdue  has:note  level:>=2  -exclude  "exact phrase"'
           }
         />
         <datalist id="mm-search-history">
@@ -138,12 +145,12 @@ export function FindReplaceOverlay({ find, onClose }: { find: ToolbarFind; onClo
           >
             ▴
           </button>
+          {/* The submit button: without one, Enter does nothing in a form with two fields. */}
           <button
-            type="button"
+            type="submit"
             className="mm-tbtn mm-tbtn-ghost"
             title={t("panel.nextMatchEnter")}
             aria-label={t("panel.nextMatch")}
-            onClick={find.findNext}
           >
             ▾
           </button>

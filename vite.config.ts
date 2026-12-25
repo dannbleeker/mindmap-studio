@@ -19,10 +19,11 @@ function renderUserGuide(): string {
   body = body.replace(/<h([1-6])(?:\s[^>]*)?>([\s\S]*?)<\/h\1>/g, (_full, lvl, inner) => {
     const id = inner
       .replace(/<[^>]+>/g, "")
+      .replace(/&(?:amp|lt|gt|quot|#39);/g, "") // punctuation, which a slug drops
       .toLowerCase()
       .trim()
       .replace(/[^\w\s-]/g, "")
-      .replace(/\s+/g, "-");
+      .replace(/\s/g, "-"); // each one: "A & B" is a--b on GitHub
     return `<h${lvl} id="${id}">${inner}</h${lvl}>`;
   });
   return userGuideShell(body);
@@ -148,6 +149,7 @@ function cspPlugin(): Plugin {
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
+    "form-action 'none'", // not covered by default-src; every form here is handled in script
   ].join("; ");
   return {
     name: "mindmap-csp",

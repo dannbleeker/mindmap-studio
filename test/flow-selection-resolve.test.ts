@@ -129,3 +129,10 @@ describe("resolveSelectedOverlay", () => {
     expect(resolveSelectedOverlay(d, { kind: "boundary", id: "bd2" })).toMatchObject({ label: "" });
   });
 });
+
+describe("floating topics", () => {
+  it("resolve like any other node", () => {
+    const d = { ...doc, floatingTopics: [{ id: "f", topic: "Float", children: [] }] };
+    expect(resolveSelectedNode(d, "f")).toMatchObject({ id: "f", topic: "Float" });
+  });
+});

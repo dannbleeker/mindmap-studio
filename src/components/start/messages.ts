@@ -183,6 +183,14 @@ export const START_EN = {
   "start.yourMapsNewestFirst": "Your maps, newest first.",
   "start.searchTemplates": "Search templates…",
   "start.deleteForever": "Delete forever",
+  "start.deleteForeverConfirm":
+    "Delete “{name}” and its version history for good? This can't be undone.",
+  "start.emptyTrash": "Empty Trash",
+  "start.emptyTrashConfirm": {
+    one: "Delete the {n} map in the Trash and its version history for good? This can't be undone.",
+    other:
+      "Delete the {n} maps in the Trash and their version history for good? This can't be undone.",
+  },
   "start.trashIsEmpty": "Trash is empty.",
   "start.suggestionLaunch": "Plan a product launch",
   "start.newMapNamed": 'New map: "{name}"',

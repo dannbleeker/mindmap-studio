@@ -1,4 +1,5 @@
 import type { MindMapDoc } from "../model/types";
+import { splitLines } from "./lines";
 import { fromMarkdown } from "./markdown";
 
 // Markmap <-> canonical model.
@@ -13,7 +14,7 @@ import { fromMarkdown } from "./markdown";
 
 /** Extract a `title:` value from a YAML frontmatter string, or return null. */
 function parseFrontmatterTitle(frontmatter: string): string | null {
-  for (const line of frontmatter.split(/\r?\n/)) {
+  for (const line of splitLines(frontmatter)) {
     const m = line.match(/^title\s*:\s*(.+)$/);
     if (m) return m[1].trim().replace(/^["']|["']$/g, "");
   }
@@ -32,17 +33,20 @@ export function fromMarkmap(text: string): MindMapDoc {
   let body = text;
   let frontmatterTitle: string | null = null;
 
-  // Detect a leading frontmatter block: first non-empty line must be exactly `---`.
-  const trimmed = text.replace(/^[ \t]*\n/, "");
-  if (trimmed.startsWith("---")) {
+  // Detect a leading frontmatter block: first non-empty line must be exactly `---`. A blank line after it
+  // makes it a horizontal rule, with the next one further down closing nothing.
+  const trimmed = splitLines(text)
+    .join("\n")
+    .replace(/^[ \t]*\n/, "");
+  if (/^---[ \t]*\r?\n(?![ \t]*\r?\n)/.test(trimmed)) {
     // Find the closing `---` on its own line.
     const rest = trimmed.slice(3);
-    const closeIdx = rest.search(/\r?\n---(\r?\n|$)/);
+    const closeIdx = rest.search(/\n---[ \t]*(\n|$)/);
     if (closeIdx !== -1) {
       const frontmatter = rest.slice(0, closeIdx);
       frontmatterTitle = parseFrontmatterTitle(frontmatter);
       // Advance past the closing `---` line.
-      const afterClose = rest.slice(closeIdx).replace(/\r?\n---/, "");
+      const afterClose = rest.slice(closeIdx).replace(/\n---[ \t]*/, "");
       body = afterClose;
     }
   }

@@ -18,6 +18,14 @@ describe("useCommandPaletteHotkey", () => {
     expect(result.current[0]).toBe(false);
   });
 
+  it("stays shut behind a modal", () => {
+    const { result } = renderHook(() => useCommandPaletteHotkey(true));
+    document.body.insertAdjacentHTML("beforeend", '<div aria-modal="true"></div>');
+    act(() => ctrlK());
+    document.body.lastElementChild?.remove();
+    expect(result.current[0]).toBe(false);
+  });
+
   it("ignores the hotkey when disabled (no listener attached)", () => {
     const { result } = renderHook(() => useCommandPaletteHotkey(false));
     act(() => ctrlK());

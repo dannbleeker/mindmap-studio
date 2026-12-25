@@ -1,7 +1,9 @@
 import { t } from "../i18n/registry";
 import "./messages";
-import { XMLParser } from "fast-xml-parser";
+import { relinkTopics } from "../model/topicLinks";
 import type { MapNode, MindMapDoc } from "../model/types";
+import { parseXml, xhtmlToText } from "./parseXml";
+import { singleTree } from "./singleTree";
 import { isDangerousUrl } from "./urlSafety";
 import { escapeXmlAttr as escapeXml } from "./xml";
 
@@ -10,8 +12,8 @@ import { escapeXmlAttr as escapeXml } from "./xml";
 // `.mm` is plain XML: a single root `<node TEXT="…">` whose nested `<node>`s form the
 // tree. It's the most widely interchanged mind-map format (FreeMind, Freeplane, and many
 // importers read it). We round-trip the topic tree plus the fields that map cleanly:
-//   • TEXT            <-> topic
-//   • LINK            <-> hyperlink   (dangerous schemes dropped, like the rest of the app)
+//   • TEXT            <-> topic   (else <richcontent TYPE="NODE">, how a formatted topic is stored)
+//   • LINK            <-> hyperlink   (dangerous schemes dropped; "#<ID>" is a link to another topic)
 //   • FOLDED="true"   <-> collapsed
 //   • <richcontent TYPE="NOTE">…</>  <-> note   (HTML body text)
 // Per-node styling, icons and positions are tool-specific and intentionally not carried.
@@ -21,9 +23,9 @@ export function toFreemind(doc: MindMapDoc): string {
   const lines: string[] = [];
   const walk = (node: MapNode, depth: number) => {
     const pad = "  ".repeat(depth + 1);
-    const attrs = [`TEXT="${escapeXml(node.topic)}"`];
+    const attrs = [`ID="${escapeXml(node.id)}"`, `TEXT="${escapeXml(node.topic)}"`];
     if (node.hyperlink && !isDangerousUrl(node.hyperlink)) {
-      attrs.push(`LINK="${escapeXml(node.hyperlink)}"`);
+      attrs.push(`LINK="${escapeXml(node.hyperlink.replace(/^#node=/, "#"))}"`);
     }
     if (node.collapsed) attrs.push('FOLDED="true"');
     const hasChildren = node.children.length > 0;
@@ -45,7 +47,7 @@ export function toFreemind(doc: MindMapDoc): string {
     for (const child of node.children) walk(child, depth + 1);
     lines.push(`${pad}</node>`);
   };
-  walk(doc.root, 0);
+  walk(singleTree(doc), 0);
   return `<map version="1.0.1">\n${lines.join("\n")}\n</map>\n`;
 }
 
@@ -57,54 +59,54 @@ function asList<T>(x: T | T[] | undefined | null): T[] {
   return Array.isArray(x) ? x : [x];
 }
 
-// Recursively gather text from a parsed richcontent subtree (skipping @_ attributes),
-// joined into the note's plain text. fast-xml-parser turns the note HTML into nested
-// objects, so we walk them rather than try to re-serialise the markup.
-function collectText(node: Xml): string {
-  if (node == null) return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(collectText).join("\n");
-  const parts: string[] = [];
-  for (const [key, value] of Object.entries(node)) {
-    if (key.startsWith("@_")) continue;
-    parts.push(collectText(value));
-  }
-  return parts.filter(Boolean).join("\n");
-}
-
-function noteOf(o: Xml): string {
-  for (const rc of asList(o?.richcontent)) {
-    if (rc?.["@_TYPE"] === "NOTE") return collectText(rc).trim();
-  }
-  return "";
+/** The plain text of a node's `<richcontent TYPE="…">` body, or "" when it has none. */
+function richTextOf(o: Xml, type: "NODE" | "NOTE" | "DETAILS"): string {
+  const rc = asList(o?.richcontent).find((r) => r?.["@_TYPE"] === type);
+  if (!rc) return "";
+  const body = String(rc["#text"] ?? "");
+  // Freeplane keeps text it shows as Markdown or as it is in a <text>, where line breaks count.
+  if (/^plain\//.test(rc["@_CONTENT-TYPE"] ?? "")) return String(parseXml(body)?.text ?? "").trim();
+  return xhtmlToText(body);
 }
 
 let fmId = 0;
 
 export function fromFreemind(text: string): MindMapDoc {
   fmId = 0;
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
-  const tree = parser.parse(text);
+  // Rich content is kept as raw markup, so xhtmlToText can read it in document order.
+  const tree = parseXml(text, { stopNodes: ["*.richcontent"] });
   const map = tree?.map;
   const rootEl = asList(map?.node)[0];
   if (!map || !rootEl) throw new Error(t("io.err.notFreeMind"));
 
+  // FreeMind's id of a topic → ours, for the links between topics.
+  const ids = new Map<string, string>();
   const toNode = (o: Xml): MapNode => {
     fmId += 1;
     const node: MapNode = {
       id: `fm${fmId}`,
-      topic: String(o?.["@_TEXT"] ?? "").trim(),
+      // A topic formatted in FreeMind / Freeplane has no TEXT attribute, only rich content.
+      topic: String(o?.["@_TEXT"] ?? "").trim() || richTextOf(o, "NODE"),
       children: asList(o?.node).map(toNode),
     };
+    if (o?.["@_ID"]) ids.set(String(o["@_ID"]), node.id);
     const link = o?.["@_LINK"];
-    if (typeof link === "string" && link && !isDangerousUrl(link)) node.hyperlink = link;
+    if (typeof link === "string" && link && !isDangerousUrl(link)) {
+      node.hyperlink = link.replace(/^#(?!map=|node=)/, "#node=");
+    }
     if (o?.["@_FOLDED"] === "true" || o?.["@_FOLDED"] === true) node.collapsed = true;
-    const note = noteOf(o);
+    // Freeplane shows the details under the topic; here they lead the note.
+    const note = [richTextOf(o, "DETAILS"), richTextOf(o, "NOTE")].filter(Boolean).join("\n\n");
     if (note) node.note = note;
     return node;
   };
 
   const root = toNode(rootEl);
+  relinkTopics(
+    [root],
+    (id) => ids.get(id),
+    () => undefined,
+  );
   const title = root.topic || "Imported map";
   return {
     schemaVersion: 1,

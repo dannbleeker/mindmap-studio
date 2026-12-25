@@ -106,8 +106,8 @@ describe("CommandPalette", () => {
     const input = screen.getByPlaceholderText(/search maps and commands/i);
     await u.type(input, "learn");
     expect(screen.getByText("Learn mind mapping")).toBeTruthy();
-    // the create row is active(0); arrow down to the matched action, then Enter
-    fireEvent.keyDown(input, { key: "ArrowDown" });
+    // what matched comes before the row that makes a new map of that name
+    expect(screen.getAllByRole("option").at(-1)?.textContent).toContain('New map: "learn"');
     fireEvent.keyDown(input, { key: "Enter" });
     expect(ctx.go).toHaveBeenCalledWith("learn");
   });

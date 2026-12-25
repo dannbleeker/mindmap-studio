@@ -300,12 +300,15 @@ export function MapPanel({
    *  stats then read "N / M topics match" instead of silently showing the whole-map total. */
   filteredCount?: number;
 }) {
-  const counts = tally(doc.root, { total: 0, withProgress: 0, done: 0 });
+  const counts: Counts = { total: 0, withProgress: 0, done: 0 };
+  for (const tree of [doc.root, ...(doc.floatingTopics ?? [])]) tally(tree, counts);
   const branches = doc.root.children.length;
   const pct = counts.withProgress > 0 ? Math.round((counts.done / counts.withProgress) * 100) : 0;
-  const commitTitle = (value: string) => {
-    const v = value.trim();
-    if (v && v !== doc.title) onRenameMap(v);
+  const commitTitle = (input: HTMLInputElement) => {
+    const v = input.value.trim();
+    if (!v)
+      input.value = doc.title; // a map keeps a title
+    else if (v !== doc.title) onRenameMap(v);
   };
   return (
     <aside
@@ -322,15 +325,15 @@ export function MapPanel({
           <div style={{ fontSize: 11.5, color: "var(--ed-muted)", marginBottom: 5 }}>
             {t("panel.noNodeSelected")}
           </div>
-          {/* Editable map title — commits on Enter/blur via renameMap (sets the root topic; the doc
-              title follows). Keyed on the doc so it resets when switching maps. */}
+          {/* Editable map title — commits on Enter/blur via renameMap (the central topic goes
+              along when it is the title). Keyed on the doc + title so it follows a map switch or an undo. */}
           <input
-            key={doc.id}
+            key={`${doc.id}:${doc.title}`}
             defaultValue={doc.title || ""}
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             }}
-            onBlur={(e) => commitTitle(e.target.value)}
+            onBlur={(e) => commitTitle(e.target)}
             aria-label={t("panel.mapTitle")}
             placeholder={t("panel.untitledMap")}
             style={{
@@ -733,7 +736,7 @@ export function MapPanel({
               <span style={{ fontSize: 12, fontWeight: 600 }}>{t("panel.taskProgress")}</span>
               <span
                 className="mm-mono"
-                style={{ fontSize: 11.5, fontWeight: 700, color: "var(--ed-accent)" }}
+                style={{ fontSize: 11.5, fontWeight: 700, color: "var(--ed-accent-ink)" }}
               >
                 {counts.done}/{counts.withProgress}
               </span>

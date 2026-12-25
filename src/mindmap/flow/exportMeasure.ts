@@ -1,23 +1,59 @@
-// Export fidelity (#187): read, from the live canvas DOM, which topic labels the browser actually laid
-// out on ONE line. exportSvg can't measure text itself (it estimates glyph widths), so without this an
-// estimate a hair too wide wraps a label's last letter onto a second line in the PNG/SVG export.
+// Export fidelity (#187): read, from the live canvas DOM, the lines the browser actually laid each topic
+// label out in. exportSvg can't measure text itself (it estimates glyph widths), so without this an
+// estimate a hair too wide wraps a label's last letter onto a line of its own in the PNG/SVG export.
 
-/** The marker on a topic label's element (TopicNode) and on its outline-number span inside it. */
+/** The marker on the element that holds a topic's text alone (TopicNode), without number and marks. */
 export const EXPORT_TOPIC_ATTR = "data-export-topic";
-export const EXPORT_NUMBER_ATTR = "data-export-number";
 
-/** A topic label's text when the browser rendered it on a single line, else undefined. The outline
- *  number (its own span) is left out, so the result compares equal to the topic's title. `range` is
- *  reused across calls (one Range per export). Lines are told apart by their top: fragments on one
- *  line can differ by a pixel or two (an emoji's fallback font), but a new line is a whole line lower. */
-export function singleLineLabel(label: Element, range: Range): string | undefined {
+/** The marker on each tag chip of a topic (TopicNode). */
+export const EXPORT_TAG_ATTR = "data-export-tag";
+
+/** The widths of a topic's tag chips as drawn, or undefined when they aren't laid out. */
+export function tagWidths(node: Element): number[] | undefined {
+  const widths = Array.from(
+    node.querySelectorAll<HTMLElement>(`[${EXPORT_TAG_ATTR}]`),
+    (chip) => chip.offsetWidth, // not the client rect, which the zoom scales
+  );
+  return widths.every((w) => w > 0) ? widths : undefined;
+}
+
+/** The lines of a topic label as the browser drew them, or undefined when it isn't laid out. The outline
+ *  number (its own span) is left out. `range` is reused across calls (one Range per export). Lines are
+ *  told apart by their top: fragments on one line can differ by a pixel or two (an emoji's fallback font),
+ *  but a new line is a whole line lower. */
+export function labelLines(label: Element, range: Range): string[] | undefined {
+  const tops = () => Array.from(range.getClientRects?.() ?? []).filter((box) => box.height > 0);
   range.selectNodeContents(label);
-  const fragments = Array.from(range.getClientRects?.() ?? []);
-  const first = fragments[0];
-  if (!first) return undefined;
-  const tolerance = Math.max(0.5, first.height / 2);
-  if (!fragments.every((box) => Math.abs(box.top - first.top) < tolerance)) return undefined;
-  const text = label.textContent ?? "";
-  const number = label.querySelector(`[${EXPORT_NUMBER_ATTR}]`)?.textContent ?? "";
-  return number && text.startsWith(number) ? text.slice(number.length) : text;
+  const all = tops();
+  if (all.length === 0) return undefined;
+  const tolerance = Math.max(0.5, all[0].height / 2);
+  const own = (label.textContent ?? "").split("\n");
+  if (all.every((box) => Math.abs(box.top - all[0].top) < tolerance) && own.length === 1)
+    return own;
+
+  const lines = [""];
+  let top: number | undefined;
+  const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    let at = 0;
+    for (const ch of node.data) {
+      range.setStart(node, at);
+      at += ch.length;
+      if (ch === "\n") {
+        lines.push("");
+        top = undefined;
+        continue;
+      }
+      range.setEnd(node, at);
+      const box = ch.trim() ? tops().pop() : undefined; // a space never starts a line
+      if (box && top !== undefined && box.top - top >= tolerance) {
+        lines.push("");
+        top = box.top;
+      }
+      if (box) top ??= box.top;
+      lines[lines.length - 1] += ch;
+    }
+  }
+  return lines.map((line) => line.trim());
 }

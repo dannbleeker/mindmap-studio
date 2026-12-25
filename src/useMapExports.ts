@@ -1,17 +1,17 @@
 import type { RefObject } from "react";
 import { t } from "./i18n";
 import { downloadBlob } from "./io/download";
+import { safeFileStem } from "./io/fileName";
 import { buildPrintDoc, wrapSvgHtml } from "./io/html";
 import { serializeDoc } from "./io/json";
 import { toMarkdown } from "./io/markdown";
-import { toMermaid } from "./io/mermaid";
 import { buildNotesAppendix } from "./io/notesAppendix";
 import type { BranchImage } from "./io/pptx";
 import { sanitizeSvg } from "./io/svgSanitize";
 import type { MindMapHandle } from "./mindmap";
 import type { MindMapDoc } from "./model/types";
 import { outlineNumbers } from "./outline";
-import { resolveSlides, slideKey } from "./present/slides";
+import { resolveSlides } from "./present/slides";
 
 /** PNG raster options (item 6): a resolution multiplier and whether to keep a transparent background. */
 export interface PngOptions {
@@ -21,20 +21,31 @@ export interface PngOptions {
   transparent?: boolean;
 }
 
+// What today's browsers take for a canvas, in pixels.
+const MAX_CANVAS_SIDE = 32767;
+const MAX_CANVAS_AREA = 16384 * 16384;
+
 // Rasterise an SVG string to a PNG via an offscreen canvas. Safe because the exporter emits
 // native <text> (no foreignObject) — a foreignObject SVG would taint the canvas, which is
 // exactly why an HTML-in-SVG export path produces a blank/broken image. `scale` multiplies the
 // output resolution; `transparent` skips the white fill (a transparent PNG).
 async function svgToPng(svg: string, opts: PngOptions = {}): Promise<Blob | null> {
-  const scale = Math.max(1, Math.min(8, opts.scale ?? 1));
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
-    canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    const width = img.naturalWidth || 1;
+    const height = img.naturalHeight || 1;
+    // A picture over the browser's canvas size comes out as nothing: a big map gets a lower resolution.
+    const scale = Math.min(
+      Math.max(1, Math.min(8, opts.scale ?? 1)),
+      MAX_CANVAS_SIDE / Math.max(width, height),
+      Math.sqrt(MAX_CANVAS_AREA / (width * height)),
+    );
+    canvas.width = Math.max(1, Math.floor(width * scale));
+    canvas.height = Math.max(1, Math.floor(height * scale));
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     if (!opts.transparent) {
@@ -103,9 +114,9 @@ export function useMapExports(
    *  live-canvas SVG render. Returns null/undefined for the whole map. */
   scopeId?: () => string | null | undefined,
 ): MapExports {
-  const baseName = () => getDoc().title || "mindmap";
+  const baseName = () => safeFileStem(getDoc().title);
   // The renderer-backed formats (png/svg/html/pdf) need a live canvas; when there isn't one (e.g. the
-  // command runs while the Board overlay is open, or before the canvas mounts) the SVG is null and the
+  // command runs before the canvas mounts) the SVG is null and the
   // export used to no-op silently. Tell the user instead of doing nothing.
   const noCanvas = () => onHint?.(t("app.openAMapOnThe"));
 
@@ -119,38 +130,40 @@ export function useMapExports(
   };
 
   // Live-map slides (item 1): render each deck slide's branch to its own clean SVG from the live canvas
-  // — the overview slide is the whole map, each branch slide its subtree framed to its bounds — keyed by
-  // slideKey so the deck/PPTX builders can match a slide to its image. Returns undefined when there's no
-  // live canvas (no map open, or the Board overlay is up), so the exports degrade to the bullet deck.
-  const renderDeckSvgs = async (): Promise<Map<string, string> | undefined> => {
+  // — the overview slide is the whole map, each branch slide its subtree framed to its bounds — one
+  // entry per slide, in deck order (a deck can show the same topic twice). A slide that isn't on the canvas
+  // (folded away) keeps its bullets, as they all do when there's no live canvas (no map open).
+  const renderDeckSvgs = async (): Promise<(string | undefined)[] | undefined> => {
     if (!mapRef.current) return undefined;
-    const slides = resolveSlides(getDoc());
-    const out = new Map<string, string>();
-    for (const slide of slides) {
-      const raw = mapRef.current.exportSvg(slide.isOverview ? undefined : slide.node.id);
-      if (raw) out.set(slideKey(slide), sanitizeSvg(await raw.text()));
+    const out: (string | undefined)[] = [];
+    for (const [i, slide] of resolveSlides(getDoc()).entries()) {
+      const raw = mapRef.current.exportSvg(slide.node.id);
+      out.push(raw ? sanitizeSvg(await raw.text(), `s${i}-`) : undefined); // all in one page
     }
-    return out.size > 0 ? out : undefined;
+    return out;
   };
 
   // The same per-slide branch renders rasterised to PNG (+ natural size) for the .pptx embed, which
   // can't inline SVG. 2× for a crisp slide. Undefined when there's no live canvas (⇒ bullet deck).
-  const renderDeckImages = async (): Promise<Map<string, BranchImage> | undefined> => {
+  const renderDeckImages = async (): Promise<(BranchImage | undefined)[] | undefined> => {
     const svgs = await renderDeckSvgs();
     if (!svgs) return undefined;
-    const out = new Map<string, BranchImage>();
-    for (const [key, svg] of svgs) {
+    const out: (BranchImage | undefined)[] = [];
+    for (const svg of svgs) {
+      let image: BranchImage | undefined;
       try {
-        const png = await svgToPng(svg, { scale: 2 });
-        if (!png) continue;
-        const { width, height } = await pngPixelSize(png);
-        out.set(key, { bytes: new Uint8Array(await png.arrayBuffer()), width, height });
+        const png = svg && (await svgToPng(svg, { scale: 2 }));
+        if (png) {
+          const { width, height } = await pngPixelSize(png);
+          image = { bytes: new Uint8Array(await png.arrayBuffer()), width, height };
+        }
       } catch {
         // A slide that fails to rasterise (an unusual browser image pipeline) falls back to its bullet
         // outline rather than aborting the whole PPTX export.
       }
+      out.push(image);
     }
-    return out.size > 0 ? out : undefined;
+    return out;
   };
 
   return {
@@ -165,8 +178,8 @@ export function useMapExports(
       const nums = numbered?.() ? outlineNumbers(d.root, d.meta?.numberStyle) : undefined;
       downloadBlob(new Blob([toMarkdown(d, nums)], { type: "text/markdown" }), `${baseName()}.md`);
     },
-    // Mermaid `mindmap` text (mermaid.ts is dependency-free, so static-imported).
-    exportMermaid() {
+    async exportMermaid() {
+      const { toMermaid } = await import("./io/mermaid");
       downloadBlob(
         new Blob([toMermaid(getDoc())], { type: "text/vnd.mermaid" }),
         `${baseName()}.mmd`,
@@ -223,7 +236,7 @@ export function useMapExports(
           opts?.transparent ? "-transparent" : ""
         }`;
         downloadBlob(blob, `${baseName()}${tag}.png`);
-      }
+      } else onHint?.(t("app.couldnTRenderTheMap"));
     },
     // Copy the rendered map to the clipboard as a PNG — the fastest map→paste path (into chat, email,
     // a slide) with no file round-trip. Same SVG→PNG raster as exportPng; writes via the async Clipboard

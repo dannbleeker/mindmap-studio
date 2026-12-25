@@ -152,4 +152,25 @@ describe("buildInteractiveHtml", () => {
     expect(html).toContain('id="tree"');
     expect(html).toMatch(/setMode/); // the runtime toggle logic
   });
+
+  it("doesn't load remote note images when the file is opened", () => {
+    const html = buildInteractiveHtml({
+      ...doc,
+      root: { id: "r", topic: "R", note: "![p](https://x.test/p.png)", children: [] },
+    });
+    expect(html).not.toMatch(/<img[^>]+https?:/);
+    expect(html).toContain('href="https://x.test/p.png"');
+  });
+});
+
+describe("links typed without https", () => {
+  it("lead to the site, and unsafe ones nowhere", () => {
+    const at = (hyperlink: string) =>
+      buildInteractiveHtml({
+        ...doc,
+        root: { id: "r", topic: "R", hyperlink, children: [] },
+      }).includes('class="link" href=');
+    expect(at("www.example.com")).toBe(true);
+    expect(at("javascript:alert(1)")).toBe(false);
+  });
 });

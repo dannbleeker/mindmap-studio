@@ -23,8 +23,8 @@ import {
   StatsPanel,
   StyleBar,
   StylesPanel,
-  WalkBar,
 } from "../src/Panels";
+import { WalkBar } from "../src/components/CanvasBars";
 import type { SelectedNode, SelectionFields } from "../src/mindmap";
 import type { MapNode, MindMapDoc, SlideRef } from "../src/model/types";
 import type { Backlink } from "../src/outline";
@@ -61,6 +61,26 @@ beforeEach(() => {
 });
 
 describe("OutlinePanel", () => {
+  it("keeps the row being edited when it no longer fits the filter", () => {
+    const onRename = vi.fn();
+    render(
+      <OutlinePanel
+        root={sampleRoot()}
+        filter="build"
+        onFilterChange={noop}
+        onPick={noop}
+        onRename={onRename}
+        onIndent={noop}
+        onMove={noop}
+        onAddChild={() => null}
+        onAddSibling={() => "a"}
+      />,
+    );
+    fireEvent.doubleClick(screen.getByText("Build"));
+    fireEvent.keyDown(screen.getByLabelText("Rename topic"), { key: "Enter" });
+    expect((screen.getByLabelText("Rename topic") as HTMLInputElement).value).toBe("");
+  });
+
   it("renders the filter box and a row for each topic", () => {
     render(<OutlinePanel root={sampleRoot()} filter="" onFilterChange={noop} onPick={noop} />);
     expect(screen.getByLabelText("Filter outline")).toBeTruthy();
@@ -446,10 +466,10 @@ describe("SlideDeckEditorPanel", () => {
       target: { value: "Hello" },
     });
     // Controlled component: each action operates on the original deck (no rerender between clicks).
-    expect(onChange).toHaveBeenLastCalledWith([
-      { nodeId: "overview", note: "Hello" },
-      { nodeId: "a" },
-    ]);
+    expect(onChange).toHaveBeenLastCalledWith(
+      [{ nodeId: "overview", note: "Hello" }, { nodeId: "a" }],
+      "slideNote:0", // typing folds into one undo step
+    );
     // Add Beta from the picker.
     fireEvent.change(screen.getByLabelText("Add a slide"), { target: { value: "b" } });
     fireEvent.click(screen.getByRole("button", { name: /\+ Add/ }));
@@ -1229,17 +1249,50 @@ describe("NotesPanel (paste hardening, F2)", () => {
   });
 });
 
+describe("NotesPanel (links and selection)", () => {
+  const panel = (id: string, value: string, onOpenLink = vi.fn()) => (
+    <NotesPanel
+      selected={{ id, topic: id, note: value }}
+      value={value}
+      onChange={() => {}}
+      onBlur={() => {}}
+      onOpenLink={onOpenLink}
+    />
+  );
+
+  it("shows the new topic's note even while the editor has the focus", () => {
+    const { rerender } = render(panel("a", "note of a"));
+    const editor = screen.getByLabelText("Node note");
+    editor.focus();
+    rerender(panel("a", "changed outside")); // same topic, focused: typing is not disturbed
+    expect(editor.textContent).toBe("note of a");
+    rerender(panel("b", "note of b"));
+    expect(editor.textContent).toBe("note of b");
+  });
+
+  it("opens web links as well as in-app ones", () => {
+    const onOpenLink = vi.fn();
+    render(panel("a", "[site](https://x.test/) and [topic](#node=b)", onOpenLink));
+    fireEvent.click(screen.getByText("site"));
+    expect(onOpenLink).toHaveBeenLastCalledWith("https://x.test/");
+    fireEvent.click(screen.getByText("topic"));
+    expect(onOpenLink).toHaveBeenLastCalledWith("#node=b");
+  });
+});
+
 describe("WalkBar", () => {
   it("shows the current topic, position, note, and steps via the controls", async () => {
     const onNext = vi.fn();
     const onPrev = vi.fn();
     const onExit = vi.fn();
+    const onOpenLink = vi.fn();
     render(
       <WalkBar
         index={1}
         total={4}
         topic="Second"
-        note="speaker note"
+        note="speaker **note** [to B](#node=b)"
+        onOpenLink={onOpenLink}
         onPrev={onPrev}
         onNext={onNext}
         onExit={onExit}
@@ -1247,7 +1300,9 @@ describe("WalkBar", () => {
     );
     expect(screen.getByText("Second")).toBeTruthy();
     expect(screen.getByText("2 / 4")).toBeTruthy();
-    expect(screen.getByText("speaker note")).toBeTruthy();
+    expect(screen.getByText("note").parentElement?.textContent).toBe("speaker note to B");
+    await userEvent.click(screen.getByText("to B"));
+    expect(onOpenLink).toHaveBeenCalledWith("#node=b");
     await userEvent.click(screen.getByRole("button", { name: "Next topic" }));
     expect(onNext).toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Exit" }));
@@ -1256,17 +1311,43 @@ describe("WalkBar", () => {
 
   it("disables Prev on the first topic and Next on the last", () => {
     const { rerender } = render(
-      <WalkBar index={0} total={3} topic="A" onPrev={noop} onNext={noop} onExit={noop} />,
+      <WalkBar
+        index={0}
+        total={3}
+        topic="A"
+        onOpenLink={noop}
+        onPrev={noop}
+        onNext={noop}
+        onExit={noop}
+      />,
     );
     expect(screen.getByRole("button", { name: "Previous topic" })).toHaveProperty("disabled", true);
-    rerender(<WalkBar index={2} total={3} topic="C" onPrev={noop} onNext={noop} onExit={noop} />);
+    rerender(
+      <WalkBar
+        index={2}
+        total={3}
+        topic="C"
+        onOpenLink={noop}
+        onPrev={noop}
+        onNext={noop}
+        onExit={noop}
+      />,
+    );
     expect(screen.getByRole("button", { name: "Next topic" })).toHaveProperty("disabled", true);
   });
 
   it("shows a cinematic-zoom toggle (only when wired) that reflects + fires its state", async () => {
     // No handler → no toggle (keeps the bar clean when cinematic isn't available).
     const { rerender } = render(
-      <WalkBar index={0} total={2} topic="A" onPrev={noop} onNext={noop} onExit={noop} />,
+      <WalkBar
+        index={0}
+        total={2}
+        topic="A"
+        onOpenLink={noop}
+        onPrev={noop}
+        onNext={noop}
+        onExit={noop}
+      />,
     );
     expect(screen.queryByRole("button", { name: "🎬" })).toBeNull();
 
@@ -1276,6 +1357,7 @@ describe("WalkBar", () => {
         index={0}
         total={2}
         topic="A"
+        onOpenLink={noop}
         onPrev={noop}
         onNext={noop}
         onExit={noop}
@@ -1292,6 +1374,7 @@ describe("WalkBar", () => {
         index={0}
         total={2}
         topic="A"
+        onOpenLink={noop}
         onPrev={noop}
         onNext={noop}
         onExit={noop}

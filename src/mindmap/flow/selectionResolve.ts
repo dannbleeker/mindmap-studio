@@ -1,6 +1,6 @@
 import type { MindMapDoc } from "../../model/types";
 import type { SelectedEdge, SelectedNode, SelectedOverlay } from "../contract";
-import { findAnyNode, findNode } from "./ops";
+import { findAnyNode } from "./ops";
 import { CROSSLINK_COLOR, CROSSLINK_WIDTH } from "./style";
 
 // The PURE "resolve a selection to the inspector payload" logic lifted out of FlowMindMap's fire*
@@ -10,7 +10,7 @@ import { CROSSLINK_COLOR, CROSSLINK_WIDTH } from "./style";
 
 /** The selected node surfaced to the Notes/Details inspector, or null. */
 export function resolveSelectedNode(doc: MindMapDoc, id: string | null): SelectedNode | null {
-  const n = id ? findNode(doc, id) : null;
+  const n = id ? findAnyNode(doc, id) : null;
   return n ? { id: n.id, topic: n.topic, note: n.note ?? "" } : null;
 }
 

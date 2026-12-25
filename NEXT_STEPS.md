@@ -30,7 +30,7 @@ detail is in `CHANGELOG.md` — **don't re-plan the migration from this file.** 
 `src/i18n/` holds the registry, the typed English catalogues and the `Intl` plural/collation helpers.
 **1346 catalogue entries across six catalogues** — `core` 979 (eager); `canvas` 129, `start` 149,
 `io` 54, `present` 19, `theme` 16 (all lazy, chunk-local) — reached from **101 files on the guard's
-allowlist**. First-load JS is **181.9 kB gz against a 184 ceiling**; that ceiling measures entry *plus*
+allowlist**. First-load JS is **183.6 kB gz against a 187 ceiling**; that ceiling measures entry *plus*
 modulepreloaded chunks, so it is not comparable to any figure recorded before 2026-07-27 (see the
 header of `scripts/bundle-budget.mjs`). English is the only locale and is expected to stay that way —
 adding one means adding a JSON catalogue, not changing the app.
@@ -250,6 +250,8 @@ z), so `compareText` is a real fix — but Danish's å-after-z order only arrive
   Unverified risk to spike first: whether `dir="rtl"` on the chrome can be cleanly isolated from the
   React Flow viewport's own transform maths. Note Arabic/Hebrew *content* already renders correctly
   inside nodes via the Unicode bidi algorithm — what's LTR-only is the chrome.
+- **Ticking a checklist box in a note** — the ☑ button inserts boxes that only change by typing `- [x]`.
+  The editor would have to enable them and write the attribute back.
 - **AI assist** — **decided against (2026-06-15).** The biggest category-wide gap, but the only fit
   for a no-backend, local-first app is a keyless copy-prompt → paste-result bridge (or BYO-key),
   which isn't worth building. The manual path already exists: paste an outline / Markdown → map.

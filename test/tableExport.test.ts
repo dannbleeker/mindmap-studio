@@ -62,3 +62,29 @@ describe("mapToTsv", () => {
     expect(forest.find((n) => n.topic === "Alpha")?.tags).toEqual(["q3", "urgent"]);
   });
 });
+
+it("keeps a spreadsheet from running a topic as a formula", () => {
+  const topics = ["=1+1", "@SUM(A1)", "+cmd|x!A0", "-SUM(A1)", "- item", "+45 12", "-5", "a=b"];
+  const root = {
+    id: "r",
+    topic: "R",
+    children: topics.map((topic) => ({ id: topic, topic, children: [] })),
+  };
+  const tsv = mapToTsv({ ...doc, root });
+  const cells = tsv.split("\n").map((line) => line.split("\t")[0]);
+  expect(cells.slice(2)).toEqual([...topics.slice(0, 4).map((x) => `'${x}`), ...topics.slice(4)]);
+  // And back here as it was.
+  expect(parseTable(tsv)?.map((r) => r[0])).toEqual(["Topic", "R", ...topics]);
+});
+
+it("quotes and line breaks survive a copy and paste", () => {
+  const leaf = (topic: string, tags?: string[]) => ({ id: topic, topic, tags, children: [] });
+  const root = {
+    id: "r",
+    topic: "R",
+    children: [leaf('"Hello"'), leaf('"open'), leaf("z", ["x", 'y"', "a\nb"])],
+  };
+  const rows = parseTable(mapToTsv({ ...doc, root }));
+  expect(rows?.map((r) => r[0])).toEqual(["Topic", "R", '"Hello"', '"open', "z"]);
+  expect(rows?.[4][3]).toBe('x, y", a b');
+});

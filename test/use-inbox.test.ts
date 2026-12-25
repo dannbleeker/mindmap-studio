@@ -3,11 +3,11 @@ import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useInbox } from "../src/hooks/useInbox";
-import { getInbox, saveInbox } from "../src/store/mapStore";
+import { getInbox, updateInbox } from "../src/store/mapStore";
 
 // The fake IndexedDB is shared across this file, so clear the inbox before each test for isolation.
 beforeEach(async () => {
-  await saveInbox([]);
+  await updateInbox(() => []);
 });
 
 // Mount, then flush the async mount-load microtask so a later resolve can't clobber our mutations.
@@ -56,5 +56,19 @@ describe("useInbox", () => {
     await waitFor(() =>
       expect(second.result.current.items.some((i) => i.text === "persisted")).toBe(true),
     );
+  });
+});
+
+describe("useInbox in two tabs", () => {
+  it("adds to what the other one stored", async () => {
+    const one = await mounted();
+    const two = await mounted();
+    act(() => one.result.current.add("from one"));
+    await waitFor(async () => expect(await getInbox()).toHaveLength(1));
+    act(() => two.result.current.add("from two"));
+    await waitFor(() =>
+      expect(two.result.current.items.map((i) => i.text)).toEqual(["from two", "from one"]),
+    );
+    expect(await getInbox()).toHaveLength(2);
   });
 });

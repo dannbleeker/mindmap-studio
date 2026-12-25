@@ -28,7 +28,7 @@ export function seg(active: boolean): CSSProperties {
   return {
     border: `1px solid ${active ? "var(--ed-accent)" : "var(--ed-border)"}`,
     background: active ? "var(--ed-accent-tint)" : "var(--ed-card)",
-    color: active ? "var(--ed-accent)" : "var(--ed-ink)",
+    color: active ? "var(--ed-accent-ink)" : "var(--ed-ink)",
     borderRadius: 7,
     cursor: "pointer",
     fontSize: 12.5,

@@ -174,4 +174,41 @@ describe("Presentation overlay", () => {
     fireEvent.click(within(aside).getByRole("button", { name: "Decrease budget" }));
     expect(within(aside).getByText("5 min")).toBeTruthy();
   });
+
+  it("keeps its keys from the editor behind, and leaves browser shortcuts and buttons alone", () => {
+    const onExit = vi.fn();
+    render(<Presentation doc={doc} onExit={onExit} />);
+    const behind = vi.fn();
+    document.addEventListener("keydown", behind);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(heading()).toBe("First branch");
+    expect(behind).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "w", ctrlKey: true });
+    expect(screen.queryByText(/White screen/)).toBeNull();
+    // Space on a focused button presses that button, not "next slide".
+    fireEvent.keyDown(screen.getByRole("button", { name: /Prev/ }), { key: " " });
+    expect(heading()).toBe("First branch");
+    document.removeEventListener("keydown", behind);
+  });
+});
+
+describe("Presentation, on its own", () => {
+  it("keeps its clock by the time, not by the ticks it got", () => {
+    vi.useFakeTimers();
+    render(<Presentation doc={doc} onExit={vi.fn()} />);
+    vi.setSystemTime(Date.now() + 300_000); // the computer slept
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.getByText("5:01")).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it("keeps Tab inside", () => {
+    render(<Presentation doc={doc} onExit={vi.fn()} />);
+    const exit = screen.getByRole("button", { name: /Exit/ });
+    exit.focus();
+    fireEvent.keyDown(exit, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Next/ }));
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(exit);
+  });
 });

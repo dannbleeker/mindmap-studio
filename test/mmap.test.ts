@@ -455,6 +455,30 @@ describe("parseMmap", () => {
     expect(doc.links).toEqual([{ id: "r1", from: "2", to: "3" }]);
   });
 
+  it("leads a relationship on a callout to the callout's topic, and drops one that leads nowhere", () => {
+    const rel = (from: string, to: string) =>
+      `<ap:Relationship>${[from, to]
+        .map(
+          (id) =>
+            `<ap:ConnectionGroup><ap:Connection><ap:ObjectReference OIdRef="${id}" /></ap:Connection></ap:ConnectionGroup>`,
+        )
+        .join("")}</ap:Relationship>`;
+    const { doc } = parseMmap(
+      mmapOf(`${MAP_OPEN}
+  <ap:OneTopic><ap:Topic OId="1"><ap:Text PlainText="Root" />
+    <ap:SubTopics>
+      <ap:Topic OId="2"><ap:Text PlainText="A" />
+        <ap:FloatingTopics><ap:Topic OId="4"><ap:CalloutFloatingTopicShape /><ap:Text PlainText="Hm" /></ap:Topic></ap:FloatingTopics>
+      </ap:Topic>
+      <ap:Topic OId="3"><ap:Text PlainText="B" /></ap:Topic>
+    </ap:SubTopics>
+  </ap:Topic></ap:OneTopic>
+  <ap:Relationships>${rel("4", "3")}${rel("4", "2")}${rel("3", "99")}</ap:Relationships>
+</ap:Map>`),
+    );
+    expect(doc.links).toEqual([{ id: "r1", from: "2", to: "3" }]);
+  });
+
   it("imports a topic boundary over its subtree", () => {
     const { doc } = parseMmap(
       mmapOf(`${MAP_OPEN}
@@ -1092,5 +1116,87 @@ describe("parseMmap — real-export robustness (bin resolution + ImageSize)", ()
     expect(docs.note).toBe("see brief");
     expect(docs.tags).toEqual(["q3"]);
     expect(warnings).toEqual([]); // a clean, fully-imported multi-feature map logs nothing lost
+  });
+});
+
+describe("mmap — pictures, notes and references", () => {
+  const map = (topic: string) =>
+    strToU8(
+      `<?xml version="1.0"?><ap:Map xmlns:ap="http://schemas.mindjet.com/MindManager/Application/2003"><ap:OneTopic>${topic}</ap:OneTopic></ap:Map>`,
+    );
+
+  it("round-trips a JPEG and escapes task attributes", () => {
+    const url = `data:image/jpeg;base64,${btoa("\xff\xd8\xff\xe0jpeg")}`;
+    const src: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        image: { url },
+        task: { progress: 0.5, start: '2026-01-01" x="<' },
+        children: [],
+      },
+    };
+    const { doc } = parseMmap(toMmap(src));
+    expect(doc.root.topic).toBe("R"); // still well-formed
+    expect(doc.root.image?.url).toBe(url);
+  });
+
+  it("keeps note text in reading order and decodes numeric references", () => {
+    const { doc } = parseMmap(
+      zipSync({
+        "Document.xml": map(
+          `<ap:Topic OId="1"><ap:Text PlainText="Caf&#233;" /><ap:NotesGroup><ap:NotesXhtmlData><html xmlns="http://www.w3.org/1999/xhtml"><p>one <b>two</b> three</p></html></ap:NotesXhtmlData></ap:NotesGroup></ap:Topic>`,
+        ),
+      }),
+    );
+    expect(doc.root.topic).toBe("Café");
+    expect(doc.root.note).toBe("one two three");
+  });
+});
+
+it("stops putting files in the map when many topics name the same one", () => {
+  const image =
+    '<ap:OneImage><ap:Image><ap:ImageData ImageType="urn:mindjet:PngImage"><ap:Uri>mmarch://bin/a.bin</ap:Uri></ap:ImageData></ap:Image></ap:OneImage>';
+  const topics = Array.from(
+    { length: 5 },
+    (_, i) => `<ap:Topic OId="t${i}"><ap:Text PlainText="T${i}" />${image}</ap:Topic>`,
+  ).join("");
+  const xml = `${MAP_OPEN}<ap:OneTopic><ap:Topic OId="1"><ap:Text PlainText="Root" /><ap:SubTopics>${topics}</ap:SubTopics></ap:Topic></ap:OneTopic></ap:Map>`;
+  const { doc, warnings } = parseMmap(
+    zipSync({ "Document.xml": strToU8(xml), "bin/a.bin": new Uint8Array(20 * 1024 * 1024) }),
+  );
+  expect(doc.root.children.map((c) => !!c.image)).toEqual([true, true, true, false, false]);
+  expect(warnings.filter((w) => w.includes("too large"))).toHaveLength(1);
+});
+
+it("keeps an empty attachment, and gives up on formatting made to stall the import", () => {
+  const n = 4000;
+  const ranges = '<ap:FontRange Bold="true"/>'.repeat(n);
+  const files = `<ap:AttachmentGroup><ap:AttachmentData FileName="empty.txt" Type="urn:mindjet:File"><ap:Uri>mmarch://bin/e.bin</ap:Uri></ap:AttachmentData></ap:AttachmentGroup>`;
+  const xml = `${MAP_OPEN}<ap:OneTopic><ap:Topic OId="1"><ap:Text PlainText="${"a".repeat(n)}">${ranges}</ap:Text>${files}</ap:Topic></ap:OneTopic></ap:Map>`;
+  const { doc } = parseMmap(
+    zipSync({ "Document.xml": strToU8(xml), "bin/e.bin": new Uint8Array(0) }),
+  );
+  expect(doc.root.attachments?.[0]).toMatchObject({ name: "empty.txt", size: 0 });
+  expect(doc.root.topicRich).toBeUndefined();
+});
+
+describe("details of a crafted or untidy .mmap", () => {
+  const read = (inner: string) =>
+    parseMmap(
+      mmapOf(
+        `${MAP_OPEN}<ap:OneTopic><ap:Topic OId="1">${inner}</ap:Topic></ap:OneTopic></ap:Map>`,
+      ),
+    ).doc.root;
+
+  it("puts formatting on the right letters after spaces in front", () => {
+    const root = read(
+      '<ap:Text PlainText="  Hello world"><ap:FontRange From="8" To="13" Bold="true"/></ap:Text>',
+    );
+    expect(root.topic).toBe("Hello world");
+    expect(root.topicRich).toBe("Hello <strong>world</strong>");
   });
 });

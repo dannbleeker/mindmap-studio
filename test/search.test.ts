@@ -242,3 +242,53 @@ describe("findDocMatches — scoped/operator search", () => {
     expect(findDocMatches(doc, "level:>=2", TODAY)).toEqual(["d2"]);
   });
 });
+
+describe("priority: search", () => {
+  it("finds a priority that exists only as a number marker (an XMind import)", () => {
+    const doc: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        children: [{ id: "p", topic: "P", icons: ["1️⃣"], children: [] }],
+      },
+    };
+    expect(findDocMatches(doc, "priority:1")).toEqual(["p"]);
+  });
+});
+
+describe("marker: by name", () => {
+  it("finds an emoji marker by its catalogue name or MindManager name", () => {
+    const doc: MindMapDoc = {
+      schemaVersion: 1,
+      id: "m",
+      title: "M",
+      root: {
+        id: "r",
+        topic: "M",
+        children: [
+          { id: "f", topic: "F", icons: ["🚩"], children: [] },
+          { id: "t", topic: "T", icons: ["👍"], children: [] },
+        ],
+      },
+    };
+    expect(findDocMatches(doc, "marker:flag")).toEqual(["f"]);
+    expect(findDocMatches(doc, "marker:flag-red")).toEqual(["f"]);
+    expect(findDocMatches(doc, "marker:thumbs-up")).toEqual(["t"]);
+    expect(findDocMatches(doc, "marker:👍")).toEqual(["t"]);
+    expect(findDocMatches(doc, "marker:star")).toEqual([]);
+  });
+});
+
+it("Find does not look inside the data of a picture stored in a note", () => {
+  const node: MapNode = {
+    id: "p",
+    topic: "Holiday",
+    note: "beach ![sea](data:image/png;base64,xxCatxx) sand",
+    children: [],
+  };
+  expect(findMatches(node, "cat")).toEqual([]);
+  expect(findMatches(node, "sea sand")).toEqual(["p"]);
+});

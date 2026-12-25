@@ -33,6 +33,7 @@ import {
   groupNodes,
   groupSummary,
   indent,
+  indentSelection,
   isolateBranch,
   maximalBranchIds,
   mergeStyle,
@@ -43,12 +44,14 @@ import {
   nextSelectionId,
   nodePath,
   outdent,
+  outdentSelection,
   pasteBranch,
   removeAttachment,
   removeHyperlink,
   renameTag,
   reparent,
   replaceTopics,
+  resumeFreeform,
   selectionFields,
   selectionMarkers,
   selectionTags,
@@ -368,6 +371,19 @@ describe("flow ops — content", () => {
     expect(setTopic(base(), "r", "New").doc.title).toBe("New");
   });
 
+  it("renameTag renames it in the saved views' filters too", () => {
+    const criteria = { text: "", markers: [], tags: ["old", "new"], noteOnly: false };
+    const view = { id: "v", name: "V", viewport: { x: 0, y: 0, zoom: 1 }, drillId: null };
+    const d = {
+      schemaVersion: 1,
+      id: "d",
+      title: "T",
+      root: { id: "r", topic: "Root", tags: ["old"], children: [] },
+      meta: { savedViews: [{ ...view, criteria }] },
+    } as unknown as MindMapDoc;
+    expect(renameTag(d, "old", "new").doc.meta?.savedViews?.[0].criteria?.tags).toEqual(["new"]);
+  });
+
   it("renameTag renames a tag map-wide and MERGES (dedupes) into an existing one", () => {
     const d: MindMapDoc = {
       schemaVersion: 1,
@@ -526,13 +542,15 @@ describe("flow ops — content", () => {
   });
 
   it("detachBranch pops a subtree out of the tree into floatingTopics (with a pos)", () => {
-    const { doc, selectId } = detachBranch(base(), "a"); // a has a1, a2
+    const { doc, selectId } = detachBranch(setFreeform(base(), true).doc, "a"); // a has a1, a2
     expect(kids(doc, "r")).toEqual(["b"]); // a removed from the central tree
     expect(floatIds(doc)).toEqual(["a"]); // now a top-level floating topic
     expect(selectId).toBe("a");
     const floated = doc.floatingTopics?.[0];
     expect(floated?.children.map((c) => c.id)).toEqual(["a1", "a2"]); // subtree intact
     expect(floated?.pos).toBeDefined(); // got a position so it lands somewhere in free-canvas
+    // An auto-layout places it, and a position of its own would only be in the way later.
+    expect(detachBranch(base(), "a").doc.floatingTopics?.[0].pos).toBeUndefined();
   });
 
   it("detachBranch is a no-op for the root or an already-floating topic", () => {
@@ -629,6 +647,42 @@ describe("flow ops — content", () => {
     expect(nextSelectionId(d, "a1", "up")).toBeNull(); // first sibling
     expect(nextSelectionId(d, "a", "down")).toBe("b"); // a → b
     expect(nextSelectionId(d, "ghost", "left")).toBeNull(); // unknown id
+  });
+
+  it("nextSelectionId moves inside a floating topic's branch too", () => {
+    const f1 = { id: "f1", topic: "F1", children: [] };
+    const f2 = { id: "f2", topic: "F2", children: [] };
+    const d = { ...base(), floatingTopics: [{ id: "f", topic: "F", children: [f1, f2] }] };
+    expect(nextSelectionId(d, "f", "right")).toBe("f1");
+    expect(nextSelectionId(d, "f1", "down")).toBe("f2");
+    expect(nextSelectionId(d, "f2", "left")).toBe("f");
+    expect(nextSelectionId(d, "f", "left")).toBeNull();
+  });
+
+  it("the fold commands open a folded central topic, and Expand all the floating ones", () => {
+    const d = base();
+    d.root.collapsed = true;
+    d.floatingTopics = [
+      { id: "f", topic: "F", children: [base().root.children[0]], collapsed: true },
+    ];
+    const all = setAllExpanded(d, true).doc;
+    expect(all.root.collapsed).toBeFalsy();
+    expect(all.floatingTopics?.[0].collapsed).toBeFalsy();
+    expect(setExpandedToLevel(d, 2).doc.root.collapsed).toBeFalsy();
+    expect(isolateBranch(d, "a1").doc.root.collapsed).toBeFalsy();
+  });
+
+  it("replaceTopics renames the map only when it changed the central topic", () => {
+    const d = { ...base(), title: "Launch 2027" };
+    expect(replaceTopics(d, "A1", "Z").doc.title).toBe("Launch 2027");
+    expect(replaceTopics(d, "Root", "Plan").doc.title).toBe("Plan");
+  });
+
+  it("nextSelectionId steps over topics that aren't shown", () => {
+    const d = base();
+    const without = (hidden: string) => (id: string) => id !== hidden;
+    expect(nextSelectionId(d, "a", "right", without("a1"))).toBe("a2");
+    expect(nextSelectionId(d, "a", "down", without("b"))).toBeNull();
   });
 
   it("nextSelectionId does not descend into a collapsed node", () => {
@@ -957,6 +1011,35 @@ describe("flow ops — free-canvas (whiteboard) mode", () => {
     expect(findNode(doc, "b")?.pos).toBeUndefined(); // not in the map → untouched
   });
 
+  it("resumeFreeform keeps the old places, and puts what was added since where nothing is", () => {
+    const at = (x: number, y: number) => ({ x, y });
+    const first = new Map([
+      ["r", at(0, 0)],
+      ["a", at(200, 0)],
+      ["a1", at(400, 0)],
+      ["a2", at(400, 60)],
+      ["b", at(200, 120)],
+    ]);
+    const off = setFreeform(setFreeform(base(), true, first).doc, false).doc;
+    const added = structuredClone(off);
+    added.root.children.push({
+      id: "n",
+      topic: "N",
+      children: [{ id: "n1", topic: "N1", children: [] }],
+    });
+    // The automatic layout has the new topic where "b" was put by hand.
+    const drawn = new Map([...first, ["n", at(200, 110)], ["n1", at(400, 110)]] as const);
+    const { doc } = resumeFreeform(added, drawn, {});
+    expect(doc.meta?.freeform).toBe(true);
+    for (const [id, pos] of first) expect(findNode(doc, id)?.pos).toEqual(pos);
+    expect(findNode(doc, "n")?.pos).toEqual(at(200, 164)); // below "b"
+    expect(findNode(doc, "n1")?.pos).toEqual(at(400, 164)); // still beside its parent
+    // Folded away, so not drawn: beside the parent, below what is there.
+    const folded = new Map(first);
+    const { doc: again } = resumeFreeform(added, folded.set("n", at(200, 110)), {});
+    expect(findNode(again, "n1")?.pos).toEqual(at(368, 164));
+  });
+
   it("setFreeform off clears the flag but retains positions (for re-enabling)", () => {
     const on = setFreeform(base(), true, new Map([["a", { x: 9, y: 9 }]])).doc;
     const off = setFreeform(on, false).doc;
@@ -1152,7 +1235,7 @@ describe("flow ops — copy/paste branch", () => {
 
 describe("flow ops — sticky notes", () => {
   it("addStickyNote adds an amber floating topic with a position", () => {
-    const { doc, selectId } = addStickyNote(base());
+    const { doc, selectId } = addStickyNote(setFreeform(base(), true).doc);
     expect(doc.floatingTopics).toHaveLength(1);
     const note = doc.floatingTopics?.[0];
     expect(note?.topic).toBe("Note");
@@ -1162,7 +1245,7 @@ describe("flow ops — sticky notes", () => {
   });
 
   it("addStickyNote takes custom text and staggers successive notes", () => {
-    const d1 = addStickyNote(base(), "Idea").doc;
+    const d1 = addStickyNote(setFreeform(base(), true).doc, "Idea").doc;
     expect(d1.floatingTopics?.[0]?.topic).toBe("Idea");
     const d2 = addStickyNote(d1).doc;
     expect(d2.floatingTopics).toHaveLength(2);
@@ -1478,6 +1561,28 @@ describe("flow ops — groupBranch + replaceTopics", () => {
     expect(deleteBoundary(base(), "bd").doc.boundaries).toBeUndefined();
     const d = base();
     expect(deleteBoundary(d, "ghost").doc).toBe(d); // no-op for unknown id
+  });
+
+  it("replaceTopics leaves the data of a picture in a note alone", () => {
+    const picture = "![go](data:image/png;base64,iVBORw0KGgoAAA==)";
+    const root = { id: "r", topic: "Root", note: `go ${picture} go`, children: [] };
+    const d: MindMapDoc = { schemaVersion: 1, id: "d", title: "T", root };
+    const opts = { notes: true, topics: false };
+    expect(replaceTopics(d, "go", "leave", opts).doc.root.note).toBe(
+      `leave ${picture.replace("[go]", "[leave]")} leave`,
+    );
+    expect(replaceTopics(d, "iVBOR", "x", opts).count).toBe(0);
+  });
+
+  it("replaceTopics matches a pattern's start and end once, not around each picture", () => {
+    const note = "before ![shot](data:image/png;base64,iVBORw0KGgo=) after";
+    const root = { id: "r", topic: "Root", note, children: [] };
+    const d: MindMapDoc = { schemaVersion: 1, id: "d", title: "T", root };
+    const replaced = (find: string, to: string) =>
+      replaceTopics(d, find, to, { notes: true, topics: false, regex: true }).doc.root.note;
+    expect(replaced("^", "> ")).toBe(`> ${note}`);
+    expect(replaced("$", ".")).toBe(`${note}.`);
+    expect(replaced("^\\)", "")).toBe(note);
   });
 
   it("replaceTopics replaces case-insensitively across the tree and counts changes", () => {
@@ -2118,7 +2223,42 @@ describe("maximalBranchIds", () => {
   });
 });
 
+describe("sortChildren by progress", () => {
+  it("goes by the percentages shown, also those from subtopics", () => {
+    const n = (id: string, progress?: number, children: MapNode[] = []): MapNode => ({
+      id,
+      topic: id,
+      children,
+      ...(progress === undefined ? {} : { task: { progress } }),
+    });
+    const doc: MindMapDoc = {
+      ...base(),
+      root: n("r", undefined, [
+        n("full", undefined, [n("x", 1)]),
+        n("none"),
+        n("empty", undefined, [n("y", 0)]),
+        n("half", 0.5),
+      ]),
+    };
+    expect(kids(sortChildren(doc, "r", "progress").doc, "r")).toEqual([
+      "empty",
+      "half",
+      "full",
+      "none",
+    ]);
+  });
+});
+
 describe("newMapFromBranch", () => {
+  it("opens the branch, however it was folded or locked", () => {
+    const src = base();
+    const node = findNode(src, "a");
+    if (node) Object.assign(node, { collapsed: true, locked: true, side: "left" });
+    const root = newMapFromBranch(src, "a")?.root;
+    expect([root?.collapsed, root?.locked, root?.side]).toEqual([undefined, undefined, undefined]);
+    expect(findNode(src, "a")?.collapsed).toBe(true);
+  });
+
   it("builds a standalone doc rooted at a re-id'd copy of the branch (source untouched)", () => {
     const src = base();
     const fresh = newMapFromBranch(src, "a");
@@ -2178,5 +2318,258 @@ describe("subtreeExportDoc (B4)", () => {
   it("returns null for the central root or a missing node", () => {
     expect(subtreeExportDoc(d(), "r")).toBeNull();
     expect(subtreeExportDoc(d(), "nope")).toBeNull();
+  });
+});
+
+describe("multi-selection and floating moves", () => {
+  const leaf = (id: string) => ({ id, topic: id, children: [] });
+  const d = (): MindMapDoc => ({
+    schemaVersion: 1,
+    id: "d",
+    title: "r",
+    root: {
+      id: "r",
+      topic: "r",
+      children: [
+        { ...leaf("a"), children: [leaf("a1"), leaf("a2"), leaf("a3")] },
+        leaf("b"),
+        leaf("c"),
+      ],
+    },
+    floatingTopics: [{ ...leaf("f"), pos: { x: 0, y: 0 }, children: [leaf("f1"), leaf("f2")] }],
+  });
+  const ids = (n: { children: { id: string }[] } | null | undefined) =>
+    n?.children.map((c) => c.id);
+
+  it("outdents and indents a selection in document order, whatever the click order", () => {
+    const out = outdentSelection(d(), ["a3", "a1", "a2"]).doc;
+    expect(ids(out.root)).toEqual(["a", "a1", "a2", "a3", "b", "c"]);
+    const back = indentSelection(d(), ["c", "b"]).doc;
+    expect(ids(back.root.children[0])).toEqual(["a1", "a2", "a3", "b", "c"]);
+  });
+
+  it("doesn't outdent a child twice when its parent is selected too", () => {
+    const doc = d();
+    doc.root.children[0].children[0].children = [leaf("deep")];
+    const out = outdentSelection(doc, ["a1", "deep"]).doc;
+    expect(ids(findNode(out, "a1"))).toEqual(["deep"]);
+  });
+
+  it("drops a selection after the target in document order", () => {
+    const out = moveSelectionInTree(d(), ["a2", "a1"], "a2", "b", "after");
+    expect(ids(out.doc.root)).toEqual(["a", "b", "a1", "a2", "c"]);
+    expect(out.selectId).toBe("a2");
+  });
+
+  it("reorders inside a floating topic, but not beside its free-positioned top", () => {
+    const out = moveInTree(d(), "f2", "f1", "before").doc;
+    expect(ids(out.floatingTopics?.[0])).toEqual(["f2", "f1"]);
+    const same = d();
+    expect(moveInTree(same, "b", "f", "before").doc).toBe(same);
+  });
+});
+
+describe("a plain rename drops the old rich text", () => {
+  const rich = (): MindMapDoc => ({
+    schemaVersion: 1,
+    id: "d",
+    title: "old",
+    root: { id: "r", topic: "old", topicRich: "<b>old</b>", children: [] },
+  });
+  it("setTopic and replaceTopics", () => {
+    expect(setTopic(rich(), "r", "new").doc.root.topicRich).toBeUndefined();
+    expect(setTopic(rich(), "r", "old").doc.root.topicRich).toBe("<b>old</b>");
+    expect(replaceTopics(rich(), "old", "new").doc.root.topicRich).toBeUndefined();
+  });
+});
+
+describe("pasting into a free canvas", () => {
+  const free: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "R",
+    root: {
+      id: "r",
+      topic: "R",
+      pos: { x: 0, y: 0 },
+      children: [
+        {
+          id: "a",
+          topic: "A",
+          pos: { x: 100, y: 50 },
+          children: [{ id: "a1", topic: "A1", pos: { x: 200, y: 50 }, children: [] }],
+        },
+      ],
+    },
+  };
+
+  it("puts each copy clear of the original and of earlier copies, keeping its shape", () => {
+    const branch = free.root.children[0];
+    const once = pasteBranch(free, "r", branch).doc;
+    const twice = pasteBranch(once, null, branch).doc;
+    expect(once.root.children[1].pos).toEqual({ x: 124, y: 74 });
+    expect(once.root.children[1].children[0].pos).toEqual({ x: 224, y: 74 });
+    expect(twice.floatingTopics?.[0].pos).toEqual({ x: 148, y: 98 });
+    expect(addSubtree(free, "r", [branch]).doc.root.children[1].pos).toEqual({ x: 124, y: 74 });
+  });
+});
+
+describe("sortChildren by name", () => {
+  it("uses the same order as every other list: accents and numbers", () => {
+    const topics = ["zebra", "Émile", "item 10", "item 2", "eve"];
+    const d: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        children: topics.map((topic, i) => ({ id: `c${i}`, topic, children: [] })),
+      },
+    };
+    expect(sortChildren(d, "r", "alpha").doc.root.children.map((c) => c.topic)).toEqual([
+      "Émile",
+      "eve",
+      "item 2",
+      "item 10",
+      "zebra",
+    ]);
+  });
+});
+
+it("sorts by the priority a marker shows, not only the task's", () => {
+  const leaf = (id: string, over: Partial<MapNode> = {}) => ({
+    id,
+    topic: id,
+    children: [],
+    ...over,
+  });
+  const d = base();
+  d.root.children = [
+    leaf("none"),
+    leaf("two", { task: { priority: 2 } }),
+    leaf("one", { icons: ["1️⃣"] }),
+  ];
+  const sorted = sortChildren(d, d.root.id, "priority").doc.root.children.map((c) => c.id);
+  expect(sorted).toEqual(["one", "two", "none"]);
+});
+
+describe("flow ops — replacing by pattern around a picture in a note", () => {
+  const picture = "![shot](data:image/png;base64,iVBORw0KGgo=)";
+  const replaced = (note: string, find: string, to: string) => {
+    const root = { id: "r", topic: "Root", note, children: [] };
+    const d: MindMapDoc = { schemaVersion: 1, id: "d", title: "T", root };
+    return replaceTopics(d, find, to, { notes: true, topics: false, regex: true }).doc.root.note;
+  };
+
+  it("never drops the picture's data, unless the whole picture goes", () => {
+    expect(replaced(`caf\u00e9 ${picture}`, "[^\\x00-\\x7F]", "e")).toBe(`cafe ${picture}`);
+    expect(replaced(`a ${picture} b`, "!\\[.*?\\]\\(.*?\\) ", "")).toBe("a b");
+    expect(replaced(`a ${picture}`, "a", "\ue000")).toBe(`\ue000 ${picture}`);
+  });
+
+  it("fills in groups as String.replace does", () => {
+    expect(replaced("ab", "(a)(b)?(?<n>c)?", "$2$1$$$&$11$3$9")).toBe(
+      "ab".replace(/(a)(b)?(c)?/, "$2$1$$$&$11$3$9"),
+    );
+    expect(replaced("one two", "(?<x>\\w+) (?<y>\\w+)", "$<y> $<x>")).toBe("two one");
+    expect(replaced("abc", "b", "[$`|$']")).toBe("a[a|c]c");
+  });
+});
+
+describe("flow ops — aligning topics in free layout", () => {
+  it("takes a topic without a position from where it is drawn", () => {
+    const d = base();
+    d.meta = { ...d.meta, freeform: true };
+    const a = findNode(d, "a") as MapNode;
+    a.pos = { x: 10, y: 0 };
+    const sizes = { a: { w: 10, h: 10, x: 10, y: 0 }, b: { w: 10, h: 10, x: 90, y: 50 } };
+    const { doc } = alignNodes(d, ["a", "b"], "left", sizes);
+    expect(findNode(doc, "b")?.pos).toEqual({ x: 10, y: 50 });
+    d.meta.freeform = undefined;
+    expect(alignNodes(d, ["a", "b"], "left", sizes).doc).toBe(d);
+  });
+});
+
+describe("round 11: bulk edits, roll-ups and references", () => {
+  const wide = (n: number): MindMapDoc => ({
+    schemaVersion: 1,
+    id: "m",
+    title: "R",
+    root: {
+      id: "r",
+      topic: "R",
+      children: Array.from({ length: n }, (_, i) => ({ id: `k${i}`, topic: "T", children: [] })),
+    },
+  });
+
+  it("edits thousands of selected topics without copying the map for each", () => {
+    const d = wide(3000);
+    const ids = d.root.children.map((c) => c.id);
+    const start = performance.now();
+    const iconed = bulkToggleIcon(d, ids, "star").doc;
+    const tagged = bulkToggleTag(iconed, ids, "x").doc;
+    expect(tagged.root.children.every((c) => c.icons?.[0] === "star" && c.tags?.[0] === "x")).toBe(
+      true,
+    );
+    expect(deleteNodes(tagged, ids)).toMatchObject({
+      removed: 3000,
+      doc: { root: { children: [] } },
+    });
+    expect(performance.now() - start).toBeLessThan(3000);
+    expect(d).toEqual(wide(3000)); // the original is left alone
+  });
+
+  it("keeps what is drawn to a pulled-in topic when the roll-up is refreshed", () => {
+    const pull = (doc: MindMapDoc, ...topics: string[]) =>
+      applyRollups(
+        doc,
+        new Map([["m1", topics.map((id) => ({ id, topic: id.toUpperCase(), children: [] }))]]),
+      ).doc;
+    let d = pull(setRollup(base(), "b", "m1").doc, "s1", "s2");
+    const [one, two] = findNode(d, "b")?.children.map((c) => c.id) ?? [];
+    d = addLink(addLink(d, "a", one, "").doc, "a", two, "").doc;
+    d = pull(d, "s1", "s3");
+    expect(findNode(d, "b")?.children[0].id).toBe(one);
+    expect(d.links?.map((l) => l.to)).toEqual(["b", one]); // s2 is gone, and its link with it
+  });
+
+  it("gives a topic dragged out of a roll-up and the refreshed one different ids", () => {
+    const sources = new Map([["m1", [{ id: "s1", topic: "S", children: [] }]]]);
+    let d = applyRollups(setRollup(base(), "b", "m1").doc, sources).doc;
+    const id = findNode(d, "b")?.children[0].id as string;
+    d = applyRollups(reparent(d, id, "a").doc, sources).doc;
+    expect(findParent(d, id)?.id).toBe("a");
+    expect(findNode(d, "b")?.children[0].id).not.toBe(id);
+  });
+
+  it("deleteTag takes the tag out of a saved view's filter", () => {
+    const d = base();
+    const criteria = { tags: ["x", "y"] } as never;
+    d.meta = { savedViews: [{ id: "v", name: "V", createdAt: 0, criteria } as never] };
+    expect(deleteTag(d, "x").doc.meta?.savedViews?.[0].criteria?.tags).toEqual(["y"]);
+  });
+
+  it("shiftDates leaves text that isn't a date alone", () => {
+    const d = setDue(setStart(base(), "a", "soon").doc, "a", "2026-06-20").doc;
+    expect(findNode(shiftDates(d, 1, "a").doc, "a")?.task).toMatchObject({
+      start: "soon",
+      due: "2026-06-21",
+    });
+  });
+});
+
+describe("round 12: moves as one edit", () => {
+  it("refuses a move beside a floating topic without losing the dragged one", () => {
+    const d = base();
+    d.floatingTopics = [{ id: "f", topic: "F", children: [] }];
+    const r = moveSelectionInTree(d, ["a", "b"], "a", "f", "after");
+    expect(r.doc).toBe(d);
+    expect(findNode(r.doc, "a")).not.toBeNull();
+  });
+
+  it("keeps the time of day of a date it moves", () => {
+    const d = setDue(base(), "a", "2026-01-05T09:00:00").doc;
+    expect(findNode(shiftDates(d, 7).doc, "a")?.task?.due).toBe("2026-01-12T09:00:00");
   });
 });

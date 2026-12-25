@@ -9,6 +9,12 @@ import {
 } from "../src/mindmap/flow/linkAutocomplete";
 
 describe("linkTriggerAt", () => {
+  it("takes an @ with a space behind it for text", () => {
+    expect(linkTriggerAt("Dinner @ 7", 10)).toBeNull();
+    expect(linkTriggerAt("Dinner @ ", 9)).toBeNull();
+    expect(linkTriggerAt("ask @John Sm", 12)?.query).toBe("John Sm");
+  });
+
   it("detects a wiki `[[` token up to the caret", () => {
     const t = linkTriggerAt("see [[Intro", 11);
     expect(t).toEqual({ kind: "wiki", query: "Intro", start: 4, end: 11 });
@@ -117,5 +123,13 @@ describe("matchTagCandidates", () => {
   it("lists all existing for an empty query (no create row)", () => {
     expect(matchTagCandidates(existing, "")).toEqual(["risk", "roadmap", "q3"]);
     expect(matchTagCandidates(existing, "", 2)).toHaveLength(2); // cap respected
+  });
+});
+
+describe("tagTriggerAt outside English", () => {
+  it("keeps the trigger through accented and non-Latin letters", () => {
+    expect(tagTriggerAt("#år", 3)?.query).toBe("år");
+    expect(tagTriggerAt("x #東京", 5)?.query).toBe("東京");
+    expect(tagTriggerAt("#a.b", 4)).toBeNull();
   });
 });

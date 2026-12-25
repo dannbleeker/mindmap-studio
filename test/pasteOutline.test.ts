@@ -81,3 +81,66 @@ describe("parseMdShorthand", () => {
     });
   });
 });
+
+describe("parseMdShorthand asterisks", () => {
+  it("drops emphasis markers but not multiplication signs", () => {
+    expect(parseMdShorthand("an *important* one").topic).toBe("an important one");
+    expect(parseMdShorthand("2 * 3 * 4").topic).toBe("2 * 3 * 4");
+  });
+});
+
+describe("parseOutline with other line endings", () => {
+  it("splits at a lone carriage return, and keeps a line with a Unicode separator in it", () => {
+    expect(shape(parseOutline("- One\r  - Two\r- Three"))).toEqual([
+      { topic: "One", children: [leaf("Two")] },
+      leaf("Three"),
+    ]);
+    expect(shape(parseOutline("- One\u2028more\n- Two"))).toEqual([leaf("One more"), leaf("Two")]);
+  });
+});
+
+describe("parseMdShorthand: signs that aren't emphasis", () => {
+  it.each(["MY__VAR__NAME", "https://x.y/a__b__c", "2 ** 3 ** 4"])("leaves %s alone", (text) => {
+    expect(parseMdShorthand(text).topic).toBe(text);
+  });
+  it("takes a code span as it is, and still reads emphasis beside it", () => {
+    expect(parseMdShorthand("`__init__.py` is **bold** and __too__").topic).toBe(
+      "__init__.py is bold and too",
+    );
+    expect(parseMdShorthand("`**kw**`").topic).toBe("**kw**");
+  });
+});
+
+describe("parseMdShorthand: emphasis around code", () => {
+  it.each([
+    ["**`npm run`** starts it", "npm run starts it"],
+    ["**Use `x` now**: y", "Use x now: y"],
+    ["*see `a`* and `**b**`", "see a and **b**"],
+  ])("reads %s", (text, topic) => {
+    expect(parseMdShorthand(text).topic).toBe(topic);
+  });
+});
+
+describe("parseOutline: lines that aren't topics", () => {
+  const topics = (text: string) => parseOutline(text).map((n) => n.topic);
+
+  it("skips empty bullets, empty checkboxes and horizontal rules", () => {
+    expect(topics("- one\n- \n- [ ]\n[x]\n---\n* * *\n- two")).toEqual(["one", "two"]);
+  });
+
+  it("drops italics inside bold", () => {
+    expect(topics("**Step *one* now**\n***both***\n2 * 3 * 4")).toEqual([
+      "Step one now",
+      "both",
+      "2 * 3 * 4",
+    ]);
+  });
+});
+
+describe("stars that are not emphasis", () => {
+  it("keeps the ones in a product, a file pattern and code", () => {
+    for (const text of ["2*3*4", "30*40*50 cm", "file_*.txt and *.md", "f(*args, **kwargs)"])
+      expect(parseMdShorthand(text).topic).toBe(text);
+    expect(parseMdShorthand("(*really*) **so**").topic).toBe("(really) so");
+  });
+});

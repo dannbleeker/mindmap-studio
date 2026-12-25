@@ -35,6 +35,25 @@ describe("fromMermaid empty topics", () => {
 });
 
 describe("fromMermaid decorators", () => {
+  it("reads a label with very many comment marks at once", () => {
+    const start = performance.now();
+    fromMermaid(`mindmap\n  a b["\`${" %%".repeat(100_000)}\nend\`"]`);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it("reads ids in any script, and leaves out comments and the end of a code block", () => {
+    const text =
+      '```mermaid\nmindmap\n  root((Plan)) %% main\n    øl[Øl og mad]\n    n.1["50 %% off"]\n    q[Foo] %% see [1]\n    Foo (bar)\n```\nAfter';
+    const { root } = fromMermaid(text);
+    expect([root.topic, ...root.children.map((c) => c.topic)]).toEqual([
+      "Plan",
+      "Øl og mad",
+      "50 %% off",
+      "Foo",
+      "Foo (bar)",
+    ]);
+  });
+
   it("ignores ::icon(…) / :::class lines instead of importing them as topics", () => {
     const doc = fromMermaid(
       "mindmap\n  root((R))\n    A\n    ::icon(fa fa-book)\n    B\n    :::urgent\n",
@@ -98,5 +117,62 @@ describe("Mermaid mindmap round-trip", () => {
 
   it("rejects input with no nodes", () => {
     expect(() => fromMermaid("mindmap\n")).toThrow();
+  });
+});
+
+describe("mermaid — entities and shapes", () => {
+  it("round-trips a topic that contains an entity", () => {
+    const topic = 'A &quot; b & "c" &amp; d';
+    const doc: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: topic,
+      root: { id: "r", topic, children: [] },
+    };
+    expect(fromMermaid(toMermaid(doc)).root.topic).toBe(topic);
+  });
+
+  it("unwraps the bang and cloud shapes", () => {
+    const doc = fromMermaid("mindmap\n  root\n    a))bang((\n    b)cloud(\n");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["bang", "cloud"]);
+  });
+});
+
+describe("Mermaid's own label syntax", () => {
+  it("reads line breaks and Markdown strings that span lines as one topic", () => {
+    const { root } = fromMermaid(
+      'mindmap\n    id1["`**Root** with\na second line`"]\n      id2["`The *dog* in 2 * 3`"]\n      One<br/>Two\n        Below',
+    );
+    expect(root.topic).toBe("Root with\na second line");
+    expect(root.children.map((n) => n.topic)).toEqual(["The dog in 2 * 3", "One\nTwo"]);
+    expect(root.children[1].children[0].topic).toBe("Below");
+  });
+
+  it("keeps topics with code in them apart, and as they are", () => {
+    const topic = (id: string, text: string) => ({ id, topic: text, children: [] });
+    const texts = ["`npm test` first", "Budget", "`a` or `b`", "`code`", "#quot; &#35; #35;"];
+    const doc = {
+      schemaVersion: 1 as const,
+      id: "m",
+      title: "Release",
+      root: { ...topic("r", "Release"), children: texts.map((text, i) => topic(`t${i}`, text)) },
+    };
+    expect(fromMermaid(toMermaid(doc)).root.children.map((c) => c.topic)).toEqual(texts);
+    // The same from before the backtick was escaped.
+    const old = fromMermaid('mindmap\n  r\n    ["`npm test` first"]\n    ["B"]\n    ["run `x`"]\n');
+    expect(old.root.children.map((c) => c.topic)).toEqual(["`npm test` first", "B", "run `x`"]);
+  });
+
+  it("reads Mermaid's entity codes, and skips the settings above the map", () => {
+    const { root } = fromMermaid(
+      '---\nconfig:\n  mindmap:\n    padding: 10\n---\nmindmap\n  root((Plan))\n    ["#quot;Hi#quot; #9829;"]\n',
+    );
+    expect(root.topic).toBe("Plan");
+    expect(root.children.map((c) => c.topic)).toEqual(['"Hi" ♥']);
+  });
+
+  it("leaves a string that never ends as it is", () => {
+    const { root } = fromMermaid('mindmap\n  a["`open\n    b');
+    expect(root.children.map((n) => n.topic)).toEqual(["b"]);
   });
 });

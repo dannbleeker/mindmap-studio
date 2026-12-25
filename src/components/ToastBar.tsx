@@ -58,8 +58,8 @@ export function ToastBar({
         <button
           type="button"
           onClick={() => {
+            onDismiss(); // first, as the action may have a message of its own
             toast.action?.run();
-            onDismiss();
           }}
           style={{ ...controlStyle, padding: "4px 12px" }}
         >

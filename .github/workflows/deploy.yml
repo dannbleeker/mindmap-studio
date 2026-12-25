@@ -12,11 +12,8 @@ on:
     types: [completed]
     branches: [main]
 
-# Let GITHUB_TOKEN publish to Pages.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deploy at a time; don't cancel an in-progress production deploy.
 concurrency:
@@ -28,6 +25,9 @@ jobs:
     # On a workflow_run trigger, only deploy if the rebuild/stats run actually succeeded.
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read # configure-pages reads the site's settings
     steps:
       # Always deploy main's tip. A workflow_run trigger hands us the *triggering* commit, which
       # predates the bot's artifact commit, so pin the ref to main to publish the freshest binaries.
@@ -58,6 +58,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # Only this job may publish: the build job runs every dependency's code.
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

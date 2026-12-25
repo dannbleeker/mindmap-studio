@@ -1,4 +1,5 @@
 import { t } from "../i18n/registry";
+import { normalizeDoc } from "../model/normalize";
 import type { MindMapDoc } from "../model/types";
 import { parseDoc } from "./json";
 
@@ -72,7 +73,20 @@ export async function assertImportSize(file: Pick<File, "name" | "size">): Promi
   );
 }
 
+/** Parse a file by its extension. The result is brought into shape as a stored map is: whatever a file
+ *  holds, the canvas gets topics with ids of their own. */
 export async function parseImport(
+  file: File,
+  importMmap: () => Promise<typeof import("../import/mmap")>,
+): Promise<{ doc: MindMapDoc; warnings: string[] }> {
+  const { doc, warnings } = await parseByName(file, importMmap);
+  const next = normalizeDoc(doc);
+  // Where someone else's library kept it isn't the file's to say.
+  const { pinned, folderId, ...meta } = next.meta ?? {};
+  return { doc: { ...next, meta }, warnings };
+}
+
+async function parseByName(
   file: File,
   importMmap: () => Promise<typeof import("../import/mmap")>,
 ): Promise<{ doc: MindMapDoc; warnings: string[] }> {
@@ -102,10 +116,9 @@ export async function parseImport(
   }
   if (name.endsWith(".xmind")) {
     const { fromXmind } = await import("./xmind");
-    return {
-      doc: fromXmind(new Uint8Array(await file.arrayBuffer())),
-      warnings: [await lossyNote("xmind")],
-    };
+    const warnings: string[] = [];
+    const doc = fromXmind(new Uint8Array(await file.arrayBuffer()), warnings);
+    return { doc, warnings: [...warnings, await lossyNote("xmind")] };
   }
   if (name.endsWith(".smmx")) {
     const { fromSmmx } = await import("./smmx");
@@ -123,10 +136,9 @@ export async function parseImport(
   }
   if (name.endsWith(".xlsx")) {
     const { fromXlsx } = await import("./xlsx");
-    return {
-      doc: fromXlsx(new Uint8Array(await file.arrayBuffer())),
-      warnings: [await lossyNote("xlsx")],
-    };
+    const warnings: string[] = [];
+    const doc = fromXlsx(new Uint8Array(await file.arrayBuffer()), warnings);
+    return { doc, warnings: [...warnings, await lossyNote("xlsx")] };
   }
   if (name.endsWith(".itmz")) {
     const { fromIthoughts } = await import("./ithoughts");

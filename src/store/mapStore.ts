@@ -1,5 +1,7 @@
 import { type DBSchema, type IDBPDatabase, deleteDB, openDB } from "idb";
 import { compareText } from "../i18n";
+import { classifyLink } from "../mindmap/contract";
+import { contentOf } from "../model/content";
 import { normalizeDoc } from "../model/normalize";
 import type { MapNode, MindMapDoc } from "../model/types";
 
@@ -57,6 +59,20 @@ function db(): Promise<IDBPDatabase<MindMapDB>> {
         if (!database.objectStoreNames.contains("recentFiles"))
           database.createObjectStore("recentFiles");
       },
+      // Another tab wants to upgrade or delete the database (Settings → clear all data): let go, or
+      // it hangs until this tab closes. The next call here reopens.
+      blocking(_current, _blocked, event) {
+        (event.target as IDBDatabase).close();
+        dbPromise = null;
+      },
+      // The browser dropped the connection (e.g. site data cleared): reopen on the next call.
+      terminated() {
+        dbPromise = null;
+      },
+    });
+    // A failed open must not be remembered, or every later save fails until a reload.
+    dbPromise.catch(() => {
+      dbPromise = null;
     });
   }
   return dbPromise;
@@ -72,11 +88,25 @@ export interface MapSummary {
   folderName?: string;
 }
 
-export async function saveMap(doc: MindMapDoc): Promise<void> {
-  // Stamp last-edited so the start screen can group Recent (Today / Yesterday / Earlier). Stamped on
-  // a copy so callers' in-memory docs aren't mutated.
-  const stamped: MindMapDoc = { ...doc, meta: { ...doc.meta, updatedAt: Date.now() } };
-  await (await db()).put("maps", stamped, doc.id);
+/** Whether two maps hold the same. One too large to compare counts as changed: it must still be saved. */
+function sameContent(a: MindMapDoc, b: MindMapDoc): boolean {
+  try {
+    return contentOf(a) === contentOf(b);
+  } catch {
+    return false;
+  }
+}
+
+/** Save a map, stamped (on a copy) with when it was last edited, which Recent groups by and a backup is
+ *  judged against: now, or what it was when nothing changed, as when a map is only opened. A map restored
+ *  from a backup brings its own `updatedAt`. */
+export async function saveMap(doc: MindMapDoc, updatedAt?: number): Promise<void> {
+  const tx = (await db()).transaction("maps", "readwrite");
+  const have: MindMapDoc | undefined = await tx.store.get(doc.id);
+  const same = have?.meta?.updatedAt !== undefined && sameContent(have, doc);
+  const stamp = updatedAt ?? (same ? have.meta?.updatedAt : Date.now());
+  await tx.store.put({ ...doc, meta: { ...doc.meta, updatedAt: stamp } }, doc.id);
+  await tx.done;
 }
 
 export async function loadMap(id: string): Promise<MindMapDoc | null> {
@@ -146,6 +176,49 @@ export async function loadMapHandle(id: string): Promise<FileSystemFileHandle | 
 
 export async function deleteMapHandle(id: string): Promise<void> {
   await (await db()).delete("handles", id);
+  await (await db()).delete("meta", fileStateKey(id));
+}
+
+/** The map whose disk file `isThis` says it is, if one is bound to it. */
+export async function findMapByHandle(
+  isThis: (handle: FileSystemFileHandle) => Promise<boolean>,
+): Promise<string | null> {
+  const [ids, handles] = await Promise.all([
+    (await db()).getAllKeys("handles"),
+    (await db()).getAll("handles"),
+  ]);
+  for (const [i, handle] of handles.entries()) if (await isThis(handle)) return ids[i];
+  return null;
+}
+
+/** How a map stands against its disk file, kept across reloads beside the handle. */
+export interface FileState {
+  /** The file's lastModified when this app last read or wrote it: a later one was changed elsewhere. */
+  mtime?: number;
+  /** The map has edits that the file doesn't. */
+  behind?: boolean;
+}
+
+const fileStateKey = (id: string): string => `file:${id}`;
+
+export async function loadFileState(id: string): Promise<FileState> {
+  const raw = await (await db()).get("meta", fileStateKey(id));
+  return raw ? (JSON.parse(raw) as FileState) : {};
+}
+
+export async function saveFileState(id: string, patch: FileState): Promise<void> {
+  const tx = (await db()).transaction("meta", "readwrite");
+  const raw = await tx.store.get(fileStateKey(id));
+  await tx.store.put(
+    JSON.stringify({ ...(raw ? JSON.parse(raw) : {}), ...patch }),
+    fileStateKey(id),
+  );
+  await tx.done;
+}
+
+/** A map was changed outside the editor: its disk file, if it has one, is now behind. */
+export async function markFileStale(id: string): Promise<void> {
+  if (await loadMapHandle(id)) await saveFileState(id, { behind: true });
 }
 
 // --- recent disk files (Open Recent) ---------------------------------------
@@ -184,20 +257,31 @@ export async function listMaps(): Promise<MapSummary[]> {
     .sort((a, b) => compareText(a.title, b.title));
 }
 
-// Every full map, for library-wide search. Read-all is fine for a personal library;
-// callers load them once (e.g. when the search dialog opens) and filter in memory.
+// Every full map, trashed ones included, salvaged like loadMap so one corrupt map can't take the
+// whole library view down. Read-all is fine for a personal library; callers load them once (e.g. when
+// the search dialog opens) and filter in memory.
 export async function getAllMaps(): Promise<MindMapDoc[]> {
-  return (await db()).getAll("maps");
+  return (await (await db()).getAll("maps")).map((d) => normalizeDoc(d as MindMapDoc));
+}
+
+/** Every full map in the library proper: what a search or a backlink may offer to open. */
+export async function getLibraryMaps(): Promise<MindMapDoc[]> {
+  return (await getAllMaps()).filter((d) => !d.meta?.trashedAt);
 }
 
 /** Maps (other than `targetId`) that reference it — via a roll-up binding (`node.rollup`) or an
- *  in-app map-link hyperlink (`#map=<id>`). Used to warn before deleting a map that others point at,
+ *  in-app map link (`#map=<id>`, with or without a `&node=` target). Used to warn before deleting a map that others point at,
  *  so a delete doesn't silently break cross-map references. */
 export async function findMapReferences(targetId: string): Promise<MapSummary[]> {
-  const mapLink = `#map=${targetId}`;
+  const linksToTarget = (url: string): boolean => {
+    const link = classifyLink(url);
+    return link.kind === "map" && link.id === targetId;
+  };
   const refsTarget = (n: MapNode): boolean =>
-    n.rollup === targetId || n.hyperlink === mapLink || (n.children ?? []).some(refsTarget);
-  const docs = await getAllMaps();
+    n.rollup === targetId ||
+    [n.hyperlink ?? "", ...(n.hyperlinks ?? [])].some(linksToTarget) ||
+    n.children.some(refsTarget);
+  const docs = await getLibraryMaps();
   return docs
     .filter((d) => d.id !== targetId)
     .filter((d) => refsTarget(d.root) || (d.floatingTopics ?? []).some(refsTarget))
@@ -246,7 +330,11 @@ export async function getTabSession(): Promise<TabSession | null> {
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as TabSession;
-      if (Array.isArray(parsed.openTabIds) && typeof parsed.activeTabId === "string") {
+      if (
+        Array.isArray(parsed.openTabIds) &&
+        parsed.openTabIds.every((id) => typeof id === "string") &&
+        typeof parsed.activeTabId === "string"
+      ) {
         return parsed;
       }
     } catch {
@@ -273,7 +361,10 @@ const INBOX_KEY = "inbox";
 
 /** The quick-capture inbox, newest first. Tolerates a missing/corrupt entry (returns []). */
 export async function getInbox(): Promise<InboxItem[]> {
-  const raw = await (await db()).get("meta", INBOX_KEY);
+  return parseInbox(await (await db()).get("meta", INBOX_KEY));
+}
+
+function parseInbox(raw: string | undefined): InboxItem[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as InboxItem[];
@@ -286,9 +377,15 @@ export async function getInbox(): Promise<InboxItem[]> {
   }
 }
 
-/** Persist the whole inbox (the hook writes the full list on every change). */
-export async function saveInbox(items: InboxItem[]): Promise<void> {
-  await (await db()).put("meta", JSON.stringify(items), INBOX_KEY);
+/** Change the inbox as it is now, which another tab may have added to; returns the result. */
+export async function updateInbox(
+  change: (items: InboxItem[]) => InboxItem[],
+): Promise<InboxItem[]> {
+  const tx = (await db()).transaction("meta", "readwrite");
+  const next = change(parseInbox(await tx.store.get(INBOX_KEY)));
+  await tx.store.put(JSON.stringify(next), INBOX_KEY);
+  await tx.done;
+  return next;
 }
 
 // --- library folders (C2) --------------------------------------------------
@@ -357,11 +454,22 @@ export async function deleteFolder(id: string): Promise<void> {
 /** File a map under a folder (or `null` to move it back to the top level). Doesn't bump the map's
  *  last-edited time — moving isn't a content edit. No-op if the map is missing. */
 export async function moveMapToFolder(mapId: string, folderId: string | null): Promise<void> {
+  await patchShelf(mapId, { folderId: folderId ?? undefined });
+}
+
+/** Pin or unpin a map. Not a content edit either. */
+export async function setMapPinned(mapId: string, pinned: boolean): Promise<void> {
+  await patchShelf(mapId, { pinned });
+}
+
+/** Change where the library keeps a map, leaving its last-edited time alone. */
+async function patchShelf(
+  mapId: string,
+  patch: Pick<NonNullable<MindMapDoc["meta"]>, "folderId" | "pinned">,
+): Promise<void> {
   const database = await db();
-  const doc = (await database.get("maps", mapId)) ?? null;
-  if (!doc) return;
-  const meta = { ...doc.meta, folderId: folderId ?? undefined };
-  await database.put("maps", { ...doc, meta }, mapId);
+  const doc = await database.get("maps", mapId);
+  if (doc) await database.put("maps", { ...doc, meta: { ...doc.meta, ...patch } }, mapId);
 }
 
 // --- version history -------------------------------------------------------

@@ -66,7 +66,7 @@
 }
 .mm-rail-btn[aria-pressed="true"] {
   background: var(--ed-accent-tint);
-  color: var(--ed-accent);
+  color: var(--ed-accent-ink);
 }
 /* A 3px accent edge on the active rail item — selection should be the strongest state, not the faintest
    (the tint alone is weak, especially in dark mode). Matches the doctab/dock-tab accent-edge language. */
@@ -199,9 +199,15 @@
   gap: 8px;
   padding: 0 14px;
 }
+/* Narrower than its buttons (a tablet, half a screen), it scrolls: without that the whole page would. */
 .mm-topbar-row1 {
   height: 48px;
+  overflow-x: auto;
+  scrollbar-width: thin;
   border-bottom: 1px solid var(--ed-divider);
+}
+.mm-topbar-row1 > .mm-tbtn {
+  flex-shrink: 0;
 }
 .mm-topbar-row2 {
   height: 50px;
@@ -210,6 +216,7 @@
 }
 .mm-topbar-row2.mm-wrap {
   height: auto;
+  overflow: visible; /* it wraps instead, and the timer's popup hangs out of it */
   flex-wrap: wrap;
   row-gap: 6px;
   padding-top: 7px;
@@ -306,7 +313,7 @@
 }
 .mm-tbtn[aria-pressed="true"] {
   background: var(--ed-accent-tint);
-  color: var(--ed-accent);
+  color: var(--ed-accent-ink);
 }
 .mm-tbtn:disabled {
   opacity: 0.45;
@@ -340,7 +347,7 @@
 .mm-tbtn-accent {
   border: 1px solid var(--ed-accent);
   background: var(--ed-accent-tint);
-  color: var(--ed-accent);
+  color: var(--ed-accent-ink);
 }
 .mm-tbtn-accent:hover {
   background: var(--ed-accent);
@@ -414,7 +421,7 @@
 .mm-toggle-btn.is-on {
   background: var(--ed-accent-tint);
   border-color: var(--ed-accent);
-  color: var(--ed-accent);
+  color: var(--ed-accent-ink);
 }
 
 /* ── Dropdown / popover menu ──────────────────────────────────────────────── */
@@ -604,6 +611,12 @@
   position: relative;
 }
 /* Drag gutter on the inspector's left (canvas-facing) edge to resize it. */
+/* Holds the panel's place while its file loads. A sheet over the canvas takes none. */
+@media (max-width: 640px), (pointer: coarse) and (max-width: 1024px) {
+  .mm-inspector-slot {
+    display: none;
+  }
+}
 .mm-inspector-resizer {
   position: absolute;
   left: 0;
@@ -611,6 +624,7 @@
   bottom: 0;
   width: 6px;
   cursor: col-resize;
+  touch-action: none;
   z-index: 5;
   background: transparent;
 }
@@ -628,6 +642,7 @@
   bottom: 0;
   width: 6px;
   cursor: col-resize;
+  touch-action: none;
   z-index: 5;
   background: transparent;
 }
@@ -652,11 +667,6 @@
     gap: 4px;
     padding: 0 8px;
   }
-  /* Safety net: if the slimmed row-1 essentials still exceed a very narrow phone, scroll rather
-     than clip (row 2's overflow controls already live behind the Options menu). */
-  .mm-topbar-row1 {
-    overflow-x: auto;
-  }
 }
 
 /* Tablet tier (coarse pointer, between the phone bottom-sheet breakpoint and the desktop comfort zone):
@@ -664,7 +674,7 @@
    almost no canvas. The dock stays a capped sidebar, but the inspector — which auto-opens on every
    selection and at 240px crushed the canvas to ~33% — now docks to a bottom SHEET (the same pattern as
    phones), out of flow so the canvas runs full-width behind it. Deselecting (tap the canvas above the
-   sheet) or the inspector's own minimise closes it; the 40px rail is hidden here as on phones. min-width
+   sheet) or the inspector's own minimise closes it; the 40px rail stays, to bring a minimised one back. min-width
    641 keeps this clear of the ≤640 phone rules. */
 @media (pointer: coarse) and (min-width: 641px) and (max-width: 1024px) {
   .mm-dock {
@@ -692,10 +702,6 @@
     overflow: auto;
     padding-top: 14px;
     padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  }
-  /* The minimised 40px inspector strip makes no sense as a sheet — hide it; re-selecting reopens. */
-  .mm-inspector-rail {
-    display: none;
   }
 }
 .mm-inspector-head {
@@ -729,7 +735,7 @@
 }
 .mm-inspector-min:hover {
   background: var(--ed-accent-tint);
-  color: var(--ed-accent);
+  color: var(--ed-accent-ink);
 }
 .mm-inspector-path {
   font-size: 11px;
@@ -831,7 +837,7 @@
 }
 .mm-inspector .mm-prim-btn:not(.mm-keep-color):hover {
   background: var(--ed-accent-tint) !important;
-  color: var(--ed-accent) !important;
+  color: var(--ed-accent-ink) !important;
 }
 .mm-inspector .mm-prim-btn:not(.mm-keep-color)[aria-pressed="true"] {
   background: var(--ed-accent) !important;
@@ -908,10 +914,13 @@
   background: var(--ed-hover, rgba(0, 0, 0, 0.05));
   font-weight: 600;
 }
+.mm-note-editor mark a {
+  color: inherit;
+}
 /* Highlight, fenced code block, and checklist items (#10). */
 .mm-note-editor mark {
   background: #fff3a3;
-  color: inherit;
+  color: #23211c;
   border-radius: 2px;
   padding: 0 1px;
 }
@@ -1097,12 +1106,22 @@
   pointer-events: none;
 }
 
+/* What a hover shows under a topic lies over the topics below it. */
+.react-flow__node:has(output) {
+  z-index: 1001 !important;
+}
+
 /* Space-bar pan (A1): while the space bar is held the canvas wrapper gets `.mm-space-pan`. Topics go
    pointer-inert so a left drag falls through to React Flow's pane and pans even when it starts over a
    topic (a plain node drag would re-parent it in tree mode); the pane shows a grab / grabbing cursor.
    React Flow sets `pointer-events:all` inline on every node and marks it `.nopan`, so `!important` is
    the only way a class can beat that inline style. */
+.mm-space-pan .mm-shape-hit,
 .mm-space-pan .react-flow__node {
+  pointer-events: none !important;
+}
+/* While Shift is held, a drag over a background shape is a lasso: let the pane have it. */
+.react-flow__pane.selection .mm-shape-hit {
   pointer-events: none !important;
 }
 .mm-space-pan .react-flow__pane {
@@ -1149,6 +1168,7 @@
   border-radius: 3px;
   opacity: 0.55;
   cursor: ew-resize;
+  touch-action: none;
   z-index: 2;
   box-shadow: 0 1px 3px rgba(40, 30, 16, 0.32);
   transition: opacity var(--ed-dur-fast) var(--ed-ease);
@@ -1341,7 +1361,7 @@
   font-weight: 700;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-  color: var(--ed-accent, #1b8a5e);
+  color: var(--ed-accent-ink, #1b8a5e);
 }
 .mm-shortcuts-group dl {
   margin: 0;
@@ -1764,4 +1784,10 @@
     .mm-coachmark
   ) {
   display: none !important;
+}
+
+/* React Flow covers a box selection with a rectangle of its own, which would take the clicks, right-clicks
+   and drags meant for the topics under it. */
+.react-flow .react-flow__nodesselection-rect {
+  pointer-events: none;
 }

@@ -1,7 +1,9 @@
 import { downloadBlob } from "../../io/download";
 import { safeFileStem } from "../../io/fileName";
+import { contentOf } from "../../model/content";
+import { duplicateOf, withTitle } from "../../model/duplicate";
 import type { MindMapDoc } from "../../model/types";
-import { loadMap, saveMap } from "../../store/mapStore";
+import { loadMap, markFileStale, saveMap, setMapPinned } from "../../store/mapStore";
 import type { MapEntry } from "./MapCard";
 import type { StartContext } from "./types";
 
@@ -19,7 +21,7 @@ export async function handleMapAction(
   ctx: StartContext,
 ): Promise<void> {
   const doc = await loadMap(entry.id);
-  if (!doc) return;
+  if (!doc) return ctx.onLibraryChange(); // deleted in another tab: the list is out of date
   switch (action) {
     case "open":
       ctx.onOpen(doc);
@@ -29,19 +31,18 @@ export async function handleMapAction(
       ctx.requestRename?.(entry.id, doc.title);
       return;
     case "pin": {
-      doc.meta = { ...doc.meta, pinned: !doc.meta?.pinned };
-      await saveMap(doc);
+      await setMapPinned(entry.id, !doc.meta?.pinned);
       ctx.onLibraryChange();
       return;
     }
     case "duplicate": {
-      const copy: MindMapDoc = { ...structuredClone(doc), id: crypto.randomUUID() };
-      copy.title = `${doc.title} (copy)`;
-      copy.root = { ...copy.root, topic: copy.title };
-      await saveMap(copy);
+      await saveMap(duplicateOf(doc));
       ctx.onLibraryChange();
       return;
     }
+    case "move":
+      ctx.requestMove?.(entry.id, doc.title);
+      return;
     case "export":
       download(doc);
       return;
@@ -52,14 +53,14 @@ export async function handleMapAction(
   }
 }
 
-/** Apply a rename to the stored map — updates the title + the root topic, then saves. The UI lives in
+/** Apply a rename to the stored map — updates the title, and the root topic that shows it, then saves. The UI lives in
  *  the themed rename dialog (StartScreen / MapDialogs); this is the store op it calls on confirm. */
 export async function renameMapTitle(id: string, title: string): Promise<void> {
   const name = title.trim();
   if (!name) return;
   const doc = await loadMap(id);
   if (!doc) return;
-  doc.title = name;
-  doc.root = { ...doc.root, topic: name };
-  await saveMap(doc);
+  const renamed = withTitle(doc, name);
+  await saveMap(renamed);
+  if (contentOf(renamed) !== contentOf(doc)) await markFileStale(id);
 }

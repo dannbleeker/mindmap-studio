@@ -36,13 +36,11 @@ object canvas.
 ## Rich-text editing
 
 Both editors (the Notes panel and the inline topic editor) run on selection/Range commands in
-`src/richTextCommands.ts` — no `document.execCommand` anywhere. Two known behaviours:
+`src/richTextCommands.ts` — no `document.execCommand` anywhere. One known behaviour:
 
 - **Inline formatting requires a selection.** `execCommand` used to arm a "typing style" so the next
   characters you typed came out bold; there is no standards-track way to reproduce that, so Ctrl+B with
   a collapsed caret does nothing. Select, then format.
-- **Un-listing a *subset* of a list's items lifts them out above the list** rather than splitting the
-  list in place, so a partial toggle-off can reorder items. Toggling a whole list off is exact.
 
 ## Views / panels
 

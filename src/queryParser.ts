@@ -17,7 +17,7 @@ export interface ParsedQuery {
   tags: string[];
   /** Node must carry at least one of these markers (`marker:` / `icon:`). */
   markers: string[];
-  /** task.priority must equal this (`priority:N`, 1..9). */
+  /** The priority must equal this (`priority:N`, 1..9): the task's, else a 1️⃣–9️⃣ marker's. */
   priority?: number;
   /** Due-date mode (`due:dated|overdue|soon`). */
   due?: DueMode;
@@ -66,15 +66,17 @@ export function parseQuery(query: string): ParsedQuery {
     has: [],
     scoped: false,
   };
-  for (const m of query.matchAll(TOKEN_RE)) {
+  for (const m of query.replace(/[“”„]/g, '"').matchAll(TOKEN_RE)) {
     const [literal, neg, rawKey, quoted, bare] = m;
     const raw = quoted ?? bare;
     if (raw === undefined) continue; // matched nothing usable
     const value = raw.trim();
-    if (quoted !== undefined) out.scoped = true; // an explicit phrase is itself an operator
+    if (quoted?.trim()) out.scoped = true; // an explicit phrase is itself an operator
     if (neg) {
       out.scoped = true;
-      if (value) out.exclude.push(value.toLowerCase());
+      // Operators can't be negated: `-tag:foo` excludes that text as typed, not every mention of "foo".
+      const term = rawKey ? `${rawKey}:${value}` : value;
+      if (value) out.exclude.push(term.toLowerCase());
       continue;
     }
     const key = rawKey?.toLowerCase();
@@ -92,10 +94,9 @@ export function parseQuery(query: string): ParsedQuery {
         break;
       case "priority":
       case "p": {
-        const n = Number.parseInt(value, 10);
-        if (n >= 1 && n <= 9) {
+        if (/^[1-9]$/.test(value)) {
           out.scoped = true;
-          out.priority = n;
+          out.priority = Number(value);
         } else asLiteral();
         break;
       }

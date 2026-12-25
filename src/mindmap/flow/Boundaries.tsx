@@ -1,7 +1,7 @@
 import { ViewportPortal, useNodes } from "@xyflow/react";
 import { type CSSProperties, memo, useMemo } from "react";
 import type { Boundary } from "../../model/types";
-import { type BoundaryShape, boundaryPath, dashArray } from "./geometry";
+import { type BoundaryShape, boundaryPath, dashArray, svgId } from "./geometry";
 import {
   BOUNDARY_PAD,
   type ResolvedBoundaryStyle,
@@ -72,7 +72,7 @@ function Boundaries({
   // boxes still track drags live — same output, just not recomputed when nothing geometric changed.
   const boxes = useMemo<BoundaryBox[]>(() => {
     if (boundaries.length === 0) return [];
-    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const byId = new Map(nodes.filter((n) => !n.hidden).map((n) => [n.id, n]));
     const out: BoundaryBox[] = [];
     for (const b of boundaries) {
       let minX = Number.POSITIVE_INFINITY;
@@ -114,7 +114,7 @@ function Boundaries({
       {boxes.map((b) => {
         const selected = b.id === selectedId;
         const d = boundaryPath(b.shape, 0, 0, b.width, b.height);
-        const gid = `bgrad-${b.id}`;
+        const gid = svgId("bgrad", b.id);
         const dash = dashArray(b.dash);
         const tab: CSSProperties = { ...tabBase, background: b.style.stroke };
         return (
@@ -135,7 +135,7 @@ function Boundaries({
             <svg
               width={b.width}
               height={b.height}
-              style={{ position: "absolute", inset: 0, overflow: "visible" }}
+              style={{ position: "absolute", inset: 0, overflow: "visible", zIndex: -1 }} // behind its topics, as in an export
               aria-hidden
             >
               <defs>

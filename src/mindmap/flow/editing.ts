@@ -15,6 +15,8 @@ export interface EditingApi {
   beginEdit: (id: string) => void;
   /** Commit the edited topic (raw contenteditable HTML) and leave edit mode. */
   commitEdit: (id: string, html: string) => void;
+  /** Write the topic typed so far to the map and stay in edit mode (Ctrl/⌘+S). */
+  saveEdit: (id: string, html: string) => void;
   /** Commit, then add + edit a sibling (Enter) or child (Tab). `html` is the raw editor HTML. */
   commitAndAdd: (id: string, html: string, what: "sibling" | "child") => void;
   /** Add a child to a node and drop straight into editing it (the on-node hover ＋ child affordance,

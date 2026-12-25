@@ -9,6 +9,8 @@ export function showNodeAffordances(hovered: boolean, isEditing: boolean): boole
   return hovered && !isEditing;
 }
 
+const EDGE_GAP = 4;
+
 /** Which edge of the selected node the action bar (NodePopover) aligns to, so it stays on-screen.
  *  Centred by default; a node near the pane's left/right edge would push a centred bar off-screen
  *  (on a phone the 7-button touch bar is ~300px — most of the width), so it anchors to that node's
@@ -23,6 +25,24 @@ export function popoverAlign(
   if (centre - barWidth / 2 < 0) return "start";
   if (centre + barWidth / 2 > paneWidth) return "end";
   return "center";
+}
+
+/** How far to shift that bar to be all in the pane: on a phone, a node in the middle leaves too little room
+ *  on either side. Nothing for a node that is itself out of view. */
+export function popoverShift(
+  nodeLeft: number,
+  nodeRight: number,
+  paneWidth: number,
+  barWidth: number,
+): number {
+  if (nodeRight < 0 || nodeLeft > paneWidth) return 0;
+  const align = popoverAlign(nodeLeft, nodeRight, paneWidth, barWidth);
+  if (align === "center") return 0;
+  const left = align === "start" ? nodeLeft : nodeRight - barWidth;
+  const inside = Math.max(EDGE_GAP, Math.min(left, paneWidth - barWidth - EDGE_GAP));
+  // `barWidth` errs wide: a shorter bar ends at the node's right edge, which must not leave the pane.
+  const room = align === "end" ? Math.max(0, paneWidth - EDGE_GAP - nodeRight) : 0;
+  return Math.round(align === "end" ? Math.min(inside - left, room) : inside - left);
 }
 
 /** Upper zoom bound for every whole-map "fit to screen" (mount, the Fit command, Ctrl/⌘+1, re-layout).

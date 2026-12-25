@@ -1,6 +1,8 @@
 import {
   type CSSProperties,
+  Fragment,
   type ClipboardEvent as ReactClipboardEvent,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
@@ -38,6 +40,7 @@ import {
 import { t } from "./i18n";
 import { markerGroupOf, markerImage, searchMarkers } from "./icons";
 import { formatBytes } from "./io/attachment";
+import { withScheme } from "./io/urlSafety";
 import { suggestNewMarkers } from "./markerSuggest";
 import {
   MARKER_DND_TYPE,
@@ -46,6 +49,7 @@ import {
   type SelectionFields,
   buildMapLink,
 } from "./mindmap";
+import { isSaveKey } from "./mindmap/flow/editorKeys";
 import { shapeOverlayPath, shapePath } from "./mindmap/flow/shapes";
 import type {
   ConditionalRule,
@@ -58,7 +62,7 @@ import type {
   RuleConditionKind,
   SlideRef,
 } from "./model/types";
-import { htmlToNote, renderNote } from "./noteFormat";
+import { htmlToNote, linkUrl, pairedBrackets, renderNote } from "./noteFormat";
 import {
   type Backlink,
   type CrossMapBacklink,
@@ -67,10 +71,10 @@ import {
   type MapLink,
   type OutgoingLink,
   mapLinks,
+  mapOutlineRows,
   markerTagIndex,
   outlineDropWhere,
   outlineNumbers,
-  outlineRows,
 } from "./outline";
 import { addSlide, removeSlide, reorderSlides, setSlideNote } from "./present/deckEdit";
 import { OVERVIEW_SLIDE_ID } from "./present/slides";
@@ -81,6 +85,7 @@ import {
   createLink,
   formatBlock,
   insertText as insertPlainText,
+  rangeWithin,
   toggleInline,
   toggleList,
 } from "./richTextCommands";
@@ -148,12 +153,22 @@ export function NaturalDateInput({
   const [text, setText] = useState(mixed ? "" : value);
   const [err, setErr] = useState(false);
   const dateRef = useRef<HTMLInputElement>(null);
+  const shown = mixed ? "" : value;
+  const edited = useRef(false);
+  // Follow the model when it changes under the field (an undo, a drop on the board).
+  useEffect(() => {
+    edited.current = false;
+    setText(shown);
+  }, [shown]);
 
   const commit = () => {
+    // Tabbing through writes nothing: with mixed dates the empty field would erase them all.
+    if (!edited.current) return;
+    edited.current = false;
     const iso = parseNaturalDate(text, todayISO());
     if (iso === null) {
       setErr(true);
-      setText(mixed ? "" : value); // couldn't read it — leave the date unchanged
+      setText(shown); // couldn't read it — leave the date unchanged
       return;
     }
     setErr(false);
@@ -169,6 +184,7 @@ export function NaturalDateInput({
         value={text}
         placeholder={t("panel.dueDatePlaceholder")}
         onChange={(e) => {
+          edited.current = true;
           setText(e.target.value);
           if (err) setErr(false);
         }}
@@ -748,6 +764,7 @@ export function StyleBar({
 
 export function OutlinePanel({
   root,
+  floatingTopics,
   filter,
   numbered,
   numberStyle,
@@ -761,6 +778,8 @@ export function OutlinePanel({
   selectedId,
 }: {
   root: MapNode;
+  /** Listed after the central tree. */
+  floatingTopics?: MapNode[];
   filter: string;
   numbered?: boolean;
   /** Outline-numbering scheme (decimal / outline); matches the canvas. */
@@ -783,9 +802,12 @@ export function OutlinePanel({
 }) {
   const editable = !!(onRename && onIndent && onMove);
   const q = filter.trim().toLowerCase();
-  const rows = outlineRows(root).filter((row) => !q || row.topic.toLowerCase().includes(q));
-  const numbers = numbered ? outlineNumbers(root, numberStyle) : undefined;
   const [editId, setEditId] = useState<string | null>(null);
+  // The row being edited stays, whatever it says by now: its editor would go with it.
+  const rows = mapOutlineRows({ root, floatingTopics }).filter(
+    (row) => !q || row.id === editId || row.topic.toLowerCase().includes(q),
+  );
+  const numbers = numbered ? outlineNumbers(root, numberStyle) : undefined;
   const [draft, setDraft] = useState("");
   // The current drag's target + intent, for the drop indicator (cleared on drop / leave).
   const [drop, setDrop] = useState<{ id: string; where: "before" | "child" | "after" } | null>(
@@ -804,12 +826,26 @@ export function OutlinePanel({
     drop: { id: string; where: "before" | "child" | "after" } | null;
   } | null>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Without this, the browser takes the moving finger for a scroll and ends the drag. React listens
+  // passively, where preventDefault does nothing.
+  const treeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const tree = treeRef.current;
+    const keep = (e: TouchEvent) => {
+      if (touchDrag.current?.dragging) e.preventDefault();
+    };
+    tree?.addEventListener("touchmove", keep, { passive: false });
+    return () => tree?.removeEventListener("touchmove", keep);
+  }, []);
   const cancelTouchDrag = () => {
     if (pressTimer.current) clearTimeout(pressTimer.current);
     pressTimer.current = null;
     touchDrag.current = null;
     setDrop(null);
   };
+  // The central topic and the floating ones take a topic in; there is no place beside them.
+  const dropWhere = (id: string, ratio: number) =>
+    rows.find((row) => row.id === id)?.depth ? outlineDropWhere(ratio) : "child";
   const onRowPointerDown = (e: ReactPointerEvent<HTMLDivElement>, id: string, canDrag: boolean) => {
     if (e.pointerType === "mouse" || !canDrag) return; // mouse uses the HTML5 drag path
     const el = e.currentTarget;
@@ -845,7 +881,7 @@ export function OutlinePanel({
       return;
     }
     const r = row.getBoundingClientRect();
-    const next = { id: targetId, where: outlineDropWhere((e.clientY - r.top) / r.height) };
+    const next = { id: targetId, where: dropWhere(targetId, (e.clientY - r.top) / r.height) };
     td.drop = next;
     setDrop(next);
   };
@@ -896,8 +932,10 @@ export function OutlinePanel({
   };
   // The previous / next row at the SAME depth under the SAME parent (a true sibling) — for keyboard
   // reorder. Stops at the parent boundary (a shallower row) so a move never jumps out of the branch.
+  // The central topic and the floating ones have no parent, and no order to change.
   const prevSibling = (i: number) => {
     const d = rows[i].depth;
+    if (d === 0) return -1;
     for (let j = i - 1; j >= 0; j--) {
       if (rows[j].depth < d) return -1;
       if (rows[j].depth === d) return j;
@@ -906,6 +944,7 @@ export function OutlinePanel({
   };
   const nextSibling = (i: number) => {
     const d = rows[i].depth;
+    if (d === 0) return -1;
     for (let j = i + 1; j < rows.length; j++) {
       if (rows[j].depth < d) return -1;
       if (rows[j].depth === d) return j;
@@ -930,7 +969,7 @@ export function OutlinePanel({
     requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
   };
   const onTreeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (editId) return; // the inline rename input owns the keyboard
+    if (editId && rowIds.includes(editId)) return; // the inline rename input owns the keyboard
     const i = rows.findIndex((r) => r.id === activeRow);
     if (i < 0) return;
     // Shift+Arrows reorder / re-indent the active row (the keyboard equivalent of the ◂ ▸ drag-only
@@ -1007,139 +1046,159 @@ export function OutlinePanel({
       {/* The Outline panel is the screen-reader-primary tree (UI-5). Keyboard nav (arrows/Home/End/
           Enter) is handled here on the container; focus rides the roving treeitem rows below. */}
       <div
+        ref={treeRef}
         role="tree"
         aria-label={t("panel.outlineTree")}
         onKeyDown={onTreeKeyDown}
         style={{ overflowY: "auto", padding: "4px 0 8px" }}
       >
         {rows.map((row, i) => {
+          const firstFloating = !q && row.id === floatingTopics?.[0]?.id;
           const isEditing = editId === row.id;
           const dropHere = drop?.id === row.id ? drop.where : null;
           // Dragging is disabled on the root + while filtering (the flat filtered view hides structure).
           const canDrag = editable && row.depth > 0 && !q;
           return (
-            <div
-              key={row.id}
-              ref={(el) => {
-                rowRefs.current.set(row.id, el);
-              }}
-              role="treeitem"
-              aria-level={row.depth + 1}
-              aria-selected={row.id === selectedId}
-              aria-expanded={hasChildren(i) ? true : undefined}
-              tabIndex={row.id === activeRow ? 0 : -1}
-              className="mm-outline-row"
-              data-outline-id={row.id}
-              onFocus={() => setActiveId(row.id)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                paddingLeft: row.depth * 14,
-                background: dropHere === "child" ? "var(--ed-accent-tint)" : undefined,
-                borderTop:
-                  dropHere === "before" ? "2px solid var(--ed-accent)" : "2px solid transparent",
-                borderBottom:
-                  dropHere === "after" ? "2px solid var(--ed-accent)" : "2px solid transparent",
-              }}
-              draggable={canDrag}
-              // Touch drag-reorder (A6) — long-press to pick up, slide, lift to drop (mouse ignores these
-              // and uses the HTML5 handlers below).
-              onPointerDown={(e) => onRowPointerDown(e, row.id, canDrag)}
-              onPointerMove={onRowPointerMove}
-              onPointerUp={onRowPointerUp}
-              onPointerCancel={cancelTouchDrag}
-              onDragStart={(e) => {
-                dragId.current = row.id;
-                e.dataTransfer.effectAllowed = "move";
-              }}
-              onDragOver={(e) => {
-                if (!editable || !dragId.current || dragId.current === row.id) return;
-                e.preventDefault();
-                const r = e.currentTarget.getBoundingClientRect();
-                const where = outlineDropWhere((e.clientY - r.top) / r.height);
-                setDrop({ id: row.id, where });
-              }}
-              onDragLeave={() => setDrop((d) => (d?.id === row.id ? null : d))}
-              onDrop={(e) => {
-                e.preventDefault();
-                const src = dragId.current;
-                dragId.current = null;
-                const d = drop;
-                setDrop(null);
-                if (src && src !== row.id && onMove) onMove(src, row.id, d?.where ?? "child");
-              }}
-              onDragEnd={() => {
-                dragId.current = null;
-                setDrop(null);
-              }}
-            >
-              {isEditing ? (
-                <input
-                  // biome-ignore lint/a11y/noAutofocus: an inline editor opened by an explicit gesture.
-                  autoFocus
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onBlur={commitEdit}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      if (rapid) commitThen("sibling");
-                      else commitEdit();
-                    } else if (e.key === "Tab" && rapid) {
-                      e.preventDefault();
-                      commitThen(e.shiftKey ? "outdent" : "child");
-                    } else if (e.key === "Escape") setEditId(null);
-                  }}
-                  aria-label={t("panel.renameTopic")}
-                  style={{ ...inputStyle, flex: 1, margin: "1px 6px", padding: "2px 6px" }}
-                />
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    // -1: the treeitem row owns the tab stop (roving); this stays mouse-clickable.
-                    tabIndex={-1}
-                    onClick={() => onPick(row.id)}
-                    onDoubleClick={() => editable && startEdit(row.id, row.topic)}
-                    title={editable ? `${row.topic} — double-click to rename` : row.topic}
-                    style={{ ...listRow, padding: "3px 4px 3px 6px", flex: 1, width: "auto" }}
-                  >
-                    {numbers?.get(row.id) ? `${numbers.get(row.id)} ` : ""}
-                    {row.topic || t("common.untitled")}
-                    {row.hasNote ? " 📝" : ""}
-                    {row.progress !== undefined ? (
-                      <span style={{ marginLeft: 6, fontSize: fontSize.xs, color: colors.faint }}>
-                        {row.progress}%
+            <Fragment key={row.id}>
+              {firstFloating ? (
+                <div
+                  role="presentation"
+                  style={{ padding: "8px 10px 2px", fontSize: fontSize.xs, color: colors.muted }}
+                >
+                  {t("panel.floatingTopics")}
+                </div>
+              ) : null}
+              <div
+                ref={(el) => {
+                  rowRefs.current.set(row.id, el);
+                }}
+                role="treeitem"
+                aria-level={row.depth + 1}
+                aria-selected={row.id === selectedId}
+                aria-expanded={hasChildren(i) ? true : undefined}
+                tabIndex={row.id === activeRow ? 0 : -1}
+                className="mm-outline-row"
+                data-outline-id={row.id}
+                onFocus={() => setActiveId(row.id)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  paddingLeft: row.depth * 14,
+                  background: dropHere === "child" ? "var(--ed-accent-tint)" : undefined,
+                  borderTop:
+                    dropHere === "before" ? "2px solid var(--ed-accent)" : "2px solid transparent",
+                  borderBottom:
+                    dropHere === "after" ? "2px solid var(--ed-accent)" : "2px solid transparent",
+                }}
+                draggable={canDrag && !isEditing}
+                // Touch drag-reorder (A6) — long-press to pick up, slide, lift to drop (mouse ignores these
+                // and uses the HTML5 handlers below).
+                onPointerDown={(e) => onRowPointerDown(e, row.id, canDrag && !isEditing)}
+                onPointerMove={onRowPointerMove}
+                onPointerUp={onRowPointerUp}
+                onPointerCancel={cancelTouchDrag}
+                onDragStart={(e) => {
+                  if (e.target !== e.currentTarget) return; // text, dragged out of a field in the row
+                  dragId.current = row.id;
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onDragOver={(e) => {
+                  if (!editable || !dragId.current || dragId.current === row.id) return;
+                  e.preventDefault();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const where = dropWhere(row.id, (e.clientY - r.top) / r.height);
+                  setDrop({ id: row.id, where });
+                }}
+                onDragLeave={() => setDrop((d) => (d?.id === row.id ? null : d))}
+                onDrop={(e) => {
+                  const src = dragId.current;
+                  if (!src) return;
+                  e.preventDefault();
+                  dragId.current = null;
+                  const d = drop;
+                  setDrop(null);
+                  if (src !== row.id && onMove) onMove(src, row.id, d?.where ?? "child");
+                }}
+                onDragEnd={() => {
+                  dragId.current = null;
+                  setDrop(null);
+                }}
+              >
+                {isEditing ? (
+                  <input
+                    // biome-ignore lint/a11y/noAutofocus: an inline editor opened by an explicit gesture.
+                    autoFocus
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onBlur={commitEdit}
+                    onKeyDown={(e) => {
+                      if (isSaveKey(e)) onRename?.(row.id, draft.trim());
+                      else if (e.key === "Enter") {
+                        e.preventDefault();
+                        if (rapid) commitThen("sibling");
+                        else {
+                          commitEdit();
+                          focusRow(row.id);
+                        }
+                      } else if (e.key === "Tab" && rapid) {
+                        e.preventDefault();
+                        commitThen(e.shiftKey ? "outdent" : "child");
+                      } else if (e.key === "Escape") {
+                        setEditId(null);
+                        focusRow(row.id);
+                      }
+                    }}
+                    aria-label={t("panel.renameTopic")}
+                    style={{ ...inputStyle, flex: 1, margin: "1px 6px", padding: "2px 6px" }}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      // -1: the treeitem row owns the tab stop (roving); this stays mouse-clickable.
+                      tabIndex={-1}
+                      onClick={() => onPick(row.id)}
+                      onDoubleClick={() => editable && startEdit(row.id, row.topic)}
+                      title={editable ? `${row.topic} — double-click to rename` : row.topic}
+                      style={{ ...listRow, padding: "3px 4px 3px 6px", flex: 1, width: "auto" }}
+                    >
+                      {numbers?.get(row.id) ? `${numbers.get(row.id)} ` : ""}
+                      {row.topic || t("common.untitled")}
+                      {row.hasNote ? " 📝" : ""}
+                      {row.progress !== undefined ? (
+                        <span style={{ marginLeft: 6, fontSize: fontSize.xs, color: colors.faint }}>
+                          {row.progress}%
+                        </span>
+                      ) : null}
+                    </button>
+                    {editable && row.depth > 0 && (
+                      <span style={{ display: "inline-flex", gap: 2, paddingRight: 6 }}>
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={() => onIndent?.(row.id, "out")}
+                          title={t("panel.promoteOutdent")}
+                          aria-label={t("panel.promoteTopic")}
+                          style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
+                        >
+                          ◂
+                        </button>
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={() => onIndent?.(row.id, "in")}
+                          title={t("panel.demoteIndent")}
+                          aria-label={t("panel.demoteTopic")}
+                          style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
+                        >
+                          ▸
+                        </button>
                       </span>
-                    ) : null}
-                  </button>
-                  {editable && row.depth > 0 && (
-                    <span style={{ display: "inline-flex", gap: 2, paddingRight: 6 }}>
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        onClick={() => onIndent?.(row.id, "out")}
-                        title={t("panel.promoteOutdent")}
-                        aria-label={t("panel.promoteTopic")}
-                        style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                      >
-                        ◂
-                      </button>
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        onClick={() => onIndent?.(row.id, "in")}
-                        title={t("panel.demoteIndent")}
-                        aria-label={t("panel.demoteTopic")}
-                        style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                      >
-                        ▸
-                      </button>
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </Fragment>
           );
         })}
       </div>
@@ -1391,7 +1450,18 @@ export function RelationshipsPanel({
                 {l.toTopic || t("common.untitled")}
               </button>
               {l.label ? (
-                <span style={{ color: colors.muted, whiteSpace: "nowrap" }}>· {l.label}</span>
+                <span
+                  title={l.label}
+                  style={{
+                    color: colors.muted,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    flexShrink: 99, // before the topics do
+                  }}
+                >
+                  · {l.label}
+                </span>
               ) : null}
             </div>
           ))}
@@ -1432,7 +1502,7 @@ export function StatsPanel({ doc }: { doc: MindMapDoc }) {
         <PanelSection>{t("panel.tasks")}</PanelSection>
         {row("Tasks", s.tasks)}
         {row("Completed", `${s.completed} / ${s.tasks} (${pct}%)`)}
-        {row("Overdue", s.overdue, s.overdue > 0 ? "#b23b3a" : undefined)}
+        {row("Overdue", s.overdue, s.overdue > 0 ? colors.danger : undefined)}
         <PanelSection>{t("panel.content")}</PanelSection>
         {row("Words", s.words)}
         {row(t("panel.readingTime"), s.readingMinutes <= 1 ? "~1 min" : `~${s.readingMinutes} min`)}
@@ -1502,7 +1572,7 @@ export function AgendaPanel({
             {t("panel.noOverdueOr")}
           </div>
         ) : null}
-        {group("Overdue", buckets.overdue, "#b23b3a")}
+        {group("Overdue", buckets.overdue, colors.danger)}
         {group("Today", buckets.today, colors.text)}
         {group(t("panel.thisWeek"), buckets.thisWeek)}
         {group("Later", buckets.later)}
@@ -1556,7 +1626,7 @@ export function MapsPanel({
                   ...listRow,
                   padding: "3px 10px",
                   fontWeight: current ? fontWeight.semibold : fontWeight.normal,
-                  background: current ? "var(--ed-hover, rgba(0,0,0,0.05))" : undefined,
+                  background: current ? "var(--ed-hover, rgba(0,0,0,0.05))" : "transparent",
                 }}
               >
                 {m.title || t("common.untitled")}
@@ -1688,7 +1758,7 @@ export function SlideDeckEditorPanel({
   /** Whether a custom deck is in effect (enables "Restore default"). */
   isCustom: boolean;
   /** Commit the edited deck (the full explicit slide list). */
-  onChange: (slides: SlideRef[]) => void;
+  onChange: (slides: SlideRef[], coalesceKey?: string) => void;
   /** Clear the custom deck back to the auto walk-through. */
   onRestoreDefault: () => void;
 }) {
@@ -1707,7 +1777,15 @@ export function SlideDeckEditorPanel({
             style={{ padding: "4px 10px", borderTop: `1px solid ${colors.border}` }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              <span style={{ flex: 1, fontSize: fontSize.sm, color: colors.text }}>
+              <span
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  overflowWrap: "anywhere",
+                  fontSize: fontSize.sm,
+                  color: colors.text,
+                }}
+              >
                 {i + 1}. {row.heading}
                 {row.ref.nodeId === OVERVIEW_SLIDE_ID ? " (overview)" : ""}
               </span>
@@ -1740,7 +1818,7 @@ export function SlideDeckEditorPanel({
             </div>
             <textarea
               value={row.ref.note ?? ""}
-              onChange={(e) => onChange(setSlideNote(refs, i, e.target.value))}
+              onChange={(e) => onChange(setSlideNote(refs, i, e.target.value), `slideNote:${i}`)}
               placeholder={t("panel.speakerNotePlaceholder")}
               aria-label={t("panel.speakerNoteFor", { name: row.heading })}
               rows={2}
@@ -1754,7 +1832,7 @@ export function SlideDeckEditorPanel({
           value={addId}
           onChange={(e) => setAddId(e.target.value)}
           aria-label={t("panel.addASlide")}
-          style={{ width: "auto", flex: 1 }}
+          style={{ width: "auto", flex: 1, minWidth: 0 }}
         >
           <option value="">{t("panel.addASlide2")}</option>
           {topics.map((t) => (
@@ -1765,8 +1843,8 @@ export function SlideDeckEditorPanel({
         </Select>
         <Button
           onClick={() => {
-            if (!addId) return;
-            onChange(addSlide(refs, addId));
+            // The topic picked may have been deleted since.
+            if (topics.some((topic) => topic.id === addId)) onChange(addSlide(refs, addId));
             setAddId("");
           }}
           style={{ fontSize: fontSize.sm }}
@@ -2037,6 +2115,7 @@ export function FilterPanel({
                 type="button"
                 onClick={() => onDeleteFilter(f.id)}
                 title={t("panel.deleteNamed", { name: f.name })}
+                aria-label={t("panel.deleteNamed", { name: f.name })}
                 style={{
                   border: "none",
                   background: "transparent",
@@ -2178,214 +2257,9 @@ export function HistoryPanel({
   );
 }
 
-/** The bottom overlay controls for version-history timeline playback (state lives in App). */
-export function PlaybackBar({
-  index,
-  count,
-  playing,
-  label,
-  onPlayPause,
-  onStep,
-  onSeek,
-  onRestore,
-  onExit,
-}: {
-  index: number;
-  count: number;
-  playing: boolean;
-  label: string;
-  onPlayPause: () => void;
-  onStep: (delta: number) => void;
-  onSeek: (index: number) => void;
-  onRestore: () => void;
-  onExit: () => void;
-}) {
-  const btn: CSSProperties = { padding: "2px 9px", fontSize: fontSize.md };
-  return (
-    <div
-      role="toolbar"
-      aria-label={t("panel.historyPlayback")}
-      style={{
-        position: "absolute",
-        left: "50%",
-        bottom: 16,
-        transform: "translateX(-50%)",
-        zIndex: 11,
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        padding: "8px 12px",
-        background: "var(--ed-card, rgba(255,255,255,0.95))",
-        border: `1px solid ${colors.playbackBorder}`,
-        borderRadius: radius.xl,
-        boxShadow: "var(--ed-shadow-pop, 0 6px 24px rgba(31,27,77,0.18))",
-        maxWidth: "min(560px, calc(100% - 24px))",
-      }}
-    >
-      <Button
-        onClick={() => onStep(-1)}
-        disabled={index <= 0}
-        style={btn}
-        title={t("panel.previousVersion")}
-        aria-label={t("panel.previousVersion")}
-      >
-        ⏮
-      </Button>
-      <Button
-        onClick={onPlayPause}
-        style={btn}
-        aria-label={playing ? t("panel.pause") : t("panel.play")}
-      >
-        {playing ? "⏸" : "▶"}
-      </Button>
-      <Button
-        onClick={() => onStep(1)}
-        disabled={index >= count - 1}
-        style={btn}
-        title={t("panel.nextVersion")}
-        aria-label={t("panel.nextVersion")}
-      >
-        ⏭
-      </Button>
-      <input
-        type="range"
-        min={0}
-        max={Math.max(0, count - 1)}
-        value={index}
-        onChange={(e) => onSeek(Number(e.target.value))}
-        aria-label={t("panel.versionTimeline")}
-        style={{ flex: 1, minWidth: 90, accentColor: colors.accentSlider }}
-      />
-      <span style={{ fontSize: fontSize.sm, color: colors.muted, whiteSpace: "nowrap" }}>
-        {label}
-      </span>
-      <Button onClick={onRestore} style={btn} title={t("panel.restoreThisVersion")}>
-        {t("panel.restoreThis")}
-      </Button>
-      <Button onClick={onExit} style={btn} title={t("panel.exitPlaybackEsc")}>
-        {t("common.exit")}
-      </Button>
-    </div>
-  );
-}
-
-/** The guided-walk bar — step through topics one at a time with a spotlight + speaker notes (the
- *  presentation tour). State (current index, the ordered topic list) lives in App. */
-export function WalkBar({
-  index,
-  total,
-  topic,
-  note,
-  onPrev,
-  onNext,
-  onExit,
-  cinematic,
-  onToggleCinematic,
-}: {
-  index: number;
-  total: number;
-  topic: string;
-  note?: string;
-  onPrev: () => void;
-  onNext: () => void;
-  onExit: () => void;
-  /** Cinematic framing on? (zoom to each branch vs centre the topic). */
-  cinematic?: boolean;
-  onToggleCinematic?: () => void;
-}) {
-  const btn: CSSProperties = { padding: "2px 9px", fontSize: fontSize.md };
-  return (
-    <div
-      role="toolbar"
-      aria-label={t("panel.guidedWalk")}
-      style={{
-        position: "absolute",
-        left: "50%",
-        bottom: 16,
-        transform: "translateX(-50%)",
-        zIndex: 11,
-        display: "flex",
-        flexDirection: "column",
-        gap: 6,
-        padding: "8px 12px",
-        background: "rgba(255,255,255,0.97)",
-        border: `1px solid ${colors.playbackBorder}`,
-        borderRadius: radius.xl,
-        boxShadow: "0 6px 24px rgba(31,27,77,0.18)",
-        maxWidth: "min(620px, calc(100% - 24px))",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <Button
-          onClick={onPrev}
-          disabled={index <= 0}
-          style={btn}
-          aria-label={t("panel.previousTopic")}
-        >
-          ◀
-        </Button>
-        <span
-          style={{
-            flex: 1,
-            minWidth: 120,
-            textAlign: "center",
-            fontSize: fontSize.md,
-            fontWeight: fontWeight.semibold,
-            color: colors.text,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
-          {topic || t("common.untitled")}
-        </span>
-        <Button
-          onClick={onNext}
-          disabled={index >= total - 1}
-          style={btn}
-          aria-label={t("panel.nextTopic")}
-        >
-          ▶
-        </Button>
-        <span style={{ fontSize: fontSize.sm, color: colors.muted, whiteSpace: "nowrap" }}>
-          {index + 1} / {total}
-        </span>
-        {onToggleCinematic ? (
-          <Button
-            onClick={onToggleCinematic}
-            aria-pressed={!!cinematic}
-            style={{
-              ...btn,
-              ...(cinematic ? { background: colors.accent, color: colors.white } : {}),
-            }}
-            title={cinematic ? t("panel.cinematicZoomOn") : t("panel.cinematicZoomOff")}
-          >
-            🎬
-          </Button>
-        ) : null}
-        <Button onClick={onExit} style={btn} title={t("panel.exitWalkEsc")}>
-          {t("common.exit")}
-        </Button>
-      </div>
-      {note?.trim() ? (
-        <div
-          style={{
-            maxHeight: 96,
-            overflowY: "auto",
-            fontSize: fontSize.sm,
-            color: colors.muted,
-            whiteSpace: "pre-wrap",
-            borderTop: `1px solid ${colors.border}`,
-            paddingTop: 5,
-          }}
-        >
-          {note}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
+// Conditional formatting + a styles organizer. Map-wide rules style topics by tag/marker/completion
+// (view-only; matching in src/rules.ts, applied in projection); named styles capture a node's look
+// to reuse across nodes + maps. Both live in this one left-rail panel.
 /** A reusable, named per-node style (the "styles organizer"); persisted app-wide. */
 export interface NamedStyle {
   id: string;
@@ -2393,9 +2267,6 @@ export interface NamedStyle {
   style: NodeStyle;
 }
 
-// Conditional formatting + a styles organizer. Map-wide rules style topics by tag/marker/completion
-// (view-only; matching in src/rules.ts, applied in projection); named styles capture a node's look
-// to reuse across nodes + maps. Both live in this one left-rail panel.
 export function StylesPanel({
   rules,
   markers,
@@ -2416,6 +2287,11 @@ export function StylesPanel({
   onDeleteStyle: (id: string) => void;
 }) {
   const [styleName, setStyleName] = useState("");
+  const saveStyle = () => {
+    if (!styleName.trim()) return;
+    onSaveStyle(styleName.trim());
+    setStyleName("");
+  };
   const [kind, setKind] = useState<RuleConditionKind>("tag");
   const [value, setValue] = useState("");
   const [negate, setNegate] = useState(false);
@@ -2431,6 +2307,9 @@ export function StylesPanel({
   // tag / marker / priority / textContains carry a value; completed / overdue / dueSoon / hasAttachment don't.
   const conditionNeedsValue = (k: RuleConditionKind) =>
     k === "tag" || k === "marker" || k === "priority" || k === "textContains";
+  // relationshipType's value is optional: blank means any relationship.
+  const conditionValue = (k: RuleConditionKind, v: string | undefined) =>
+    conditionNeedsValue(k) || k === "relationshipType" ? v?.trim() || undefined : undefined;
   const needsValue = conditionNeedsValue(kind);
   const add = () => {
     if (needsValue && !value.trim()) return;
@@ -2443,12 +2322,12 @@ export function StylesPanel({
     onAddRule({
       id: crypto.randomUUID(),
       kind,
-      value: needsValue ? value.trim() : undefined,
+      value: conditionValue(kind, value),
       negate: negate || undefined,
       also: also.length
         ? also.map((c) => ({
             kind: c.kind,
-            value: conditionNeedsValue(c.kind) ? c.value?.trim() : undefined,
+            value: conditionValue(c.kind, c.value),
             negate: c.negate || undefined,
           }))
         : undefined,
@@ -2616,6 +2495,7 @@ export function StylesPanel({
             <Button
               onClick={() => onDeleteRule(r.id)}
               title={t("panel.removeRule")}
+              aria-label={t("panel.removeRule")}
               style={{ padding: "0 6px", fontSize: fontSize.sm }}
             >
               ✕
@@ -2644,7 +2524,10 @@ export function StylesPanel({
           </label>
           <Select
             value={kind}
-            onChange={(e) => setKind(e.target.value as RuleConditionKind)}
+            onChange={(e) => {
+              setKind(e.target.value as RuleConditionKind);
+              setValue(""); // it was picked for the other kind
+            }}
             aria-label={t("panel.ruleCondition")}
             style={{ width: "auto", flex: 1 }}
           >
@@ -2688,6 +2571,7 @@ export function StylesPanel({
               <Button
                 onClick={() => setAlso((rows) => rows.filter((_, ri) => ri !== i))}
                 title={t("panel.removeThisAnd")}
+                aria-label={t("panel.removeThisAnd")}
                 style={{ padding: "0 6px", fontSize: fontSize.sm }}
               >
                 ✕
@@ -2763,6 +2647,7 @@ export function StylesPanel({
             <Button
               onClick={() => onDeleteStyle(s.id)}
               title={t("panel.removeNamedStyle")}
+              aria-label={t("panel.removeNamedStyle")}
               style={{ padding: "0 6px", fontSize: fontSize.sm }}
             >
               ✕
@@ -2773,19 +2658,14 @@ export function StylesPanel({
           <Input
             value={styleName}
             onChange={(e) => setStyleName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") saveStyle();
+            }}
             placeholder={t("panel.nameThisStylePlaceholder")}
             aria-label={t("panel.nameThisStyle")}
             style={{ width: "auto", flex: 1 }}
           />
-          <Button
-            onClick={() => {
-              if (styleName.trim()) {
-                onSaveStyle(styleName.trim());
-                setStyleName("");
-              }
-            }}
-            style={{ fontSize: fontSize.sm }}
-          >
+          <Button onClick={saveStyle} style={{ fontSize: fontSize.sm }}>
             {t("common.save")}
           </Button>
         </div>
@@ -2972,6 +2852,9 @@ export function InfoPanel({
   spellCheck?: boolean;
 }) {
   const [tagInput, setTagInput] = useState("");
+  // A half-typed tag belongs to the topic it was typed for.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on selection change only.
+  useEffect(() => setTagInput(""), [node?.id]);
   const [tab, setTab] = useState<InfoTab>(() => {
     // Restore the last-used inspector tab (best-effort) instead of always defaulting to Details.
     try {
@@ -3124,7 +3007,7 @@ export function InfoPanel({
             ›
           </button>
         </div>
-        {node && !multi && (breadcrumb || facts || times) ? (
+        {node && !multi ? (
           <div style={{ marginTop: 4 }}>
             {breadcrumb ? (
               <div className="mm-inspector-path" title={breadcrumb}>
@@ -3136,11 +3019,11 @@ export function InfoPanel({
                 {facts}
               </div>
             ) : null}
-            {times ? (
-              <div className="mm-inspector-path" style={{ marginTop: 1 }}>
-                {times}
-              </div>
-            ) : null}
+            {/* There from the start: the first edit gives a topic its times, and a line that appeared then
+                would move a button away from under the click that ended the edit. */}
+            <div className="mm-inspector-path" style={{ marginTop: 1 }}>
+              {times || "\u00a0"}
+            </div>
           </div>
         ) : null}
       </div>
@@ -3466,7 +3349,9 @@ export function InfoPanel({
                         onChange={(e) => setTagInput(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && tagInput.trim()) {
-                            onBulkToggleTag(tagInput.trim());
+                            // This field only adds; the chips above are the toggle.
+                            if (!bulkTags.all.includes(tagInput.trim()))
+                              onBulkToggleTag(tagInput.trim());
                             setTagInput("");
                           }
                         }}
@@ -3564,6 +3449,7 @@ export function InfoPanel({
                               <Button
                                 onClick={() => onRemoveAttachment(i)}
                                 title={t("panel.removeAttachment")}
+                                aria-label={t("panel.removeAttachment")}
                                 style={{ padding: "1px 6px", fontSize: fontSize.sm }}
                               >
                                 ✕
@@ -3601,11 +3487,12 @@ export function InfoPanel({
                         count={(link ? 1 : 0) + (node.hyperlinks?.length ?? 0)}
                       >
                         <Input
-                          key={`${node.id}:url`}
+                          key={`${node.id}:url:${webUrl}`}
                           defaultValue={webUrl}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter")
-                              onSetHyperlink((e.target as HTMLInputElement).value.trim());
+                            // The field shows only a web link: left as it was, a topic link stays.
+                            const v = e.currentTarget.value.trim();
+                            if (e.key === "Enter" && v !== webUrl) onSetHyperlink(v);
                           }}
                           onBlur={(e) => {
                             const v = e.target.value.trim();
@@ -3716,7 +3603,7 @@ export function InfoPanel({
                                   style={{
                                     ...listRow,
                                     padding: 0,
-                                    color: colors.accent,
+                                    color: colors.accentInk,
                                     textDecoration: "underline",
                                   }}
                                 >
@@ -4011,15 +3898,19 @@ export function NotesPanel({
   spellCheck?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const shownFor = useRef<string | undefined>(undefined);
 
   // The editor is an uncontrolled contentEditable: set its HTML imperatively only when the note
-  // arrives from elsewhere (a different node / external edit) AND the editor isn't focused — writing
-  // innerHTML while typing would reset the caret. On input we serialise HTML→markdown and report up,
+  // arrives from elsewhere: always for a different node (following a link in a note keeps the focus, and
+  // typing on would write this note's text to that node), but for the same node only while the editor
+  // isn't focused — writing innerHTML while typing would reset the caret. On input we serialise HTML→markdown and report up,
   // but never push that back into the DOM while focused.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-sync only on note/selection change
   useEffect(() => {
     const el = ref.current;
-    if (!el || document.activeElement === el) return;
+    if (!el) return;
+    const sameNode = shownFor.current === selected?.id;
+    shownFor.current = selected?.id;
+    if (sameNode && document.activeElement === el) return;
     const html = renderNote(value);
     if (el.innerHTML !== html) el.innerHTML = html;
   }, [value, selected?.id]);
@@ -4033,6 +3924,22 @@ export function NotesPanel({
   const onPaste = (e: ReactClipboardEvent<HTMLDivElement>) => {
     e.preventDefault(); // block the default rich paste regardless — pasted HTML must never enter the DOM
     const text = e.clipboardData.getData("text/plain");
+    if (ref.current) insertPlainText(ref.current, text);
+    serialize();
+  };
+  // Dropped text goes in the same way, but text dragged about within the note keeps its formatting.
+  const ownDrag = useRef(false);
+  const onDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+    const text = e.dataTransfer.getData("text/plain");
+    if (ownDrag.current || !text) return;
+    e.preventDefault();
+    const at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    ref.current?.focus();
+    if (at) {
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(at);
+    }
     if (ref.current) insertPlainText(ref.current, text);
     serialize();
   };
@@ -4054,7 +3961,7 @@ export function NotesPanel({
   };
   // Append a markdown block (image / table) to the note and re-render. Done at the markdown layer
   // rather than via execCommand so it works reliably (no native table command) and round-trips through
-  // renderNote/htmlToNote — a freshly inserted block renders immediately as an image/table.
+  // renderNote/htmlToNote — a freshly inserted block renders immediately as a table or picture (one on a server, as a link to it).
   const appendBlock = (snippet: string) => {
     const cur = ref.current ? htmlToNote(ref.current.innerHTML) : value;
     const sep = cur ? (cur.endsWith("\n") ? "\n" : "\n\n") : "";
@@ -4070,26 +3977,27 @@ export function NotesPanel({
         placeholder: "https://… or data:image/…",
       })
     )?.trim();
-    if (!url || !/^(https?:\/\/|data:image\/)/i.test(url)) return;
-    appendBlock(`![](${url})`);
+    if (!url || !/^(https?:\/\/|data:image\/)\S+$/i.test(url)) return;
+    appendBlock(`![](${linkUrl(url)})`);
   };
   // Insert an inline link. With text selected, wrap it (createLink → <a>, which htmlToNote serialises
   // to [text](url)); with nothing selected, append the URL as its own markdown link. The selection is
   // captured + restored because opening the prompt dialog drops it. The renderer already round-trips links —
   // this just gives the capability a button (matching image/table) instead of hand-typed markdown.
   const insertLink = async () => {
-    const sel = window.getSelection();
-    const range =
-      sel && sel.rangeCount > 0 && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
+    const range = ref.current && rangeWithin(ref.current)?.cloneRange();
     const hasText = !!range && range.toString().trim().length > 0;
-    const url = (
-      await editorPrompt({
-        title: t("panel.insertLink"),
-        label: t("panel.linkUrl"),
-        placeholder: "https://… or mailto:…",
-      })
-    )?.trim();
-    if (!url || !/^(https?:\/\/|mailto:|#)/i.test(url)) return;
+    const url = withScheme(
+      (
+        await editorPrompt({
+          title: t("panel.insertLink"),
+          label: t("panel.linkUrl"),
+          placeholder: "https://… or mailto:…",
+        })
+      )?.trim() ?? "",
+    );
+    // The link targets renderNote accepts: any other would come back as literal markdown.
+    if (!url || !/^(https?:\/\/|mailto:|#(node|map)=)\S+$/i.test(url)) return;
     ref.current?.focus();
     if (hasText && range) {
       const s = window.getSelection();
@@ -4098,7 +4006,7 @@ export function NotesPanel({
       createLink(range, url);
       serialize();
     } else {
-      appendBlock(`[${url}](${url})`);
+      appendBlock(`[${pairedBrackets(url)}](${linkUrl(url)})`);
     }
   };
   const insertTable = () =>
@@ -4108,18 +4016,6 @@ export function NotesPanel({
   const execBlock = (tag: string) => {
     ref.current?.focus();
     if (ref.current) formatBlock(ref.current, tag);
-    serialize();
-  };
-  // Highlight: wrap the current selection in <mark> (no execCommand for it). Serialises to ==text==.
-  const highlight = () => {
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
-    const mark = document.createElement("mark");
-    try {
-      sel.getRangeAt(0).surroundContents(mark);
-    } catch {
-      return; // selection crossed element boundaries — leave it untouched
-    }
     serialize();
   };
   const insertChecklist = () => appendBlock("- [ ] To-do\n- [ ] To-do");
@@ -4221,7 +4117,7 @@ export function NotesPanel({
             </Button>
             <Button
               onMouseDown={(e) => e.preventDefault()}
-              onClick={highlight}
+              onClick={() => exec("mark")}
               title={t("panel.highlightSelection")}
               style={tbBtn}
             >
@@ -4273,7 +4169,7 @@ export function NotesPanel({
               {t("panel.rt.table")}
             </Button>
           </div>
-          {/* biome-ignore lint/a11y/useKeyWithClickEvents: contentEditable note editor — the onClick only reroutes in-app links through the canvas; the same targets stay keyboard-reachable via the inspector's Links section + the Outline jumps. */}
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: contentEditable note editor — the onClick only opens links (web ones in a new tab, in-app ones through the canvas); in-app targets stay keyboard-reachable via the inspector's Links section + the Outline jumps. */}
           <div
             ref={ref}
             className="mm-note-editor"
@@ -4287,11 +4183,18 @@ export function NotesPanel({
             data-placeholder="Add a note… headings, highlight, code, lists, links, images & tables"
             onInput={serialize}
             onPaste={onPaste}
+            onDragStart={() => {
+              ownDrag.current = true;
+            }}
+            onDragEnd={() => {
+              ownDrag.current = false;
+            }}
+            onDrop={onDrop}
             onBlur={onBlur}
             onClick={(e) => {
-              // Follow an in-app note link through the canvas (a topic jump / cross-map link) rather
-              // than letting the browser navigate. getAttribute keeps the decoded `#…` form.
-              const a = (e.target as HTMLElement).closest?.("a.mm-inote-link");
+              // Follow a note link: inside a contentEditable the browser wouldn't. The app routes in-app
+              // ones through the canvas and opens the rest in a new tab. getAttribute keeps the `#…` form.
+              const a = (e.target as HTMLElement).closest?.("a[href]");
               if (a && onOpenLink) {
                 e.preventDefault();
                 onOpenLink(a.getAttribute("href") ?? "");

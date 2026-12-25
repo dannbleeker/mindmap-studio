@@ -154,7 +154,6 @@ function setup(
     activeId: null,
     goTo: vi.fn(),
     runSearch: vi.fn((e: { preventDefault: () => void }) => e.preventDefault()),
-    findNext: vi.fn(),
     findPrev: vi.fn(),
     runReplace: vi.fn(),
   };

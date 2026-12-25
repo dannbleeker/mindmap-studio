@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePaste, parseTable, tableToForest } from "../src/io/pasteTable";
+import { parsePaste, parseTable, tableToForest, urlToTitle } from "../src/io/pasteTable";
 
 // parseTable detects a spreadsheet block (interior tab / consistent commas) without hijacking an
 // indented outline; tableToForest maps rows → topics (+ note / tags); parsePaste routes between the
@@ -24,6 +24,30 @@ describe("parseTable", () => {
     ]);
     expect(parseTable("just one\nplain line")).toBeNull(); // no delimiter
     expect(parseTable("single\ncolumn")).toBeNull(); // 1 column
+  });
+});
+
+describe("parseTable on what isn't, or isn't simply, a table", () => {
+  it("doesn't take prose or bullets with commas for CSV", () => {
+    expect(parseTable("Hello, world")).toBeNull();
+    expect(parseTable("1,000 users\nand, by the way, more")).toBeNull(); // uneven columns
+    expect(parseTable("- red, green\n- blue, black")).toBeNull();
+    expect(parseTable("  red, green\n  blue, black")).toBeNull();
+  });
+
+  it("keeps a quoted multi-line cell in its row", () => {
+    expect(parseTable('Name\tNote\nA\t"line1\r\nline ""2"" x"\nB\tx')).toEqual([
+      ["Name", "Note"],
+      ["A", 'line1\nline "2" x'],
+      ["B", "x"],
+    ]);
+  });
+
+  it("reads a quote that never closes as text", () => {
+    expect(parseTable('"A\t1\nB\t2')).toEqual([
+      ['"A', "1"],
+      ["B", "2"],
+    ]);
   });
 });
 
@@ -96,5 +120,46 @@ describe("parsePaste", () => {
     // A dangerous scheme is never linkified.
     const bad = parsePaste("javascript:alert(1)");
     expect(bad[0].hyperlink).toBeUndefined();
+  });
+});
+
+describe("urlToTitle", () => {
+  it("capitalises words, not the letters after a Danish one", () => {
+    expect(urlToTitle("https://x.dk/sm%C3%B8rrebr%C3%B8d-p%C3%A5-%C3%A6g")).toBe(
+      "Smørrebrød På Æg",
+    );
+  });
+});
+
+describe("quoted CSV cells", () => {
+  it("keeps the delimiter and doubled quotes inside a quoted cell", () => {
+    expect(parseTable('"Smith, John",Sales\n"say ""hi""",x')).toEqual([
+      ["Smith, John", "Sales"],
+      ['say "hi"', "x"],
+    ]);
+  });
+
+  it("treats an unclosed quote as plain text", () => {
+    expect(parseTable('"a,b\nc,d')).toEqual([
+      ['"a', "b"],
+      ["c", "d"],
+    ]);
+  });
+});
+
+describe("lists as Word puts them on the clipboard", () => {
+  it.each([
+    "•\tFirst\r\n•\tSecond",
+    "1.\tFirst\n2.\tSecond",
+    "o\tFirst\n§\tSecond",
+    "· First\n▪ Second",
+  ])("reads %j as topics, not as a table", (text) => {
+    expect(parsePaste(text).map((n) => [n.topic, n.children.length])).toEqual([
+      ["First", 0],
+      ["Second", 0],
+    ]);
+  });
+  it("still reads a table whose rows are numbered", () => {
+    expect(parseTable("1.\tAnn\tNorth\n2.\tBo\tSouth")?.[1]).toEqual(["2.", "Bo", "South"]);
   });
 });

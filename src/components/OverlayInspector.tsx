@@ -117,7 +117,7 @@ export function OverlayInspector({
         <div style={fieldLabel}>{labelTitle}</div>
         {isCallout ? (
           <textarea
-            key={`${overlay.kind}:${overlay.id}`}
+            key={`${overlay.kind}:${overlay.id}:${overlay.label}`}
             defaultValue={overlay.label}
             rows={3}
             onBlur={(e) => {
@@ -129,7 +129,7 @@ export function OverlayInspector({
           />
         ) : (
           <input
-            key={`${overlay.kind}:${overlay.id}`}
+            key={`${overlay.kind}:${overlay.id}:${overlay.label}`}
             defaultValue={overlay.label}
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
@@ -195,7 +195,7 @@ export function OverlayInspector({
             style={{
               border: `1px solid ${!current ? "var(--ed-accent)" : "var(--ed-border)"}`,
               background: !current ? "var(--ed-accent-tint)" : "var(--ed-card)",
-              color: !current ? "var(--ed-accent)" : "var(--ed-ink)",
+              color: !current ? "var(--ed-accent-ink)" : "var(--ed-ink)",
               borderRadius: 7,
               cursor: "pointer",
               fontSize: 12.5,

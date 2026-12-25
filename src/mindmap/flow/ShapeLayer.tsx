@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   memo,
   useCallback,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -165,11 +166,16 @@ const SHAPE_KINDS: { kind: CanvasShapeKind; glyph: string; title: string }[] = [
 
 const COLORS = ["#8a84c6", "#e23b3b", "#3b8bd4", "#27852f", "#d98a17", "#7a3fb0", "#555555"];
 
+/** Marks the surface of a shape: part of the background, for what the canvas does there. */
+export const SHAPE_HIT = "mm-shape-hit";
+
 type Box = ShapeBox;
 
 interface Props {
   shapes: CanvasShape[];
   selectedId: string | null;
+  /** View mode: a shape can be selected, not changed. */
+  readOnly?: boolean;
   onSelect: (id: string) => void;
   /** Commit a moved shape (one undo step). */
   onMove: (id: string, x: number, y: number) => void;
@@ -185,6 +191,7 @@ type Corner = "nw" | "ne" | "sw" | "se";
 function ShapeLayer({
   shapes,
   selectedId,
+  readOnly,
   onSelect,
   onMove,
   onResize,
@@ -197,6 +204,7 @@ function ShapeLayer({
   const [preview, setPreview] = useState<{ id: string; box: Box } | null>(null);
   const drag = useRef<{
     id: string;
+    pointer: number;
     mode: "move" | Corner;
     start: { x: number; y: number };
     box: Box;
@@ -215,14 +223,24 @@ function ShapeLayer({
   const onPointerMove = useRef<(e: PointerEvent) => void>(() => {});
   const endDrag = useRef<(e: PointerEvent) => void>(() => {});
   onPointerMove.current = (e: PointerEvent) => {
+    if (e.pointerId !== drag.current?.pointer) return;
     const box = computeBox(e);
     const d = drag.current;
     if (box && d) setPreview({ id: d.id, box });
   };
   endDrag.current = (e: PointerEvent) => {
-    const box = computeBox(e);
     const d = drag.current;
-    if (box && d) {
+    // A second finger makes it a pinch, which moves nothing; its other events are not the drag's.
+    const second = e.type === "pointerdown";
+    if (d && (e.pointerId === d.pointer) === second) return;
+    const box = computeBox(e);
+    // A plain click (or a cancelled gesture) moves nothing: committing it would add an empty undo step
+    // and clear redo.
+    const changed =
+      box &&
+      d &&
+      (box.x !== d.box.x || box.y !== d.box.y || box.w !== d.box.w || box.h !== d.box.h);
+    if (e.type === "pointerup" && changed) {
       if (d.mode === "move") onMove(d.id, box.x, box.y);
       else onResize(d.id, box.x, box.y, box.w, box.h);
     }
@@ -230,63 +248,91 @@ function ShapeLayer({
     setPreview(null);
     window.removeEventListener("pointermove", moveListener);
     window.removeEventListener("pointerup", upListener);
+    window.removeEventListener("pointercancel", upListener);
+    window.removeEventListener("pointerdown", upListener, true);
   };
   const moveListener = useCallback((e: PointerEvent) => onPointerMove.current(e), []);
   const upListener = useCallback((e: PointerEvent) => endDrag.current(e), []);
 
+  // A finger moves only the selected shape. On another one it pans, pinches and presses as on the canvas,
+  // or a shape that fills a phone's screen would take every gesture; a tap selects it.
+  const [byTouch, setByTouch] = useState(false);
+  const inert = (shape: CanvasShape) => readOnly || (byTouch && shape.id !== selectedId);
+
   const beginDrag = useCallback(
     (e: ReactPointerEvent, shape: CanvasShape, mode: "move" | Corner) => {
+      if (e.button !== 0 || !e.isPrimary) return; // the main button, or the first finger
+      if (e.shiftKey && mode === "move") return; // a lasso around topics on the shape
+      if (readOnly) return onSelect(shape.id); // and a drag moves the canvas
       e.stopPropagation();
-      e.preventDefault();
+      e.preventDefault(); // which also keeps the focus where it is, so end an edit by hand
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       onSelect(shape.id);
       drag.current = {
         id: shape.id,
+        pointer: e.pointerId,
         mode,
         start: screenToFlowPosition({ x: e.clientX, y: e.clientY }),
         box: { x: shape.pos.x, y: shape.pos.y, w: shape.size.w, h: shape.size.h },
       };
       window.addEventListener("pointermove", moveListener);
       window.addEventListener("pointerup", upListener);
+      window.addEventListener("pointercancel", upListener);
+      window.addEventListener("pointerdown", upListener, true);
     },
-    [screenToFlowPosition, onSelect, moveListener, upListener],
+    [screenToFlowPosition, readOnly, onSelect, moveListener, upListener],
+  );
+
+  useEffect(
+    () => () => {
+      window.removeEventListener("pointermove", moveListener);
+      window.removeEventListener("pointerup", upListener);
+      window.removeEventListener("pointercancel", upListener);
+      window.removeEventListener("pointerdown", upListener, true);
+    },
+    [moveListener, upListener],
   );
 
   if (shapes.length === 0) return null;
 
   // The shape's effective box (the live preview while dragging it, else its model box).
   const boxOf = (shape: CanvasShape): Box =>
-    preview?.id === shape.id
+    preview && preview.id === shape.id
       ? preview.box
       : { x: shape.pos.x, y: shape.pos.y, w: shape.size.w, h: shape.size.h };
 
   const selected = shapes.find((s) => s.id === selectedId);
   const selBox = selected ? boxOf(selected) : null;
+  const geometryOf = (shape: CanvasShape) => {
+    const box = boxOf(shape);
+    return canvasShapeGeometry({
+      ...shape,
+      pos: { x: box.x, y: box.y },
+      size: { w: box.w, h: box.h },
+    });
+  };
+  const selBounds = selected ? geometryOf(selected).bbox : null;
+  const grip = (shape: CanvasShape, corner: Corner, cx: number, cy: number) => (
+    <rect
+      key={corner}
+      x={cx - 6}
+      y={cy - 6}
+      width={12}
+      height={12}
+      rx={2}
+      fill="#fff"
+      stroke="var(--ed-accent, #4f46e5)"
+      strokeWidth={2}
+      className="nodrag nopan"
+      style={{ cursor: `${corner}-resize`, pointerEvents: "all", touchAction: "none" }}
+      onPointerDown={(e) => beginDrag(e, shape, corner)}
+    />
+  );
 
   return (
     <ViewportPortal>
       {shapes.map((shape) => {
-        const box = boxOf(shape);
-        const { prims, bbox } = canvasShapeGeometry({
-          ...shape,
-          pos: { x: box.x, y: box.y },
-          size: { w: box.w, h: box.h },
-        });
-        const isSel = shape.id === selectedId;
-        const grip = (corner: Corner, cx: number, cy: number) => (
-          <rect
-            key={corner}
-            x={cx - 6}
-            y={cy - 6}
-            width={12}
-            height={12}
-            rx={2}
-            fill="#fff"
-            stroke="var(--ed-accent, #4f46e5)"
-            strokeWidth={2}
-            style={{ cursor: `${corner}-resize`, pointerEvents: "all" }}
-            onPointerDown={(e) => beginDrag(e, shape, corner)}
-          />
-        );
+        const { prims, bbox } = geometryOf(shape);
         return (
           <svg
             key={shape.id}
@@ -299,45 +345,74 @@ function ShapeLayer({
               height: bbox.h,
               overflow: "visible",
               pointerEvents: "none",
+              zIndex: -1, // behind the topics, which are what a press on one is for
             }}
           >
             <title>{t("canvas.shapeTitle", { kind: shapeKindLabel(shape.kind) })}</title>
-            {/* An invisible hit-rect over the whole box: click to select, drag the body to move. */}
+            {/* An invisible hit-rect over the whole box: click to select, drag the body to move.
+                nopan + touch-action keep that drag from panning the canvas as well. */}
+            {/* biome-ignore lint/a11y/useKeyWithClickEvents: a finger's tap; by keyboard it is Tab and Enter elsewhere */}
             <rect
               x={bbox.x}
               y={bbox.y}
               width={bbox.w}
               height={bbox.h}
               fill="transparent"
-              style={{ pointerEvents: "all", cursor: "move" }}
-              onPointerDown={(e) => beginDrag(e, shape, "move")}
+              className={`${SHAPE_HIT} nodrag${inert(shape) ? "" : " nopan"}`}
+              style={{
+                pointerEvents: "all",
+                ...(readOnly ? {} : { cursor: "move", touchAction: "none" }),
+              }}
+              onPointerDown={(e) => {
+                const touch = e.pointerType === "touch";
+                setByTouch(touch); // rendered before the browser goes on to the touch events
+                if (!touch || readOnly || shape.id === selectedId) beginDrag(e, shape, "move");
+              }}
+              onClick={() => byTouch && onSelect(shape.id)}
             />
             {prims.map(primEl)}
-            {isSel ? (
-              <>
-                <rect
-                  x={bbox.x}
-                  y={bbox.y}
-                  width={bbox.w}
-                  height={bbox.h}
-                  fill="none"
-                  stroke="var(--ed-accent, #4f46e5)"
-                  strokeWidth={1.5}
-                  strokeDasharray="5 4"
-                  pointerEvents="none"
-                />
-                {grip("nw", bbox.x, bbox.y)}
-                {grip("ne", bbox.x + bbox.w, bbox.y)}
-                {grip("sw", bbox.x, bbox.y + bbox.h)}
-                {grip("se", bbox.x + bbox.w, bbox.y + bbox.h)}
-              </>
-            ) : null}
           </svg>
         );
       })}
+      {/* The selected shape's outline and grips stay in front, or a topic could cover a grip. */}
+      {selected && selBounds ? (
+        <svg
+          viewBox={`${selBounds.x} ${selBounds.y} ${selBounds.w} ${selBounds.h}`}
+          style={{
+            position: "absolute",
+            left: selBounds.x,
+            top: selBounds.y,
+            width: selBounds.w,
+            height: selBounds.h,
+            overflow: "visible",
+            pointerEvents: "none",
+          }}
+          aria-hidden="true"
+        >
+          <rect
+            x={selBounds.x}
+            y={selBounds.y}
+            width={selBounds.w}
+            height={selBounds.h}
+            fill="none"
+            stroke="var(--ed-accent, #4f46e5)"
+            strokeWidth={1.5}
+            strokeDasharray="5 4"
+            pointerEvents="none"
+          />
+          {readOnly ? null : (
+            <>
+              {grip(selected, "nw", selBounds.x, selBounds.y)}
+              {grip(selected, "ne", selBounds.x + selBounds.w, selBounds.y)}
+              {grip(selected, "sw", selBounds.x, selBounds.y + selBounds.h)}
+              {grip(selected, "se", selBounds.x + selBounds.w, selBounds.y + selBounds.h)}
+            </>
+          )}
+        </svg>
+      ) : null}
       {/* Inline toolbar for the selected shape (recolour / change kind / delete), pinned above it in
           flow space so it rides the pan/zoom. */}
-      {selected && selBox ? (
+      {selected && selBox && !readOnly ? (
         <div
           style={{
             position: "absolute",

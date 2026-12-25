@@ -30,7 +30,7 @@ export function EmptyMaps({ ctx }: { ctx: StartContext }) {
           padding: 0,
           border: "none",
           background: "none",
-          color: "var(--st-accent, #1b8a5e)",
+          color: "var(--st-accent-ink, #1b8a5e)",
           font: "inherit",
           fontWeight: 600,
           cursor: "pointer",

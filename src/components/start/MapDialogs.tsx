@@ -1,10 +1,11 @@
 import { t } from "../../i18n/registry";
 import "./messages";
 import { useRef, useState } from "react";
-import { typeScale } from "../../design/tokens";
-import { softDeleteMap } from "../../store/mapStore";
+import { colors, typeScale } from "../../design/tokens";
+import { createFolder, moveMapToFolder, softDeleteMap } from "../../store/mapStore";
 import { Dialog } from "../Dialog";
 import { renameMapTitle } from "./mapActions";
+import { useFolders } from "./useLibrary";
 
 // The themed rename + delete-confirm dialogs for a library map — replacing the jarring native
 // window.prompt / window.confirm (which ignore the app theme and, in some PWAs, return null silently).
@@ -15,9 +16,10 @@ import { renameMapTitle } from "./mapActions";
 export type PendingMapAction =
   | { kind: "rename"; id: string; title: string }
   | { kind: "delete"; id: string; title: string }
+  | { kind: "move"; id: string; title: string }
   | null;
 
-const SURFACE = {
+export const SURFACE = {
   background: "var(--st-card)",
   color: "var(--st-ink)",
   boxShadow: "var(--st-shadow, 0 20px 60px rgba(0, 0, 0, 0.3))",
@@ -53,6 +55,14 @@ export function MapDialogs({
   const confirmDelete = async () => {
     if (pending?.kind === "delete") {
       await softDeleteMap(pending.id); // to the Trash (recoverable), not destroyed
+      onDone();
+    }
+    onClose();
+  };
+
+  const confirmMove = async (folderId: string | null) => {
+    if (pending?.kind === "move") {
+      await moveMapToFolder(pending.id, folderId);
       onDone();
     }
     onClose();
@@ -102,32 +112,112 @@ export function MapDialogs({
       ) : null}
 
       {deleting ? (
-        <Dialog open onClose={onClose} ariaLabel={t("cmd.delete-map")} style={SURFACE}>
-          <h3 style={{ ...typeScale.title, margin: "0 0 8px" }}>{t("start.moveMapToTrash")}</h3>
-          <p style={{ margin: "0 0 4px", color: "var(--st-ink2)" }}>
-            {t("start.moveMapToTrashConfirm", {
-              name: pending?.kind === "delete" ? pending.title || t("common.untitled") : "",
-            })}
-          </p>
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
-            <button type="button" className="st-btn" onClick={onClose}>
-              {t("common.cancel")}
-            </button>
-            <button
-              type="button"
-              className="st-btn"
-              style={{
-                background: "var(--st-danger, #b23b3a)",
-                borderColor: "var(--st-danger, #b23b3a)",
-                color: "#fff",
-              }}
-              onClick={confirmDelete}
-            >
-              {t("start.moveToTrash")}
-            </button>
-          </div>
-        </Dialog>
+        <DeleteDialog
+          heading={t("start.moveMapToTrash")}
+          body={t("start.moveMapToTrashConfirm", {
+            name: pending?.kind === "delete" ? pending.title || t("common.untitled") : "",
+          })}
+          action={t("start.moveToTrash")}
+          onClose={onClose}
+          onConfirm={confirmDelete}
+        />
+      ) : null}
+
+      {pending?.kind === "move" ? (
+        <MoveDialog title={pending.title} onClose={onClose} onMove={confirmMove} />
       ) : null}
     </>
+  );
+}
+
+/** Asks before something is deleted. */
+export function DeleteDialog({
+  heading,
+  body,
+  action,
+  onClose,
+  onConfirm,
+}: {
+  heading: string;
+  body: string;
+  action: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog open onClose={onClose} ariaLabel={heading} style={SURFACE}>
+      <h3 style={{ ...typeScale.title, margin: "0 0 8px" }}>{heading}</h3>
+      <p style={{ margin: "0 0 4px", color: "var(--st-ink2)", overflowWrap: "anywhere" }}>{body}</p>
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
+        <button type="button" className="st-btn" onClick={onClose}>
+          {t("common.cancel")}
+        </button>
+        <button
+          type="button"
+          className="st-btn"
+          style={{
+            background: colors.dangerFill,
+            borderColor: colors.dangerFill,
+            color: "#fff",
+          }}
+          onClick={onConfirm}
+        >
+          {action}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+function MoveDialog({
+  title,
+  onClose,
+  onMove,
+}: {
+  title: string;
+  onClose: () => void;
+  onMove: (folderId: string | null) => void;
+}) {
+  const folders = useFolders(0); // read anew each time it opens
+  const wide = { justifyContent: "flex-start", width: "100%" } as const;
+  const heading = t("start.moveNamedTo", { name: title || t("common.untitled") });
+  return (
+    <Dialog open onClose={onClose} ariaLabel={heading} style={SURFACE}>
+      <h3 style={{ ...typeScale.title, margin: "0 0 12px" }}>{heading}</h3>
+      <div style={{ display: "grid", gap: 6 }}>
+        <button type="button" className="st-btn" style={wide} onClick={() => onMove(null)}>
+          {t("start.topLevelNoFolder")}
+        </button>
+        {folders.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className="st-btn"
+            style={wide}
+            onClick={() => onMove(f.id)}
+          >
+            📁 {f.name}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="st-btn"
+          style={{ ...wide, opacity: 0.85 }}
+          onClick={async () => {
+            let n = 1;
+            while (folders.some((folder) => folder.name === `Folder ${n}`)) n++;
+            const f = await createFolder(`Folder ${n}`);
+            if (f) onMove(f.id);
+          }}
+        >
+          {t("start.newFolderMoveHere")}
+        </button>
+      </div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+        <button type="button" className="st-btn" onClick={onClose}>
+          {t("common.cancel")}
+        </button>
+      </div>
+    </Dialog>
   );
 }

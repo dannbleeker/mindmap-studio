@@ -12,7 +12,12 @@ import type { MindMapHandle } from "../src/mindmap";
 // Clipboard image paste onto the selected topic — guarded by focus + the enabled flag, routed through
 // the (mocked) node-image pipeline.
 
-const flush = () => act(() => new Promise((r) => setTimeout(r, 0)));
+// The text parser is loaded on the first paste.
+const flush = () =>
+  act(async () => {
+    await vi.dynamicImportSettled();
+    await new Promise((r) => setTimeout(r, 0));
+  });
 
 /** Dispatch a window 'paste' carrying one image item (jsdom's ClipboardEvent has no items, so attach). */
 function pasteImage() {
@@ -124,6 +129,15 @@ describe("useClipboardImagePaste", () => {
     setup(true, { addSubtreeToSelected });
     pasteText("   \n  ");
     await flush();
+    expect(addSubtreeToSelected).not.toHaveBeenCalled();
+  });
+
+  it("adds nothing to the map behind a modal", () => {
+    const addSubtreeToSelected = vi.fn(() => true);
+    setup(true, { addSubtreeToSelected });
+    document.body.insertAdjacentHTML("beforeend", '<div aria-modal="true"></div>');
+    pasteText("x");
+    document.body.lastElementChild?.remove();
     expect(addSubtreeToSelected).not.toHaveBeenCalled();
   });
 });

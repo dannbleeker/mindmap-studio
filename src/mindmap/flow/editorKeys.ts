@@ -11,6 +11,12 @@ export interface EditorKeyEvent {
   preventDefault: () => void;
 }
 
+/** Ctrl/⌘+S. The app saves the file on it, so an editor open at the time first writes what is typed so far
+ *  to the map, and stays open: closing it would turn the next key into a new edit over that text. */
+export function isSaveKey(e: Pick<EditorKeyEvent, "key" | "ctrlKey" | "metaKey">): boolean {
+  return (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s";
+}
+
 /** Side-effecting actions the editor can take, supplied by TopicNode (kept out of this pure router). */
 export interface EditorKeyActions {
   /** Apply an inline format to the contentEditable's selection (Ctrl/Cmd + B/I/U). The tag names are
@@ -18,6 +24,8 @@ export interface EditorKeyActions {
   format: (tag: "b" | "i" | "u") => void;
   /** Commit the edit and add a sibling (Enter) or child (Tab). */
   commitAndAdd: (what: "sibling" | "child") => void;
+  /** Write what is typed so far to the map and go on editing (Ctrl/Cmd + S). */
+  save: () => void;
   /** Leave edit mode, keeping/reverting per the editor's own rules (Escape). */
   cancel: () => void;
 }
@@ -31,6 +39,10 @@ export function handleEditorKeyDown(e: EditorKeyEvent, actions: EditorKeyActions
     e.preventDefault();
     actions.format(e.key.toLowerCase() as "b" | "i" | "u");
     return true;
+  }
+  if (isSaveKey(e)) {
+    actions.save();
+    return false; // the app's own shortcut still has to see it
   }
   if (e.key === "Enter") {
     e.preventDefault();

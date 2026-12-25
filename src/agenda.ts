@@ -1,4 +1,5 @@
 import type { MapNode, MindMapDoc } from "./model/types";
+import { progressMap } from "./progress";
 import { addDaysISO, isOverdue } from "./taskDate";
 
 // Pure derivation behind the Agenda panel: a read-only, time-bucketed view of every dated, unfinished
@@ -32,9 +33,10 @@ export function agendaBuckets(doc: MindMapDoc, today: string): AgendaBuckets {
   const later: AgendaItem[] = [];
   const weekEnd = addDaysISO(today, 7);
 
-  const visit = (n: MapNode) => {
+  const visit = (n: MapNode, done: ReturnType<typeof progressMap>) => {
     const due = n.task?.due;
-    const progress = n.task?.progress;
+    // Rolled up, like the badge on the canvas: a parent whose tasks are all finished is finished.
+    const progress = done.get(n.id)?.progress;
     if (due && (progress ?? 0) < 1) {
       const item: AgendaItem = { id: n.id, topic: n.topic, due };
       if (isOverdue(due, progress, today)) overdue.push(item);
@@ -42,10 +44,9 @@ export function agendaBuckets(doc: MindMapDoc, today: string): AgendaBuckets {
       else if (due <= weekEnd) thisWeek.push(item);
       else later.push(item); // due > today+7 — kept, not dropped
     }
-    for (const c of n.children) visit(c);
+    for (const c of n.children) visit(c, done);
   };
-  visit(doc.root);
-  for (const f of doc.floatingTopics ?? []) visit(f);
+  for (const root of [doc.root, ...(doc.floatingTopics ?? [])]) visit(root, progressMap(root));
 
   const byDue = (a: AgendaItem, b: AgendaItem) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0);
   return {

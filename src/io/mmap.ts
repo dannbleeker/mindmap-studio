@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { emojiToMindManagerIcon } from "../icons";
+import { relinkTopics } from "../model/topicLinks";
 import type { CrossLink, MapNode, MindMapDoc, NodeId } from "../model/types";
 import { isDangerousUrl } from "./urlSafety";
 import { escapeXmlAttr } from "./xml";
@@ -259,11 +260,12 @@ function topicXml(
   if (node.task) {
     const t = node.task;
     const attrs: string[] = [];
-    if (t.priority !== undefined) attrs.push(`TaskPriority="urn:mindjet:Prio${t.priority}"`);
+    if (t.priority !== undefined)
+      attrs.push(`TaskPriority="urn:mindjet:Prio${esc(String(t.priority))}"`);
     if (t.progress !== undefined)
       attrs.push(`TaskPercentage="${Math.round(Math.max(0, Math.min(1, t.progress)) * 100)}"`);
-    if (t.start) attrs.push(`StartDate="${t.start}T00:00:00"`);
-    if (t.due) attrs.push(`DeadlineDate="${t.due}T00:00:00"`);
+    if (t.start) attrs.push(`StartDate="${esc(t.start)}T00:00:00"`);
+    if (t.due) attrs.push(`DeadlineDate="${esc(t.due)}T00:00:00"`);
     if (t.resources?.length) attrs.push(`Resources="${esc(t.resources.join(","))}"`);
     if (attrs.length) parts.push(`<ap:Task ${attrs.join(" ")}/>`);
   }
@@ -316,7 +318,8 @@ function relationshipXml(link: CrossLink, oid: (id: string) => string): string {
 }
 
 /** Canonical model -> a MindManager `.mmap` ZIP (`Document.xml`). Pure + deterministic. */
-export function toMmap(doc: MindMapDoc): Uint8Array {
+export function toMmap(source: MindMapDoc): Uint8Array {
+  const doc = structuredClone(source); // its links are about to change
   // One OId per node id (root subtree + every floating subtree), so relationships and boundaries
   // reference the same OId the topic emits.
   const oidCache = new Map<string, string>();
@@ -329,6 +332,10 @@ export function toMmap(doc: MindMapDoc): Uint8Array {
   };
 
   const allRoots = [doc.root, ...(doc.floatingTopics ?? [])];
+  // Read back, a topic has its OId for an id. Links follow.
+  const known = new Set<string>();
+  for (const r of allRoots) collectIds(r, known);
+  relinkTopics(allRoots, (id) => (known.has(id) ? oid(id) : undefined));
 
   // Boundaries -> the topic whose full subtree they enclose (others dropped).
   const boundaryHeads = new Set<NodeId>();

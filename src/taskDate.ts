@@ -125,9 +125,12 @@ export function parseNaturalDate(input: string, today: string): string | null {
   if (s === "tomorrow") return addDaysISO(today, 1);
   if (s === "yesterday") return addDaysISO(today, -1);
   const rel = /^([+-])\s*(\d+)\s*d(?:ays?)?$/.exec(s);
-  if (rel) return addDaysISO(today, (rel[1] === "-" ? -1 : 1) * Number(rel[2]));
+  if (rel) {
+    const iso = addDaysISO(today, (rel[1] === "-" ? -1 : 1) * Number(rel[2]));
+    return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : null; // an offset past year 9999 isn't storable
+  }
   const wd = /^(?:next\s+)?([a-z]+)$/.exec(s);
-  if (wd && wd[1] in WEEKDAYS) {
+  if (wd && Object.hasOwn(WEEKDAYS, wd[1])) {
     const delta = (WEEKDAYS[wd[1]] - isoWeekday(today) + 7) % 7 || 7; // strictly future (1..7)
     return addDaysISO(today, delta);
   }

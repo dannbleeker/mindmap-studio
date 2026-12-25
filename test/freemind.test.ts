@@ -71,3 +71,64 @@ describe("FreeMind .mm round-trip", () => {
     expect(() => fromFreemind("<html></html>")).toThrow();
   });
 });
+
+describe("FreeMind text fidelity", () => {
+  it("decodes the numeric references FreeMind writes for non-ASCII text", () => {
+    expect(fromFreemind('<map><node TEXT="K&#xf8;b &#xe6;g"/></map>').root.topic).toBe("Køb æg");
+  });
+
+  it("reads a formatted topic, which has rich content instead of TEXT", () => {
+    const doc = fromFreemind(
+      '<map><node TEXT="R"><node><richcontent TYPE="NODE"><html><head><style>p{}</style></head><body><p>Long <b>formatted</b> topic</p></body></html></richcontent></node></node></map>',
+    );
+    expect(doc.root.children[0].topic).toBe("Long formatted topic");
+  });
+
+  it("keeps a note's inline formatting in reading order and its numbers as typed", () => {
+    const doc = fromFreemind(
+      '<map><node TEXT="R"><richcontent TYPE="NOTE"><html><body>\n  <p>007</p>\n  <p>one <b>two</b> three</p></body></html></richcontent></node></map>',
+    );
+    expect(doc.root.note).toBe("007\none two three");
+  });
+});
+
+describe("fromFreemind: links between topics", () => {
+  it("points them at the imported topics, and drops one that leads nowhere", () => {
+    const got = fromFreemind(
+      '<map><node ID="ID_1" TEXT="R"><node ID="ID_2" TEXT="A" LINK="#ID_3"/><node ID="ID_3" TEXT="B" LINK="#ID_9"/></node></map>',
+    );
+    const [a, b] = got.root.children;
+    expect(a.hyperlink).toBe(`#node=${b.id}`);
+    expect(b.hyperlink).toBeUndefined();
+  });
+});
+
+describe("freemind: links between topics", () => {
+  it("survive an export and import", () => {
+    const linked: MindMapDoc = {
+      schemaVersion: 1,
+      id: "l",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        children: [
+          { id: "a", topic: "A", hyperlink: "#node=b", children: [] },
+          { id: "b", topic: "B", hyperlink: "#map=other", children: [] },
+        ],
+      },
+    };
+    const [a, b] = fromFreemind(toFreemind(linked)).root.children;
+    expect(a.hyperlink).toBe(`#node=${b.id}`);
+    expect(b.hyperlink).toBe("#map=other");
+  });
+});
+
+describe("Freeplane's own rich content", () => {
+  it("keeps the lines of a Markdown note, and puts a topic's details before it", () => {
+    const { root } = fromFreemind(
+      '<map version="freeplane 1.11.5"><node TEXT="Budget"><richcontent TYPE="DETAILS"><html><body><p>Approved</p></body></html></richcontent><richcontent TYPE="NOTE" CONTENT-TYPE="plain/markdown"><text>- one\n- two\n\npara &amp; x</text></richcontent></node></map>',
+    );
+    expect(root.note).toBe("Approved\n\n- one\n- two\n\npara & x");
+  });
+});

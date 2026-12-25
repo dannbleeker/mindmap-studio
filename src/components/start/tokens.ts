@@ -21,9 +21,12 @@ export function startThemeVars(dark: boolean): CSSProperties {
     "--st-divider": dark ? "rgba(255,255,255,0.06)" : "#efece4",
     "--st-ink": ink,
     "--st-ink2": dark ? "#bdb8ad" : "#5c574e",
-    "--st-muted": dark ? "#8f8a80" : "#938d81",
-    "--st-faint": dark ? "#6d695f" : "#b6b0a4",
+    // As in the editor (design/tokens.ts): 4.5:1 on the card.
+    "--st-muted": dark ? "#a39e93" : "#706a5f",
+    "--st-danger": dark ? "#ec8583" : "#b23b3a",
     "--st-accent": ACCENT,
+    // The accent as text: the emerald itself is too dark to read on the dark card, and a little pale on white.
+    "--st-accent-ink": dark ? "#4fbf8b" : "#187750",
     "--st-accent-hover": ACCENT_HOVER,
     "--st-accent-tint": dark ? "rgba(27,138,94,0.18)" : "rgba(27,138,94,0.10)",
     "--st-accent-ring": "rgba(27,138,94,0.30)",

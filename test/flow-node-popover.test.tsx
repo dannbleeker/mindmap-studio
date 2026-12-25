@@ -24,6 +24,7 @@ describe("NodePopover", () => {
         editingId={null}
         doc={doc}
         onToggleCollapse={noop}
+        canCollapse
         onOpenNote={noop}
         onSetPriority={noop}
         onSetGroupMarker={noop}
@@ -44,6 +45,7 @@ describe("NodePopover", () => {
         editingId="r"
         doc={doc}
         onToggleCollapse={noop}
+        canCollapse
         onOpenNote={noop}
         onSetPriority={noop}
         onSetGroupMarker={noop}

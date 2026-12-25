@@ -80,6 +80,7 @@ interface PlacedSummary {
 function Summaries({
   summaries,
   onCommitLabel,
+  allowEdit,
   selectedId,
   onSelect,
   onContextMenu,
@@ -87,6 +88,8 @@ function Summaries({
   summaries: readonly Summary[];
   /** Commit an in-place label edit ("" removes the summary, matching the old prompt's semantics). */
   onCommitLabel: (id: string, label: string) => void;
+  /** False when the map can't be edited right now (it tells the user why). */
+  allowEdit: () => boolean;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   /** Right-click a summary → open its context menu (recolour / delete). */
@@ -99,7 +102,7 @@ function Summaries({
   // live — identical geometry, just not recomputed needlessly.
   const placed = useMemo<PlacedSummary[]>(() => {
     if (summaries.length === 0) return [];
-    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const byId = new Map(nodes.filter((n) => !n.hidden).map((n) => [n.id, n]));
     const rootNode = nodes.find((n) => (n.data as { isRoot?: boolean })?.isRoot);
     const rootCenterX = rootNode ? rootNode.position.x + (rootNode.measured?.width ?? 0) / 2 : 0;
     const out: PlacedSummary[] = [];
@@ -190,7 +193,7 @@ function Summaries({
                 title="Click to select · double-click to rename this summary"
                 onClick={() => onSelect?.(id)}
                 onContextMenu={(e) => onContextMenu?.(e, id)}
-                onDoubleClick={() => setEditingId(id)}
+                onDoubleClick={() => allowEdit() && setEditingId(id)}
                 style={{
                   ...chipPlacement,
                   cursor: "pointer",

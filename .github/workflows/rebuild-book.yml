@@ -109,7 +109,8 @@ jobs:
 
       - name: Email the EPUB to Kindle
         if: steps.kindle.outputs.send == 'true'
-        uses: dawidd6/action-send-mail@v17
+        # Pinned: a third-party action that is handed the mail password, so a moved tag must not reach it.
+        uses: dawidd6/action-send-mail@42942bc2f8fba4e611b459a018967a6a7c78c68c # v17
         with:
           server_address: ${{ secrets.SMTP_HOST || 'smtp.gmail.com' }}
           server_port: ${{ secrets.SMTP_PORT || 465 }}

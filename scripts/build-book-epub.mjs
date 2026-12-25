@@ -2,7 +2,7 @@
 /**
  * Build a single reflowable EPUB 3 of *Thinking in Maps* from docs/guide/*.md.
  *
- *   Output: docs/guide/Thinking-in-Maps.epub
+ *   Output: public/Thinking-in-Maps.epub
  *
  * EPUB is the Kindle-friendly form: Send-to-Kindle accepts `.epub` natively and
  * reflows the text on any screen (the PDF is fixed A4 — fine for desktop/print,

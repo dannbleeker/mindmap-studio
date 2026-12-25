@@ -1,5 +1,5 @@
 // Name-based link autocomplete for the inline topic editor: type `[[` (wiki-link) or `@` (mention) and
-// pick a topic/map by name to author a link. Like the slash menu, the fiddly parts — detecting the
+// pick a topic by name to author a link. Like the slash menu, the fiddly parts — detecting the
 // trigger token at the caret and rewriting the buffer on select — are pure functions here so they're
 // unit-tested; TopicNode owns the DOM caret + popup, FlowMindMap owns the candidate list + link op.
 
@@ -43,7 +43,8 @@ export function linkTriggerAt(text: string, caret: number): LinkTrigger | null {
   if (atPos !== -1) {
     const prev = atPos === 0 ? "" : before[atPos - 1];
     const seg = before.slice(atPos + 1);
-    if ((atPos === 0 || /\s/.test(prev)) && !seg.includes("\n"))
+    // "Dinner @ 7" is text: the name follows the `@` at once.
+    if ((atPos === 0 || /\s/.test(prev)) && !/^\s|\n/.test(seg))
       mention = { kind: "mention", query: seg, start: atPos, end };
   }
 
@@ -98,7 +99,7 @@ export function tagTriggerAt(text: string, caret: number): TagTrigger | null {
   const prev = hashPos === 0 ? "" : before[hashPos - 1];
   if (!(hashPos === 0 || /\s/.test(prev))) return null; // `#` must start a word (not mid-word like a1#b)
   const seg = before.slice(hashPos + 1);
-  if (!/^[\w-]*$/.test(seg)) return null; // only tag chars between the `#` and the caret
+  if (!/^[\p{L}\p{M}\p{N}_-]*$/u.test(seg)) return null; // only tag chars between the `#` and the caret
   return { query: seg, start: hashPos, end: before.length };
 }
 

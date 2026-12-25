@@ -87,7 +87,8 @@ export function withSideHint(doc: MindMapDoc, hint: SideHint): MindMapDoc {
 }
 
 /** The next SideHint after a render: `prev`, updated with the side each of `doc`'s main branches was
- *  drawn on. Entries for branches not drawn this time (collapsed root, a drilled-in view) are kept. */
+ *  drawn on. Entries for branches not drawn this time (collapsed root, a drilled-in view) are kept, and
+ *  so is where a branch was before it was pinned: undoing the pin takes it back there. */
 export function recordSides(
   prev: SideHint,
   doc: MindMapDoc,
@@ -97,7 +98,7 @@ export function recordSides(
   const drawn = new Map(nodes.map((n) => [n.id, n.data.side]));
   for (const c of doc.root.children) {
     const side = drawn.get(c.id);
-    if (side) next.set(c.id, side);
+    if (side && !(c.side && prev.has(c.id))) next.set(c.id, side);
   }
   return next;
 }

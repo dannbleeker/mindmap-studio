@@ -17,21 +17,29 @@ import {
   curveFromHandle,
   floatingPoints,
   getFloatingPoints,
+  outlineOf,
 } from "./floating";
 import { type HopSegment, hopPath } from "./lineJumps";
 import { useLinkEdit } from "./linkEdit";
 import { resolveLinkStyle } from "./style";
-import type { EdgeData, FlowEdge } from "./types";
+import type { EdgeData, FlowEdge, TopicData } from "./types";
 
 /** A live React Flow node's on-screen box (top-left + size → centre + size). This app has no
  *  sub-flow parenting, so `position` is already absolute — matching the exporter's rects. */
 function boxOfNode(n: {
   position: { x: number; y: number };
   measured?: { width?: number; height?: number };
+  data: Record<string, unknown>;
 }): Box {
   const w = n.measured?.width ?? 0;
   const h = n.measured?.height ?? 0;
-  return { cx: n.position.x + w / 2, cy: n.position.y + h / 2, w, h };
+  return {
+    cx: n.position.x + w / 2,
+    cy: n.position.y + h / 2,
+    w,
+    h,
+    outline: outlineOf(n.data as unknown as TopicData),
+  };
 }
 
 /**
@@ -63,8 +71,7 @@ function collectSegments(
 // LINE-JUMPS: when meta.lineJumps is on (carried as data.lineJumps), the visible line is drawn as
 // the straight CHORD with a semicircular hop cut in wherever it crosses another relationship — from
 // the shared pure helper (lineJumps.ts) that the SVG exporter also uses, so canvas == export. The
-// wide bezier hit-area + arrowhead + label are unchanged (the gentle curve keeps the hit-area within
-// reach of the chord), so rename/delete still work.
+// label sits on that chord, and there is no bow to drag.
 
 function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgeProps<FlowEdge>) {
   const linkEdit = useLinkEdit();
@@ -92,7 +99,9 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
     if (!lineJumps) return null;
     const nodeBox = new Map<string, Box>();
     for (const n of nodes) nodeBox.set(n.id, boxOfNode(n));
-    const crosslinks = edges.filter((e) => (e.data as EdgeData | undefined)?.crosslink);
+    const crosslinks = edges.filter(
+      (e) => !e.hidden && (e.data as EdgeData | undefined)?.crosslink,
+    );
     const segs = collectSegments(crosslinks, nodeBox);
     const self = segs.find((seg) => seg.id === id);
     return self ? hopPath(self, segs) : null;
@@ -106,7 +115,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
     path: bezier,
     labelX,
     labelY,
-  } = crosslinkBezier(sx, sy, tx, ty, previewCurve ?? data?.curve);
+  } = crosslinkBezier(sx, sy, tx, ty, lineJumps ? 0 : (previewCurve ?? data?.curve));
   const { color, width, dasharray, arrowAtTarget, arrowAtSource } = resolveLinkStyle(
     data ?? {},
     data?.accent,
@@ -149,7 +158,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
           style={{ opacity: dimOpacity }}
         />
       ) : null}
-      {selected && linkEdit?.editingId !== id ? (
+      {selected && !lineJumps && !linkEdit?.readOnly && linkEdit?.editingId !== id ? (
         // Draggable midpoint handle (#1): drag perpendicular to the chord to bow the relationship.
         <EdgeLabelRenderer>
           <div
@@ -157,6 +166,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
             title={t("canvas.dragToReshapeTheRelationship")}
             aria-label={t("canvas.reshapeRelationship")}
             onPointerDown={(e) => {
+              if (e.button !== 0 || !e.isPrimary) return;
               e.stopPropagation();
               (e.target as Element).setPointerCapture?.(e.pointerId);
               dragging.current = true;
@@ -173,6 +183,10 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
               if (previewCurve != null) linkEdit?.setCurve(id, previewCurve);
               setPreviewCurve(null);
             }}
+            onPointerCancel={() => {
+              dragging.current = false;
+              setPreviewCurve(null);
+            }}
             style={{
               position: "absolute",
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
@@ -182,6 +196,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
               background: "var(--mm-node-bg, #ffffff)",
               border: `2px solid ${color}`,
               cursor: "grab",
+              touchAction: "none",
               pointerEvents: "all",
               zIndex: 6,
             }}
@@ -212,6 +227,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
               border: `1px solid ${color}`,
               borderRadius: 4,
               pointerEvents: "all",
+              zIndex: 1001, // over the topics, the selected one too
             }}
           />
         </EdgeLabelRenderer>

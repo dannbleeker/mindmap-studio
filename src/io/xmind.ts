@@ -1,8 +1,9 @@
 import { t } from "../i18n/registry";
 import "./messages";
-import { XMLParser } from "fast-xml-parser";
 import { strFromU8, strToU8, zipSync } from "fflate";
-import type { CrossLink, MapNode, MindMapDoc, NodeStyle } from "../model/types";
+import { relinkTopics } from "../model/topicLinks";
+import type { Callout, CrossLink, MapNode, MindMapDoc, NodeStyle } from "../model/types";
+import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { unzipOrThrow } from "./zip";
 
@@ -108,7 +109,8 @@ const XMIND_MARKER_MAP: Record<string, string> = {
 /** The emoji for an XMind marker id, or the id itself when we have no mapping (kept, not dropped, so
  *  an unknown marker survives the import as a visible glyph). Pure + deterministic. */
 export function xmindMarkerToEmoji(id: string): string {
-  return XMIND_MARKER_MAP[id.trim().toLowerCase()] ?? id;
+  const key = id.trim().toLowerCase();
+  return Object.hasOwn(XMIND_MARKER_MAP, key) ? XMIND_MARKER_MAP[key] : id;
 }
 
 // Curated inverse for the `.xmind` writer. XMIND_MARKER_MAP is many-to-one (🚩 has 9 source ids, ⏳
@@ -151,7 +153,8 @@ const EMOJI_TO_XMIND: Record<string, string> = {
 /** A canonical XMind marker id for an emoji marker, or null when XMind has no equivalent (the
  *  `.xmind` writer then omits it). Pure + deterministic. */
 export function emojiToXmindMarker(emoji: string): string | null {
-  return EMOJI_TO_XMIND[emoji.trim()] ?? null;
+  const key = emoji.trim();
+  return Object.hasOwn(EMOJI_TO_XMIND, key) ? EMOJI_TO_XMIND[key] : null;
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: tolerant shape from arbitrary XMind JSON / XML
@@ -233,6 +236,14 @@ function propsFromStyle(style: NodeStyle | undefined): Json | undefined {
   return Object.keys(p).length > 0 ? p : undefined;
 }
 
+/** The bubbles on a topic, one under the other: XMind places them its own way. */
+function calloutsFrom(nodeId: string, texts: string[]): Callout[] | undefined {
+  const callouts = texts
+    .filter(Boolean)
+    .map((text, i) => ({ id: `${nodeId}-c${i + 1}`, text, dx: 48, dy: -28 + i * 46 }));
+  return callouts.length > 0 ? callouts : undefined;
+}
+
 /** `topicToNode`, recording original XMind topic id -> minted node id so sheet relationships can be
  *  resolved to the ids the imported doc actually uses. */
 function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
@@ -240,19 +251,16 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   const node: MapNode = {
     id: `xm${xmId}`,
     topic: String(t?.title ?? "").trim(),
-    children: (Array.isArray(t?.children?.attached) ? t.children.attached : []).map((c: Json) =>
-      topicToNode(c, idMap),
+    // What a summary bracket says is a topic too, with all a topic has.
+    children: [...asList<Json>(t?.children?.attached), ...asList<Json>(t?.children?.summary)].map(
+      (c) => topicToNode(c, idMap),
     ),
   };
   if (idMap && typeof t?.id === "string" && t.id) idMap.set(t.id, node.id);
   const note = t?.notes?.plain?.content;
   if (typeof note === "string" && note.trim()) node.note = note.trim();
   const href = t?.href;
-  // XMind uses xmind:#<id> for internal jumps and file:/attachment refs — keep only real
-  // web links, and drop dangerous schemes exactly like the rest of the app.
-  if (typeof href === "string" && href && !href.startsWith("xmind:") && !isDangerousUrl(href)) {
-    node.hyperlink = href;
-  }
+  if (typeof href === "string") node.hyperlink = linkFrom(href);
   if (Array.isArray(t?.labels) && t.labels.length > 0) node.tags = t.labels.map(String);
   const markers = asList(t?.markers)
     .map((m: Json) => (typeof m?.markerId === "string" ? xmindMarkerToEmoji(m.markerId) : ""))
@@ -260,7 +268,16 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   if (markers.length > 0) node.icons = markers;
   const style = styleFromProps(t?.style?.properties);
   if (style) node.style = style;
+  const callouts = asList<Json>(t?.children?.callout).map((c) => String(c?.title ?? "").trim());
+  node.callouts = calloutsFrom(node.id, callouts);
   return node;
+}
+
+/** A topic's link. One to another topic (`xmind:#<id>`) gets our form, with XMind's id until `relinkTopics`;
+ *  XMind's other own links (attachments) lead nowhere here. Dangerous schemes are dropped as elsewhere. */
+function linkFrom(href: string): string | undefined {
+  if (href.startsWith(TOPIC_HREF)) return `#node=${href.slice(TOPIC_HREF.length)}`;
+  return href && !href.startsWith("xmind:") && !isDangerousUrl(href) ? href : undefined;
 }
 
 /** Sheet `relationships[]` -> our cross-links, with both endpoints resolved through `idMap`. A
@@ -279,6 +296,12 @@ function relationshipsToLinks(sheet: Json, idMap: Map<string, string>): CrossLin
 
 // --- legacy content.xml parser --------------------------------------------
 
+/** A topic's <title>: a string, or { "#text": string } when it has attributes. */
+function xmlTitle(t: Json): string {
+  const title = t?.title;
+  return String((title && typeof title === "object" ? title["#text"] : title) ?? "").trim();
+}
+
 // Convert a fast-xml-parser topic element (from legacy content.xml) into a MapNode.
 // The parser is configured with ignoreAttributes:false, attributeNamePrefix:"@_".
 // xlink:href has been pre-normalised to href in the raw XML before parsing so that
@@ -286,19 +309,18 @@ function relationshipsToLinks(sheet: Json, idMap: Map<string, string>): CrossLin
 // produce "@_xlink:href" which some parsers can't handle cleanly).
 function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   xmId += 1;
-  // <title> can come back as a string or as { "#text": string } when it has attributes.
-  const rawTitle = t?.title;
-  const topic =
-    typeof rawTitle === "object" && rawTitle !== null
-      ? String(rawTitle["#text"] ?? "").trim()
-      : String(rawTitle ?? "").trim();
+  const id = `xm${xmId}`; // before the topics below take theirs
+  const topic = xmlTitle(t);
 
   // Attached children live at: children → topics[@_type="attached"] → topic[]
   const childTopicsContainers = asList(t?.children?.topics);
-  const attachedContainer = childTopicsContainers.find((tp: Json) => tp?.["@_type"] === "attached");
-  const children = asList(attachedContainer?.topic).map((c: Json) => xmlTopicToNode(c, idMap));
+  const below = (type: string) =>
+    asList(childTopicsContainers.find((tp: Json) => tp?.["@_type"] === type)?.topic);
+  const children = [...below("attached"), ...below("summary")].map((c: Json) =>
+    xmlTopicToNode(c, idMap),
+  );
 
-  const node: MapNode = { id: `xm${xmId}`, topic, children };
+  const node: MapNode = { id, topic, children };
   if (idMap && typeof t?.["@_id"] === "string" && t["@_id"]) idMap.set(t["@_id"], node.id);
 
   // Notes: <notes><plain>text</plain></notes>
@@ -313,8 +335,8 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
 
   // Hyperlink: href attribute (pre-normalised from xlink:href)
   const href = t?.["@_href"];
-  if (typeof href === "string" && href && !href.startsWith("xmind:") && !isDangerousUrl(href)) {
-    node.hyperlink = href;
+  if (typeof href === "string") {
+    node.hyperlink = linkFrom(href);
   }
 
   // Labels/tags: <labels><label>text</label></labels>
@@ -330,23 +352,24 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
     .filter(Boolean);
   if (markerRefs.length > 0) node.icons = markerRefs;
 
+  node.callouts = calloutsFrom(node.id, below("callout").map(xmlTitle));
+
   return node;
 }
 
-function fromXmindXml(xmlBytes: Uint8Array): MindMapDoc {
+function fromXmindXml(xmlBytes: Uint8Array, only: (sheets: Json[]) => Json): MindMapDoc {
   let xmlText = strFromU8(xmlBytes);
   // Normalise xlink:href → href so fast-xml-parser sees a plain attribute name.
   // The xlink namespace declaration is harmless after this substitution.
   xmlText = xmlText.replace(/xlink:href=/g, "href=");
 
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
-  const tree = parser.parse(xmlText);
+  const tree = parseXml(xmlText);
 
   // Root element is <xmap-content>; fast-xml-parser keys it as "xmap-content".
   const xmapContent = tree?.["xmap-content"];
   if (!xmapContent) throw new Error(t("io.err.xmindNoRootElement"));
 
-  const sheet = asList(xmapContent?.sheet)[0];
+  const sheet = only(asList(xmapContent?.sheet));
   if (!sheet) throw new Error(t("io.err.xmindNoSheet"));
 
   const rootTopicEl = asList(sheet?.topic)[0];
@@ -360,6 +383,12 @@ function fromXmindXml(xmlBytes: Uint8Array): MindMapDoc {
     (tp: Json) => tp?.["@_type"] === "detached",
   );
   const floating = asList(detachedContainer?.topic).map((t: Json) => xmlTopicToNode(t, idMap));
+
+  relinkTopics(
+    [root, ...floating],
+    (id) => idMap.get(id),
+    () => undefined,
+  );
 
   // Cross-links: <relationships><relationship end1="id" end2="id"><title>…</title></relationship>
   const links = asList(sheet?.relationships?.relationship)
@@ -403,21 +432,36 @@ function fromXmindXml(xmlBytes: Uint8Array): MindMapDoc {
 
 // --------------------------------------------------------------------------
 
-export function fromXmind(bytes: Uint8Array): MindMapDoc {
+/** The first sheet of an XMind file. `warnings` gets a note when there are more. */
+export function fromXmind(bytes: Uint8Array, warnings: string[] = []): MindMapDoc {
+  const only = (sheets: Json[]): Json => {
+    if (sheets.length > 1) warnings.push(t("io.warn.moreSheets", { n: sheets.length - 1 }));
+    return sheets[0];
+  };
   xmId = 0;
   const files = unzipOrThrow(bytes, ".xmind");
 
   // Modern XMind (2020+): content.json takes priority.
   const content = files["content.json"];
   if (content) {
-    const sheets = JSON.parse(strFromU8(content));
-    const sheet = Array.isArray(sheets) ? sheets[0] : sheets;
+    let sheets: Json;
+    try {
+      sheets = JSON.parse(strFromU8(content));
+    } catch {
+      throw new Error(t("io.err.xmindBadJson"));
+    }
+    const sheet = only(asList(sheets));
     const rootTopic = sheet?.rootTopic;
     if (!rootTopic) throw new Error(t("io.err.xmindNoRootTopic"));
     const idMap = new Map<string, string>();
     const root = topicToNode(rootTopic, idMap);
     // Detached topics hang off the root in XMind's model but are top-level in ours.
     const floating = asList(rootTopic?.children?.detached).map((t: Json) => topicToNode(t, idMap));
+    relinkTopics(
+      [root, ...floating],
+      (id) => idMap.get(id),
+      () => undefined,
+    );
     const links = relationshipsToLinks(sheet, idMap);
     const title = String(sheet?.title || root.topic || "Imported XMind map");
     return {
@@ -434,13 +478,16 @@ export function fromXmind(bytes: Uint8Array): MindMapDoc {
   // Legacy XMind (pre-2020): fall back to content.xml.
   const xmlContent = files["content.xml"];
   if (xmlContent) {
-    return fromXmindXml(xmlContent);
+    return fromXmindXml(xmlContent, only);
   }
 
   throw new Error(t("io.err.xmindUnsupported"));
 }
 
 // --- export ---------------------------------------------------------------
+
+/** How XMind writes a link to another topic, before that topic's id. */
+const TOPIC_HREF = "xmind:#";
 
 const isPriorityMarker = (id: string) => /^priority-[1-9]$/.test(id);
 
@@ -463,7 +510,9 @@ function nodeToTopic(node: MapNode): Json {
     topic.children = { attached: node.children.map(nodeToTopic) };
   }
   if (node.note) topic.notes = { plain: { content: node.note } };
-  if (node.hyperlink && !isDangerousUrl(node.hyperlink)) topic.href = node.hyperlink;
+  if (node.hyperlink && !isDangerousUrl(node.hyperlink)) {
+    topic.href = node.hyperlink.replace(/^#node=/, TOPIC_HREF);
+  }
   if (node.tags?.length) topic.labels = node.tags.map(String);
   // Markers XMind has no equivalent for are skipped rather than emitted as junk ids.
   const ids = withTaskPriority(

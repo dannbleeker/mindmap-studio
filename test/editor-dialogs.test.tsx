@@ -14,9 +14,10 @@
 // demand under CPU load, because findBy*'s 1s waitFor budget is wall-clock and independent of the
 // config's testTimeout. act() flushes the render and the effect, so the controls below are queried
 // synchronously with getBy* — nothing polls and there is no timeout to race.
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+import { Dialog } from "../src/components/Dialog";
 import { DialogHost, editorConfirm, editorPrompt } from "../src/components/editorDialogs";
 
 afterEach(cleanup);
@@ -32,7 +33,7 @@ describe("editor dialogs", () => {
     // regression here surface as an unrelated-looking "button not found" in every test in this file.
     const dialog = document.querySelector("dialog");
     expect(dialog?.open).toBe(true);
-    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "Delete this relationship?" })).toBe(dialog);
     await act(async () => {
       screen.getByRole("button", { name: "Cancel" }).click();
     });
@@ -68,7 +69,7 @@ describe("editor dialogs", () => {
     await act(async () => {
       result = editorPrompt({ title: "Summary label", defaultValue: "Risks" });
     });
-    const input = screen.getByLabelText("Summary label") as HTMLInputElement;
+    const input = screen.getByRole("textbox", { name: "Summary label" }) as HTMLInputElement;
     expect(input.value).toBe("Risks"); // seeded from defaultValue
     await u.clear(input);
     await u.type(input, "Opportunities");
@@ -83,8 +84,69 @@ describe("editor dialogs", () => {
     await act(async () => {
       result = editorPrompt({ title: "Name this view" });
     });
-    screen.getByLabelText("Name this view");
+    screen.getByRole("textbox", { name: "Name this view" });
     await u.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await result).toBeNull();
+  });
+});
+
+it("a press inside that ends on the backdrop, as when selecting text, keeps the dialog", async () => {
+  render(<DialogHost />);
+  let result!: Promise<string | null>;
+  await act(async () => {
+    result = editorPrompt({ title: "Name" });
+  });
+  const dialog = document.querySelector("dialog") as HTMLDialogElement;
+  const outside = { clientX: -5, clientY: -5 };
+  act(() => {
+    fireEvent.pointerDown(screen.getByRole("textbox"));
+    fireEvent.click(dialog, outside);
+  });
+  expect(dialog.open).toBe(true);
+  await act(async () => {
+    fireEvent.pointerDown(dialog, outside);
+    fireEvent.click(dialog, outside);
+  });
+  expect(await result).toBeNull();
+});
+
+describe("what a dialog hands back", () => {
+  it("keeps Enter to itself: the field that gets the focus back would type it", async () => {
+    render(<DialogHost />);
+    let result!: Promise<string | null>;
+    await act(async () => {
+      result = editorPrompt({ title: "Insert link", label: "Link URL" });
+    });
+    const field = screen.getByLabelText("Link URL");
+    fireEvent.change(field, { target: { value: "x.dk" } });
+    let goesOn = true;
+    await act(async () => {
+      goesOn = fireEvent.keyDown(field, { key: "Enter" });
+    });
+    expect(goesOn).toBe(false);
+    expect(await result).toBe("x.dk");
+  });
+
+  it("gives the focus back when it is taken away while open", () => {
+    const { rerender } = render(<button type="button">Rename</button>);
+    const opener = screen.getByRole("button", { name: "Rename" });
+    opener.focus();
+    const page = (open: boolean) => (
+      <>
+        <button type="button">Rename</button>
+        {open ? (
+          <Dialog open onClose={() => {}} ariaLabel="New name">
+            <input aria-label="Name" />
+          </Dialog>
+        ) : null}
+      </>
+    );
+    rerender(page(true));
+    screen.getByRole("button", { name: "Rename" }).focus();
+    rerender(page(false));
+    rerender(page(true));
+    screen.getByLabelText("Name").focus();
+    rerender(page(false));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename" }));
   });
 });

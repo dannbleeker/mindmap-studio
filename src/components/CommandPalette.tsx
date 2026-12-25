@@ -158,8 +158,17 @@ export function CommandPalette({
     const matched = enabled.filter((c) =>
       matches(`${c.label} ${c.keywords ?? ""}`.toLowerCase(), query),
     );
+    // The words as typed come first ("board" is Board before it is Clipboard), then their letters spread
+    // over a label, then the hidden keywords.
+    const words = (s: string) => ` ${s.replace(/[^\p{L}\p{N}]/gu, " ")}`;
+    const named = (c: Command) => {
+      const label = c.label.toLowerCase();
+      if (label.includes(query)) return words(label).includes(words(query)) ? 0 : 1;
+      return matches(label, query) ? 2 : 3;
+    };
+    matched.sort((a, b) => named(a) - named(b));
     const qc = makeQueryCommand?.(q.trim());
-    if (qc) matched.unshift(qc);
+    if (qc) matched.push(qc); // last, so Enter opens what is there rather than making another
     return { items: matched, sections: [] };
   }, [q, commands, makeQueryCommand, recentIds, contextKinds, contextLabel]);
 
@@ -171,7 +180,7 @@ export function CommandPalette({
   }, [sections]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset highlight to top when the result set changes.
-  useEffect(() => setActive(0), [items.length]);
+  useEffect(() => setActive(0), [q, items.length]);
 
   // Keep the highlighted row scrolled into view — arrow/Home/End/Page nav can move `active` off-screen
   // in a long list (every export, layout, marker + a jump entry per topic), and aria-activedescendant

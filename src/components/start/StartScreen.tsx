@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { modalOpen } from "../../modal";
 import type { MindMapDoc } from "../../model/types";
 import { CommandPalette } from "./CommandPalette";
 import { MapDialogs, type PendingMapAction } from "./MapDialogs";
@@ -38,17 +39,23 @@ export function StartScreen({
   onOpen,
   onImportFiles,
   onCheckForUpdates,
+  maps,
 }: {
   /** Resolved app appearance (Phase 8) — drives the Start chrome independently of the canvas theme. */
   dark: boolean;
   onOpen: (doc: MindMapDoc, layout?: string) => void;
   onImportFiles: (files: File[]) => void;
   onCheckForUpdates?: () => void;
+  /** The app's own library listing: a new one means the library changed from outside this screen. */
+  maps: unknown[];
 }) {
   const [section, setSection] = useState<StartSection>("start");
+  const [visit, setVisit] = useState(0); // "All maps" in the sidebar leaves the folder that is open
   const [cmdk, setCmdk] = useState(false);
   const [rev, setRev] = useState(0);
   const [pending, setPending] = useState<PendingMapAction>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `maps` is the trigger; the lists re-read the library.
+  useEffect(() => setRev((r) => r + 1), [maps]);
   const mapCount = useLibrary(rev).length;
   // A brand-new user hasn't completed a first edit, so the one-shot first-run flag is still unset.
   // Combined with a near-empty library, that's the signal for the "New here?" onboarding banner (O9).
@@ -65,7 +72,7 @@ export function StartScreen({
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setCmdk((v) => !v);
+        setCmdk((v) => !v && !modalOpen()); // not behind a dialog
       }
     };
     window.addEventListener("keydown", onKey);
@@ -82,6 +89,7 @@ export function StartScreen({
       openCommandPalette: () => setCmdk(true),
       requestRename: (id, title) => setPending({ kind: "rename", id, title }),
       requestDelete: (id, title) => setPending({ kind: "delete", id, title }),
+      requestMove: (id, title) => setPending({ kind: "move", id, title }),
       onCheckForUpdates,
       showNewHere,
     }),
@@ -93,14 +101,17 @@ export function StartScreen({
       <StartSidebar
         active={section}
         mapCount={mapCount}
-        onNavigate={setSection}
+        onNavigate={(to) => {
+          setSection(to);
+          setVisit((n) => n + 1);
+        }}
         onNewMap={() => onOpen(blankDoc())}
       />
       <div className="st-main">
         <StartHeader title={TITLES[section]} onCommand={() => setCmdk(true)} />
         <div className="st-scroll">
           {section === "start" ? <StartHome ctx={ctx} /> : null}
-          {section === "all" ? <AllMaps ctx={ctx} /> : null}
+          {section === "all" ? <AllMaps key={visit} ctx={ctx} /> : null}
           {section === "recent" ? <Recent ctx={ctx} /> : null}
           {section === "templates" ? <Templates ctx={ctx} /> : null}
           {section === "examples" ? <Examples ctx={ctx} /> : null}

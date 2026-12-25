@@ -1,4 +1,5 @@
 import type { MapNode, MindMapDoc } from "./model/types";
+import { progressMap } from "./progress";
 import { isOverdue, todayISO } from "./taskDate";
 
 // Map statistics: a one-pass, pure summary of a map for the Map-stats panel — topic counts, depth,
@@ -6,13 +7,13 @@ import { isOverdue, todayISO } from "./taskDate";
 // (ISO) anchors the overdue tally — defaulted so callers needn't thread it, overridable for tests.
 
 export interface MapStats {
-  /** Topics in the central hierarchy (including the root). */
+  /** All topics: the central tree with its root, and the floating topics' trees. */
   topics: number;
-  /** Detached/floating topics (not part of the central tree). */
+  /** Detached topics (each may head a tree of its own). */
   floating: number;
   /** Deepest level below the root (root = 0). */
   maxDepth: number;
-  /** Leaf topics (no children) in the central tree. */
+  /** Leaf topics (no children), floating ones included. */
   leaves: number;
   /** Topics carrying a task (any task field set). */
   tasks: number;
@@ -46,7 +47,7 @@ export function countWords(text: string): number {
   return t ? t.split(/\s+/).length : 0;
 }
 
-/** Compute a map's statistics in a single walk of the central tree (+ scalar doc tallies). Pure. */
+/** Compute a map's statistics in a single walk of every topic, floating ones included (+ scalar doc tallies). Pure. */
 export function mapStats(doc: MindMapDoc, today: string = todayISO()): MapStats {
   let topics = 0;
   let maxDepth = 0;
@@ -60,7 +61,7 @@ export function mapStats(doc: MindMapDoc, today: string = todayISO()): MapStats 
   const tags = new Set<string>();
   const markers = new Set<string>();
 
-  const walk = (n: MapNode, depth: number) => {
+  const walk = (n: MapNode, depth: number, done: ReturnType<typeof progressMap>) => {
     topics++;
     if (depth > maxDepth) maxDepth = depth;
     if (n.children.length === 0) leaves++;
@@ -71,12 +72,14 @@ export function mapStats(doc: MindMapDoc, today: string = todayISO()): MapStats 
     for (const ic of n.icons ?? []) markers.add(ic);
     if (n.task) {
       tasks++;
-      if ((n.task.progress ?? 0) >= 1) completed++;
-      if (isOverdue(n.task.due, n.task.progress, today)) overdue++;
+      // Rolled up, like the badge on the canvas: a parent whose tasks are all finished is finished.
+      const progress = done.get(n.id)?.progress;
+      if ((progress ?? 0) >= 1) completed++;
+      if (isOverdue(n.task.due, progress, today)) overdue++;
     }
-    for (const c of n.children) walk(c, depth + 1);
+    for (const c of n.children) walk(c, depth + 1, done);
   };
-  walk(doc.root, 0);
+  for (const root of [doc.root, ...(doc.floatingTopics ?? [])]) walk(root, 0, progressMap(root));
 
   return {
     topics,

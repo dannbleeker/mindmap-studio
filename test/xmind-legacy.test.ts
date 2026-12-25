@@ -146,3 +146,16 @@ describe("XMind legacy content.xml import", () => {
     expect(doc.title).toBe("JSON Sheet");
   });
 });
+
+describe("legacy XMind numeric-looking text", () => {
+  it("keeps titles, notes and labels as typed", () => {
+    const doc = fromXmind(
+      zipSync({
+        "content.xml": strToU8(
+          "<xmap-content><sheet><title>2024</title><topic><title>1.10</title><notes><plain>2025</plain></notes><labels><label>007</label></labels></topic></sheet></xmap-content>",
+        ),
+      }),
+    );
+    expect(doc.root).toMatchObject({ topic: "1.10", note: "2025", tags: ["007"] });
+  });
+});

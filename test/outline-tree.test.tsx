@@ -36,6 +36,30 @@ const activeRowText = () =>
     ?.textContent?.trim();
 
 describe("OutlinePanel accessible tree", () => {
+  it("lists floating topics after the central tree, and doesn't move them past it by key", () => {
+    const onMove = vi.fn();
+    render(
+      <OutlinePanel
+        root={root}
+        floatingTopics={[n("f", "Float", [n("f1", "Below")])]}
+        filter=""
+        selectedId="f"
+        onFilterChange={() => {}}
+        onPick={() => {}}
+        onRename={() => {}}
+        onIndent={() => {}}
+        onMove={onMove}
+      />,
+    );
+    const rows = screen.getAllByRole("treeitem");
+    expect(rows.map((r) => r.getAttribute("data-outline-id"))).toEqual(
+      ["root", "a", "a1", "b", "f", "f1"], // biome-ignore format: one row
+    );
+    expect(screen.getByText("Floating topics")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("tree"), { key: "ArrowUp", shiftKey: true });
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
   it("exposes role=tree with treeitems carrying aria-level and aria-expanded", () => {
     renderOutline();
     expect(screen.getByRole("tree")).toBeTruthy();
@@ -91,5 +115,32 @@ describe("OutlinePanel accessible tree", () => {
     for (const btn of within(firstRow).queryAllByRole("button")) {
       expect(btn.tabIndex).toBe(-1);
     }
+  });
+});
+
+describe("OutlinePanel dragging", () => {
+  it("moves a row, but not when text is dragged out of a field in it", () => {
+    const onMove = vi.fn();
+    render(
+      <OutlinePanel
+        root={root}
+        filter=""
+        selectedId={null}
+        onFilterChange={() => {}}
+        onPick={() => {}}
+        onMove={onMove}
+        onRename={() => {}}
+      />,
+    );
+    const row = (id: string) => document.querySelector(`[data-outline-id="${id}"]`) as HTMLElement;
+    const inner = document.createElement("input");
+    row("b").append(inner);
+    const dataTransfer = {};
+    fireEvent.dragStart(inner, { dataTransfer });
+    fireEvent.drop(row("a"), { dataTransfer });
+    expect(onMove).not.toHaveBeenCalled();
+    fireEvent.dragStart(row("b"), { dataTransfer });
+    fireEvent.drop(row("a"), { dataTransfer });
+    expect(onMove).toHaveBeenCalledWith("b", "a", "child");
   });
 });

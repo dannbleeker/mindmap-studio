@@ -20,14 +20,25 @@ const ev = (over: Partial<EditorKeyEvent>): EditorKeyEvent => ({
 const actions = (): EditorKeyActions & {
   format: Mock<EditorKeyActions["format"]>;
   commitAndAdd: Mock<EditorKeyActions["commitAndAdd"]>;
+  save: Mock<EditorKeyActions["save"]>;
   cancel: Mock<EditorKeyActions["cancel"]>;
 } => ({
   format: vi.fn<EditorKeyActions["format"]>(),
   commitAndAdd: vi.fn<EditorKeyActions["commitAndAdd"]>(),
+  save: vi.fn<EditorKeyActions["save"]>(),
   cancel: vi.fn<EditorKeyActions["cancel"]>(),
 });
 
 describe("handleEditorKeyDown", () => {
+  it("writes the text on Ctrl+S and leaves the key to the app", () => {
+    const a = actions();
+    const e = ev({ key: "s", ctrlKey: true });
+    expect(handleEditorKeyDown(e, a)).toBe(false);
+    expect(a.save).toHaveBeenCalledOnce();
+    expect(a.cancel).not.toHaveBeenCalled();
+    expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+
   // The router now dispatches the SEMANTIC tag richTextCommands applies (b/i/u), not the old
   // execCommand verb (bold/italic/underline) — the key letter is itself the tag.
   it("maps Ctrl/Cmd + B / I / U to the matching format tag", () => {

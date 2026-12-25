@@ -203,3 +203,21 @@ describe("MindMup .mup import", () => {
     expect(doc.root.children[0].children).toEqual([]);
   });
 });
+
+describe("fromMindMup, format 3", () => {
+  it("takes the first idea of the wrapper as the central topic and floats the others", () => {
+    const doc = fromMindMup(
+      JSON.stringify({
+        id: "root",
+        formatVersion: 3,
+        ideas: {
+          "1": { id: 1, title: "My plan", ideas: { "1": { id: 2, title: "A" } } },
+          "2": { id: 3, title: "Loose" },
+        },
+      }),
+    );
+    expect(doc.title).toBe("My plan");
+    expect(doc.root.children.map((n) => n.topic)).toEqual(["A"]);
+    expect(doc.floatingTopics?.map((n) => n.topic)).toEqual(["Loose"]);
+  });
+});

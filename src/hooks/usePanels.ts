@@ -7,6 +7,8 @@ import {
   type SavedFilter,
   isFilterActive,
 } from "../filter";
+import { cleanCriteria } from "../model/normalize";
+import { useStoredList } from "./useStoredList";
 
 // Panel + filter UI state for the editor, extracted from App.tsx (behaviour-preserving). Owns:
 //   • the eight side-panel open/close toggles (outline / index / info / filter / styles / history /
@@ -57,19 +59,17 @@ interface PersistedPanels {
 
 function readPersistedPanels(): PersistedPanels {
   try {
-    return JSON.parse(localStorage.getItem(PANELS_KEY) ?? "{}");
+    const raw = JSON.parse(localStorage.getItem(PANELS_KEY) ?? "{}");
+    return raw && typeof raw === "object" ? raw : {};
   } catch {
     return {};
   }
 }
 
-function readSavedFilters(): SavedFilter[] {
-  try {
-    return JSON.parse(localStorage.getItem(SAVED_FILTERS_KEY) ?? "[]");
-  } catch {
-    return [];
-  }
-}
+const cleanSavedFilters = (stored: unknown[]): SavedFilter[] =>
+  (stored as SavedFilter[])
+    .filter((f) => typeof f?.name === "string" && f.criteria && typeof f.criteria === "object")
+    .map((f) => ({ ...f, criteria: cleanCriteria(f.criteria) }));
 
 /** Toggle membership of `value` in `list` (used for the marker/tag multi-selects). */
 function toggleIn(list: string[], value: string): string[] {
@@ -156,6 +156,8 @@ export interface FilterState {
   toggleMarker: (marker: string) => void;
   /** Toggle a tag on/off in the tag multi-select. */
   toggleTag: (tag: string) => void;
+  /** Follow a tag that was renamed in the map, or deleted (no `to`). */
+  retag: (tag: string, to?: string) => void;
   /** The live criteria object built from the current fields (a fresh object each call). */
   criteria: FilterCriteria;
 }
@@ -296,14 +298,7 @@ export function usePanels(): UsePanels {
     });
 
   // --- Saved Power-Filter presets (persisted app-wide, reusable across maps) ---
-  const [savedFilters, setSavedFilters] = useState<SavedFilter[]>(readSavedFilters);
-  useEffect(() => {
-    try {
-      localStorage.setItem(SAVED_FILTERS_KEY, JSON.stringify(savedFilters));
-    } catch {
-      // preference is best-effort
-    }
-  }, [savedFilters]);
+  const [savedFilters, setSavedFilters] = useStoredList(SAVED_FILTERS_KEY, cleanSavedFilters);
 
   const saveCurrentFilter = (name: string) => {
     const criteria = buildCriteria(
@@ -403,6 +398,12 @@ export function usePanels(): UsePanels {
       clear: clearFilter,
       toggleMarker: (marker) => setFilterMarkers((list) => toggleIn(list, marker)),
       toggleTag: (tag) => setFilterTags((list) => toggleIn(list, tag)),
+      retag: (tag, to) =>
+        setFilterTags((list) =>
+          list.includes(tag)
+            ? [...new Set(list.flatMap((x) => (x === tag ? (to ?? []) : x)))]
+            : list,
+        ),
       criteria: buildCriteria(
         filterText,
         filterMarkers,

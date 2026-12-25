@@ -81,3 +81,11 @@ describe("LOCAL_PREF_KEYS is complete", () => {
     expect(LOCAL_PREF_KEYS.filter((k) => !all.includes(`"${k}"`))).toEqual([]);
   });
 });
+
+describe("legacy saved views", () => {
+  it("are cleared with the rest", () => {
+    localStorage.setItem("mindmap-views:m1", "[]");
+    clearAllLocalPreferences();
+    expect(localStorage.getItem("mindmap-views:m1")).toBeNull();
+  });
+});

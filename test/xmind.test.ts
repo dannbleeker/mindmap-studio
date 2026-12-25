@@ -263,3 +263,104 @@ describe("XMind round-trip closes (item 34)", () => {
     expect(back.root.children[1].icons).toBeUndefined();
   });
 });
+
+describe("xmind: links between topics", () => {
+  it("survive an export and import", () => {
+    const linked: MindMapDoc = {
+      schemaVersion: 1,
+      id: "l",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        children: [
+          { id: "a", topic: "A", hyperlink: "#node=b", children: [] },
+          { id: "b", topic: "B", hyperlink: "#map=other", children: [] },
+        ],
+      },
+    };
+    const [a, b] = fromXmind(toXmind(linked)).root.children;
+    expect(a.hyperlink).toBe(`#node=${b.id}`);
+    expect(b.hyperlink).toBe("#map=other");
+  });
+});
+
+it("says what can be wrong with a file it can't read", () => {
+  const locked = zipSync({ "content.json": strToU8("\u0001\u0002") });
+  expect(() => fromXmind(locked)).toThrow(/password/);
+});
+
+describe("a workbook with several sheets", () => {
+  it("says how many were left out", () => {
+    const sheet = (title: string) => ({ title, rootTopic: { title } });
+    const warnings: string[] = [];
+    expect(fromXmind(makeXmind([sheet("A"), sheet("B"), sheet("C")]), warnings).title).toBe("A");
+    expect(warnings).toEqual(["Only the first sheet was imported: the file has 2 more."]);
+    const none: string[] = [];
+    fromXmind(makeXmind([sheet("A")]), none);
+    expect(none).toEqual([]);
+  });
+});
+
+describe("callouts", () => {
+  it("come in as bubbles on their topic, with ids of their own", () => {
+    const callout = [{ title: "Remember!" }];
+    const doc = fromXmind(
+      makeXmind([
+        {
+          rootTopic: {
+            title: "R",
+            children: { attached: [{ title: "A", children: { callout } }], callout },
+          },
+        },
+      ]),
+    );
+    const bubbles = [...(doc.root.callouts ?? []), ...(doc.root.children[0].callouts ?? [])];
+    expect(bubbles.map((c) => c.text)).toEqual(["Remember!", "Remember!"]);
+    expect(new Set(bubbles.map((c) => c.id)).size).toBe(2);
+  });
+
+  it("come in from the old XML format too", () => {
+    const xml =
+      '<xmap-content><sheet><topic><title>R</title><children><topics type="callout"><topic><title>Hey</title></topic></topics></children></topic></sheet></xmap-content>';
+    const doc = fromXmind(zipSync({ "content.xml": strToU8(xml) }));
+    expect(doc.root.callouts?.map((c) => c.text)).toEqual(["Hey"]);
+  });
+});
+
+describe("the old XML format", () => {
+  it("gives every topic an id of its own, which its relationships lead to", () => {
+    const topic = (id: string, title: string, below = "") =>
+      `<topic id="${id}"><title>${title}</title><children><topics type="attached">${below}</topics></children></topic>`;
+    const xml = `<xmap-content><sheet>${topic("p", "Plan", topic("b", "Budget", topic("t", "Travel") + topic("h", "Hotel")) + topic("r", "Risks"))}<relationships><relationship end1="r" end2="b"/></relationships></sheet></xmap-content>`;
+    const { root, links } = fromXmind(zipSync({ "content.xml": strToU8(xml) }));
+    const [budget, risks] = root.children;
+    const ids = [root, budget, ...budget.children, risks].map((n) => n.id);
+    expect(new Set(ids).size).toBe(5);
+    expect(links?.map((l) => [l.from, l.to])).toEqual([[risks.id, budget.id]]);
+  });
+});
+
+describe("summary topics", () => {
+  it("come in after the others, with what is in them", () => {
+    const summary = [
+      {
+        title: "So",
+        notes: { plain: { content: "why" } },
+        children: { attached: [{ title: "x" }] },
+      },
+    ];
+    const rootTopic = { title: "R", children: { attached: [{ title: "A" }], summary } };
+    const zip = zipSync({ "content.json": strToU8(JSON.stringify([{ rootTopic }])) });
+    const { children } = fromXmind(zip).root;
+    expect(children.map((c) => c.topic)).toEqual(["A", "So"]);
+    expect([children[1].note, children[1].children[0].topic]).toEqual(["why", "x"]);
+  });
+
+  it("come in from the old XML format too", () => {
+    const xml =
+      '<xmap-content><sheet><topic><title>R</title><children><topics type="summary"><topic><title>So</title></topic></topics></children></topic></sheet></xmap-content>';
+    const doc = fromXmind(zipSync({ "content.xml": strToU8(xml) }));
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["So"]);
+  });
+});

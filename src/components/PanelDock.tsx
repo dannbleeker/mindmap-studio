@@ -43,7 +43,8 @@ export function PanelDock({
   // for jsdom, which doesn't implement scrollIntoView.
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll only when the active tab changes
   useEffect(() => {
-    activeTabRef.current?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+    // The whole tab: its × is beside the button.
+    activeTabRef.current?.parentElement?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   }, [activeEntry?.key]);
   if (entries.length === 0 || !activeEntry) return null;
   return (

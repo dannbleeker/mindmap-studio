@@ -163,11 +163,8 @@ describe("buildPptx", () => {
       width: w,
       height: h,
     });
-    // Slides are overview("overview"), Alpha("a"), Beta("b"); give the first two an image, leave Beta out.
-    const images = new Map<string, BranchImage>([
-      ["overview", img(1600, 900)],
-      ["a", img(1200, 1600)],
-    ]);
+    // Slides are overview, Alpha, Beta; give the first two an image, leave Beta out.
+    const images = [img(1600, 900), img(1200, 1600)];
     const openImg = () => {
       const files = unzipSync(buildPptx(doc, images));
       return { files, names: Object.keys(files), text: (n: string) => strFromU8(files[n]) };

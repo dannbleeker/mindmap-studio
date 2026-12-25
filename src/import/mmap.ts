@@ -1,10 +1,10 @@
 import { t } from "../i18n/registry";
 import "../io/messages";
-import { XMLParser } from "fast-xml-parser";
 import { strFromU8 } from "fflate";
 import { mindManagerIconToEmoji } from "../icons";
+import { parseXml, xhtmlToText } from "../io/parseXml";
 import { isDangerousUrl } from "../io/urlSafety";
-import { unzipOrThrow } from "../io/zip";
+import { MAX_UNZIPPED_BYTES, unzipOrThrow } from "../io/zip";
 import type {
   Boundary,
   Callout,
@@ -67,6 +67,14 @@ interface ParseContext {
   files: Record<string, Uint8Array>;
   /** Callout topics lifted onto their parent (counted so the honesty check doesn't flag them). */
   calloutCount: number;
+  /** A callout's OId -> the topic it was lifted onto, for the relationships that end on it. */
+  calloutOn: Map<string, string>;
+  /** Bytes put into the map so far: many topics can name one small file in the archive. */
+  embedded: number;
+  /** Text formatting worked through so far, in characters times ranges. */
+  formatted: number;
+  /** The archive's file names, in lower case, with and without their folder. */
+  binNames?: Map<string, string>;
 }
 
 function asList<T>(x: T | T[] | undefined | null): T[] {
@@ -95,41 +103,12 @@ function argbToHex(v: unknown): string | undefined {
   return `#${hex.slice(2)}`;
 }
 
-const BLOCK_TAG = /^(p|div|br|li|tr|h[1-6]|blockquote|ul|ol|table)$/i;
-
-/** Flatten a parsed XHTML notes subtree to plain text, breaking lines on block-level elements. */
-function collectXhtmlText(node: Xml): string {
-  if (node == null) return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(collectXhtmlText).join("");
-  let out = "";
-  for (const [key, value] of Object.entries(node)) {
-    if (key.startsWith(ATTR)) continue; // attributes carry no note text
-    if (key === "#text") {
-      out += String(value);
-      continue;
-    }
-    // Repeated tags collapse to an array (e.g. several <p>); break each as its own block.
-    for (const item of Array.isArray(value) ? value : [value]) {
-      const text = collectXhtmlText(item);
-      out += BLOCK_TAG.test(key) ? `\n${text}` : text;
-    }
-  }
-  return out;
-}
-
 function extractNote(topic: Xml): string | undefined {
   const xhtml = topic?.NotesGroup?.NotesXhtmlData;
   // The full note body is an inline XHTML subtree; @PreviewPlainText is only a truncated preview.
   // Prefer the full body so long notes import whole, then fall back to the preview, then legacy shapes.
-  if (xhtml && typeof xhtml === "object") {
-    const body = collectXhtmlText(xhtml.html ?? xhtml)
-      .replace(/ /g, " ") // nbsp → space
-      .replace(/[ \t]+\n/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-    if (body) return body;
-  }
+  const body = xhtmlToText(String((typeof xhtml === "string" ? xhtml : xhtml?.["#text"]) ?? ""));
+  if (body) return body;
   const preview = xhtml?.[`${ATTR}PreviewPlainText`];
   if (preview) return String(preview);
   const legacy = topic?.Notes?.CDATA?.[`${ATTR}Text`] ?? topic?.Notes?.["#text"];
@@ -219,16 +198,33 @@ function uriText(u: Xml): string | undefined {
 }
 
 /** Resolve an `mmarch://bin/<uuid>.bin` reference to the archive entry's bytes (case/basename tolerant). */
-function resolveBin(uri: unknown, files: Record<string, Uint8Array>): Uint8Array | undefined {
+function resolveBin(uri: unknown, ctx: ParseContext): Uint8Array | undefined {
+  const { files } = ctx;
   if (typeof uri !== "string") return undefined;
   const path = uri.replace(/^mmarch:\/\//i, "").replace(/^\/+/, "");
-  if (files[path]) return files[path];
+  if (Object.hasOwn(files, path)) return files[path];
   const lower = path.toLowerCase();
-  const base = lower.split("/").pop();
-  const key = Object.keys(files).find(
-    (k) => k.toLowerCase() === lower || k.toLowerCase().split("/").pop() === base,
-  );
+  if (!ctx.binNames) {
+    ctx.binNames = new Map();
+    for (const key of Object.keys(files)) {
+      const name = key.toLowerCase();
+      for (const known of [name, name.split("/").pop() ?? ""])
+        if (!ctx.binNames.has(known)) ctx.binNames.set(known, key);
+    }
+  }
+  const key = ctx.binNames.get(lower) ?? ctx.binNames.get(lower.split("/").pop() ?? "");
   return key ? files[key] : undefined;
+}
+
+/** `bytes` as base64 for the map, or undefined (warning once) when the map would grow past the unzip limit. */
+function embed(bytes: Uint8Array, ctx: ParseContext): string | undefined {
+  if (ctx.embedded + bytes.length > MAX_UNZIPPED_BYTES) {
+    const warning = t("io.warn.mmapTooManyFiles");
+    if (!ctx.warnings.includes(warning)) ctx.warnings.push(warning);
+    return undefined;
+  }
+  ctx.embedded += bytes.length;
+  return toBase64(bytes);
 }
 
 const EXT_MIME: Record<string, string> = {
@@ -250,11 +246,16 @@ const EXT_MIME: Record<string, string> = {
   zip: "application/zip",
 };
 function mimeFromName(name: string): string {
-  return EXT_MIME[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  return Object.hasOwn(EXT_MIME, ext) ? EXT_MIME[ext] : "application/octet-stream";
 }
 
 // Browser-renderable raster image types (Metafile = EMF/WMF can't render in a browser).
-const IMAGE_MIME: Record<string, string> = { PngImage: "image/png", IconImage: "image/png" };
+const IMAGE_MIME: Record<string, string> = {
+  PngImage: "image/png",
+  IconImage: "image/png",
+  JpegImage: "image/jpeg",
+};
 
 /** Embedded topic image: Topic>OneImage>Image>ImageData>cor:Uri (mmarch://bin/…), with a raster
  *  AlternateImageData fallback for vector primaries. Optional ImageSize (mm) → capped display px. */
@@ -264,10 +265,11 @@ function extractImage(topic: Xml, ctx: ParseContext): MapImage | undefined {
   const fromData = (d: Xml): MapImage | undefined => {
     if (!d) return undefined;
     const type = String(d[`${ATTR}ImageType`] ?? "").replace(/^urn:mindjet:/, "");
-    const mime = IMAGE_MIME[type];
+    const mime = Object.hasOwn(IMAGE_MIME, type) ? IMAGE_MIME[type] : undefined;
     if (!mime) return undefined; // e.g. MetafileImage — not browser-renderable
-    const bytes = resolveBin(uriText(d.Uri), ctx.files);
-    return bytes ? { url: `data:${mime};base64,${toBase64(bytes)}` } : undefined;
+    const bytes = resolveBin(uriText(d.Uri), ctx);
+    const data = bytes && embed(bytes, ctx);
+    return data ? { url: `data:${mime};base64,${data}` } : undefined;
   };
   const result = fromData(img.ImageData) ?? fromData(img.AlternateImageData);
   if (!result) {
@@ -299,12 +301,14 @@ function extractAttachments(topic: Xml, ctx: ParseContext): MapAttachment[] {
   const out: MapAttachment[] = [];
   for (const a of asList(topic?.AttachmentGroup?.AttachmentData)) {
     if (String(a?.[`${ATTR}Type`] ?? "").replace(/^urn:mindjet:/, "") === "Folder") continue;
-    const bytes = resolveBin(uriText(a?.Uri), ctx.files);
+    const bytes = resolveBin(uriText(a?.Uri), ctx);
     if (!bytes) continue;
+    const data = embed(bytes, ctx);
+    if (data === undefined) continue; // not for an empty file, which is ""
     const name = String(a?.[`${ATTR}FileName`] ?? "attachment");
     out.push({
       name,
-      dataUrl: `data:${mimeFromName(name)};base64,${toBase64(bytes)}`,
+      dataUrl: `data:${mimeFromName(name)};base64,${data}`,
       size: bytes.length,
     });
   }
@@ -336,15 +340,22 @@ function wrapRun(text: string, a: RunAttr): string {
 /** Rich-text runs: Text>FontRange[@From,@To,@Bold,@Italic,@Underline,@Strikethrough,@Color] over the
  *  PlainText (UTF-16 offsets). Build the canvas's sanitised inline-HTML subset directly (we only emit
  *  allow-listed tags + a safe colour span, so it needs no DOMParser pass). undefined = no formatting. */
-function extractRich(topic: Xml, plain: string): string | undefined {
+function extractRich(topic: Xml, ctx: ParseContext): string | undefined {
+  const text = extractText(topic);
+  const plain = text.trim();
+  const lead = text.indexOf(plain); // the ranges count the spaces in front as well
   const ranges = asList(topic?.Text?.FontRange);
   if (ranges.length === 0 || plain.length === 0) return undefined;
+  ctx.formatted += ranges.length * plain.length;
+  if (ctx.formatted > 5_000_000) return undefined; // made to stall the import
   const attrs: RunAttr[] = Array.from({ length: plain.length }, () => ({}));
   let any = false;
   for (const r of ranges) {
-    const from = Math.max(0, Math.trunc(Number(r?.[`${ATTR}From`]) || 0));
+    const from = Math.max(0, Math.trunc(Number(r?.[`${ATTR}From`]) || 0) - lead);
     const toRaw = Number(r?.[`${ATTR}To`]);
-    const to = Number.isFinite(toRaw) ? Math.min(plain.length, Math.trunc(toRaw)) : plain.length;
+    const to = Number.isFinite(toRaw)
+      ? Math.min(plain.length, Math.trunc(toRaw) - lead)
+      : plain.length;
     const a: RunAttr = {};
     if (truthyAttr(r[`${ATTR}Bold`])) a.b = true;
     if (truthyAttr(r[`${ATTR}Italic`])) a.i = true;
@@ -415,7 +426,7 @@ let calloutCounter = 0;
 /** Callouts are floating topics under a parent carrying CalloutFloatingTopicShape — lifted onto the
  *  parent node as annotation bubbles. (Their MindManager offsets are a different scale, so we stagger
  *  them with sensible defaults rather than reuse the raw offset.) */
-function extractCallouts(topic: Xml, ctx: ParseContext): Callout[] {
+function extractCallouts(topic: Xml, nodeId: string, ctx: ParseContext): Callout[] {
   const callouts: Callout[] = [];
   asList(topic?.FloatingTopics?.Topic)
     .filter(isCalloutTopic)
@@ -430,6 +441,7 @@ function extractCallouts(topic: Xml, ctx: ParseContext): Callout[] {
         ...(color ? { color } : {}),
       });
       ctx.calloutCount += 1;
+      ctx.calloutOn.set(String(c?.[`${ATTR}OId`]), nodeId);
     });
   return callouts;
 }
@@ -469,7 +481,7 @@ function makeId(): string {
 function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   const node: MapNode = {
     id: String(topic?.[`${ATTR}OId`] ?? makeId()),
-    topic: extractText(topic),
+    topic: extractText(topic).trim(),
     children: [],
   };
 
@@ -489,7 +501,7 @@ function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   const style = extractStyle(topic);
   if (style) node.style = style;
 
-  const rich = extractRich(topic, node.topic);
+  const rich = extractRich(topic, ctx);
   if (rich) node.topicRich = rich;
 
   const task = extractTask(topic);
@@ -501,7 +513,7 @@ function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   const attachments = extractAttachments(topic, ctx);
   if (attachments.length > 0) node.attachments = attachments;
 
-  const callouts = extractCallouts(topic, ctx);
+  const callouts = extractCallouts(topic, node.id, ctx);
   if (callouts.length > 0) node.callouts = callouts;
 
   // Two-sided map: a MAIN branch (depth 1) records which half it sits on via the sign of its
@@ -551,7 +563,8 @@ function relArrow(cgs: Xml[]): CrossLink["arrow"] | undefined {
   return "none";
 }
 
-function extractRelationships(map: Xml): CrossLink[] {
+/** `endOf` gives the imported topic an OId stands for; a relationship without two of them is dropped. */
+function extractRelationships(map: Xml, endOf: (oid: string) => string | undefined): CrossLink[] {
   const links: CrossLink[] = [];
   asList(map?.Relationships?.Relationship).forEach((rel, i) => {
     const cgs = asList(rel?.ConnectionGroup);
@@ -559,8 +572,9 @@ function extractRelationships(map: Xml): CrossLink[] {
       .map((cg) => cg?.Connection?.ObjectReference?.[`${ATTR}OIdRef`])
       .filter(Boolean)
       .map(String);
-    if (oids.length < 2) return;
-    const link: CrossLink = { id: `r${i + 1}`, from: oids[0], to: oids[1] };
+    const [from, to] = oids.map(endOf);
+    if (!from || !to || from === to) return;
+    const link: CrossLink = { id: `r${i + 1}`, from, to };
     const label = extractText(rel);
     if (label) link.label = label;
     const color = argbToHex(rel?.Color?.[`${ATTR}LineColor`]);
@@ -578,20 +592,27 @@ function extractRelationships(map: Xml): CrossLink[] {
 
 export function parseMmap(zipBytes: Uint8Array): MmapImportResult {
   const files = unzipOrThrow(zipBytes, ".mmap");
-  const ctx: ParseContext = { warnings: [], boundaries: [], files, calloutCount: 0 };
+  const ctx: ParseContext = {
+    warnings: [],
+    boundaries: [],
+    files,
+    calloutCount: 0,
+    calloutOn: new Map(),
+    embedded: 0,
+    formatted: 0,
+  };
 
   const entryName = Object.keys(files).find((k) => /(^|\/)document\.xml$/i.test(k));
   if (!entryName) {
     throw new Error(t("io.err.mmapNoDocument", { entries: Object.keys(files).join(", ") }));
   }
 
-  const xml = strFromU8(files[entryName]);
-  const parser = new XMLParser({
-    ignoreAttributes: false,
-    attributeNamePrefix: ATTR,
-    removeNSPrefix: true,
-  });
-  const tree = parser.parse(xml);
+  // The parser trims attributes. FontRange counts from the untrimmed text, so keep the spaces in front.
+  const xml = strFromU8(files[entryName]).replace(/\bPlainText="\s+/g, (start) =>
+    start.replace(/\s/g, "&#32;"),
+  );
+  // Note bodies are kept as raw markup, so xhtmlToText can read them in document order.
+  const tree = parseXml(xml, { removeNSPrefix: true, stopNodes: ["*.NotesXhtmlData"] });
 
   const map = tree?.Map;
   if (!map) throw new Error(t("io.err.mmapNoMapRoot"));
@@ -612,7 +633,8 @@ export function parseMmap(zipBytes: Uint8Array): MmapImportResult {
     ...asList(rootTopic?.FloatingTopics?.Topic).filter((t) => !isCalloutTopic(t)),
   ].map((t) => topicToNode(t, ctx));
 
-  const links = extractRelationships(map);
+  const ids = new Set([root, ...floatingTopics].flatMap(subtreeIds));
+  const links = extractRelationships(map, (oid) => (ids.has(oid) ? oid : ctx.calloutOn.get(oid)));
 
   // Per-map canvas background colour from the theme's BackgroundFill (colour only).
   const background = argbToHex(map?.StyleGroup?.BackgroundFill?.[`${ATTR}FillColor`]);

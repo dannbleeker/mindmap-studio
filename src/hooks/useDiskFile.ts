@@ -11,9 +11,21 @@ import {
   supportsFileSystemAccess,
   writeMapToHandle,
 } from "../io/fileSystem";
+import { pickImportFiles } from "../io/importAccept";
 import { parseImport } from "../io/importDispatch";
+import { useLatestRef } from "../mindmap/flow/useLatestRef";
+import { contentOf } from "../model/content";
 import type { MindMapDoc } from "../model/types";
-import { loadMapHandle, noteRecentFile, saveMapHandle } from "../store/mapStore";
+import {
+  findMapByHandle,
+  loadFileState,
+  loadMap,
+  loadMapHandle,
+  noteRecentFile,
+  saveFileState,
+  saveMapHandle,
+  saveVersion,
+} from "../store/mapStore";
 
 // Disk-file binding (open / save / save-as / silent autosave-to-file) via the File System Access API.
 // The IndexedDB library is always the safety net; this layer adds real `.mmst` files on disk. On a
@@ -28,14 +40,24 @@ interface Options {
   load: (doc: MindMapDoc, warnings?: string[]) => void;
   setView: (view: "editor") => void;
   setFileName: (name: string | null) => void;
-  setDirty: (dirty: boolean) => void;
+  /** Whether this map has edits its disk file doesn't. */
+  setDirty: (id: string, dirty: boolean) => void;
+  /** Import files through the same path as the import <input>: it also restores library backups. */
+  importFiles: (files: File[]) => Promise<unknown>;
+  /** Save the open map to the library, if the editor is showing. False if that failed (and it said so). */
+  flushEditor: () => Promise<boolean>;
+  /** Write a topic or note that is still being typed to the live map. */
+  commitTyping: () => void;
   setError: (message: string | null) => void;
   showHint: (message: string) => void;
 }
 
 /** Whether two handles point at the same file on disk. When the browser can't tell, assume yes: that
  *  keeps the pre-existing behaviour (reopening a file must not mint a new library map each time). */
-async function isSameFile(a: FileSystemFileHandle, b: FileSystemFileHandle): Promise<boolean> {
+export async function isSameFile(
+  a: FileSystemFileHandle,
+  b: FileSystemFileHandle,
+): Promise<boolean> {
   if (a === b) return true;
   try {
     return await a.isSameEntry(b);
@@ -50,40 +72,60 @@ export function useDiskFile({
   setView,
   setFileName,
   setDirty,
+  importFiles,
+  flushEditor,
+  commitTyping,
   setError,
   showHint,
 }: Options) {
+  const flushEditorRef = useLatestRef(flushEditor);
+  const commitTypingRef = useLatestRef(commitTyping);
   // map id → FileSystemFileHandle, for maps opened from / saved to a file (mirrored in IndexedDB so it
   // survives a reload). Exposed so the boot-restore + edit-autosave paths can read/rebind it.
   const handleCache = useRef<Map<string, FileSystemFileHandle>>(new Map());
   const fileSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // On-disk freshness per map: the file's lastModified the last time we read/wrote it. Lets a Save
   // detect that the file changed underneath us (edited elsewhere, Dropbox-synced) before overwriting.
-  // In-memory (per session) — re-opening a file re-establishes the baseline anyway.
+  // Kept beside the handle as well, so that a reload doesn't lose it.
   const lastMtime = useRef<Map<string, number>>(new Map());
   const conflictWarned = useRef<Set<string>>(new Set()); // ids we've already flagged during autosave
 
   // Stamp the on-disk file's lastModified as our baseline (after a read or a write we performed).
   const recordMtime = useCallback(async (id: string, handle: FileSystemFileHandle) => {
     try {
-      lastMtime.current.set(id, (await handle.getFile()).lastModified);
+      const mtime = (await handle.getFile()).lastModified;
+      lastMtime.current.set(id, mtime);
       conflictWarned.current.delete(id);
+      await saveFileState(id, { mtime });
     } catch {
       // best-effort — if we can't read the file, just don't track a baseline
     }
   }, []);
 
-  // True when the on-disk file is NEWER than the version we last read/wrote (an external change). No
-  // baseline ⇒ false (we can't tell, so we never block the first save).
+  // True when the on-disk file is NEWER than the version we last read/wrote (an external change), or
+  // when we don't know which that was: only the user can say if the file may be overwritten then.
   const diskChangedSince = useCallback(async (id: string, handle: FileSystemFileHandle) => {
-    const known = lastMtime.current.get(id);
-    if (known == null) return false;
+    const known =
+      lastMtime.current.get(id) ?? (await loadFileState(id).catch(() => null))?.mtime ?? null;
     try {
-      return (await handle.getFile()).lastModified > known;
+      const file = await handle.getFile();
+      return known == null ? file.size > 0 : file.lastModified > known;
     } catch {
       return false;
     }
   }, []);
+
+  // `written` is on disk. Edits made while the write was running are not.
+  const markWritten = useCallback(
+    (written: MindMapDoc) => {
+      const live = liveDocRef.current;
+      // The same map can also have been loaded again since, as another object.
+      const behind =
+        live.id === written.id && live !== written && contentOf(live) !== contentOf(written);
+      setDirty(written.id, behind);
+    },
+    [liveDocRef, setDirty],
+  );
 
   // Bind a map to a file handle: cache it, mirror to IndexedDB, and reflect it in the title bar.
   const bindFileHandle = useCallback(
@@ -106,17 +148,30 @@ export function useDiskFile({
       // library entry and file binding: give it its own id. The same file reopened keeps its id.
       const bound =
         handleCache.current.get(opened.id) ?? (await loadMapHandle(opened.id).catch(() => null));
-      if (bound && !(await isSameFile(bound, handle))) opened.id = crypto.randomUUID();
+      if (bound && !(await isSameFile(bound, handle)))
+        opened.id =
+          (await findMapByHandle((h) => h.isSameEntry(handle)).catch(() => null)) ??
+          crypto.randomUUID(); // the copy's own map, when it has been opened before
+      // The library's copy of this map may hold edits that never reached the file: keep it as a version.
+      // It is the latest once the editor is saved; the Start screen writes to it directly.
+      if (liveDocRef.current.id === opened.id && !(await flushEditorRef.current())) return;
+      const mine = await loadMap(opened.id).catch(() => null);
+      const kept = !!mine && contentOf(mine) !== contentOf(opened);
+      if (kept) await saveVersion(mine, Date.now());
+      // Where the library keeps it isn't the file's to say, and opening it takes it out of the Trash.
+      if (mine)
+        opened.meta = { ...opened.meta, folderId: mine.meta?.folderId, pinned: mine.meta?.pinned };
+      if (opened.meta?.trashedAt) opened.meta = { ...opened.meta, trashedAt: undefined };
       await bindFileHandle(opened.id, handle);
       await recordMtime(opened.id, handle); // baseline for later conflict detection
-      await noteRecentFile(opened.id, handle.name); // add to Open Recent
+      await noteRecentFile(opened.id, handle.name).catch(() => {}); // Open Recent is best-effort
       load(opened);
       setFileName(handle.name);
-      setDirty(false);
+      setDirty(opened.id, false);
       setView("editor");
-      showHint(`Opened ${handle.name}`);
+      showHint(`Opened ${handle.name}${kept ? t("hint.keptAsVersion") : ""}`);
     },
-    [bindFileHandle, recordMtime, load, setFileName, setDirty, setView, showHint],
+    [liveDocRef, bindFileHandle, recordMtime, load, setFileName, setDirty, setView, showHint],
   );
 
   // Open a foreign file (a MindManager `.mmap`) as a one-way import: convert its bytes into a fresh
@@ -136,31 +191,32 @@ export function useDiskFile({
         : t("app.importedSavedToLibrary");
       load(next, [lead, ...warnings]);
       setFileName(null); // library-only: not bound to a disk file
-      setDirty(false);
       setView("editor");
       showHint(t("hint.importedUseSaveAs", { name: handle.name }));
     },
-    [load, setFileName, setDirty, setView, showHint],
+    [load, setFileName, setView, showHint],
   );
 
   const openFile = useCallback(async () => {
     if (!supportsFileSystemAccess()) {
-      // No native picker — reuse the import <input>, which already accepts .mmst/.json/.mmap and more.
-      document.getElementById("mmap-input")?.click();
+      // No native picker: a file input, which takes .mmst/.json/.mmap and the other import formats.
+      pickImportFiles((files) => void importFiles(files));
       return;
     }
     try {
       const res = await openMapFile();
       if (!res) return;
-      if (res.kind === "import") await importForeignFile(res.handle);
+      if (res.kind === "library") await importFiles([await res.handle.getFile()]);
+      else if (res.kind === "import") await importForeignFile(res.handle);
       else await adoptOpenedFile(res.doc, res.handle);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [adoptOpenedFile, importForeignFile, setError]);
+  }, [adoptOpenedFile, importForeignFile, importFiles, setError]);
 
   // "Save As" — pick a destination, write it, and remember the handle for plain Saves afterwards.
   const saveFileAs = useCallback(async () => {
+    commitTypingRef.current();
     const d = liveDocRef.current;
     if (!supportsFileSystemAccess()) {
       downloadMapFile(d);
@@ -171,15 +227,17 @@ export function useDiskFile({
       const handle = await pickSaveHandle(d);
       if (!handle) return; // cancelled
       await writeMapToHandle(handle, d);
+      // Save As binds a (new) file → add to Open Recent (best-effort: the file itself is written). Before
+      // the binding, whose new file name makes the app read that list again.
+      await noteRecentFile(d.id, handle.name).catch(() => {});
       await bindFileHandle(d.id, handle);
       await recordMtime(d.id, handle);
-      await noteRecentFile(d.id, handle.name); // Save As binds a (new) file → add to Open Recent
-      setDirty(false);
+      markWritten(d);
       showHint(`Saved ${handle.name}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [liveDocRef, bindFileHandle, recordMtime, setDirty, setError, showHint]);
+  }, [liveDocRef, bindFileHandle, recordMtime, markWritten, setError, showHint]);
 
   // Re-open a file from the Open-Recent list: re-bind its persisted handle (re-prompting for permission,
   // which the menu-click gesture allows), read it, and adopt it as the active map.
@@ -207,6 +265,7 @@ export function useDiskFile({
   // "Save" (Ctrl+S) — write back to the bound file with no dialog; first save (or no API) defers to
   // Save As / download. Prompts once for write permission if the browser dropped it this session.
   const saveFile = useCallback(async () => {
+    commitTypingRef.current();
     const d = liveDocRef.current;
     if (!supportsFileSystemAccess()) {
       downloadMapFile(d);
@@ -238,19 +297,17 @@ export function useDiskFile({
       }
       await writeMapToHandle(handle, d);
       await recordMtime(d.id, handle);
-      setDirty(false);
+      markWritten(d);
       showHint(`Saved ${handle.name}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [liveDocRef, saveFileAs, diskChangedSince, recordMtime, setDirty, setError, showHint]);
+  }, [liveDocRef, saveFileAs, diskChangedSince, recordMtime, markWritten, setError, showHint]);
 
   // Background write-through after an edit — silent (never prompts): only writes when the browser still
   // holds write permission, so a denied/revoked grant simply leaves the IndexedDB copy as the record.
-  const scheduleFileSave = useCallback(() => {
-    if (fileSaveTimer.current) clearTimeout(fileSaveTimer.current);
-    fileSaveTimer.current = setTimeout(async () => {
-      const d = liveDocRef.current;
+  const writeThrough = useCallback(
+    async (d: MindMapDoc) => {
       const handle = handleCache.current.get(d.id);
       if (!handle) return;
       if (!(await ensureWritePermission(handle, false))) return; // don't prompt during autosave
@@ -266,15 +323,34 @@ export function useDiskFile({
       try {
         await writeMapToHandle(handle, d);
         await recordMtime(d.id, handle);
-        if (d.id === liveDocRef.current.id) setDirty(false);
+        markWritten(d);
       } catch {
         // best-effort; the IndexedDB autosave still holds the edit
       }
+    },
+    [markWritten, diskChangedSince, recordMtime, showHint],
+  );
+
+  const scheduleFileSave = useCallback(() => {
+    if (fileSaveTimer.current) clearTimeout(fileSaveTimer.current);
+    fileSaveTimer.current = setTimeout(() => {
+      fileSaveTimer.current = null;
+      void writeThrough(liveDocRef.current);
     }, 1500);
-  }, [liveDocRef, setDirty, diskChangedSince, recordMtime, showHint]);
+  }, [liveDocRef, writeThrough]);
+
+  // Write a pending write-through now, before another map replaces the live doc: the timer reads
+  // `liveDocRef` when it fires, so this map's file would silently miss its last edits.
+  const flushFileSave = useCallback(() => {
+    if (!fileSaveTimer.current) return;
+    clearTimeout(fileSaveTimer.current);
+    fileSaveTimer.current = null;
+    void writeThrough(liveDocRef.current);
+  }, [liveDocRef, writeThrough]);
 
   return {
     handleCache,
+    lastMtime,
     bindFileHandle,
     adoptOpenedFile,
     importForeignFile,
@@ -283,5 +359,6 @@ export function useDiskFile({
     saveFile,
     saveFileAs,
     scheduleFileSave,
+    flushFileSave,
   };
 }

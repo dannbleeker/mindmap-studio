@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { parseQuery } from "../src/queryParser";
 
 describe("parseQuery", () => {
+  it("takes only a whole digit for a priority", () => {
+    expect(parseQuery("priority:2").priority).toBe(2);
+    expect(parseQuery("priority:2,3").priority).toBeUndefined();
+    expect(parseQuery("p:2nd").priority).toBeUndefined();
+  });
+
   it("treats a plain query as a single non-scoped free-text term", () => {
     const p = parseQuery("market research");
     expect(p.scoped).toBe(false);
@@ -48,5 +54,22 @@ describe("parseQuery", () => {
     const p = parseQuery('tag:"Red Team"');
     expect(p.scoped).toBe(true);
     expect(p.tags).toEqual(["red team"]);
+  });
+
+  it("excludes a negated operator as typed, not every mention of its value", () => {
+    expect(parseQuery("-has:note")).toMatchObject({ exclude: ["has:note"], has: [] });
+    expect(parseQuery('-"two words" -plain')).toMatchObject({ exclude: ["two words", "plain"] });
+  });
+});
+
+describe("quotes", () => {
+  it("takes the curly ones a phone types for straight ones", () => {
+    expect(parseQuery("tag:“my tag” „final report“")).toEqual(
+      parseQuery('tag:"my tag" "final report"'),
+    );
+  });
+
+  it("takes an empty pair for no search operator", () => {
+    expect(parseQuery('""').scoped).toBe(false);
   });
 });

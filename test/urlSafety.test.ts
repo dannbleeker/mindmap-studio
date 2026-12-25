@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isDangerousUrl, isExportSafeUrl } from "../src/io/urlSafety";
+import { isDangerousUrl, isExportSafeUrl, withScheme } from "../src/io/urlSafety";
 
 describe("isDangerousUrl", () => {
   it("flags script-executing schemes, including obfuscated ones", () => {
@@ -39,5 +39,36 @@ describe("isExportSafeUrl", () => {
     expect(isExportSafeUrl("ftp://host/file")).toBe(false);
     expect(isExportSafeUrl("file:///etc/passwd")).toBe(false); // #11: file: deliberately excluded
     expect(isExportSafeUrl("/relative/page")).toBe(false);
+  });
+});
+
+describe("withScheme", () => {
+  it("completes a web or mail address typed without its scheme", () => {
+    expect(withScheme("www.example.com")).toBe("https://www.example.com");
+    expect(withScheme("example.org:8080/page?x=1")).toBe("https://example.org:8080/page?x=1");
+    expect(withScheme("me@example.com")).toBe("mailto:me@example.com");
+  });
+
+  it("leaves everything else alone", () => {
+    for (const url of [
+      "https://a.test",
+      "tel:+45",
+      "#node=a.b",
+      "/docs/a.html",
+      "note",
+      "./a.html",
+    ])
+      expect(withScheme(url)).toBe(url);
+  });
+});
+
+describe("withScheme on hosts inside a network", () => {
+  it.each([
+    ["localhost:3000/x", "http://localhost:3000/x"],
+    ["my_site.example.com", "https://my_site.example.com"],
+    ["example.com./a", "https://example.com./a"],
+    ["localhostess", "localhostess"],
+  ])("%s", (typed, url) => {
+    expect(withScheme(typed)).toBe(url);
   });
 });

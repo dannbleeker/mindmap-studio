@@ -17,11 +17,12 @@ import { Badge, DateChip } from "../../Badge";
 import { ProgressPie } from "../../ProgressPie";
 import { t } from "../../i18n/registry";
 import { markerImage } from "../../icons";
-import { sanitizeRich } from "../../io/richText";
+import { foldSourceBreaks, sanitizeRich } from "../../io/richText";
+import { renderNote } from "../../noteFormat";
 import { priorityColor, priorityLabel } from "../../priority";
 import type { ProgressInfo } from "../../progress";
 import { toPercent } from "../../progress";
-import { type InlineTag, applyColor, toggleInline } from "../../richTextCommands";
+import { type InlineTag, applyColor, insertHtml, toggleInline } from "../../richTextCommands";
 import { isOverdue, taskInfoLine, todayISO } from "../../taskDate";
 import {
   WRAP_MAX,
@@ -35,7 +36,7 @@ import { MARKER_DND_TYPE } from "../contract";
 import "./messages"; // registers the canvas catalogue into this (lazy) chunk
 import { useEditing } from "./editing";
 import { handleEditorKeyDown } from "./editorKeys";
-import { EXPORT_NUMBER_ATTR, EXPORT_TOPIC_ATTR } from "./exportMeasure";
+import { EXPORT_TAG_ATTR, EXPORT_TOPIC_ATTR } from "./exportMeasure";
 import { matchBorderColor } from "./geometry";
 import {
   type LinkCandidate,
@@ -53,6 +54,7 @@ import { isGeometric, shapeInset, shapeOverlayPath, shapePath } from "./shapes";
 import { type SlashCommand, matchSlashCommands, slashMenuKey, slashQuery } from "./slashCommands";
 import {
   TOPIC_SHADOW_CSS,
+  fillInk,
   levelFontSize,
   readableTextOn,
   resolveLevelBox,
@@ -123,6 +125,11 @@ function caretOffset(el: HTMLElement): number {
   pre.selectNodeContents(el);
   pre.setEnd(range.endContainer, range.endOffset);
   return pre.toString().length;
+}
+
+// What an open autocomplete / slash menu was built from: when it changes, the menu is out of date.
+function menuState(el: HTMLElement): string {
+  return `${caretOffset(el)}:${el.textContent ?? ""}`;
 }
 
 // Place the caret at a plain-text offset in a contentEditable whose content was just reset to one text
@@ -455,7 +462,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
     const d = wrapDrag.current;
     if (!d) return;
     // Screen-space pointer delta → flow-space px (divide by zoom); snap to presets/None near the ticks.
-    const px = snapWrapWidth(d.startPx + (e.clientX - d.startX) / d.zoom);
+    const px = snapWrapWidth(d.startPx + ((tipLeft ? -1 : 1) * (e.clientX - d.startX)) / d.zoom);
     if (px !== d.last) {
       d.last = px;
       editing?.setWrapWidth(id, wrapWidthToStyle(px));
@@ -511,9 +518,11 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
   const dismissedRef = useRef<string | null>(null);
   // Recompute both menus from the editor's current text (+ caret for the link one). Slash wins: a
   // leading "/" and a mid-text "[["/"@" can't sensibly coexist, so only one menu is ever open.
+  const syncedAt = useRef("");
   const syncMenus = useCallback(() => {
     const el = editRef.current;
     const text = el?.textContent ?? "";
+    syncedAt.current = el ? menuState(el) : "";
     if (dismissedRef.current !== null) {
       // Stay dismissed until the text actually changes from what was Escaped.
       if (dismissedRef.current === text) {
@@ -582,12 +591,17 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
     (tag: string) => {
       const el = editRef.current;
       if (!el || !tagTrigger) return;
+      // At the end of the title, the space before the tag goes too.
+      const before = (el.textContent ?? "").slice(0, tagTrigger.start);
+      const last = !el.textContent?.slice(tagTrigger.end).trim();
+      const start = last ? before.trimEnd().length : tagTrigger.start;
       if (el.children.length === 0) {
-        const { text, caret } = applyLinkSelection(el.textContent ?? "", tagTrigger, "");
+        const all = el.textContent ?? "";
+        const { text, caret } = applyLinkSelection(all, { ...tagTrigger, start }, "");
         el.textContent = text;
         placeCaret(el, caret);
       } else {
-        replaceTokenRange(el, tagTrigger.start, tagTrigger.end, "");
+        replaceTokenRange(el, start, tagTrigger.end, "");
       }
       editing?.addNodeTag(id, tag);
       setTagTrigger(null);
@@ -596,11 +610,16 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
     [editing, id, tagTrigger],
   );
 
+  const seededRef = useRef(false);
   // On entering edit mode: seed the text, focus, and select all (uncontrolled — React must
   // not re-render over the user's keystrokes, so the text is set imperatively, once).
   useEffect(() => {
+    if (!isEditing) seededRef.current = false;
     if (!isEditing || !editRef.current) return;
     const el = editRef.current;
+    // Saving in the middle of typing changes the topic under the open editor, which already shows it.
+    if (seededRef.current && document.activeElement === el) return;
+    seededRef.current = true;
     // Type-to-edit seeds with the typed character (plain text); otherwise seed with the rich HTML so
     // existing formatting stays editable, else the plain topic.
     if (seed !== null) el.textContent = seed;
@@ -680,15 +699,20 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         borderRadius: 16,
         padding: "9px 20px",
         fontWeight: 700,
-        fontSize: 20 * fontScale,
-        fontFamily: mapFontFamily,
+        fontSize: style?.fontSize ?? 20 * fontScale,
+        fontFamily: familyFor(style),
+        textDecoration: style?.textDecoration,
         textAlign: "center",
-        border: "none",
+        border: style?.border ?? "none",
       }
     : geom && ins
       ? {
           background: "transparent",
-          color: style?.color ?? "var(--mm-color, #2c2c2a)",
+          color:
+            style?.color ??
+            topicFill?.text ??
+            fillInk(style?.background) ??
+            "var(--mm-color, #2c2c2a)",
           border: "none",
           padding: `${6 + ins.top}px ${12 + ins.right}px ${6 + ins.bottom}px ${12 + ins.left}px`,
           fontSize: style?.fontSize ?? scaledFont,
@@ -712,7 +736,11 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             ? (style?.color ?? "#ffffff")
             : (style?.color ??
               topicFill?.text ??
-              (filledMain ? readableTextOn(branchColor) : "var(--mm-color, #23211c)")),
+              (filledMain
+                ? readableTextOn(branchColor)
+                : underlineLeaf
+                  ? "var(--mm-page-ink, #23211c)"
+                  : (fillInk(style?.background) ?? "var(--mm-color, #23211c)"))),
           textShadow: style?.fillImage ? "0 1px 3px rgba(0,0,0,0.85)" : undefined,
           // Underline leaves carry only a bottom rule. Setting `border` to undefined (rather than
           // omitting the key) still leaves it as an own property, so React's shorthand/longhand
@@ -724,11 +752,8 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             : underlineLeaf
               ? { borderBottom: `2px solid ${branchColor}` }
               : { border: filledMain ? "none" : `1.5px solid ${branchColor}` }),
-          borderRadius: style?.borderRadius ?? (underlineLeaf ? 0 : "11px"),
+          borderRadius: underlineLeaf ? 0 : (style?.borderRadius ?? "11px"),
           padding: underlineLeaf ? "3px 8px 4px" : "6px 12px",
-          // Per-topic wrap width enables mid-word breaking when a width is set; the width cap itself is
-          // applied on the outer box below (a flat `maxWidth` here was clobbered by the 320 hard cap).
-          overflowWrap: style?.maxWidth ? "anywhere" : undefined,
           fontSize: style?.fontSize ?? scaledFont,
           fontWeight: style?.fontWeight ?? (filledMain ? 600 : undefined),
           fontFamily: familyFor(style),
@@ -737,6 +762,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         };
 
   // Selection-ring colour: the node's branch colour, emerald for the root.
+  const toggleColor = isRoot ? "var(--mm-color, #23211c)" : branchColor;
   const ringColor = isRoot ? "#1b8a5e" : branchColor;
 
   // Inline task-info line (MindManager schedule/assignment row): start ▸ duration ▸ resources. The
@@ -755,6 +781,8 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         // `maxWidth: 320` here silently overrode the per-topic width — so the canvas rendered wide while
         // layout.ts + the SVG export already wrapped to the set width (a canvas==export break, now fixed).
         maxWidth: style?.maxWidth || 320,
+        // A long word or address breaks at the box's edge instead of running out of it.
+        overflowWrap: "anywhere",
         lineHeight: 1.35,
         // Selected: a branded ring (node's branch colour, emerald for the root) + soft glow — the
         // redesign's selection treatment, replacing React Flow's faint default. Hover gets a softer
@@ -773,7 +801,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                   : "0 6px 18px rgba(40,30,16,0.20)"
               : // At rest the cards are flat — unless the topic opts into a raised drop shadow (#4),
                 // which IS a persisted style and so also renders in the export (canvas == export).
-                style?.shadow
+                style?.shadow && !underlineLeaf && !geom
                 ? TOPIC_SHADOW_CSS
                 : "none",
         // Hover lift + a pointer cursor signal "you can click/edit me" (#5); selection keeps the ring.
@@ -817,7 +845,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
       <Handle type="source" id="sl" position={Position.Left} style={HANDLE} />
       <Handle type="source" id="sr" position={Position.Right} style={HANDLE} />
       {/* Drag-to-relate grip — a visible dot on hover; pull it onto another topic to draw a
-          cross-link. Not on the root/floating chrome differences; loose mode lets it drop anywhere. */}
+          cross-link. Not on the root/floating chrome differences; it can be dropped anywhere on a topic. */}
       {!isRoot && (
         <Handle
           type="source"
@@ -862,6 +890,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
           onPointerDown={onWrapPointerDown}
           onPointerMove={onWrapPointerMove}
           onPointerUp={onWrapPointerUp}
+          onPointerCancel={onWrapPointerUp}
           onKeyDown={onWrapKeyDown}
           style={{
             position: "absolute",
@@ -897,7 +926,13 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
           aria-hidden="true"
-          style={{ position: "absolute", inset: 0, overflow: "visible", zIndex: 0 }}
+          style={{
+            position: "absolute",
+            inset: 0,
+            overflow: "visible",
+            zIndex: 0,
+            filter: style?.shadow ? `drop-shadow(${TOPIC_SHADOW_CSS})` : undefined,
+          }}
         >
           <path
             d={shapePath(shape, 0, 0, 100, 100)}
@@ -967,12 +1002,9 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             })}
           </div>
         ) : null}
-        <span {...{ [EXPORT_TOPIC_ATTR]: "" }} style={{ whiteSpace: "pre-wrap" }}>
+        <span style={{ whiteSpace: "pre-wrap" }}>
           {number ? (
-            <span
-              {...{ [EXPORT_NUMBER_ATTR]: "" }}
-              style={{ marginRight: 5, opacity: 0.55, fontVariantNumeric: "tabular-nums" }}
-            >
+            <span style={{ marginRight: 5, opacity: 0.55, fontVariantNumeric: "tabular-nums" }}>
               {number}
             </span>
           ) : null}
@@ -993,7 +1025,20 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                 // Also re-sync on keyup/click so the link menu tracks caret moves (arrow keys, clicks),
                 // not just text changes — onInput alone misses a caret that moves without editing.
                 onInput={syncMenus}
-                onKeyUp={syncMenus}
+                onPaste={(e) => {
+                  // Line breaks here show, so the ones that only wrap the HTML source have to go. The
+                  // browser pastes anything else, as its own undo then covers it.
+                  const folded = foldSourceBreaks(e.clipboardData.getData("text/html"));
+                  if (folded === null || !editRef.current) return;
+                  e.preventDefault();
+                  insertHtml(editRef.current, sanitizeRich(folded));
+                  syncMenus();
+                }}
+                // Only if this key moved the caret or changed the text: a sync also puts the highlight
+                // back on the first row, which would undo the arrow key that just moved it.
+                onKeyUp={(e) => {
+                  if (menuState(e.currentTarget) !== syncedAt.current) syncMenus();
+                }}
                 onClick={syncMenus}
                 onKeyDown={(e) => {
                   // An open menu owns Arrow/Enter/Tab/Escape; anything else falls through to normal
@@ -1040,6 +1085,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                       if (editRef.current) toggleInline(editRef.current, tag);
                     },
                     commitAndAdd: (what) => editing?.commitAndAdd(id, html, what),
+                    save: () => editing?.saveEdit(id, html),
                     cancel: () => editing?.cancelEdit(html),
                   });
                 }}
@@ -1127,9 +1173,9 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             </span>
           ) : richHtml ? (
             // biome-ignore lint/security/noDangerouslySetInnerHtml: richHtml is sanitised in io/richText
-            <span dangerouslySetInnerHTML={{ __html: richHtml }} />
+            <span {...{ [EXPORT_TOPIC_ATTR]: "" }} dangerouslySetInnerHTML={{ __html: richHtml }} />
           ) : (
-            topic
+            <span {...{ [EXPORT_TOPIC_ATTR]: "" }}>{topic}</span>
           )}
           {hyperlink ? (
             <button
@@ -1202,13 +1248,15 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         </span>
         {peekNote && note?.trim() ? (
           // Hover-peek: read the note without opening the inspector. Clamped + scrollable for long notes.
+          // biome-ignore lint/a11y/useKeyWithClickEvents: only its links act, and Enter on a link is a click
           <output
-            className="nodrag nopan"
+            className="nodrag nopan mm-note-editor"
             style={{
               position: "absolute",
               top: "100%",
               left: 0,
               marginTop: 6,
+              width: "max-content",
               maxWidth: 280,
               maxHeight: 160,
               overflow: "auto",
@@ -1220,13 +1268,22 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
               fontSize: 12,
               lineHeight: 1.45,
               color: "#3a3320",
-              whiteSpace: "pre-wrap",
+              colorScheme: "light",
+              fontWeight: 400,
+              textAlign: "left",
+              whiteSpace: "normal",
               zIndex: 7,
             }}
-          >
-            {note.trim().slice(0, 600)}
-            {note.trim().length > 600 ? "…" : ""}
-          </output>
+            onClick={(e) => {
+              const link = (e.target as Element).closest("a")?.getAttribute("href");
+              if (!link?.startsWith("#")) return; // the browser opens the others
+              e.preventDefault();
+              e.stopPropagation();
+              editing?.openLink(link);
+            }}
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: renderNote escapes and sanitises
+            dangerouslySetInnerHTML={{ __html: renderNote(note) }}
+          />
         ) : null}
         {progress || due || attachmentCount || priority ? (
           <div
@@ -1295,7 +1352,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         {tags?.length ? (
           <div style={{ marginTop: 4, display: "flex", gap: 4, flexWrap: "wrap" }}>
             {tags.map((t) => (
-              <span key={t} style={chipStyle}>
+              <span key={t} style={chipStyle} {...{ [EXPORT_TAG_ATTR]: "" }}>
                 {t}
               </span>
             ))}
@@ -1326,9 +1383,9 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             // Size/shape/font live in CSS (.mm-collapse-toggle) so the touch (coarse-pointer) escalation
             // actually applies — inline width would otherwise outrank the @media rule. Only the dynamic
             // branch-coloured border/text stays inline.
-            border: `1px solid ${branchColor}`,
+            border: `1px solid ${toggleColor}`,
             background: "var(--mm-node-bg, #fff)",
-            color: branchColor,
+            color: toggleColor,
             cursor: "pointer",
             zIndex: 1,
           }}

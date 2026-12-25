@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { htmlToNote, noteCounts, renderNote } from "../src/noteFormat";
+import { htmlToNote, linkUrl, noteCounts, pairedBrackets, renderNote } from "../src/noteFormat";
 
 describe("noteCounts", () => {
   it("counts words + chars, treating whitespace-only as zero words", () => {
@@ -12,6 +12,13 @@ describe("noteCounts", () => {
 });
 
 describe("renderNote", () => {
+  it("reads the language of a code block, and a line made to look like one, quickly", () => {
+    expect(renderNote("``` js  title\nx\n```")).toContain('class="language-js"');
+    const start = performance.now();
+    renderNote(`${"`".repeat(3)}${"a".repeat(200_000)}\``);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("renders headings, bold, italic, and code", () => {
     expect(renderNote("# Title")).toBe("<h1>Title</h1>");
     expect(renderNote("**bold** and *italic* and `code`")).toBe(
@@ -53,10 +60,11 @@ describe("renderNote", () => {
     expect(renderNote("[x](#javascript=alert(1))")).not.toContain("<a ");
   });
 
-  it("renders images, only for http(s) / data:image URLs (#11)", () => {
-    expect(renderNote("![cat](https://x.test/c.png)")).toContain(
-      '<img src="https://x.test/c.png" alt="cat" />',
-    );
+  it("renders embedded images only, and links ones on a server (#11)", () => {
+    const remote = renderNote("![cat](https://x.test/c.png)");
+    expect(remote).not.toContain("<img");
+    expect(remote).toContain('<a href="https://x.test/c.png"');
+    expect(remote).toContain("🖼 cat");
     expect(renderNote("![](data:image/png;base64,AAAA)")).toContain(
       '<img src="data:image/png;base64,AAAA" alt="" />',
     );
@@ -116,6 +124,23 @@ describe("renderNote", () => {
 
 describe("htmlToNote", () => {
   const roundTrip = (md: string) => htmlToNote(renderNote(md));
+
+  it("keeps formatting around a single one of its own marks", () => {
+    for (const [html, md] of [
+      ["<mark>a = b</mark>", "==a = b=="],
+      ["<del>about ~5 days</del>", "~~about ~5 days~~"],
+      ["<strong>2 * 3 bold</strong>", "**2 * 3 bold**"],
+      ["<em>2 * 3 it</em>", "*2 * 3 it*"],
+    ]) {
+      expect(htmlToNote(html)).toBe(md);
+      expect(renderNote(md)).toContain(html);
+    }
+  });
+
+  it("links an address with a capital scheme", () => {
+    expect(renderNote("[a](Https://x.dk)")).toContain('href="Https://x.dk"');
+    expect(renderNote("[a](JavaScript:alert)")).not.toContain("<a");
+  });
 
   it("round-trips the markdown subset (md → html → md)", () => {
     for (const md of [
@@ -181,5 +206,195 @@ describe("htmlToNote", () => {
     expect(htmlToNote("")).toBe("");
     expect(htmlToNote("<br>")).toBe("");
     expect(htmlToNote("<div><br></div>")).toBe("");
+  });
+});
+
+describe("renderNote attribute safety", () => {
+  const attributesOf = (md: string) => {
+    const div = document.createElement("div");
+    div.innerHTML = renderNote(md);
+    return [...div.querySelectorAll("*")].flatMap((el) => [...el.attributes].map((a) => a.name));
+  };
+
+  it("never lets nested link syntax break out of a generated attribute", () => {
+    const payloads = [
+      "![[t](https://a.invalid)](https://x/onerror=document.title=1//)",
+      "[x](https://a/[b)](#node=/onmouseover=document.title=1//)",
+      "[x](https://a/![b](https://c/onerror=1//))",
+      "[![a](https://i/[z)](https://b/onerror=1//)](https://c)",
+      '[`c`](https://a/`"onload=1`)',
+    ];
+    for (const md of payloads)
+      for (const name of attributesOf(md))
+        expect([
+          "href",
+          "src",
+          "alt",
+          "class",
+          "target",
+          "rel",
+          "data-img",
+          "data-alt",
+          "contenteditable",
+        ]).toContain(name);
+  });
+
+  it("ignores placeholder characters smuggled in by the note itself", () => {
+    expect(renderNote("\uE0000\uE001 `a`")).toBe("<p>0 <code>a</code></p>");
+  });
+
+  it("leaves emphasis markers inside code spans and URLs alone", () => {
+    expect(renderNote("`**x**`")).toBe("<p><code>**x**</code></p>");
+    expect(renderNote("[x](https://a/*b*/c?d==e==f)")).toContain('href="https://a/*b*/c?d==e==f"');
+  });
+
+  it("still formats link labels, wraps links in emphasis and links a picture", () => {
+    expect(renderNote("**[a *b*](https://x)**")).toBe(
+      '<p><strong><a href="https://x" target="_blank" rel="noopener noreferrer">a <em>b</em></a></strong></p>',
+    );
+    expect(renderNote("[![p](data:image/png;base64,AA==)](https://x)")).toBe(
+      '<p><a href="https://x" target="_blank" rel="noopener noreferrer"><img src="data:image/png;base64,AA==" alt="p" /></a></p>',
+    );
+  });
+
+  it("round-trips a literal pipe in a table cell", () => {
+    const md = "| a | b |\n| --- | --- |\n| x \\| y | z |";
+    expect(renderNote(md)).toContain("<td>x | y</td><td>z</td>".replace("><td", ">\n<td"));
+    expect(htmlToNote(renderNote(md))).toBe(md);
+  });
+});
+
+describe("renderNote link and image targets", () => {
+  it("links a mail address", () => {
+    expect(renderNote("[me](mailto:a@x.test)")).toContain('<a href="mailto:a@x.test"');
+  });
+
+  it("links remote images instead of loading them", () => {
+    const html = renderNote("![pic](https://x.test/p.png) ![in](data:image/png;base64,AA==)");
+    expect(html).not.toContain('<img src="https:');
+    expect(html).toContain('<a href="https://x.test/p.png"');
+    expect(html).toContain('<img src="data:image/png;base64,AA=="');
+    const linked = renderNote("[![pic](https://x.test/p.png)](https://x.test/)");
+    expect(linked.match(/<a /g)).toHaveLength(1);
+    expect(linked).not.toContain("<img");
+  });
+});
+
+describe("notes survive an edit", () => {
+  const roundTrip = (md: string) => htmlToNote(renderNote(md));
+
+  it.each([
+    ["italics inside bold", "**a *b* c**"],
+    ["a code block's language", "```js\nlet a;\n```"],
+    ["a fence inside a code block", "````\n```\nx\n```\n````"],
+    ["parentheses in a URL", "[map](https://x.test/wiki/Mind_(map))"],
+    ["brackets in a link label", "[see [1]](https://x.test/)"],
+    ["a picture on a server", "![cat](https://x.test/c.png)"],
+    ["a linked picture on a server", "[![cat](https://x.test/c.png)](https://x.test/)"],
+  ])("%s", (_name, md) => {
+    expect(roundTrip(md)).toBe(md);
+  });
+
+  it("doesn't take inline code with three backticks for an open fence", () => {
+    const html = renderNote("```npm i``` first\n\n- then");
+    expect(html).not.toContain("<pre>");
+    expect(html).toContain("<li>then</li>");
+  });
+
+  it("only closes a code block on a bare fence", () => {
+    expect(renderNote("```\na\n```js\nb\n```\nafter")).toBe(
+      "<pre><code>a\n```js\nb</code></pre>\n<p>after</p>",
+    );
+  });
+
+  it("closes and reopens formatting at a line break", () => {
+    expect(htmlToNote("<b>one<br>two</b>")).toBe("**one**\n**two**");
+    expect(htmlToNote('<a href="https://x.test">one<br>two</a>')).toBe(
+      "[one](https://x.test)\n[two](https://x.test)",
+    );
+  });
+
+  it("writes a link whose URL or label has a lone bracket so that it reads back", () => {
+    expect(linkUrl("https://x.test/a)b")).toBe("https://x.test/a%29b");
+    expect(linkUrl("https://x.test/a_(b)")).toBe("https://x.test/a_(b)");
+    expect(pairedBrackets("a]b")).toBe("a)b");
+    const div = document.createElement("div");
+    div.innerHTML = '<a href="https://x.test/a)b">a[b</a>';
+    expect(renderNote(htmlToNote(div.innerHTML))).toContain('href="https://x.test/a%29b"');
+  });
+
+  it("stays fast on a note built to make the link pattern backtrack", () => {
+    const start = Date.now();
+    renderNote(`[${"![a](https://x.test/b)".repeat(400)}`);
+    renderNote(`[a](https://x.test/${"(".repeat(4000)}`);
+    renderNote(`**${"*a".repeat(4000)}`);
+    expect(Date.now() - start).toBeLessThan(1500);
+  });
+});
+
+describe("code blocks and long lines", () => {
+  it("keeps blank lines and trailing spaces inside a code block", () => {
+    const md = "a\n\n```js\nx  \n\n\n\ny\n```\n\nb";
+    expect(htmlToNote(renderNote(md))).toBe(md);
+  });
+
+  it("renders a long run of opening brackets without hanging", () => {
+    const start = performance.now();
+    for (const unit of [
+      "[",
+      "![",
+      "[a](https://x/(",
+      "![](data:image/",
+      "**a",
+      "[![a](data:image/x)",
+    ])
+      renderNote(unit.repeat(20_000));
+    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+
+  it("still shows a large inlined picture, linked or not", () => {
+    const src = `data:image/png;base64,${"A".repeat(200_000)}`;
+    expect(renderNote(`![p](${src})`)).toContain(`<img src="${src}"`);
+    expect(renderNote(`[![p](${src})](https://x.test/)`)).toMatch(
+      /<a href="https:\/\/x\.test\/"[^>]*><img/,
+    );
+  });
+});
+
+it("keeps the first line typed into an empty note apart from the next", () => {
+  expect(htmlToNote("one<div>two</div><div>three</div>")).toBe("one\n\ntwo\n\nthree");
+  expect(htmlToNote("one<h2>two</h2>")).toBe("one\n\n## two");
+  expect(htmlToNote("one<ul><li>two</li></ul>")).toBe("one\n\n- two");
+  expect(htmlToNote("one<pre>two</pre>")).toBe("one\n\n```\ntwo\n```");
+});
+
+describe("notes made to be slow to read", () => {
+  const quickly = (work: () => void) => {
+    const start = performance.now();
+    work();
+    expect(performance.now() - start).toBeLessThan(2000);
+  };
+  const gap = " ".repeat(100_000);
+
+  it("renders long runs of spaces quickly, whatever line break follows them", () => {
+    quickly(() => {
+      for (const mark of ["#", "-", "1.", "- [x]"]) renderNote(`${mark}${gap}\u2028x`);
+    });
+  });
+
+  it("reads them back quickly, and tables nested in tables", () => {
+    quickly(() => {
+      htmlToNote(`a${gap}b<table><tr><td>a${gap}b</td></tr></table>`);
+      htmlToNote(`${"<table><tr><td>".repeat(40)}x`);
+    });
+  });
+
+  it("drops spaces before a line break, and line breaks inside a table cell", () => {
+    expect(htmlToNote("a \t<br> b  c")).toBe("a\n b  c");
+    expect(htmlToNote("<table><tr><td>a <br> <br>b  c</td></tr></table>")).toContain("| a b  c |");
+  });
+
+  it("starts a new line at a lone carriage return", () => {
+    expect(renderNote("- a\r- b")).toBe(renderNote("- a\n- b"));
   });
 });

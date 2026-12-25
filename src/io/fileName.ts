@@ -17,9 +17,14 @@ export function safeFileStem(title: string, fallback = "mindmap"): string {
   const cleaned = (title || fallback)
     .replace(/[<>:"/\\|?*]+/g, "_") // characters illegal in Windows/macOS/Linux filenames
     .replace(/\s+/g, " ")
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this strips
+    .replace(/[\u0000-\u001f\u007f]/g, "")
     .trim()
     .replace(/^\.+/, "") // a leading dot would make it a hidden / extension-only name
     .slice(0, 80)
-    .trim();
+    .replace(/[\ud800-\udbff]$/, "") // half an emoji, when the cut lands inside one
+    .replace(/[. ]+$/, ""); // Windows drops these, so the saved name would differ
+  // Windows reserves these device names whatever the extension.
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(cleaned)) return `_${cleaned}`;
   return cleaned || fallback;
 }

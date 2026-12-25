@@ -257,6 +257,14 @@ describe("filterToDoc", () => {
     expect(out.floatingTopics ?? []).toEqual([]);
   });
 
+  it("shows a match that was in a folded branch", () => {
+    const folded = structuredClone(doc);
+    for (const n of folded.root.children) n.collapsed = true;
+    const { lit } = filterResult(folded, crit({ tags: ["q3"] }));
+    const out = filterToDoc(folded, lit, "new-id");
+    expect(out?.root.children.some((n) => n.collapsed)).toBe(false);
+  });
+
   it("returns null when nothing matches (empty lit set)", () => {
     expect(filterToDoc(doc, new Set(), "x")).toBeNull();
   });
@@ -314,5 +322,45 @@ describe("has-relationship filter (B3)", () => {
   it("isFilterActive + describeCriteria reflect the relationship constraint", () => {
     expect(isFilterActive(crit({ relDir: "out", relType: "causes" }))).toBe(true);
     expect(describeCriteria(crit({ relDir: "out", relType: "causes" }))).toContain("→ causes");
+  });
+});
+
+describe("filterToDoc edge cases", () => {
+  it("extracts matches that are only among floating topics, under a retitled root", () => {
+    const d: MindMapDoc = {
+      ...doc,
+      root: { ...doc.root, topicRich: "<b>Root</b>" },
+      floatingTopics: [{ id: "f", topic: "Loose", children: [] }],
+    };
+    const out = filterToDoc(d, new Set(["f"]), "new");
+    expect(out?.floatingTopics?.map((f) => f.topic)).toEqual(["Loose"]);
+    expect(out?.root.children).toEqual([]);
+    expect(out?.root.topicRich).toBeUndefined();
+  });
+});
+
+describe("links out of an extracted map", () => {
+  it("open the map the topic stayed in", () => {
+    const out = filterToDoc(
+      {
+        schemaVersion: 1,
+        id: "src",
+        title: "R",
+        root: {
+          id: "r",
+          topic: "R",
+          children: [
+            { id: "a", topic: "A", hyperlink: "#node=b", note: "[R](#node=r)", children: [] },
+            { id: "b", topic: "B", children: [] },
+          ],
+        },
+      },
+      new Set(["a"]),
+      "new",
+    );
+    expect(out?.root.children[0]).toMatchObject({
+      hyperlink: "#map=src&node=b",
+      note: "[R](#node=r)",
+    });
   });
 });

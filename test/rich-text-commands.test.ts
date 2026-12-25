@@ -5,11 +5,12 @@
 // markdown the old execCommand output did, since both editors round-trip through htmlToNote. DOM
 // shape is an implementation detail; the markdown is the observable behaviour.
 import { beforeEach, describe, expect, it } from "vitest";
-import { htmlToNote } from "../src/noteFormat";
+import { htmlToNote, renderNote } from "../src/noteFormat";
 import {
   applyColor,
   createLink,
   formatBlock,
+  insertHtml,
   insertText,
   rangeWithin,
   toggleInline,
@@ -314,4 +315,255 @@ describe("formatBlock", () => {
     formatBlock(root, "<h1>");
     expect(htmlToNote(root.innerHTML)).toBe("# Title");
   });
+});
+
+describe("commands on part of a longer note", () => {
+  it("makes only the selected line a heading", () => {
+    root.innerHTML = "<div>one</div><div>two</div>";
+    const text = root.firstChild?.firstChild as Text;
+    const r = document.createRange();
+    r.setStart(text, 0);
+    r.setEnd(text, 3);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(r);
+    formatBlock(root, "h1");
+    expect(root.innerHTML).toBe("<h1>one</h1><div>two</div>");
+  });
+
+  it("leaves loose lines after a break, and a list, out of the heading", () => {
+    root.innerHTML = "one<br>two<ul><li>item</li></ul>";
+    selectSubstring("one");
+    formatBlock(root, "h1");
+    expect(root.querySelector("h1")?.textContent).toBe("one");
+    expect(root.querySelectorAll("ul > li")).toHaveLength(1);
+  });
+
+  it("doesn't nest an existing table inside a new list", () => {
+    root.innerHTML = "<div>a</div><table><tbody><tr><td>x</td></tr></tbody></table>";
+    selectAll();
+    toggleList(root, false);
+    expect(root.querySelector("li table")).toBeNull();
+    expect(root.querySelector("ul > li")?.textContent).toBe("a");
+  });
+});
+
+describe("blocks around structures and empty notes", () => {
+  /** Put the caret (nothing selected) at child index `i` of the root. */
+  const caretAt = (i: number) => {
+    const r = document.createRange();
+    r.setStart(root, i);
+    r.collapse(true);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(r);
+  };
+
+  it("keeps the order when the selection spans a list", () => {
+    root.innerHTML = "<p>one</p>\n<ul><li>item</li></ul>\n<p>two</p>";
+    selectAll();
+    formatBlock(root, "h2");
+    expect(htmlToNote(root.innerHTML)).toBe("## one\n\n- item\n\n## two");
+    root.innerHTML = "<p>one</p>\n<table><tbody><tr><td>x</td></tr></tbody></table>\n<p>two</p>";
+    selectAll();
+    toggleList(root, true);
+    expect(Array.from(root.children, (c) => c.tagName)).toEqual(["OL", "TABLE", "OL"]);
+  });
+
+  it("makes no empty items or headings from the line breaks between blocks", () => {
+    root.innerHTML = "<p>one</p>\n<p>two</p>";
+    selectAll();
+    toggleList(root, false);
+    expect(htmlToNote(root.innerHTML)).toBe("- one\n- two");
+  });
+
+  it("puts several lines in one code block, on their own lines, and back", () => {
+    root.innerHTML = "<p>one</p>\n<p>two</p>";
+    selectAll();
+    formatBlock(root, "pre");
+    expect(htmlToNote(root.innerHTML)).toBe("```\none\ntwo\n```");
+    root.innerHTML = "<pre><code>one\ntwo</code></pre>";
+    selectAll(root.querySelector("code") as Node);
+    formatBlock(root, "pre");
+    expect(htmlToNote(root.innerHTML)).toBe("one\ntwo");
+  });
+
+  it("starts a block in an empty note, which stays empty until typed in", () => {
+    root.innerHTML = "";
+    caretAt(0);
+    formatBlock(root, "h1");
+    const h1 = root.querySelector("h1") as HTMLElement;
+    expect(h1).toBeTruthy();
+    expect(h1.contains(window.getSelection()?.anchorNode ?? null)).toBe(true);
+    expect(htmlToNote(root.innerHTML)).toBe("");
+  });
+
+  it("starts a block at a caret between blocks", () => {
+    root.innerHTML = "<p>one</p><p>two</p>";
+    caretAt(1);
+    formatBlock(root, "pre");
+    expect(Array.from(root.children, (c) => c.tagName)).toEqual(["P", "PRE", "P"]);
+  });
+});
+
+describe("selections across lines", () => {
+  const render = (md: string) => {
+    root.innerHTML = renderNote(md);
+    selectAll();
+  };
+  const note = () => htmlToNote(root.innerHTML);
+
+  it("formats each list item and paragraph on its own", () => {
+    render("one\n\n- three\n- four");
+    toggleInline(root, "b");
+    expect(note()).toBe("**one**\n\n- **three**\n- **four**");
+    toggleInline(root, "b");
+    expect(note()).toBe("one\n\n- three\n- four");
+  });
+
+  it("formats only the covered part of the first and last line", () => {
+    root.innerHTML = "<p>one two</p><p>three four</p>";
+    const [a, b] = Array.from(root.querySelectorAll("p"));
+    const r = document.createRange();
+    r.setStart(a.firstChild as Text, 4);
+    r.setEnd(b.firstChild as Text, 5);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(r);
+    toggleInline(root, "i");
+    expect(note()).toBe("one *two*\n\n*three* four");
+  });
+
+  it("formats each side of a line break", () => {
+    root.innerHTML = "one<br>two";
+    selectAll();
+    toggleInline(root, "s");
+    expect(note()).toBe("~~one~~\n~~two~~");
+  });
+
+  it("links each line", () => {
+    render("- a\n- b");
+    createLink(rangeWithin(root) as Range, "https://x.test/");
+    expect(note()).toBe("- [a](https://x.test/)\n- [b](https://x.test/)");
+  });
+
+  it("turns lists off where they stand, and mixed kinds into one first", () => {
+    render("a\n\n---\n\nb");
+    toggleList(root, false);
+    const listed = note();
+    selectAll();
+    toggleList(root, false);
+    expect(note().split(/\n+/)).toEqual(listed.split(/\n+/).map((l) => l.replace(/^- /, "")));
+
+    render("- a\n\n1. b");
+    toggleList(root, false);
+    expect(note()).toBe("- a\n\n- b");
+    toggleList(root, false);
+    expect(note()).toBe("a\n\nb");
+    expect(root.querySelector("ul,ol")).toBeNull();
+  });
+
+  it("turns one item off without moving it", () => {
+    render("- a\n- b\n- c");
+    selectSubstring("b");
+    toggleList(root, false);
+    expect(note()).toBe("- a\n\nb\n\n- c");
+  });
+
+  it("lists a code block line by line", () => {
+    render("```\na\nb\n```");
+    toggleList(root, false);
+    expect(note()).toBe("- a\n- b");
+  });
+});
+
+describe("rendered notes", () => {
+  const show = (md: string) => {
+    root.innerHTML = renderNote(md);
+  };
+  const md = () => htmlToNote(root.innerHTML);
+
+  it.each([
+    ["b", "**a**"],
+    ["i", "*a*"],
+    ["s", "~~a~~"],
+  ] as const)("switches %s off again after the note was rendered", (tag, text) => {
+    show(text);
+    selectAll();
+    toggleInline(root, tag);
+    expect(md()).toBe("a");
+  });
+
+  it("treats a picture on a server as one thing", () => {
+    const pic = "![cat](https://x.test/c.png)";
+    show(`see ${pic} here`);
+    selectAll();
+    toggleInline(root, "b");
+    expect(md()).toBe(`**see ${pic} here**`);
+
+    show(`[${pic}](https://y.test/)`);
+    selectAll();
+    toggleInline(root, "b");
+    expect(md().split(pic)).toHaveLength(2);
+  });
+
+  it("covers the whole selection when its end sits in the parent of the text", () => {
+    root.innerHTML = "hello";
+    const text = root.firstChild as Text;
+    const sel = window.getSelection();
+    const r = document.createRange();
+    r.setStart(text, 2);
+    r.setEnd(root, 1);
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+    toggleInline(root, "b");
+    expect(md()).toBe("he**llo**");
+  });
+
+  it("doesn't nest links", () => {
+    show("a [b](https://old.test/) c");
+    selectAll();
+    createLink(rangeWithin(root) as Range, "https://new.test/");
+    expect(md()).toBe("[a b c](https://new.test/)");
+    selectSubstring("b");
+    createLink(rangeWithin(root) as Range, "https://third.test/");
+    expect(root.querySelectorAll("a a")).toHaveLength(0);
+    expect(md()).toBe("[a b c](https://third.test/)");
+  });
+});
+
+describe("formatting lines of which some are done", () => {
+  it("leaves the formatted ones as they are and keeps them all selected", () => {
+    root.innerHTML = renderNote("**one**\n\ntwo\n\n**three**");
+    selectAll();
+    toggleInline(root, "b");
+    expect(htmlToNote(root.innerHTML)).toBe("**one**\n\n**two**\n\n**three**");
+    expect(window.getSelection()?.toString().replace(/\s/g, "")).toBe("onetwothree");
+    toggleInline(root, "b");
+    expect(htmlToNote(root.innerHTML)).toBe("one\n\ntwo\n\nthree");
+  });
+});
+
+describe("a triple-clicked line", () => {
+  it.each([
+    [() => formatBlock(root, "h2"), "## one\n\ntwo"],
+    [() => formatBlock(root, "pre"), "```\none\n```\n\ntwo"],
+    [() => toggleList(root, false), "- one\n\ntwo"],
+  ])("is the only one changed", (run, note) => {
+    root.innerHTML = "one<div>two</div>";
+    const r = document.createRange();
+    r.setStart(root.firstChild as Node, 0);
+    r.setEnd(root.querySelector("div") as Node, 0); // how Chromium ends it
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(r);
+    run();
+    expect(htmlToNote(root.innerHTML)).toBe(note);
+  });
+});
+
+it("insertHtml puts markup at the caret", () => {
+  root.innerHTML = "ad";
+  const r = document.createRange();
+  r.setStart(root.firstChild as Node, 1);
+  window.getSelection()?.removeAllRanges();
+  window.getSelection()?.addRange(r);
+  insertHtml(root, "<b>b</b>c");
+  expect(root.innerHTML).toBe("a<b>b</b>cd");
 });

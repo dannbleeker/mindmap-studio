@@ -1,4 +1,5 @@
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
+import { modalOpen } from "../modal";
 
 // ⌘/Ctrl-K opens the in-editor command palette (the Start screen has its own). Owns the open state and
 // wires the document-level hotkey only while `enabled` (editor view); returns [open, setOpen] so the
@@ -13,7 +14,7 @@ export function useCommandPaletteHotkey(
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen(true);
+        if (!modalOpen()) setOpen(true); // or it would wait behind the dialog or the slides
       }
     };
     document.addEventListener("keydown", onKey);

@@ -7,8 +7,8 @@ export interface Crumb {
 }
 
 /** A thin location bar above the canvas showing the selected topic's path (Root › Branch › …), each
- *  crumb clickable to centre that ancestor — MindManager's breadcrumb. Rendered only when something
- *  deeper than the root is selected (the caller gates on `crumbs.length > 1`). */
+ *  crumb clickable to centre that ancestor — MindManager's breadcrumb. Always one row of the
+ *  same height, whatever the path: the canvas sits below it, and must not move when the selection does. */
 export function Breadcrumb({ crumbs, onPick }: { crumbs: Crumb[]; onPick: (id: string) => void }) {
   return (
     <nav
@@ -17,9 +17,11 @@ export function Breadcrumb({ crumbs, onPick }: { crumbs: Crumb[]; onPick: (id: s
       style={{
         display: "flex",
         alignItems: "center",
-        flexWrap: "wrap",
+        flexShrink: 0,
+        height: 25,
+        overflow: "hidden",
         gap: 2,
-        padding: "3px 12px",
+        padding: "0 12px",
         background: "var(--ed-card)",
         borderBottom: "1px solid var(--ed-border)",
         fontSize: 12,
@@ -29,7 +31,17 @@ export function Breadcrumb({ crumbs, onPick }: { crumbs: Crumb[]; onPick: (id: s
       {crumbs.map((c, i) => {
         const last = i === crumbs.length - 1;
         return (
-          <span key={c.id} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+          <span
+            key={c.id}
+            // A long path shortens its ancestors first; the selected topic keeps its name.
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 2,
+              minWidth: 0,
+              flexShrink: last ? 0 : 1,
+            }}
+          >
             {i > 0 && <span style={{ opacity: 0.5 }}>›</span>}
             <button
               type="button"

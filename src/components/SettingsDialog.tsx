@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import type { Appearance } from "../useAppearance";
 import type { ContrastPref } from "../useHighContrast";
 import type { MotionPref } from "../useReducedMotion";
+import { clearRecents } from "./CommandPalette";
 import { Dialog } from "./Dialog";
 
 // Settings / Preferences — the one place to see and reset the bits of app state that otherwise live
@@ -212,7 +213,14 @@ export function SettingsDialog({
             : ""}
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          <Button onClick={onClearRecents}>{t("settings.localData.clearRecents")}</Button>
+          <Button
+            onClick={() => {
+              clearRecents();
+              onClearRecents();
+            }}
+          >
+            {t("settings.localData.clearRecents")}
+          </Button>
           <Button onClick={onClearBranchClipboard}>
             {t("settings.localData.clearBranchClipboard")}
           </Button>

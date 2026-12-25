@@ -54,4 +54,21 @@ describe("NaturalDateInput", () => {
     await user.type(input, "{Enter}");
     expect(onSet).toHaveBeenCalledWith("");
   });
+
+  it("writes nothing when tabbed through, so mixed dates survive", async () => {
+    const user = userEvent.setup();
+    const onSet = vi.fn();
+    render(<NaturalDateInput value="2026-01-01" mixed onSet={onSet} ariaLabel="Due date" />);
+    await user.click(screen.getByLabelText("Due date"));
+    await user.tab();
+    expect(onSet).not.toHaveBeenCalled();
+  });
+
+  it("follows a value changed from outside, such as an undo", () => {
+    const { rerender } = render(
+      <NaturalDateInput value="2026-01-01" onSet={vi.fn()} ariaLabel="Due date" />,
+    );
+    rerender(<NaturalDateInput value="2026-02-02" onSet={vi.fn()} ariaLabel="Due date" />);
+    expect((screen.getByLabelText("Due date") as HTMLInputElement).value).toBe("2026-02-02");
+  });
 });

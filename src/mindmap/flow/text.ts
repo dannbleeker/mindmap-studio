@@ -57,7 +57,7 @@ function emAdvance(cp: number): number {
  *  export snapshots that pin it — is unchanged, while wide scripts finally scale. */
 export function widthUnits(text: string): number {
   let units = 0;
-  for (const ch of text) units += emAdvance(ch.codePointAt(0) ?? 0) / NARROW_EM;
+  for (const part of glyphParts(text)) units += part.units;
   return units;
 }
 
@@ -66,18 +66,58 @@ export function estimateTextWidth(text: string, fontSize: number): number {
   return widthUnits(text) * fontSize * NARROW_EM;
 }
 
-/** The longest prefix of `s` (whole code points) fitting `maxUnits`, always at least one glyph so a
- *  caller can't loop forever on an unsplittable character. Never splits a surrogate pair. */
-function takeUnits(s: string, maxUnits: number): string {
+const EMOJI_UNITS = EMOJI_EM / NARROW_EM;
+
+/** The code points of `text`, with the width each adds. `whole` is false for one that belongs to the glyph
+ *  before it: the parts of an emoji are drawn as one picture. */
+function* glyphParts(text: string): Generator<{ ch: string; units: number; whole: boolean }> {
+  let glyph = 0; // the width so far of the glyph being put together
+  let before = "";
+  let halfFlag = false; // the letters of a flag come in pairs
+  for (const ch of text) {
+    const flagLetter = isFlagLetter(ch);
+    const secondLetter = flagLetter && halfFlag;
+    const whole = !joins(ch) && before !== "\u200d" && !secondLetter;
+    let units = emAdvance(ch.codePointAt(0) ?? 0) / NARROW_EM;
+    if (ch === "\ufe0f")
+      units = Math.max(0, EMOJI_UNITS - glyph); // makes the character an emoji
+    else if (
+      !whole &&
+      (secondLetter ||
+        /^[\u200d\u20e3\p{Emoji_Modifier}\p{Extended_Pictographic}\u{e0020}-\u{e007f}]/u.test(ch))
+    )
+      units = 0;
+    glyph = whole ? units : glyph + units;
+    halfFlag = flagLetter && !halfFlag;
+    before = ch;
+    yield { ch, units, whole };
+  }
+}
+
+/** Whether `ch` belongs to the character before it: an accent or vowel sign, or a part of an emoji. */
+const joins = (ch: string): boolean =>
+  /^(?:\p{M}|\u200d|\p{Emoji_Modifier}|[\u{e0020}-\u{e007f}])/u.test(ch);
+
+const isFlagLetter = (ch: string): boolean => /^\p{Regional_Indicator}/u.test(ch);
+
+/** `word` cut into the longest pieces (whole code points) fitting `maxUnits`, each at least one glyph.
+ *  Never splits a surrogate pair, or a character from its marks. */
+function splitWord(word: string, maxUnits: number): string[] {
+  const pieces: string[] = [];
   let units = 0;
+  let start = 0;
   let end = 0;
-  for (const ch of s) {
-    const next = units + emAdvance(ch.codePointAt(0) ?? 0) / NARROW_EM;
-    if (end > 0 && next > maxUnits) break;
-    units = next;
+  for (const { ch, units: own, whole } of glyphParts(word)) {
+    if (end > start && units + own > maxUnits && whole) {
+      pieces.push(word.slice(start, end));
+      start = end;
+      units = 0;
+    }
+    units += own;
     end += ch.length;
   }
-  return s.slice(0, end);
+  pieces.push(word.slice(start));
+  return pieces;
 }
 
 /** Word-wrap `text` to fit `maxWidth` px at `fontSize`, using the per-script advance estimate above
@@ -85,7 +125,7 @@ function takeUnits(s: string, maxUnits: number): string {
  *  is hard-split. Returns at least one (possibly empty) line. */
 export function wrapText(text: string, maxWidth: number, fontSize: number): string[] {
   const charW = fontSize * NARROW_EM;
-  const maxUnits = Math.max(1, Math.floor(maxWidth / charW));
+  const maxUnits = Math.max(1, maxWidth / charW);
   const out: string[] = [];
   for (const para of text.split("\n")) {
     const words = para.split(/\s+/).filter((w) => w.length > 0);
@@ -95,19 +135,15 @@ export function wrapText(text: string, maxWidth: number, fontSize: number): stri
     }
     let line = "";
     for (const word of words) {
-      let w = word;
       // Hard-split a word that can't fit on a line by itself. CJK and Thai have no inter-word spaces,
       // so a whole sentence arrives as one "word" and lands here — breaking it is what a browser does
       // for CJK too, and it now breaks at the real glyph width instead of a raw character count.
-      while (widthUnits(w) > maxUnits) {
-        const head = takeUnits(w, maxUnits);
-        if (head.length === w.length) break; // one glyph wider than the whole line — leave it be
-        if (line) {
-          out.push(line);
-          line = "";
-        }
-        out.push(head);
-        w = w.slice(head.length);
+      const pieces = splitWord(word, maxUnits);
+      const w = pieces.pop() ?? "";
+      if (pieces.length > 0) {
+        if (line) out.push(line);
+        line = "";
+        for (const piece of pieces) out.push(piece);
       }
       const candidate = line ? `${line} ${w}` : w;
       if (widthUnits(candidate) <= maxUnits) line = candidate;

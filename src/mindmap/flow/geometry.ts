@@ -95,3 +95,9 @@ export function matchBorderColor(border: string | undefined): string | null {
 export function dashArray(dash: "solid" | "dashed" | "dotted" | undefined): string {
   return dash === "dashed" ? "6 5" : dash === "dotted" ? "2 4" : "";
 }
+
+/** An id for a drawing's gradient or clip, from a topic's or boundary's: `url(#…)` can't hold a space or a
+ *  bracket, which an id from a file may have. */
+export function svgId(prefix: string, id: string): string {
+  return `${prefix}-${id.replace(/[^\w.-]/g, (c) => `_${c.charCodeAt(0).toString(16)}`)}`;
+}

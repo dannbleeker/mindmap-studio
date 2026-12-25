@@ -4,7 +4,7 @@
 //      zipped with fflate, verifying the shared-string path + depth-from-column logic.
 //   3. Error case: a zip without xl/worksheets/sheet1.xml throws.
 
-import { strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { buildXlsx, fromXlsx } from "../src/io/xlsx";
 import type { MindMapDoc } from "../src/model/types";
@@ -273,5 +273,174 @@ describe("fromXlsx — shared-string fidelity", () => {
     const doc = fromXlsx(makeXlsx(sheet([cell("A1", 0), cell("A2", 1), cell("B3", 2)]), sst));
     expect(doc.root.topic).toBe("Root");
     expect(doc.root.children.map((c) => c.topic)).toEqual(["Level 2"]);
+  });
+});
+
+describe("fromXlsx inline rich text", () => {
+  it("joins the runs of a formatted inline string", () => {
+    const doc = fromXlsx(
+      zipSync({
+        "xl/worksheets/sheet1.xml": strToU8(
+          '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><r><t>Hello </t></r><r><t>world</t></r></is></c></row></sheetData></worksheet>',
+        ),
+      }),
+    );
+    expect(doc.root.topic).toBe("Hello world");
+  });
+});
+
+describe("fromXlsx – booleans", () => {
+  it("reads a boolean cell as Excel shows it", () => {
+    const sheet =
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Root</t></is></c></row>' +
+      '<row r="2"><c r="B2" t="b"><v>1</v></c></row><row r="3"><c r="B3" t="b"><v>0</v></c></row>' +
+      "</sheetData></worksheet>";
+    const { root } = fromXlsx(makeXlsx(sheet));
+    expect(JSON.stringify(root)).toMatch(/"TRUE".*"FALSE"/);
+  });
+});
+
+describe("fromXlsx – values with attributes", () => {
+  it("reads the text of a <v> that carries one", () => {
+    const sheet =
+      '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v xml:space="preserve">0</v></c></row>' +
+      '<row r="2"><c r="B2" t="str"><v xml:space="preserve">Child</v></c></row></sheetData></worksheet>';
+    const { root } = fromXlsx(makeXlsx(sheet, "<sst><si><t>Root</t></si></sst>"));
+    expect([root.topic, root.children[0].topic]).toEqual(["Root", "Child"]);
+  });
+});
+
+describe("fromXlsx – files from other writers", () => {
+  it("reads cells without a reference, and prefixed tags", () => {
+    const text = (s: string) => `<x:c t="inlineStr"><x:is><x:t>${s}</x:t></x:is></x:c>`;
+    const rows = `<x:row>${text("Root")}</x:row><x:row><x:c/>${text("Child")}</x:row>`;
+    const sheet = `<x:worksheet xmlns:x="urn:x"><x:sheetData>${rows}</x:sheetData></x:worksheet>`;
+    const { root } = fromXlsx(makeXlsx(sheet));
+    expect([root.topic, root.children[0]?.topic]).toEqual(["Root", "Child"]);
+  });
+
+  it("keeps the children of a topic without text where they were", () => {
+    const back = fromXlsx(
+      buildXlsx({
+        ...roundTripDoc,
+        root: {
+          id: "r",
+          topic: "R",
+          children: [
+            { id: "a", topic: "A", children: [] },
+            { id: "b", topic: "", children: [{ id: "b1", topic: "B1", children: [] }] },
+          ],
+        },
+      }),
+    ).root;
+    expect(back.children.map((c) => c.children.length)).toEqual([0, 1]);
+  });
+
+  it("keeps a cell within what Excel can open, without a note picture's data", () => {
+    const root = {
+      id: "r",
+      topic: "x".repeat(40000),
+      note: `see ![plan](data:image/png;base64,${"A".repeat(40000)}) here`,
+      children: [],
+    };
+    const { topic } = fromXlsx(buildXlsx({ ...roundTripDoc, root })).root;
+    expect(topic).toHaveLength(32767);
+    const sheet = strFromU8(
+      unzipSync(buildXlsx({ ...roundTripDoc, root }))["xl/worksheets/sheet1.xml"],
+    );
+    expect(sheet).toContain(">see plan here<");
+  });
+
+  it("reads a workbook with a very long list of shared strings", () => {
+    const si = "<si><t>a</t></si>".repeat(130_000);
+    const sheet =
+      '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>129999</v></c></row></sheetData></worksheet>';
+    const bytes = zipSync({
+      "xl/worksheets/sheet1.xml": strToU8(sheet),
+      "xl/sharedStrings.xml": strToU8(`<sst>${si}</sst>`),
+    });
+    expect(fromXlsx(bytes).root.topic).toBe("a");
+  });
+
+  it("says when other sheets have content too", () => {
+    const sheet = (cell: string) =>
+      `<worksheet><sheetData><row r="1"><c r="A1">${cell}</c></row></sheetData></worksheet>`;
+    const files = unzipSync(makeXlsx(sheet("<v>1</v>")));
+    const warningsWith = (cell: string) => {
+      const warnings: string[] = [];
+      const second = { "xl/worksheets/sheet2.xml": strToU8(sheet(cell)) };
+      fromXlsx(zipSync({ ...files, ...second }), warnings);
+      return warnings;
+    };
+    expect(warningsWith("<v>2</v>")).toEqual([
+      "Only the first sheet was imported: the file has 1 more.",
+    ]);
+    expect(warningsWith("")).toEqual([]); // an empty one is no loss
+  });
+
+  it("reads a number as Excel shows it", () => {
+    const row = (n: number, v: string) => `<row r="${n}"><c r="B${n}"><v>${v}</v></c></row>`;
+    const values = [
+      "2.2999999999999998",
+      "1.1000000000000001",
+      "1.50",
+      "0.30000000000000004",
+      "007",
+      "7.0000000000000007E-2",
+      "1E-3",
+      "1.2E-8",
+      "-1.5E+3",
+    ];
+    const sheet = `<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row>${values.map((v, i) => row(i + 2, v)).join("")}</sheetData></worksheet>`;
+    const topics = fromXlsx(makeXlsx(sheet)).root.children.map((c) => c.topic);
+    expect(topics).toEqual([
+      "2.3",
+      "1.1",
+      "1.50",
+      "0.3",
+      "007",
+      "0.07",
+      "0.001",
+      "0.000000012",
+      "-1500",
+    ]);
+  });
+
+  it("keeps every column after the topic, as lines of the note", () => {
+    const cell = (ref: string, text: string) =>
+      `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
+    const row = `<row r="1">${cell("A1", "Hire")}${cell("B1", "Ann")}${cell("D1", "Open")}</row>`;
+    const sheet = `<worksheet><sheetData>${row}</sheetData></worksheet>`;
+    expect(fromXlsx(makeXlsx(sheet)).root.note).toBe("Ann\nOpen");
+  });
+
+  it("reads and writes Excel's escaped characters", () => {
+    const sheet =
+      '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>one_x000D_\ntwo _x0041_</t></is></c></row></sheetData></worksheet>';
+    expect(fromXlsx(makeXlsx(sheet)).root.topic).toBe("one\ntwo A");
+    const root = { id: "r", topic: "code _x0041_ here", children: [] };
+    expect(fromXlsx(buildXlsx({ ...roundTripDoc, root })).root.topic).toBe("code _x0041_ here");
+  });
+});
+
+describe("fromXlsx — a small file that would grow huge", () => {
+  it("is refused when its cells name one long string too often", () => {
+    const cells = '<row><c t="s"><v>0</v></c></row>'.repeat(80);
+    const long = `<sst><si><t>${"x".repeat(1024 * 1024)}</t></si></sst>`;
+    const zip = makeXlsx(`<worksheet><sheetData>${cells}</sheetData></worksheet>`, long);
+    expect(() => fromXlsx(zip)).toThrow(/64/);
+  });
+});
+
+describe("a note with several lines", () => {
+  it("keeps them through a sheet and back", () => {
+    const doc: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: { id: "r", topic: "R", note: "one\ntwo\n\nthree", children: [] },
+    };
+    expect(fromXlsx(buildXlsx(doc)).root.note).toBe("one\ntwo\n\nthree");
   });
 });

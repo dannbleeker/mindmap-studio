@@ -4,6 +4,18 @@ import { widthUnits, wrapText } from "../src/mindmap/flow/text";
 // Shared word-wrap used by the exporter + the layout estimate so a long label stays inside its box
 // (canvas == export) and the reserved height matches the wrapped line count.
 describe("wrapText", () => {
+  it("doesn't cut an accent or a joined emoji from its letter", () => {
+    for (const glyph of [
+      "e\u0301",
+      "\u{1f469}\u200d\u{1f4bb}",
+      "\u{1f44d}\u{1f3fd}",
+      "\u{1f1e9}\u{1f1f0}",
+    ])
+      for (let width = 20; width < 60; width += 3)
+        for (const line of wrapText(glyph.repeat(12), width, 16))
+          expect(line.replaceAll(glyph, "")).toBe("");
+  });
+
   it("keeps short text on one line", () => {
     expect(wrapText("Hi there", 200, 16)).toEqual(["Hi there"]);
   });
@@ -105,4 +117,22 @@ describe("wrapText with non-Latin text", () => {
   it("terminates on a single glyph wider than the whole line", () => {
     expect(wrapText("第", 4, 16)).toEqual(["第"]);
   });
+});
+
+describe("wrapText on one endless word", () => {
+  it("takes time in step with its length", () => {
+    const start = performance.now();
+    const lines = wrapText("x".repeat(300_000), 200, 14);
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(lines.join("")).toHaveLength(300_000);
+  });
+});
+
+describe("widthUnits of an emoji made of several characters", () => {
+  it.each(["👍🏽", "👩‍💻", "🇩🇰", "👨‍👩‍👧", "🏳️‍🌈", "1️⃣", "❤️"])(
+    "%s is as wide as a single one",
+    (emoji) => {
+      expect(widthUnits(emoji)).toBeCloseTo(widthUnits("😀"));
+    },
+  );
 });

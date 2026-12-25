@@ -53,6 +53,13 @@ export function useOpenDocuments() {
     });
   }, []);
 
+  /** Drop the tabs of maps that no longer exist in the library. */
+  const pruneTabs = useCallback((existing: ReadonlySet<string>) => {
+    setOpenIds((prev) =>
+      prev.every((id) => existing.has(id)) ? prev : prev.filter((id) => existing.has(id)),
+    );
+  }, []);
+
   /** Seed the registry from a persisted session on boot (before the active map is loaded). */
   const restoreSession = useCallback((session: TabSession) => {
     const ids = session.openTabIds.length ? session.openTabIds : [session.activeTabId];
@@ -72,5 +79,5 @@ export function useOpenDocuments() {
     void setTabSession({ openTabIds: openIds, activeTabId: activeId ?? "" });
   }, [openIds, activeId]);
 
-  return { openIds, activeId, ensureOpen, closeTab, reorder, restoreSession };
+  return { openIds, activeId, ensureOpen, closeTab, reorder, pruneTabs, restoreSession };
 }

@@ -5,7 +5,7 @@ MindManager. Your maps live in your browser (IndexedDB) and on disk; there are n
 and no telemetry.
 
 This guide covers everything in the toolbar, top to bottom. For what changed recently see
-[`CHANGELOG.md`](CHANGELOG.md); for how the project is built see [`README.md`](README.md).
+[`CHANGELOG.md`](https://github.com/dannbleeker/mindmap-studio/blob/main/CHANGELOG.md); for how the project is built see [`README.md`](https://github.com/dannbleeker/mindmap-studio/blob/main/README.md).
 
 ---
 
@@ -44,7 +44,8 @@ place and your editor is never touched:
   count and branch preview. Picking one opens it pre-filled.
 - **Layouts** — open a blank map directly in any [layout](#layout) (two-sided, org-chart, radial,
   timeline, fishbone, grid, brace…) or diagram backdrop (onion, funnel, Venn).
-- **Import** — drop in or pick files in any [supported format](#importing).
+- **Import** — drop in or pick files in any [supported format](#importing). Dropping them on any other
+  page of the Start screen works too.
 - **Learn** — a short primer on mind-mapping principles, with a link to the companion book.
 - **About** — what the app is and how your data stays local, plus links to the **book**
   (*Thinking in Maps*, PDF + EPUB), the [user guide](#), the dashboard, and the source.
@@ -56,32 +57,31 @@ your maps and the main actions, then Enter to go.
 
 ## The toolbar
 
-Left to right:
+Two rows. The top row is about the document:
 
 | Control | What it does |
 |---|---|
-| **☰ Outline** | Toggle the [outline panel](#outline-panel) |
-| **📑 Index** | Toggle the [marker & tag index](#marker--tag-index) |
-| **🎚 Filter** | Toggle the [Power Filter](#power-filter) (dim non-matching topics) |
-| **🕔 History** | Toggle [version history](#version-history) — restore an earlier snapshot |
-| **+ New…** | Create a map from a [template](#templates) (Blank, Brainstorm, SWOT, Project, 5 Whys, Decision, Retrospective, Meeting, Pre-mortem) |
+| **Home** | Back to the Start screen |
+| **Undo / Redo** | Step back and forward through your edits |
 | **(map dropdown)** | Switch between maps in your [library](#the-map-library) |
-| **Delete** | Delete the current map |
-| **▶ Present** | Start [presentation mode](#presentation-mode) |
-| **Fit** | Scale + center the map in the viewport |
-| **⊟ / ⊞** | [Collapse / expand all](#collapse--expand) branches |
-| **1. Numbering** | Toggle [outline numbering](#auto-numbering) (1, 1.2, …) on every topic |
-| **⌒ Line jumps** | Toggle [line-jumps](#relationships-boundaries--callouts) — a hop where two relationship arrows cross |
-| **◎ Focus** | [Focus the selected branch](#focus-a-branch) — dim everything else (Esc exits) |
-| **Canvas** | **Free layout (whiteboard)** toggle + **Theme, design presets & backdrop…** — which opens the [Map panel](#topic-info-panel), where the whole per-map look lives (theme, background, design presets, connectors, typography) |
-| **ℹ Info** | Toggle the [topic info panel](#topic-info-panel) — note, markers, tags, style, links for the selected node |
-| **🔍 Find** | Open [Find & Replace](#find--replace) — a top-right overlay to search and replace topics & notes (`Ctrl/⌘+F` or `/`) |
-| **Layout** | [Layout direction](#layout): Both sides / Right / Left |
-| **⬆ Export…** | Save the map in any format — see [Exporting](#exporting) |
-| **⬇ Backup** | [Back up](#backup--restore) the whole library to one file |
-| **Open files** | [Import](#importing) one or many files |
+| **+ New…** | Create a map from a [template](#templates) or an example |
+| **Search all maps** | Search the whole library |
+| **View only** | Look around without changing anything (folding still works) |
+| **Full screen** | Hide the browser around the app |
+| **🔍 Find** | Open [Find & Replace](#find--replace) — a top-right overlay to search and replace topics & notes (`Ctrl/⌘+F`, or `/` with no topic selected) |
+| **Export** | Save the map in any format — see [Exporting](#exporting) |
+| **More** | Open and save files, [present](#presentation-mode), duplicate or delete the map, paste an outline, copy, [back up](#backup--restore) the library, settings, shortcuts |
 
-Related controls are grouped into labelled **menus** (Panels, Insert, Canvas, Export, More). Every
+The second row is about the canvas:
+
+| Menu | What it holds |
+|---|---|
+| **Panels** | The side panels: [outline](#outline-panel), maps, [topic info](#topic-info-panel), note, [index](#marker--tag-index), [Power Filter](#power-filter), styles, relationships, statistics, [history](#version-history), agenda, inbox, board, slide deck |
+| **View** | Fit, full screen, balance, [collapse / expand](#collapse--expand), [focus](#focus-a-branch), drill in, isolate, guided walk, align & distribute, [numbering](#auto-numbering), [line jumps](#relationships-boundaries--callouts), legend, saved views |
+| **Insert** | Sticky notes, groups, summaries, map parts, templates, shapes, roll-up sources |
+| **Canvas** | **Free layout (whiteboard)** toggle + **Theme, design presets & backdrop…** — which opens the [Map panel](#topic-info-panel), where the whole per-map look lives (theme, [layout](#layout), background, design presets, connectors, typography) |
+
+Every
 menu is fully **keyboard-navigable** — open with the mouse or **↓**, move with **↑ ↓ Home End**, run
 with **Enter**, and close with **Esc** (focus returns where it was). On phones the menus open as a
 full-width **bottom sheet**. And anywhere in the editor, press **⌘K** (Ctrl-K) for a **command
@@ -99,7 +99,7 @@ Keyboard-first, just like MindManager:
 - **Enter** — add a sibling topic
 - **Tab** — add a child topic
 - **Ctrl + Enter** — add a child of the selected topic
-- **Delete** — remove the selected topic and its branch immediately (with several topics multi-selected, it removes them all in one step); an **Undo** toast appears (and Ctrl/⌘+Z works) — no confirmation prompt
+- **Delete** — remove the selected topic and its branch immediately (with several topics multi-selected, it removes them all in one step); an **Undo** toast appears (and Ctrl/⌘+Z works) — no confirmation prompt. It also removes a selected relationship, boundary, summary, callout or shape
 - **Just start typing** on a selected topic — it opens for editing with your first keystroke replacing the old text (type straight on)
 - **Double-click** a node, or press **F2** with it selected — edit its text inline (starting from the existing text, all selected)
 - **Ctrl + B / I / U** — while editing a topic: bold / italic / underline the selection
@@ -107,13 +107,14 @@ Keyboard-first, just like MindManager:
 - **← / → / ↑ / ↓** — walk the selection through the tree (← parent, → child, ↑↓ siblings); in
   **🧲 Free layout**, **Ctrl/⌘ + arrows** instead nudge the topic 10 px
 - **Drag** a node onto another — re-parent it (drop on the top/bottom edge to reorder it
-  before/after instead of nesting)
-- **Shift-drag onto empty canvas** — detach the branch to a floating topic; **Ctrl/⌘-drag onto a
-  topic** — drop a *copy* of the branch there, original untouched
+  before/after instead of nesting; beside a main branch on the other side, it moves to that side)
+- **Drag, then hold Shift as you drop on empty canvas** — detach the branch to a floating topic (held from the
+  start, Shift draws a selection box); **Ctrl/⌘-drag onto a
+  topic** — drop a *copy* of the branch (or of every selected one) there, original untouched
 - **Ctrl/⌘ + C** — copy the selected branch (a multi-selection copies every selected branch);
   **Ctrl/⌘ + Shift + V** — paste them under the selection, re-numbered, in one undo step. The
   branch clipboard persists across maps and reloads, so this is also cross-map copy/paste.
-  **Ctrl/⌘ + D** duplicates the branch as a sibling
+  **Ctrl/⌘ + D** duplicates the branch (or every selected one) as a sibling
 - **Ctrl/⌘ + Shift + ↑ / ↓** — move the topic up / down among its siblings
 - **Alt + Shift + ← / →** — promote (outdent) / demote (indent) the topic
 - **Ctrl/⌘ + Shift + 1…9** — set the topic's task priority (see [Priority](#topic-info-panel))
@@ -124,8 +125,7 @@ Keyboard-first, just like MindManager:
 - **Alt + ← / →** — back / forward through the topics you've visited (browser-style history,
   across maps)
 - **Ctrl + Z / Ctrl + Shift + Z** (or Ctrl + Y) — **undo / redo** (kept in sync with what's saved)
-- Right-click a node for the full context menu (add/remove, summary, link, focus mode, move up/down,
-  lock position) — or, on the selected node, use the **More…** button on its quick-action popover to
+- Right-click a node for the full context menu (add/remove, summary, link, detach, lock position) — or, on the selected node, use the **More…** button on its quick-action popover to
   open the same menu. When the branch contains dated tasks, the menu also offers **Shift task dates
   (this branch)** — chips for **−1w / −1d / +1d / +1w / +1mo** move every start *and* due date in
   the subtree by that amount, offsets preserved, in one undo step ("the project slipped a week" is
@@ -173,8 +173,8 @@ attachments, links) stay single-topic — select one topic to edit those. If the
 disagree on a field (progress, dates or priority), its control
 shows blank and is tagged **Mixed** — so a bulk edit never silently overwrites them all with one
 topic's value; set the control to apply a single value to the whole selection. A plain click clears
-the multi-selection. *(Because the canvas now box-selects on a
-left-drag, pan with the middle or right mouse button; scroll still zooms.)*
+the multi-selection. To box-select, hold **Shift** and drag
+over an empty part of the canvas (a plain drag pans it).
 
 **Map properties.** With nothing selected, the panel shows the **Map** — rename the map inline and
 set its **theme**, **layout**, **background colour / image**, **accent colour**, and **line-jumps**
@@ -195,7 +195,8 @@ arrow instead shows a connector editor (see [Relationships](#relationships-bound
 
 - **Note** — write in the **WYSIWYG** editor: a formatting toolbar (**bold**, *italic*,
   ~~strikethrough~~, bulleted list, numbered list, headings, highlight, code, checklist, **🔗 link**,
-  image, table) and inline formatting as you type — no raw markup to read. The **🔗 Link** button wraps
+  image, table) and inline formatting as you type — no raw markup to read. A picture on a web address
+  shows as a link to it, so opening the note never calls that server. The **🔗 Link** button wraps
   the selected text in a link (or, with nothing selected, drops in the URL). The note editor lives on
   its own roomy **Notes** tab in the inspector (and a dockable Note-editor panel shows the *same* note,
   docked for more room). Notes autosave, travel with the map (and the
@@ -307,7 +308,7 @@ Click **Image**, pick a picture, and it's attached to the selected node. Images 
 downscaled and stored inside the map (as a data URL), so they stay offline and travel with a
 `.json` export.
 
-Don't have a file handy? The **ℹ Info** panel's **Stickers** grid offers 20 built-in inline-SVG
+Don't have a file handy? The **ℹ Info** panel's **Stickers** grid offers 25 built-in inline-SVG
 illustrations (see [Markers / Stickers](#topic-info-panel) above). A sticker *is* the node's image —
 same render, same exports — so it's the quickest way to add a touch of visual meaning without
 supplying your own picture. A node holds one image at a time, so a new image or sticker replaces it.
@@ -341,16 +342,16 @@ Three triggers work while you're typing a topic, all driven by the same ↑ ↓ 
   *Add a note*, *Star marker*. Keep typing to filter ("task" finds *Mark as to-do*).
 - **`#` at a word boundary** pops the **tag picker**: keep typing to match an existing tag or create
   a new one; choosing it assigns the tag and strips the `#word` from the title.
-- **`[[` or `@`** opens **link autocomplete** over every topic (and map) by name; picking one
-  inserts its label into the text and attaches the jump link (`#node=…` for a topic, `#map=…` for a
-  map) — the fastest way to wire up a knowledge map.
+- **`[[` or `@`** opens **link autocomplete** over every topic in the map by name; picking one
+  inserts its label into the text and attaches the jump link (`#node=…`) — the fastest way to wire up a
+  knowledge map.
 
 ### Rich-text topics
 
 Per-topic styling restyles the *whole* node; rich text formats *part* of the topic. While
 editing a topic, a small **format bar** appears above it with **B / I / U** buttons and a row of
 text-colour swatches — or use the keyboard: **Ctrl + B**, **Ctrl + I**, **Ctrl + U** to bold, italic,
-or underline. Select the characters first, or toggle the format on and keep typing. The
+or underline. Select the characters first. The
 formatting is saved with the map and travels in the `.json` export. The plain text is always
 kept alongside it, so the outline, Find, and the Markdown/Office exports stay clean and readable.
 
@@ -360,13 +361,13 @@ kept alongside it, so the outline, Find, and the Markdown/Office exports stay cl
 
 ### Breadcrumb bar
 
-Select a topic and a thin **breadcrumb** appears above the canvas showing its path from the root
+A thin **breadcrumb** above the canvas shows the selected topic's path from the root
 (Root › Branch › …). Click any crumb to centre that ancestor — a quick way to climb back up a deep
 branch without scrolling.
 
 ### Outline panel
 
-**☰ Outline** opens a live, indented outline of the whole map. Click any row to jump to that
+**☰ Outline** opens a live, indented outline of the whole map, with floating topics last. Click any row to jump to that
 node on the canvas — and it works the other way too: selecting a topic on the canvas scrolls its
 outline row into view. The **Filter outline…** box narrows the list to matching topics. A 📝 icon
 after a topic title indicates that the topic has a note. **Double-click a row to rename it** in
@@ -392,7 +393,7 @@ or **outline / legal** (I, A, 1, a, i by level).
 
 ### Marker & tag index
 
-**📑 Index** opens a side panel that gathers every [marker](#markers) and [tag](#markers) used
+**📑 Index** opens a side panel that gathers every [marker](#topic-info-panel) and [tag](#topic-info-panel) used
 anywhere in the map, grouped by marker/tag with a count and the list of topics carrying it. Click
 any topic to centre and select it on the canvas. It's the read-only counterpart to the **Markers**
 palette: the palette *applies* markers to a node, the index *finds* every node that already has one
@@ -446,12 +447,13 @@ Where **Focus** only dims, **Drill in** *re-roots* the canvas at the selected to
 fills the screen — MindManager's "focus on topic". Select a topic and choose **Drill into the selected
 topic** (view menu or **⌘K**). A bar shows what you're drilled into; press **Esc** or **Exit** to come
 back out, and use the [breadcrumb](#breadcrumb-bar) to re-root at an ancestor (or click the map root to
-exit). You can **keep editing while drilled** — it's just a view, so every change still belongs to the
+exit). You can **keep editing while drilled** (new topics, sticky notes and dropped links land in the branch
+you're looking at) — it's just a view, so every change still belongs to the
 whole map, and exiting brings back the rest with all its links and boundaries.
 
 ### Find & Replace
 
-Press **`Ctrl/⌘+F`** (or **`/`** when you're not typing, or the toolbar's **🔍 Find** button) to
+Press **`Ctrl/⌘+F`** (or **`/`** with no topic selected, or the toolbar's **🔍 Find** button) to
 open the **Find & Replace** overlay in the top-right corner. It's non-modal — the map stays fully
 visible and editable behind it, and **Esc** closes it.
 
@@ -475,8 +477,8 @@ combined, and combine as AND):
 | Operator | Matches |
 |---|---|
 | `tag:q3` | topics carrying that tag |
-| `marker:flag-red` (or `icon:`) | topics carrying that marker |
-| `priority:1` (or `p:1`) | task priority exactly that level (1–9) |
+| `marker:flag` (or `icon:`) | topics carrying that marker |
+| `priority:1` (or `p:1`) | priority exactly that level (1–9), by task priority or a 1️⃣–9️⃣ marker |
 | `due:dated` / `due:overdue` / `due:soon` | has any date / past due / due within ~7 days |
 | `has:note` / `has:attachment` / `has:link` / `has:task` / `has:image` | topic carries that field |
 | `level:2`, `level:>=2`, `level:<3` (or `depth:`) | outline depth (root = 0) |
@@ -514,7 +516,7 @@ selection, so the current URL is always shareable.
 A view worth returning to — a particular zoom on a particular corner, a drill-in plus a filter —
 can be bookmarked: **View ▾ → Save current view…**, give it a name, and it joins the **Saved
 views** list in the same menu. Applying one restores the **pan/zoom**, any **drill-in**, and the
-**Power Filter** it was saved with; ✕ deletes it (with an undo toast). Views are per-map.
+**Power Filter** it was saved with, hidden or dimmed; ✕ deletes it (with an undo toast). Views are per-map.
 
 ### Map statistics & legend
 
@@ -576,14 +578,12 @@ the quickest way to step a big map between an overview and full detail (MindMana
 
 ### Minimap & zoom
 
-A **minimap** in the bottom-right corner shows a shrunk overview of the whole map with a
-rectangle marking the part you're viewing. **Click or drag** inside it to pan the main canvas
-there. Below it, the zoom controls — **−**, a live **percentage**, **+**, and **⤢ fit** — give
-precise, stepped zoom (the mouse wheel zooms too). Handy for orienting on a large map and for
-lining one up before a screenshot or screen-share. When the overview is in the way, the
-**Minimap ▾** button collapses it (click **Minimap ▴** to bring it back); the choice is remembered.
+A **minimap** in the bottom-right corner shows a shrunk overview of the whole map with a rectangle
+marking the part you're viewing. **Click or drag** inside it to pan the main canvas there. It is off
+until you turn it on from the zoom menu: click the live **percentage** in the status bar, which also
+offers stepped zoom, 100% and fit (the mouse wheel zooms too). Your choice is remembered.
 A slim **status bar** along the bottom shows the topic count, how many topics are selected (click
-it to zoom to the selection), and the live zoom % (click it to reset to 100%) — plus a
+it to zoom to the selection), and the live zoom % (click it for the zoom menu) — plus a
 **Map / Outline / Board** switcher that flips between the three views of the same map in one click.
 Very large maps stay fluid automatically: above ~500 topics the canvas **virtualises**, rendering
 only what's on screen — no toggle, nothing to configure.
@@ -692,9 +692,10 @@ backdrop you see on the canvas. The second **✕** removes the image.
 ## Relationships, boundaries & callouts
 
 - **Relationships** — draw a labelled, **directional** arrow between two nodes: right-click the first
-  node → **Link to…**, then click the target (you'll be prompted for an optional label). You can also
+  node → **Link to…**, then click the target. The line's label opens for typing right on the canvas; press
+  **Enter** to leave it empty. You can also
   **drag the small round grip** on a topic's right edge (it appears on hover) straight onto another
-  topic — same result, same optional-label prompt — or press **Ctrl/⌘ + Shift + L** to start the link
+  topic (same result) or press **Ctrl/⌘ + Shift + L** to start the link
   from the keyboard (also in ⌘K as *Start a relationship from selected topic*). On a left-growing
   branch the grip mirrors to the topic's **left (outward) edge**, alongside the add-child ＋.
   **Click a relationship to select it** and the inspector becomes a connector editor — a
@@ -708,7 +709,7 @@ backdrop you see on the canvas. The second **✕** removes the image.
   image / PDF / HTML export; drawn and imported (`.mmap`) relationships both persist.
   - **Relationship types** — give a relationship a semantic **type** in the inspector: *relates-to*
     (the default), *depends-on*, *causes*, *supports*, or *blocks*. This is separate from its text
-    label. Tick **Show type labels on the canvas** (per relationship) to draw the type as a small
+    label. Tick **Show type labels on the canvas** (for the whole map) to draw the type as a small
     pill near the arrowhead. Types
     drive two queries: a **has relationship** [conditional-formatting rule](#conditional-formatting)
     that styles the endpoints, and a **Has relationship** section in the [Power Filter](#power-filter)
@@ -718,7 +719,7 @@ backdrop you see on the canvas. The second **✕** removes the image.
     in the toolbar. Wherever two relationships cross, one of them draws a small semicircular **hop**
     over the other, so the lines clearly *pass over* rather than appear to join (you get one bump per
     crossing, never two). It's a per-map setting, saved with the map, and the hops are drawn into
-    every image export exactly as they appear on the canvas.
+    every image export exactly as they appear on the canvas. The lines are straight while it is on.
 - **Boundaries** — a shaded, rounded box grouping a node and its subtree. Select a node and
   click **⬚ Group** in the toolbar. With **2+ topics selected**, **Insert ▸ Group selection
   (boundary)** wraps the whole multi-selection in a single box instead. **Click the box (its rim or label) to select it** — the inspector
@@ -743,7 +744,7 @@ backdrop you see on the canvas. The second **✕** removes the image.
   from a branch's menu, drop a link/URL onto the canvas, or import a map that carries them (`.mmap`,
   `.xmind`, `.smmx`, `.itmz`, …) — where they appear under a **"Floating topics"** branch. A floating
   topic is a **first-class node**: right-click or use the keyboard to **add a child** (Tab) or **sibling**
-  (Enter), **indent / outdent** (Tab / Shift+Tab — a child can outdent into its own floating topic, a
+  (Enter), **indent / outdent** (Alt+Shift+→ / Alt+Shift+← — a child can outdent into its own floating topic, a
   floating topic can indent under the previous one), **reorder**, **group in a boundary**, **summarize**,
   **paste a branch** under it, and **delete** it — and every inspector edit (note, colour, task fields,
   hyperlink, markers, tags, style, image, callouts) applies just as it does to a central topic. Drag one
@@ -757,7 +758,7 @@ backdrop you see on the canvas. The second **✕** removes the image.
 - **Background shapes** — **Insert ▸ Shapes** drops a free, resizable shape *behind* the topics:
   **Rectangle**, **Ellipse**, **Block arrow**, or **Chevron** — the raw material for SWOT quadrants,
   Venn frames, and flow arrows. Adding one switches the map to **free-canvas** mode (positions
-  preserved). Click a shape to select it: drag the body to move, drag a **corner grip** to resize
+  preserved). Click a shape to select it (on a touch screen, tap it before you drag it): drag the body to move, drag a **corner grip** to resize
   (one undo step per gesture), and use its small floating toolbar to **recolour** it, **change its
   kind**, or **delete** it. Shapes render behind the topics on the canvas and in every image / PDF /
   HTML export.
@@ -825,7 +826,9 @@ children are replaced on each refresh, so edit the **source** map, not the pulle
 
 **+ New…** offers starter maps: **Blank**, **Brainstorm** (the 5 Ws + How), **SWOT**,
 **Project plan**, **5 Whys** (a nested root-cause chain), **Decision** (pros & cons),
-**Retrospective** (Start / Stop / Continue), **Meeting notes**, and **Pre-mortem**.
+**Retrospective** (Start / Stop / Continue), **Meeting notes**, **Pre-mortem**, **PESTLE**,
+**Fishbone** (cause & effect), **OKRs**, **Essay outline**, **Presentation outline**, **Lean Canvas**
+and **Persona**.
 
 ### Examples
 
@@ -863,7 +866,7 @@ front whenever the file is briefly behind your latest edit; if you try to close 
 file changes, the browser warns you first. The link is remembered, so reopening the app reconnects the
 map to its file.
 
-**If the file changes on disk** while you're working (edited elsewhere, or synced in), the app
+**If the file changes on disk** while you're working or while the app is closed (edited elsewhere, or synced in), the app
 notices: background autosave-to-file **pauses** with a warning rather than overwriting, and an
 explicit **Save** asks first — *"File changed on disk … Overwrite it with this version?"* — with
 your map safe in the library either way.
@@ -943,19 +946,19 @@ For getting ideas down quickly, three header tools:
 | Format | Notes |
 |---|---|
 | `.mmap` | MindManager export — recovers topics, notes, icons, hyperlinks, relationships, boundaries, floating topics (lossy by design; the `.mmap` export below is the return trip) |
-| `.md` / `.markdown` | Markdown outline — `#`/`##`/`###` headings **and** nested bullets (also imports **Markmap** files, stripping any `---` frontmatter; its `title:` becomes the map title) |
+| `.md` / `.markdown` | Markdown outline — `#`/`##`/`###` headings **and** nested bullets (also imports **Markmap** files, stripping any `---` frontmatter; its `title:` becomes the map title). Bold, links and `[x]` inside a topic stay as written: [paste the text](#importing) to have them read |
 | `.json` | A native MindMap Studio map — **lossless** |
 | `.opml` | OPML outline (Freeplane, OmniOutliner, Workflowy, …) |
-| `.mm` | FreeMind / Freeplane map — topics, links, folded state, and notes |
+| `.mm` | FreeMind / Freeplane map — topics, links, folded state, and notes (Freeplane's details lead the note) |
 | `.mmd` / `.mermaid` | Mermaid `mindmap` text (any node shape; hierarchy by indentation) |
-| `.xmind` | XMind — topics, notes, web links, labels→tags (modern `content.json` **and** legacy `content.xml`) |
+| `.xmind` | XMind — topics, notes, web links, labels→tags, callouts, summary topics as plain ones (modern `content.json` **and** legacy `content.xml`) |
 | `.smmx` | SimpleMind — topic tree, notes, web links, and relations→cross-links |
 | `.itmz` | iThoughts — topic tree, notes, web links, relationships→cross-links, floating topics |
 | `.mind` | MindMeister — topic tree, notes, and web links from `map.json` |
 | `.mup` | MindMup — JSON map (rank-ordered children, notes, links) |
 | `.textpack` | TextBundle / TextPack (Bear, Ulysses, iA Writer) — the bundle's `text.md` → topic tree |
-| `.docx` | Word — the document's outline (heading styles or indentation) → topic tree, with italic note paragraphs |
-| `.xlsx` | Excel — an indented-outline sheet (first non-empty column = depth, trailing column = note); reads inline + shared strings. Empty-topic rows aren't imported |
+| `.docx` | Word — the document's outline (heading styles, list levels or indentation; tables too) → topic tree, with italic note paragraphs |
+| `.xlsx` | Excel — an indented-outline sheet (first non-empty column = depth, the cells after it = note); reads inline + shared strings. Empty-topic rows aren't imported |
 
 Each imported file becomes its own library entry; batch imports report how many were added.
 MindManager stock icons are mapped to the closest **emoji** marker, so an imported map keeps its
@@ -980,14 +983,15 @@ live map. Needs at least two saved versions.
 ### Backup & restore
 
 **⬇ Backup** saves your entire library — every map — into a single `mindmap-library.json`.
-To restore, just **Open** that file: all the maps come back. Great for moving your whole
+To restore, just **Open** or **Import** that file: all the maps come back. Great for moving your whole
 library to another machine or keeping a safe copy.
 
 ---
 
 ## Exporting
 
-Pick a format from the **⬆ Export…** menu:
+Pick a format from the **⬆ Export…** menu. Formats that hold a single outline (`.md`, `.opml`, `.mm`, `.mmd`,
+`.docx`, `.xlsx` and the interactive `.html`) list floating topics last, under a **"Floating topics"** branch.
 
 | Format | Output |
 |---|---|
@@ -1043,7 +1047,7 @@ under or over you are, so pacing is a glance, not arithmetic.
 Click **Presenter view** in the control bar (or press **P**) to turn on a presenter sidebar
 beside the live slide — what *you* see while the audience still sees only the slide. It shows:
 
-- **Speaker notes** — the current branch's [note](#notes), rendered as Markdown (or a quiet
+- **Speaker notes** — the current branch's [note](#topic-info-panel), rendered as Markdown (or a quiet
   "No notes for this slide." when there isn't one). Write your talking points in the note and
   they're waiting for you here.
 - **Next up** — the heading of the slide you're about to advance to (or "End of map" on the last
@@ -1061,7 +1065,7 @@ that opens in any browser, offline.
 
 ### Guided walk
 
-Where Present is a slide overlay, the **guided walk** tours the *live canvas*: **More ▸ Guided
+Where Present is a slide overlay, the **guided walk** tours the *live canvas*: **View ▸ Guided
 walk (step through topics)** (or ⌘K → *Start guided walk*) spotlights each topic in depth-first
 order, dimming the rest. A floating bar gives **◀ / ▶** (or the **← / →** keys), an *n / total*
 counter, the current topic's **speaker note** in a strip below, and **Exit** (**Esc**). The **🎬**
@@ -1111,7 +1115,7 @@ updates**.
 | Shift + 1 / Shift + 2 | Fit the whole map / fit the selection |
 | Alt + ← / Alt + → | Back / forward through visited topics |
 | Ctrl + K | Open the command palette — run anything, or jump to a topic |
-| Ctrl + F or `/` | Open Find & Replace |
+| Ctrl + F | Open Find & Replace (also `/`, with no topic selected) |
 | Enter / Shift + Enter (in Find) | Next / previous match |
 | Ctrl + O / Ctrl + S / Ctrl + Shift + S | Open file / save to file / save as |
 | Ctrl + `,` | Settings & preferences |

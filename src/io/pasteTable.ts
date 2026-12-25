@@ -14,19 +14,55 @@ function nextId(): string {
   return `t${pid}`;
 }
 
+const isBlank = (row: string[]) => row.every((c) => !c);
+
+/** Rows of trimmed cells, blank rows dropped. A cell in double quotes may hold the delimiter, line
+ *  breaks, and "" for a literal quote (how spreadsheets copy a multi-line cell); a quote that never
+ *  closes, or closes mid-cell, is ordinary text. */
+function splitRows(text: string, delim: string): string[][] {
+  const quoted = new RegExp(
+    `[^\\S\\n\\t]*"([^"]*(?:""[^"]*)*)"[^\\S\\n\\t]*(?=${delim}|\\n|$)`,
+    "y",
+  );
+  const plain = new RegExp(`[^${delim}\\n]*`, "y");
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let i = 0;
+  while (true) {
+    quoted.lastIndex = plain.lastIndex = i;
+    const q = quoted.exec(text);
+    const cell = q ?? (plain.exec(text) as RegExpExecArray); // `plain` also matches an empty cell
+    const value = (q ? q[1].replace(/""/g, '"') : cell[0]).trim();
+    row.push(value.replace(/^'(?=[=@+-])/, "")); // tableExport's mark for "text, not a formula"
+    i += cell[0].length;
+    if (text[i] !== delim) {
+      if (!isBlank(row)) rows.push(row);
+      row = [];
+      if (i >= text.length) return rows;
+    }
+    i++;
+  }
+}
+
+const LIST_TAB = /^[^\S\n]*(?:[-*+•‣◦·▪§o]|\d+[.)])\t+/gm;
+
 /** Rows × cells from a pasted table block, or null when it doesn't look tabular. Prefers TAB (how
- *  spreadsheets copy); falls back to comma only when every non-empty line has the same ≥2 columns. */
+ *  spreadsheets copy). Commas are also how prose is written, so they count only over several unindented,
+ *  unbulleted lines that all have the same ≥2 columns. */
 export function parseTable(text: string): string[][] | null {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length === 0) return null;
+  const block = text.replace(/\r\n?/g, "\n");
+  // Word and others put a tab after a list's bullet or number: that one separates no columns.
+  const unlisted = block.replace(LIST_TAB, "");
+  if (unlisted !== block && !/\S\t/.test(unlisted)) return null;
   // Interior tab = a column separator (a leading-indent tab, for outlines, has only whitespace before).
-  const hasInteriorTab = lines.some((l) => /\S\t/.test(l));
-  const delim = hasInteriorTab ? "\t" : lines.every((l) => l.includes(",")) ? "," : null;
-  if (!delim) return null;
-  const rows = lines.map((l) => l.split(delim).map((c) => c.trim()));
-  const cols = Math.max(...rows.map((r) => r.length));
-  if (cols < 2) return null; // a single column is just an outline
-  return rows;
+  if (/\S\t/.test(block)) {
+    const rows = splitRows(block, "\t");
+    return rows.some((r) => r.length > 1) ? rows : null;
+  }
+  if (/^[ \t]+\S|^[-*+•]\s|^\d+[.)]\s/m.test(block)) return null;
+  const rows = splitRows(block, ",");
+  const cols = rows[0]?.length ?? 0;
+  return rows.length > 1 && cols > 1 && rows.every((r) => r.length === cols) ? rows : null;
 }
 
 const HEADER_RE = /^(topic|name|title|note|notes|tag|tags)$/i;
@@ -51,7 +87,9 @@ export function tableToForest(rows: string[][]): MapNode[] {
   const out: MapNode[] = [];
   for (const row of data) {
     if (!row.some((c) => c)) continue;
-    const topic = (row[topicCol] ?? row[0] ?? "").trim();
+    const topic = (row[topicCol] ?? row[0] ?? "")
+      .replace(/\s+/g, (gap) => (gap.includes("\n") ? " " : gap))
+      .trim();
     const noteParts: string[] = [];
     const tags: string[] = [];
     row.forEach((cell, i) => {
@@ -87,7 +125,8 @@ export function urlToTitle(url: string): string {
       .replace(/[-_+]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
-    if (slug) return slug.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 120);
+    if (slug)
+      return slug.replace(/(^|\s)(\S)/g, (_m, gap, c) => gap + c.toUpperCase()).slice(0, 120);
     return host || url;
   } catch {
     return url;

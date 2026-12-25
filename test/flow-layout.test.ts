@@ -192,6 +192,7 @@ describe("flow layout (alternate kinds)", () => {
         children: [
           { id: "a", topic: "A", pos: { x: 300, y: 140 }, children: [] },
           { id: "b", topic: "B", children: [] }, // no pos → fallback beside the root
+          { id: "c", topic: "C", children: [] },
         ],
       },
     };
@@ -199,8 +200,9 @@ describe("flow layout (alternate kinds)", () => {
     const pos = computeLayout(p.nodes, p.edges, size, "freeform");
     expect(pos.get("r")).toEqual({ x: 100, y: 100 }); // verbatim pos (top-left)
     expect(pos.get("a")).toEqual({ x: 300, y: 140 });
-    // b lacks pos → beside its parent: root x(100) + width(100) + 48 = 248, same y
-    expect(pos.get("b")).toEqual({ x: 248, y: 100 });
+    // b and c lack pos → beside their parent: root x(100) + width(100) + 48 = 248, below a and each other
+    expect(pos.get("b")).toEqual({ x: 248, y: 188 });
+    expect(pos.get("c")).toEqual({ x: 248, y: 236 });
   });
 
   it("grid tiles the root's branches and keeps each branch's subtree below it", () => {
@@ -415,5 +417,123 @@ describe("flow layout (band reservation → no box overlaps)", () => {
 
   it("single-sided (right): no two topic boxes overlap", () => {
     expect(firstOverlap(rectsFor("right"))).toBeNull();
+  });
+});
+
+describe("free canvas fallback positions", () => {
+  it("leaves room for the branches of new topics", () => {
+    const leaf = (id: string) => ({ id, topic: id, children: [] });
+    const { nodes, edges } = project({
+      ...doc,
+      root: {
+        id: "r",
+        topic: "R",
+        pos: { x: 0, y: 0 },
+        children: [
+          { ...leaf("a"), children: [leaf("a1"), leaf("a2"), leaf("a3")] },
+          { ...leaf("b"), children: [leaf("b1")] },
+        ],
+      },
+    });
+    const pos = computeLayout(nodes, edges, size, "freeform");
+    const spots = [...pos.values()].map((p) => `${p.x},${p.y}`);
+    expect(new Set(spots).size).toBe(spots.length);
+    expect(pos.get("b1")?.y).toBeGreaterThan(pos.get("a3")?.y ?? Number.NaN);
+  });
+});
+
+describe("a branch layout on a floating topic", () => {
+  it("lays the branch out in its own kind", () => {
+    const { nodes, edges } = project({
+      ...doc,
+      floatingTopics: [
+        {
+          id: "f",
+          topic: "F",
+          layout: "org-down",
+          children: [
+            { id: "f1", topic: "F1", children: [] },
+            { id: "f2", topic: "F2", children: [] },
+          ],
+        },
+      ],
+    });
+    const pos = computeLayout(nodes, edges, size);
+    expect(pos.get("f1")?.y).toBe(pos.get("f2")?.y);
+    expect(pos.get("f1")?.y).toBeGreaterThan(pos.get("f")?.y ?? Number.NaN);
+  });
+});
+
+describe("radial layout", () => {
+  it("keeps the topics of a full ring clear of each other", () => {
+    for (const count of [8, 24]) {
+      const kids = Array.from({ length: count }, (_, i) => ({
+        id: `k${i}`,
+        topic: `K${i}`,
+        children: [{ id: `k${i}x`, topic: "x", children: [] }],
+      }));
+      const { nodes, edges } = project({ ...doc, root: { id: "r", topic: "R", children: kids } });
+      const boxes = [...computeLayout(nodes, edges, size, "radial").values()];
+      const overlaps = boxes.flatMap((a, i) =>
+        boxes
+          .slice(i + 1)
+          .filter((b) => Math.abs(a.x - b.x) < 100 && Math.abs(a.y - b.y) < 40)
+          .map((b) => [a, b]),
+      );
+      expect(overlaps).toEqual([]);
+    }
+  });
+});
+
+describe("tall floating topics", () => {
+  it.each(["side", "org-down", "grid", "radial", "timeline"] as const)(
+    "stay clear of the map and each other in %s",
+    (kind) => {
+      const tall = () => ({ width: 200, height: 220 });
+      const leaf = (id: string) => ({ id, topic: id, children: [] });
+      const p = project(
+        {
+          schemaVersion: 1,
+          id: "d",
+          title: "R",
+          root: { id: "r", topic: "R", children: [leaf("a")] },
+          floatingTopics: [{ ...leaf("f"), children: [leaf("f1"), leaf("f2")] }, leaf("g")],
+        },
+        undefined,
+        false,
+        kind,
+      );
+      const at = [...computeLayout(p.nodes, p.edges, tall, kind).values()];
+      at.forEach((a, i) => {
+        for (const b of at.slice(i + 1))
+          expect(Math.abs(a.x - b.x) >= 200 || Math.abs(a.y - b.y) >= 220).toBe(true);
+      });
+    },
+  );
+});
+
+describe("tall topics on a fishbone", () => {
+  it("don't overlap along a bone", () => {
+    const tall = () => ({ width: 244, height: 333 });
+    const leaf = (id: string) => ({ id, topic: id, children: [] });
+    const p = project(
+      {
+        schemaVersion: 1,
+        id: "d",
+        title: "R",
+        root: {
+          id: "r",
+          topic: "R",
+          children: [{ ...leaf("a"), children: [leaf("a1"), leaf("a2")] }],
+        },
+      },
+      undefined,
+      false,
+      "fishbone",
+    );
+    const pos = computeLayout(p.nodes, p.edges, tall, "fishbone");
+    const y = ["a", "a1", "a2"].map((id) => pos.get(id)?.y ?? 0);
+    expect(y[0] - y[1]).toBeGreaterThanOrEqual(333);
+    expect(y[1] - y[2]).toBeGreaterThanOrEqual(333);
   });
 });

@@ -90,6 +90,15 @@ describe("useGuidedWalk", () => {
     expect(hook.result.current.index).toBe(0);
   });
 
+  it("goes to a topic's step, if it has one", () => {
+    const { hook } = setup();
+    act(() => hook.result.current.start());
+    act(() => expect(hook.result.current.goTo("nope")).toBe(false));
+    expect(hook.result.current.index).toBe(0);
+    act(() => expect(hook.result.current.goTo(doc.root.children[0].id)).toBe(true));
+    expect(hook.result.current.node?.id).toBe(doc.root.children[0].id);
+  });
+
   it("Esc exits the walk and clears the spotlight + drill", () => {
     const { hook, setFocus, setDrillId } = setup();
     act(() => hook.result.current.start());
@@ -131,5 +140,41 @@ describe("useGuidedWalk", () => {
     localStorage.setItem("mindmap-cinematic-walk", "on");
     const { hook } = setup();
     expect(hook.result.current.cinematic).toBe(true);
+  });
+
+  it("leaves Escape to a focused text field", () => {
+    const { hook } = setup();
+    act(() => hook.result.current.start());
+    const input = document.body.appendChild(document.createElement("input"));
+    input.focus();
+    key("Escape");
+    expect(hook.result.current.index).toBe(0);
+    input.remove();
+  });
+});
+
+describe("useGuidedWalk across maps", () => {
+  it("ends the walk when another map opens", () => {
+    const setFocus = vi.fn();
+    const mapRef = {
+      current: { focusNode: vi.fn(), frameBranch: vi.fn() } as unknown as MindMapHandle,
+    } as RefObject<MindMapHandle | null>;
+    const { result, rerender } = renderHook(
+      ({ d }) =>
+        useGuidedWalk({
+          liveDoc: d,
+          liveDocRef: { current: d },
+          mapRef,
+          setFocus,
+          setDrillId: vi.fn(),
+        }),
+      { initialProps: { d: doc } },
+    );
+    act(() => result.current.start());
+    rerender({ d: { ...doc, title: "Edited" } });
+    expect(result.current.index).toBe(0); // an edit doesn't end it
+    rerender({ d: { ...doc, id: "other" } });
+    expect(result.current.index).toBeNull();
+    expect(setFocus).toHaveBeenLastCalledWith(null);
   });
 });

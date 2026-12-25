@@ -4,7 +4,7 @@ import { withAlpha } from "./style";
 
 // Pure geometry for the free background shapes + smart containers (Tier 4 items 23 + 22): rect / ellipse
 // / block-arrow / chevron, plus swimlane + matrix containers. ONE source of truth shared by the canvas
-// overlay (CanvasShapes.tsx) and the SVG exporter (exportSvg.ts), so the screen and every export match
+// overlay (ShapeLayer.tsx) and the SVG exporter (exportSvg.ts), so the screen and every export match
 // (canvas == export). All coordinates are absolute flow space from the shape's own pos + size.
 
 const SHAPE_STROKE = "#8a84c6"; // default accent (matches the backdrop family)

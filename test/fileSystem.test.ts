@@ -14,6 +14,7 @@ import {
   writeMapToHandle,
 } from "../src/io/fileSystem";
 import { serializeDoc } from "../src/io/json";
+import { serializeLibrary } from "../src/io/library";
 import type { MindMapDoc } from "../src/model/types";
 
 const docOf = (title: string, id = "m1"): MindMapDoc => ({
@@ -169,6 +170,14 @@ describe("openMapFile / pickSaveHandle", () => {
     expect(res).not.toHaveProperty("doc"); // parsing/import is deferred to the caller
   });
 
+  it("openMapFile recognises a whole-library backup", async () => {
+    const { handle } = fakeHandle("mindmap-library.json", {
+      content: serializeLibrary([docOf("One")], []),
+    });
+    window.showOpenFilePicker = vi.fn(async () => [handle]);
+    expect((await openMapFile())?.kind).toBe("library");
+  });
+
   it("openMapFile returns null when the user cancels", async () => {
     window.showOpenFilePicker = vi.fn(async () => {
       throw new DOMException("cancelled", "AbortError");
@@ -229,5 +238,21 @@ describe("downloadMapFile (no-picker fallback)", () => {
       // biome-ignore lint/performance/noDelete: remove the test-only global so other files stay clean
       delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
     }
+  });
+});
+
+describe("writeMapToHandle — a failed write", () => {
+  it("aborts, so the file on disk keeps its old content", async () => {
+    const writable = {
+      write: vi.fn(async () => {
+        throw new Error("disk full");
+      }),
+      close: vi.fn(async () => {}),
+      abort: vi.fn(async () => {}),
+    };
+    const handle = { createWritable: async () => writable } as unknown as FileSystemFileHandle;
+    await expect(writeMapToHandle(handle, docOf("X"))).rejects.toThrow("disk full");
+    expect(writable.abort).toHaveBeenCalled();
+    expect(writable.close).not.toHaveBeenCalled();
   });
 });

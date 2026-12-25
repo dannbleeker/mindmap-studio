@@ -1,3 +1,4 @@
+import { XMLValidator } from "fast-xml-parser";
 import JSZip from "jszip";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
@@ -16,6 +17,9 @@ describe("EPUB builder", () => {
     expect(await zip.file("mimetype")?.async("string")).toBe("application/epub+zip");
     const chapterDocs = names.filter((n) => /^OEBPS\/chapter-\d+\.xhtml$/.test(n));
     expect(chapterDocs).toHaveLength(CHAPTER_FILES.length);
+    // A stray <tag> in the prose breaks the chapter for a strict reader.
+    for (const name of chapterDocs)
+      expect(XMLValidator.validate((await zip.file(name)?.async("string")) ?? "")).toBe(true);
     const opf = await zip.file("OEBPS/content.opf")?.async("string");
     expect(opf).toContain("mindmap-studio-thinking-in-maps-2026-v1");
     expect(opf).toContain("<dc:title>Thinking in Maps</dc:title>");

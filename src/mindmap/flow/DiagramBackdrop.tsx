@@ -26,6 +26,7 @@ function DiagramBackdrop({ backdrop }: { backdrop: Backdrop | undefined }) {
           height: bbox.h,
           overflow: "visible",
           pointerEvents: "none",
+          zIndex: -1, // behind the topics, as in exports
         }}
       >
         {shapes.map((s) =>

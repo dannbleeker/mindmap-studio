@@ -5,11 +5,12 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { Kanban } from "./Kanban";
+import { flushSync } from "react-dom";
 import {
   AgendaPanel,
   FilterPanel,
@@ -20,31 +21,24 @@ import {
   MarkerTagIndex,
   NoteEditorPanel,
   OutlinePanel,
-  PlaybackBar,
   RelationshipsPanel,
   SlideDeckEditorPanel,
   StatsPanel,
   StylesPanel,
-  WalkBar,
 } from "./Panels";
 import { Breadcrumb, type Crumb } from "./components/Breadcrumb";
-import { CommandPalette, clearRecents } from "./components/CommandPalette";
 import { Dialog } from "./components/Dialog";
 import { DocumentTabs } from "./components/DocumentTabs";
-import { EdgeInspector } from "./components/EdgeInspector";
 import { EditorIcon } from "./components/EditorIcons";
 import { FindReplaceOverlay } from "./components/FindReplaceOverlay";
 import { FirstRunCard } from "./components/FirstRunCard";
 import { IconRail } from "./components/IconRail";
 import { InspectorRail } from "./components/InspectorRail";
 import { InstallButton } from "./components/InstallButton";
-import { MapPanel } from "./components/MapPanel";
 import { MobileSheetScrim } from "./components/MobileSheetScrim";
-import { OverlayInspector } from "./components/OverlayInspector";
+import { OnceOpened } from "./components/OnceOpened";
 import { type DockEntry, PanelDock } from "./components/PanelDock";
 import { SearchResults } from "./components/SearchResults";
-import { SettingsDialog } from "./components/SettingsDialog";
-import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { ToastBar } from "./components/ToastBar";
 import { Toolbar, type ToolbarProps } from "./components/Toolbar";
 import { buildEditorCommands } from "./components/editorCommands";
@@ -57,7 +51,7 @@ import { type FilterCriteria, filterResult, filterToDoc, focusSet, isFilterActiv
 import { clampIndex, togglePlay } from "./historyPlayback";
 import { useClipboardImagePaste } from "./hooks/useClipboardImagePaste";
 import { useCommandPaletteHotkey } from "./hooks/useCommandPaletteHotkey";
-import { useDiskFile } from "./hooks/useDiskFile";
+import { isSameFile, useDiskFile } from "./hooks/useDiskFile";
 import { useFocusHotkey } from "./hooks/useFocusHotkey";
 import { useFormatPainter } from "./hooks/useFormatPainter";
 import { useFullscreen } from "./hooks/useFullscreen";
@@ -83,6 +77,7 @@ import { assertImportSize, parseImport } from "./io/importDispatch";
 import { parseLibraryFolders, serializeLibrary, tryParseLibrary } from "./io/library";
 import { toMarkdown } from "./io/markdown";
 import { mapToTsv } from "./io/tableExport";
+import { isDangerousUrl } from "./io/urlSafety";
 import {
   type CanvasSession,
   type LayoutKind,
@@ -99,21 +94,25 @@ import {
 } from "./mindmap";
 import { findAnyNode, newMapFromBranch } from "./mindmap/flow/ops";
 import { anyMobileSheetOpen, closeMobileSheets } from "./mobileSheets";
+import { mapCovered, modalOpen, onBackgroundEscape } from "./modal";
+import { contentOf } from "./model/content";
+import { duplicateOf } from "./model/duplicate";
+import { normalizeDoc } from "./model/normalize";
 import { sampleDoc } from "./model/sampleMap";
 import type { MapNode, MindMapDoc } from "./model/types";
 import { NavHistory, type NavPoint } from "./navHistory";
 import {
   backlinksFor,
   crossMapBacklinksFor,
+  mapOutlineRows,
   markerTagIndex,
   outgoingLinksFor,
   outlineNumbers,
-  outlineRows,
 } from "./outline";
 import { deckRows, hasCustomDeck } from "./present/slides";
 import { checkForUpdate, initPwaUpdateToast } from "./pwa/pwaUpdate";
 import { refreshRollups } from "./rollup";
-import { useSavedViews } from "./savedViews";
+import { addView, setSavedViews, useSavedViews } from "./savedViews";
 import { type LibraryHit, findDocMatches, searchLibrary } from "./search";
 import { selectionCrumbs, selectionInfo } from "./selectionInfo";
 import { stickerImage } from "./stickers";
@@ -124,16 +123,20 @@ import {
   type RecentFile,
   clearAllData,
   findMapReferences,
-  getAllMaps,
   getFolders,
+  getLibraryMaps,
   getTabSession,
   listMaps,
   listRecentFiles,
+  loadFileState,
   loadMap,
   loadMapHandle,
+  markFileStale,
   restoreMapFromTrash,
+  saveFileState,
   saveFolders,
   saveMap,
+  saveVersion,
   setLastOpened,
   softDeleteMap,
 } from "./store/mapStore";
@@ -150,6 +153,7 @@ import { setTagColor, tagColor } from "./tagColors";
 import { todayISO } from "./taskDate";
 import { buildTemplate } from "./templates";
 import { controlStyle, inputStyle, timeAgo } from "./ui";
+import { dropUrlParam } from "./urlParam";
 import { resolveChromeDark, useAppearance } from "./useAppearance";
 import { useFind } from "./useFind";
 import { useHighContrast } from "./useHighContrast";
@@ -187,12 +191,43 @@ const ThemeDesignerDialog = lazy(() =>
   import("./components/ThemeDesignerDialog").then((m) => ({ default: m.ThemeDesignerDialog })),
 );
 
+// The panels for the map itself, a selected relationship, and a selected boundary, summary or callout.
+const MapPanel = lazy(() => import("./components/MapPanel").then((m) => ({ default: m.MapPanel })));
+const EdgeInspector = lazy(() =>
+  import("./components/EdgeInspector").then((m) => ({ default: m.EdgeInspector })),
+);
+const OverlayInspector = lazy(() =>
+  import("./components/OverlayInspector").then((m) => ({ default: m.OverlayInspector })),
+);
+const PlaybackBar = lazy(() =>
+  import("./components/CanvasBars").then((m) => ({ default: m.PlaybackBar })),
+);
+const WalkBar = lazy(() => import("./components/CanvasBars").then((m) => ({ default: m.WalkBar })));
+// The board is an overlay most sessions never open.
+const Kanban = lazy(() => import("./Kanban").then((m) => ({ default: m.Kanban })));
+const SettingsDialog = lazy(() =>
+  import("./components/SettingsDialog").then((m) => ({ default: m.SettingsDialog })),
+);
+const ShortcutsDialog = lazy(() =>
+  import("./components/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })),
+);
+
+/** Whether `stored`, read from the library, is `left` as this tab last had it: the content, and where the
+ *  library keeps it. */
+const sameMap = (left: MindMapDoc, stored: MindMapDoc): boolean =>
+  left.meta?.folderId === stored.meta?.folderId &&
+  !!left.meta?.pinned === !!stored.meta?.pinned &&
+  contentOf(normalizeDoc(structuredClone(left))) === contentOf(stored);
+
 // How many recently-used document tabs keep their canvas session (viewport + undo/redo) cached for
 // lossless switching; beyond this the least-recently-used session is dropped (that tab reopens fresh).
 const MAX_SESSIONS = 5;
 // Cap the cached undo depth per tab so several tabs' histories don't balloon memory — the live canvas
 // keeps the full depth; only the stashed copy is trimmed.
 const CACHED_UNDO_DEPTH = 40;
+
+const importError = (err: unknown): string =>
+  t("app.importFailed", { error: err instanceof Error ? err.message : String(err) });
 
 // Shared chrome for the dismissible import banners (× close + "Show all" toggle). Inherit the banner's
 // own colour so they read as part of the alert/notes strip rather than separate controls.
@@ -229,15 +264,50 @@ export function App() {
   // True when the linked file is behind the in-memory edits (the IndexedDB copy is always current; this
   // tracks only the disk file, gating the title-bar ● marker and the unsaved-changes unload guard).
   const [dirty, setDirty] = useState(false);
+  // Maps whose linked disk file is behind. `dirty` is this for the open map; the set keeps the others'
+  // answer, so switching away and back doesn't make an unsaved file look saved.
+  const dirtyMaps = useRef<Set<string>>(new Set());
+  const setMapDirty = useCallback((id: string, behind: boolean) => {
+    void saveFileState(id, { behind }).catch(() => {});
+    if (behind) dirtyMaps.current.add(id);
+    else dirtyMaps.current.delete(id);
+    if (id === liveDocRef.current.id) setDirty(behind);
+  }, []);
+  // The loaded doc that the linked file's stored state was last read for.
+  const fileStateOf = useRef<MindMapDoc | null>(null);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
   const mapRef = useRef<MindMapHandle>(null);
   // Per-tab canvas sessions (viewport + undo/redo), captured on switch-away and restored on switch-back
   // so the recently-used tabs are lossless. An LRU Map capped at MAX_SESSIONS; one-shot on restore.
-  const sessionCache = useRef<Map<string, CanvasSession>>(new Map());
+  const sessionCache = useRef<Map<string, CanvasSession & { doc: MindMapDoc }>>(new Map());
   // Flips true once the boot effect has decided the initial map/view, so the URL ?map= sync doesn't
   // write the pre-boot sampleDoc placeholder before boot has read the deep-link.
   const booted = useRef(false);
+  // Settles when boot has put up its map, or the Start screen.
+  const [boot] = useState(() => {
+    let finish = () => {};
+    const done = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    return { done, finish };
+  });
+  /** Keep the canvas's viewport and undo steps for when `map` is shown again. */
+  const stashSession = useCallback((map: MindMapDoc) => {
+    // An entry for the open map means that playback shows its history, and put the map's own aside.
+    if (!mapRef.current || sessionCache.current.has(map.id)) return;
+    const { viewport, history } = mapRef.current.getSession();
+    sessionCache.current.set(map.id, {
+      doc: map,
+      viewport,
+      history: { past: history.past.slice(-CACHED_UNDO_DEPTH), future: history.future },
+    });
+    while (sessionCache.current.size > MAX_SESSIONS) {
+      const oldest = sessionCache.current.keys().next().value;
+      if (oldest === undefined) break;
+      sessionCache.current.delete(oldest);
+    }
+  }, []);
   const [maps, setMaps] = useState<MapSummary[]>([]);
   // Start screen vs editor. Default to the editor so a returning user's last map restores without a
   // flash; the boot effect flips to "start" only when there's no map to restore (first run / empty
@@ -256,7 +326,23 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [presentDoc, setPresentDoc] = useState<MindMapDoc | null>(null);
   // Transient toast: a message + an optional action button (e.g. "Refresh now") — owned by useToast.
-  const { toast, showToast, showHint, dismiss: dismissToast } = useToast();
+  const { toast, showToast, showHint: hint, dismiss: dismissToast } = useToast();
+  // The canvas reports a blocked edit while the command that tried it is still running. That reason stands:
+  // what the command would say next ("added", "select a topic first") is wrong.
+  const editRefused = useRef(false);
+  const showHint = useCallback(
+    (message: string) => {
+      if (!editRefused.current) hint(message);
+    },
+    [hint],
+  );
+  const refuseEdit = (reason: string) => {
+    showHint(reason);
+    editRefused.current = true;
+    queueMicrotask(() => {
+      editRefused.current = false;
+    });
+  };
   const { theme, setThemeId, customThemes, reloadCustomThemes } = useTheme();
   // The custom-theme designer (C3), opened from the Map panel's Theme dropdown ("Manage themes…").
   const [themeDesignerOpen, setThemeDesignerOpen] = useState(false);
@@ -314,7 +400,6 @@ export function App() {
     activeId: findActiveId,
     goTo: findGoTo,
     runSearch,
-    findNext,
     findPrev,
     runReplace,
   } = useFind(mapRef, () => liveDocRef.current);
@@ -327,6 +412,7 @@ export function App() {
 
   function changeLayout(value: LayoutKind) {
     setLayout(value);
+    dropUrlParam("layout");
     try {
       localStorage.setItem("mindmap-layout", value);
     } catch {
@@ -369,7 +455,7 @@ export function App() {
   // Open-document tabs: which maps are open + which is active (persisted). The active map's state
   // still lives in the doc/liveDoc singletons below — this registry just follows it (load() calls
   // ensureOpen) and drives the tab strip; switching a tab reloads that map.
-  const { openIds, ensureOpen, closeTab, reorder, restoreSession } = useOpenDocuments();
+  const { openIds, ensureOpen, closeTab, reorder, pruneTabs, restoreSession } = useOpenDocuments();
   const [outlineFilter, setOutlineFilter] = useState("");
   // Memoised so the canvas only re-dims when the map or the criteria actually change. The deps stay
   // plain primitives/arrays (the individual filter fields), so a fresh `filter.criteria` object each
@@ -441,7 +527,7 @@ export function App() {
   useEffect(() => {
     if (!panels.infoOpen || !selected) return;
     let live = true;
-    void getAllMaps()
+    void getLibraryMaps()
       .then((all) => {
         if (live) setCrossMapDocs(all);
       })
@@ -449,7 +535,7 @@ export function App() {
     return () => {
       live = false;
     };
-  }, [panels.infoOpen, maps, doc.id]);
+  }, [panels.infoOpen, !!selected, maps, doc.id]);
   const crossMapBacklinks = useMemo(
     () => (selected ? crossMapBacklinksFor(crossMapDocs, doc.id) : []),
     [selected, crossMapDocs, doc.id],
@@ -471,7 +557,7 @@ export function App() {
       .then((d) => {
         if (live && d)
           setCrossLinkTopics(
-            outlineRows(d.root).map((r) => ({ id: r.id, topic: r.topic, depth: r.depth })),
+            mapOutlineRows(d).map((r) => ({ id: r.id, topic: r.topic, depth: r.depth })),
           );
         else if (live) setCrossLinkTopics([]);
       })
@@ -515,10 +601,21 @@ export function App() {
   // already-open inspector follows any selection; sticky minimize wins over both.
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on selection id; setters are stable.
   useEffect(() => {
-    if (panels.infoMinimized) return;
-    if (selectedEdge || selectedOverlay || (selected && panels.infoAutoOpen))
+    if (panels.infoMinimized && !isMobile) return; // a phone has no strip to bring it back from
+    if (selectedEdge || selectedOverlay || (selected && panels.infoAutoOpen)) {
+      panels.setInfoMinimized(false);
       panels.setInfoOpen(true);
+    }
   }, [selected?.id, selectedEdge?.id, selectedOverlay?.id]);
+  // On a tablet it is a sheet over most of the map, which a tap on the canvas closes (see editor.css).
+  const hasSelection = !!(selected || selectedEdge || selectedOverlay);
+  const hadSelection = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the selection goes; setters are stable.
+  useEffect(() => {
+    const sheet = window.matchMedia?.("(pointer: coarse) and (max-width: 1024px)").matches;
+    if (sheet && hadSelection.current && !hasSelection) panels.setInfoOpen(false);
+    hadSelection.current = hasSelection;
+  }, [hasSelection]);
   const [focus, setFocus] = useState<{ id: string; topic: string } | null>(null);
   const focusLit = useMemo(() => (focus ? focusSet(liveDoc, focus.id) : null), [focus, liveDoc]);
   const litIds = focusLit && focusLit.size > 0 ? focusLit : (filterHits?.lit ?? null);
@@ -605,7 +702,6 @@ export function App() {
   const [libDocs, setLibDocs] = useState<MindMapDoc[]>([]);
   const [libQuery, setLibQuery] = useState("");
   const pendingFocus = useRef<string | null>(null);
-  const selectedIdRef = useRef<string | null>(null);
   // Back/forward navigation history (map + focused node). One instance; the recording effect feeds it
   // and Alt+←/→ (or the ⌘K commands) walk it. `pendingNav` suppresses re-recording while we apply a
   // jump, so going back doesn't itself count as a new visit and wipe the forward history.
@@ -614,16 +710,16 @@ export function App() {
   const [navState, setNavState] = useState({ canBack: false, canForward: false });
 
   // Note editor (debounced draft + commit, and the "switch to Notes tab" nonce) — its own hook.
-  const { noteNonce, noteDraft, setNoteDraft, onNoteChange, flushNote, bumpNoteNonce } =
+  const { noteNonce, noteDraft, showNote, onNoteChange, flushNote, discardNote, bumpNoteNonce } =
     useNoteEditor(mapRef);
+  const flushNoteRef = useRef(flushNote);
+  flushNoteRef.current = flushNote;
+  const discardNoteRef = useRef(discardNote);
+  discardNoteRef.current = discardNote;
 
   function handleSelect(sel: SelectedNode | null) {
-    // Only reset the draft when the selected node actually changes — a note
-    // commit re-fires selection for the same node, which must not clobber typing.
-    const changed = sel?.id !== selectedIdRef.current;
-    selectedIdRef.current = sel?.id ?? null;
     setSelected(sel);
-    if (changed) setNoteDraft(sel?.note ?? "");
+    showNote(sel?.id ?? null, sel?.note ?? "");
   }
 
   // Format Painter (copy a topic's style → paste across a selection) — owned by useFormatPainter.
@@ -707,6 +803,7 @@ export function App() {
   const {
     versions,
     restoreRev,
+    remountCanvas,
     playback,
     setPlayback,
     refreshVersions,
@@ -714,16 +811,53 @@ export function App() {
     restoreVersion,
     startPlayback,
     maybeSnapshot,
-  } = useVersionHistory({ liveDocRef, setLiveDoc, setDoc, refreshMaps, showHint });
+  } = useVersionHistory({
+    liveDocRef,
+    setLiveDoc,
+    setDoc,
+    refreshMaps,
+    showHint,
+    onRestored: () => {
+      sessionCache.current.delete(liveDocRef.current.id); // set aside for playback
+      markFileBehindRef.current();
+    },
+    beforePlayback: () => stashSession(liveDocRef.current),
+    flushEdits: () => flushNoteRef.current(),
+    mayRestore: () => {
+      if (viewOnly) showHint(t("hint.viewOnlyBlocked"));
+      return !viewOnly;
+    },
+  });
+
+  // A new canvas mounts with nothing selected, and doesn't say so. Without this the inspector would keep
+  // the old canvas's topic, and typing there would write to whichever topic has that id now: every map's
+  // central topic is called "root".
+  const canvasKey = playback ? `pb:${playback.index}` : `${doc.id}:${restoreRev}`;
+  const handleSelectRef = useRef(handleSelect);
+  handleSelectRef.current = handleSelect;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the canvas's identity.
+  useLayoutEffect(() => {
+    handleSelectRef.current(null);
+    setSelectedCount(0);
+    setSelectionFields(null);
+    setSelectionMarkerTags(null);
+    setSelectedEdge(null);
+    setSelectedOverlay(null);
+  }, [canvasKey]);
 
   // IndexedDB autosave (debounced write-through + the tab-close flush / beforeunload guards) — its own
   // hook. Wired after useVersionHistory (persist feeds maybeSnapshot) and before load (load calls it).
-  const { persist, scheduleSave, saveState } = useIdbAutosave({
-    liveDocRef,
-    dirtyRef,
-    refreshMaps,
-    maybeSnapshot,
-  });
+  const { persist, scheduleSave, saveLiveDoc, flushPendingSave, cancelPendingSave, saveState } =
+    useIdbAutosave({
+      liveDocRef,
+      dirtyRef,
+      refreshMaps,
+      maybeSnapshot,
+      flushEdits: () => flushNoteRef.current(),
+    });
+  // The disk-file layer is wired after `load` (it calls it), so these reach it through refs.
+  const markFileBehindRef = useRef<() => void>(() => {});
+  const flushFileSaveRef = useRef<() => void>(() => {});
 
   // Ask the browser to make the local library persistent (exempt from eviction under storage
   // pressure) — best-effort, once on boot. A local-first app's whole pitch is "your work is safe
@@ -736,32 +870,42 @@ export function App() {
     (next: MindMapDoc, nextWarnings: string[] = []) => {
       // Stash the outgoing map's canvas session (viewport + undo/redo) so switching back to it is
       // lossless. Captured here, while the old canvas is still mounted, before the doc swaps.
+      if (liveDocRef.current.id !== next.id) flushNoteRef.current(); // typing goes to its own map
       const prev = liveDocRef.current;
-      if (prev && prev.id !== next.id && mapRef.current) {
-        const session = mapRef.current.getSession();
-        sessionCache.current.delete(prev.id); // re-insert to bump LRU recency
-        sessionCache.current.set(prev.id, {
-          viewport: session.viewport,
-          history: {
-            past: session.history.past.slice(-CACHED_UNDO_DEPTH),
-            future: session.history.future,
-          },
-        });
-        while (sessionCache.current.size > MAX_SESSIONS) {
-          const oldest = sessionCache.current.keys().next().value;
-          if (oldest === undefined) break;
-          sessionCache.current.delete(oldest);
-        }
+      // Edits still inside a save debounce belong to the outgoing map: write them before it's replaced.
+      // (Loading a newer state of the SAME map supersedes them instead.)
+      if (prev.id === next.id) {
+        cancelPendingSave();
+        discardNoteRef.current();
+        remountCanvas(); // the canvas reads `doc` only when it mounts, and it is keyed by map id
+      } else {
+        flushPendingSave();
+        flushFileSaveRef.current();
+        setSelected(null); // or Back would record the outgoing map's topic as visited in this one
       }
+      if (prev.id !== next.id) stashSession(prev);
+      // Changed since, on the Start screen, by a restored backup or in another tab: undoing in it would
+      // undo that as well.
+      const session = sessionCache.current.get(next.id);
+      if (session && !sameMap(session.doc, next)) sessionCache.current.delete(next.id);
       liveDocRef.current = next;
       setLiveDoc(next);
+      setPlayback(null); // it was playing the outgoing map's history
       setWarnings(nextWarnings);
       setError(null);
       setDoc(next);
       ensureOpen(next.id); // register/activate this map's tab (the registry follows the active map)
       persist(next);
     },
-    [persist, ensureOpen],
+    [
+      persist,
+      ensureOpen,
+      flushPendingSave,
+      cancelPendingSave,
+      remountCanvas,
+      setPlayback,
+      stashSession,
+    ],
   );
 
   // "Paste text → map" dialog (parse a pasted outline → new map or under the selection) — own hook.
@@ -773,6 +917,7 @@ export function App() {
   // absent). App wires the deps and consumes the returned handlers + the handle cache.
   const {
     handleCache,
+    lastMtime,
     adoptOpenedFile,
     importForeignFile,
     openFile,
@@ -780,11 +925,33 @@ export function App() {
     saveFile,
     saveFileAs,
     scheduleFileSave,
-  } = useDiskFile({ liveDocRef, load, setView, setFileName, setDirty, setError, showHint });
+    flushFileSave,
+  } = useDiskFile({
+    liveDocRef,
+    load,
+    setView,
+    setFileName,
+    setDirty: setMapDirty,
+    importFiles: importFromStart,
+    flushEditor: async () => view !== "editor" || (await flushLiveMap()),
+    // A shortcut can save in the middle of typing. A topic's editor writes it to the map on the same key
+    // (see isSaveKey), a note a moment after the last one.
+    commitTyping: () => flushNoteRef.current(),
+    setError,
+    showHint,
+  });
+  flushFileSaveRef.current = flushFileSave;
+  // The live map changed: if it's bound to a disk file, mark it unsaved-to-disk and write through.
+  const markFileBehind = useCallback(() => {
+    if (!handleCache.current.has(liveDocRef.current.id)) return;
+    setMapDirty(liveDocRef.current.id, true);
+    scheduleFileSave();
+  }, [handleCache, scheduleFileSave, setMapDirty]);
+  markFileBehindRef.current = markFileBehind;
 
-  // Open-Recent list (disk files), refreshed when the active map changes / on entering the editor.
+  // Open-Recent list (disk files), refreshed when the active map or its file changes / on entering the editor.
   const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: doc.id/view are re-fetch triggers, not read in the effect
+  // biome-ignore lint/correctness/useExhaustiveDependencies: doc.id/view/fileName are re-fetch triggers, not read in the effect
   useEffect(() => {
     let alive = true;
     listRecentFiles()
@@ -795,31 +962,50 @@ export function App() {
     return () => {
       alive = false;
     };
-  }, [doc.id, view]);
+  }, [doc.id, view, fileName]);
 
-  // Refresh the history list whenever the panel opens.
+  // Refresh the history list whenever the panel opens, or another map does while it's open.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: doc.id is a re-fetch trigger, read by ref
   useEffect(() => {
     if (panels.historyOpen) refreshVersions();
-  }, [panels.historyOpen, refreshVersions]);
+  }, [panels.historyOpen, refreshVersions, doc.id]);
 
   // Reconnect the active map to its disk file (if any) when it changes: resolve the handle from the
   // in-memory cache or IndexedDB and show its name. `handle.name` needs no permission, so the title
   // bar fills in without a prompt; reading/writing re-checks permission on demand.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restoreRev/view re-run it when the same map is loaded again.
   useEffect(() => {
     let cancelled = false;
-    setDirty(false);
+    setDirty(dirtyMaps.current.has(doc.id));
     (async () => {
+      const loaded = fileStateOf.current !== doc;
       let handle = handleCache.current.get(doc.id) ?? null;
-      if (!handle) {
-        handle = await loadMapHandle(doc.id).catch(() => null);
+      if (!handle || loaded) {
+        // Another tab can have saved the map as another file since.
+        const stored = await loadMapHandle(doc.id).catch(() => null);
+        if (stored && !(handle && (await isSameFile(handle, stored)))) handle = stored;
+        if (cancelled) return;
         if (handle) handleCache.current.set(doc.id, handle);
       }
-      if (!cancelled) setFileName(handle?.name ?? null);
+      const state = handle && (await loadFileState(doc.id).catch(() => null));
+      if (cancelled) return;
+      setFileName(handle?.name ?? null);
+      if (!state) return;
+      // Also what an earlier session or another tab left unsaved, or a change made on Start.
+      if (state.behind) setMapDirty(doc.id, true);
+      // Another tab can have saved this map to its file since we last had it open.
+      fileStateOf.current = doc;
+      if (!loaded) return;
+      if (state.mtime !== undefined) lastMtime.current.set(doc.id, state.mtime);
+      if (!state.behind && liveDocRef.current === doc) {
+        dirtyMaps.current.delete(doc.id);
+        setDirty(false);
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [doc.id, handleCache]);
+  }, [doc, restoreRev, view, handleCache, lastMtime, setMapDirty]);
 
   // Reflect the linked file + unsaved-to-disk state in the tab/window title (a ● marks unsaved file
   // changes — the in-app library is always saved). Plain "MindMap Studio" when no file is bound.
@@ -840,6 +1026,12 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const k = e.key.toLowerCase();
+      // Not behind a modal or the presentation.
+      if (k === "f" && (presentDoc || document.querySelector("dialog[open]"))) return;
+      if (e.repeat && (k === "s" || k === "o")) {
+        e.preventDefault(); // a held key must not stack up pickers or writes
+        return;
+      }
       if (k === "s") {
         e.preventDefault();
         void (e.shiftKey ? saveFileAs() : saveFile());
@@ -856,12 +1048,12 @@ export function App() {
         setFindOpen(true);
       } else if (k === "," && !e.shiftKey) {
         e.preventDefault();
-        setSettingsOpen(true);
+        if (!modalOpen()) setSettingsOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, saveFile, saveFileAs, openFile]);
+  }, [view, presentDoc, saveFile, saveFileAs, openFile]);
 
   // File-association launch (installed PWA, Windows/ChromeOS): when the app is opened by double-clicking
   // a `.mmst`, the OS hands us file handles here. Registered once; see vite.config.ts `file_handlers`.
@@ -869,24 +1061,34 @@ export function App() {
     const queue = window.launchQueue;
     if (!queue) return;
     queue.setConsumer((params) => {
-      const handle = params.files?.[0];
-      if (!handle) return;
       void (async () => {
-        try {
-          // `.mmst`/`.json` open natively (bound for save-back); `.mmap` imports one-way.
-          if (isNativeExt(handle.name))
-            await adoptOpenedFile(await readMapFromHandle(handle), handle);
-          else await importForeignFile(handle);
-        } catch (err) {
-          setError(err instanceof Error ? err.message : String(err));
+        await boot.done; // or the last session's map would open over it
+        const files = params.files ?? [];
+        const failed: string[] = [];
+        for (const handle of files) {
+          try {
+            // `.mmst`/`.json` open natively (bound for save-back); `.mmap` imports one-way.
+            if (isNativeExt(handle.name))
+              await adoptOpenedFile(await readMapFromHandle(handle), handle);
+            else await importForeignFile(handle);
+          } catch (err) {
+            failed.push(
+              files.length > 1 ? `${handle.name}: ${importError(err)}` : importError(err),
+            );
+          }
+        }
+        // Said at the end, or the next file to open would take the message away.
+        if (failed.length > 0) {
+          setError(failed.join("\n"));
+          showHint(failed.join("\n")); // the banner is part of the editor; the toast shows on Start too
         }
       })();
     });
-  }, [adoptOpenedFile, importForeignFile]);
+  }, [adoptOpenedFile, importForeignFile, showHint, boot]);
 
   async function exportLibrary() {
     try {
-      await saveMap(liveDocRef.current); // flush current edits into the backup
+      await saveLiveDoc(); // flush current edits into the backup
       const docs: MindMapDoc[] = [];
       for (const s of await listMaps()) {
         const d = await loadMap(s.id);
@@ -907,9 +1109,15 @@ export function App() {
     await processFiles(files);
   }
 
-  /** Import a set of files (shared by the file <input> and the start screen's drop zone). */
-  async function processFiles(files: File[]) {
-    if (files.length === 0) return;
+  /** Import a set of files (shared by the file <input>, Open and the start screen's drop zone).
+   *  Returns whether a map was opened. */
+  async function processFiles(files: File[]): Promise<boolean> {
+    if (files.length === 0) return false;
+    const fail = (message: string) => {
+      setError(message);
+      showHint(message); // the banner is part of the editor; the toast shows on Start too
+      return false;
+    };
     // A single .json that is a whole-library backup restores every map at once.
     if (files.length === 1 && files[0].name.toLowerCase().endsWith(".json")) {
       let text: string;
@@ -917,8 +1125,7 @@ export function App() {
         await assertImportSize(files[0]);
         text = await files[0].text();
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-        return;
+        return fail(importError(err));
       }
       const lib = tryParseLibrary(text);
       if (lib) {
@@ -928,8 +1135,16 @@ export function App() {
           const restored: MindMapDoc[] = [];
           for (const m of lib) {
             const have = await loadMap(m.id);
-            if (have && (have.meta?.updatedAt ?? 0) > (m.meta?.updatedAt ?? 0)) continue;
-            await saveMap(m);
+            if (have && (have.meta?.updatedAt ?? 0) > (m.meta?.updatedAt ?? 0)) {
+              if (!have.meta?.trashedAt) continue;
+              await restoreMapFromTrash(m.id); // the newer copy it is, but not in the Trash
+              restored.push((await loadMap(m.id)) ?? m);
+              continue;
+            }
+            const differs = !have || contentOf(have) !== contentOf(m);
+            if (have && differs) await saveVersion(have, Date.now());
+            await saveMap(m, m.meta?.updatedAt);
+            if (differs) await markFileStale(m.id);
             restored.push(m);
           }
           const kept = lib.length - restored.length;
@@ -949,10 +1164,10 @@ export function App() {
           // the newer one.
           if (restored.length) load(restored[0], notes);
           else showHint(t("hint.nothingNewerRestored"));
+          return restored.length > 0;
         } catch (err) {
-          setError(err instanceof Error ? err.message : String(err));
+          return fail(importError(err));
         }
-        return;
       }
     }
     // Code-split: load the .mmap importer (fast-xml-parser, fflate) once, on demand.
@@ -987,8 +1202,7 @@ export function App() {
       }
       if (!lastDoc) {
         // Nothing parsed — surface the first failure rather than returning silently.
-        setError(t("hint.importFailed", { error: firstError || t("hint.noReadableMaps") }));
-        return;
+        return fail(t("hint.importFailed", { error: firstError || t("hint.noReadableMaps") }));
       }
       // Render the last good import; lead with a one-line summary that owns up to any failures.
       const ok = files.length - failed;
@@ -1005,8 +1219,9 @@ export function App() {
             ]
           : lastWarnings,
       );
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      return fail(importError(err));
     }
   }
 
@@ -1042,41 +1257,80 @@ export function App() {
   // and report false: the caller must stay put, or `load()` would replace the only copy of the edits.
   const flushLiveMap = useCallback(async (): Promise<boolean> => {
     try {
-      await saveMap(liveDocRef.current);
+      await saveLiveDoc();
       return true;
     } catch {
       showHint(t("hint.saveFailedStay"));
       return false;
     }
-  }, [showHint]);
+  }, [saveLiveDoc, showHint]);
 
   const switchMap = useCallback(
     async (id: string) => {
       if (id === liveDocRef.current.id) return;
-      if (!(await flushLiveMap())) return;
-      try {
-        const next = await loadMap(id);
-        if (next) load(next);
-      } catch {
-        // ignore
+      const next = (await flushLiveMap()) ? await loadMap(id).catch(() => undefined) : undefined;
+      if (next && !next.meta?.trashedAt) {
+        load(next);
+        return;
       }
+      // A map in the Trash can still have a link or a tab, but edits to it would go when it's emptied.
+      if (next) showHint(t("hint.mapInTrash"));
+      else if (next === null) {
+        showHint(t("hint.mapGone")); // deleted for good, in another tab perhaps
+        closeTab(id);
+      }
+      // Still on the same map: forget the topic a cross-map jump wanted, or the next map opened would
+      // try to focus it (and back/forward would stop recording).
+      pendingFocus.current = null;
+      pendingNav.current = null;
     },
-    [load, flushLiveMap],
+    [load, flushLiveMap, closeTab, showHint],
   );
 
   // Open a doc from the start screen in the editor (optionally applying its layout), and switch view.
   function openFromStart(next: MindMapDoc, nextLayout?: string) {
+    if (next.meta?.trashedAt) {
+      showHint(t("hint.mapInTrash")); // put there from another tab
+      void refreshMaps();
+      return;
+    }
     load(next);
     if (nextLayout) changeLayout(nextLayout as LayoutKind);
     setView("editor");
   }
+  // Maps deleted on the start screen may still have tabs: drop those on the way back to the editor.
+  useEffect(() => {
+    if (view !== "editor") return;
+    void listMaps()
+      .then((lib) => pruneTabs(new Set([liveDocRef.current.id, ...lib.map((m) => m.id)])))
+      .catch(() => {});
+  }, [view, pruneTabs]);
   async function importFromStart(files: File[]) {
-    await processFiles(files);
-    setView("editor");
+    if (await processFiles(files)) setView("editor");
   }
+  // A file dropped where nothing takes it would open in the browser instead. On Start it is an import.
+  const importFromStartRef = useRef(importFromStart);
+  importFromStartRef.current = importFromStart;
+  useEffect(() => {
+    const onDrag = (e: DragEvent) => {
+      if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      if (view !== "start") e.dataTransfer.dropEffect = "none";
+      else if (e.type === "drop") void importFromStartRef.current([...e.dataTransfer.files]);
+    };
+    window.addEventListener("dragover", onDrag);
+    window.addEventListener("drop", onDrag);
+    return () => {
+      window.removeEventListener("dragover", onDrag);
+      window.removeEventListener("drop", onDrag);
+    };
+  }, [view]);
   // Return to the start screen, flushing the current map first so Recent reflects the latest edit.
   async function goHome() {
     if (!(await flushLiveMap())) return;
+    flushFileSaveRef.current(); // or it could write over what the Start screen changes
+    setDoc(liveDocRef.current); // the canvas unmounts: should it come back, it comes back current
+    setPlayback(null);
     setView("start");
   }
 
@@ -1088,17 +1342,15 @@ export function App() {
       showHint(t("hint.noRollups"));
       return;
     }
-    load(res.doc);
+    // Through the canvas, as one undoable edit. The canvas owns the live doc once mounted, so loading
+    // the same map again would leave it showing (and next saving) the version without the roll-ups.
+    mapRef.current?.replaceDoc(res.doc);
     const miss = res.missing.length ? t("hint.rollupsMissing", { n: res.missing.length }) : "";
     showHint(t("hint.rollupsRefreshed", { n: res.count, missing: miss }));
   }
 
   function duplicateMap() {
-    const copy = structuredClone(liveDocRef.current);
-    copy.id = crypto.randomUUID();
-    copy.title = `${liveDocRef.current.title} (copy)`;
-    copy.root = { ...copy.root, topic: copy.title };
-    load(copy);
+    load(duplicateOf(liveDocRef.current));
   }
 
   // "New map from this topic": copy the selected branch out into a fresh standalone library map and
@@ -1117,7 +1369,7 @@ export function App() {
     }
     fresh.id = crypto.randomUUID();
     try {
-      await saveMap(liveDocRef.current); // flush the source map's edits before switching
+      await saveLiveDoc(); // flush the source map's edits before switching
       await saveMap(fresh);
       load(fresh);
       showHint(`Promoted "${fresh.title}" to a new map.`);
@@ -1192,16 +1444,22 @@ export function App() {
       // reference scan is best-effort
     }
     try {
+      cancelPendingSave(); // or it would write the map back after the delete, un-trashing it
+      // The last edits go with it to the Trash. If they can't be stored, Undo brings back this copy.
+      const stored = await saveLiveDoc().then(
+        () => true,
+        () => false,
+      );
       await softDeleteMap(deleted.id); // to the Trash (recoverable), not destroyed
       sessionCache.current.delete(deleted.id); // its stashed canvas session goes with it
       // Drop its tab and prefer the adjacent open tab; only fall back to the library / a blank map
       // when no other tab is open.
-      const neighbour = closeTab(deleted.id);
-      let next = neighbour ? await loadMap(neighbour).catch(() => null) : null;
+      let next = await closeTabForNext(deleted.id);
       if (!next) {
         const remaining = await listMaps();
         next = remaining.length > 0 ? await loadMap(remaining[0].id) : null;
       }
+      cancelPendingSave();
       load(next ?? buildTemplate("blank"));
       showToast("info", `Deleted “${deleted.title || "Untitled map"}”`, {
         action: {
@@ -1210,7 +1468,8 @@ export function App() {
             try {
               await restoreMapFromTrash(deleted.id);
               await setLastOpened(deleted.id);
-              load(deleted);
+              load((stored && (await loadMap(deleted.id))) || deleted);
+              await refreshMaps(); // Start may be showing the library
             } catch {
               // best-effort restore
             }
@@ -1228,14 +1487,24 @@ export function App() {
   async function closeMapTab(mapId: string) {
     const wasActive = mapId === doc.id;
     if (wasActive && !(await flushLiveMap())) return;
-    const neighbour = closeTab(mapId);
+    let next: MindMapDoc | null = null;
+    if (wasActive) next = await closeTabForNext(mapId);
+    else closeTab(mapId);
     // Drop any stashed canvas session so reopening this map later starts fresh (not a stale viewport
     // + undo stack from before it was closed).
     sessionCache.current.delete(mapId);
     if (!wasActive) return;
-    const next = neighbour ? await loadMap(neighbour).catch(() => null) : null;
     if (next) load(next);
     else setView("start");
+  }
+  // Close a map's tab and load the one that takes its place. A tab can outlive its map, or have it in the
+  // Trash, where edits would go when that is emptied: those are closed as well.
+  async function closeTabForNext(mapId: string): Promise<MindMapDoc | null> {
+    for (let id = closeTab(mapId); id; id = closeTab(id)) {
+      const next = await loadMap(id).catch(() => null);
+      if (next && !next.meta?.trashedAt) return next;
+    }
+    return null;
   }
 
   const {
@@ -1319,19 +1588,22 @@ export function App() {
       } else {
         setView("start");
       }
-    })();
+    })().finally(() => {
+      if (!cancelled) boot.finish();
+    });
     return () => {
       cancelled = true;
     };
-  }, [load, restoreSession]);
+  }, [load, restoreSession, boot]);
 
   // A restored canvas session is one-shot: drop it once the (re)mounted canvas has consumed it, so a
   // later in-place remount that keeps the same map id (a version restore bumps restoreRev) starts from
   // a clean session rather than re-applying a stale viewport / undo stack.
+  const playing = playback !== null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the remount inputs (doc.id, restoreRev).
   useEffect(() => {
-    sessionCache.current.delete(doc.id);
-  }, [doc.id, restoreRev]);
+    if (!playing) sessionCache.current.delete(doc.id); // playback set it aside for when it ends
+  }, [doc.id, restoreRev, playing]);
 
   // Keep the URL's ?map= in sync with the active map (so it's shareable / bookmarkable); clear it on
   // the start screen. replaceState — no history spam. Other params (?layout, ?theme) are preserved.
@@ -1376,10 +1648,19 @@ export function App() {
     }
   }, [selected?.id, view]);
 
-  // Press "/" to open the Find & Replace overlay (ignored while typing in a field/node).
+  // Escape closes the board that lies over the map.
+  const { boardOpen, setBoardOpen } = panels;
   useEffect(() => {
+    if (view === "editor" && boardOpen) return onBackgroundEscape(() => setBoardOpen(false), 2);
+  }, [view, boardOpen, setBoardOpen]);
+
+  // Press "/" to open the Find & Replace overlay (ignored while typing in a field/node).
+  // Editor-only, and not under a modal or the presentation, where it would open behind them.
+  useEffect(() => {
+    if (view !== "editor" || presentDoc) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (modalOpen()) return;
       const el = document.activeElement as HTMLElement | null;
       const editing =
         el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
@@ -1389,7 +1670,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [view, presentDoc]);
 
   // Dev-only hooks for browser verification: read the live model, and grab the raw
   // exported SVG straight off the canvas handle (so the export can be rendered outside
@@ -1400,6 +1681,15 @@ export function App() {
       window.__exportSvg = (rootId?: string) => mapRef.current?.exportSvg(rootId)?.text() ?? null;
     }
   }, []);
+
+  // Fetched right after start-up and kept, not `lazy`: that would open it a moment later than Ctrl/⌘+K,
+  // and what is typed in that moment would land in the selected topic.
+  const [palette, setPalette] = useState<typeof import("./components/CommandPalette") | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: opening it is a second try, should the first have failed.
+  useEffect(() => {
+    if (palette) return;
+    import("./components/CommandPalette").then(setPalette).catch(() => {});
+  }, [palette, cmdkOpen]);
 
   // The native-<dialog> modal mechanic (showModal()/close() + Escape-to-close) now lives in
   // <Dialog>; the three dialogs below pass `open`/`onClose`, with their on-open side effects
@@ -1431,7 +1721,7 @@ export function App() {
 
   // Follow an in-app link from a note body (`#node=…` / `#map=…[&node=…]`) through the canvas: focus
   // the topic, or switch maps and focus the target once it mounts (the pendingFocus path). External
-  // links inside notes already render as real http anchors, so they don't reach here.
+  // links open in a new tab (a click on one inside the note editor would otherwise do nothing).
   const followInAppLink = useCallback(
     (url: string) => {
       const link = classifyLink(url);
@@ -1445,6 +1735,8 @@ export function App() {
           if (link.nodeId) pendingFocus.current = link.nodeId;
           void switchMap(link.id);
         }
+      } else if (!isDangerousUrl(link.url)) {
+        window.open(link.url, "_blank", "noopener,noreferrer");
       }
     },
     [switchMap],
@@ -1503,6 +1795,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return;
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (mapCovered()) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
         return;
@@ -1611,7 +1904,6 @@ export function App() {
       activeId: findActiveId,
       goTo: findGoTo,
       runSearch,
-      findNext,
       findPrev,
       runReplace,
     },
@@ -1668,6 +1960,7 @@ export function App() {
           viewport: vp,
           drillId,
           criteria: active ? filter.criteria : null,
+          ...(active && filter.hide ? { hide: true } : {}),
         });
         showHint(replaced ? t("hint.viewReplaced", { name }) : t("hint.viewSaved", { name }));
       },
@@ -1679,6 +1972,7 @@ export function App() {
         if (v.criteria) {
           if (!panels.filterOpen) panels.toggleFilter();
           savedFilters.apply(v.criteria);
+          filter.setHide(!!v.hide);
         } else if (panels.filterOpen) {
           panels.toggleFilter(); // closing also clears the filter
         }
@@ -1688,16 +1982,24 @@ export function App() {
         // small views list doesn't permanently destroy a captured viewport/filter/drill state.
         const v = savedViews.list.find((x) => x.id === id);
         savedViews.remove(id);
-        if (v)
+        const mapId = liveDocRef.current.id;
+        if (v && !editRefused.current)
           showToast("info", t("hint.viewDeleted", { name: v.name }), {
             action: {
               label: t("cmd.undo"),
-              run: () =>
-                savedViews.add(v.name, {
-                  viewport: v.viewport,
-                  drillId: v.drillId,
-                  criteria: v.criteria,
-                }),
+              run: async () => {
+                if (liveDocRef.current.id === mapId && mapRef.current) {
+                  const { id: _, name, ...view } = v;
+                  savedViews.add(name, view);
+                  return;
+                }
+                // Another map or the Start screen is open by now: put the view back on the one it was deleted from.
+                const from = await loadMap(mapId).catch(() => null);
+                if (from)
+                  await saveMap(setSavedViews(from, addView(from.meta?.savedViews ?? [], v)))
+                    .then(() => markFileStale(mapId))
+                    .catch(() => {});
+              },
             },
           });
       },
@@ -1706,6 +2008,12 @@ export function App() {
       canUndo,
       canRedo,
       undo: () => {
+        // Text still being typed in a panel is what is undone, so it is saved first, as leaving the field
+        // does. (The canvas sees to its own editor.) Drawn in between, so that the field shows the undone text.
+        const field = document.activeElement?.closest<HTMLElement>(
+          'input, textarea, select, [contenteditable="true"]',
+        );
+        if (field && !field.closest(".react-flow")) flushSync(() => field.blur());
         mapRef.current?.undo();
         showHint("Undone");
       },
@@ -1735,7 +2043,19 @@ export function App() {
   // Drag-to-resize for whichever bottom sheet is up (mobile). Publishes `--mm-sheet-h` (read by both
   // .mm-panel-host and .mm-inspector); dragging down past the threshold dismisses every open sheet,
   // mirroring the tap-out scrim.
-  const sheetDrag = useSheetDrag(() => closeMobileSheets(panels));
+  const dismissSheets = () => {
+    closeMobileSheets(panels);
+    // A relationship or overlay opens the inspector by being selected: let the next tap on it do so.
+    setSelectedEdge(null);
+    setSelectedOverlay(null);
+  };
+  const sheetDrag = useSheetDrag(dismissSheets);
+
+  const minimizeInspector = () => {
+    if (isMobile) return dismissSheets();
+    panels.setInfoOpen(false);
+    panels.setInfoMinimized(true);
+  };
 
   // Left dock: the side panels share ONE tabbed column (mm-dock) instead of stacking as N 250px
   // columns that could crush the canvas. `activeDock` is the visible tab; opening a panel makes it
@@ -1778,6 +2098,7 @@ export function App() {
         <Suspense fallback={null}>
           <StartScreen
             dark={chromeDark}
+            maps={maps}
             onOpen={openFromStart}
             onImportFiles={importFromStart}
             onCheckForUpdates={checkForUpdates}
@@ -1789,6 +2110,11 @@ export function App() {
       </>
     );
   }
+
+  // Holds the inspector's place while its code loads, so the canvas doesn't change width twice.
+  const inspectorSlot = (
+    <div className="mm-inspector-slot" style={{ width: panels.inspectorWidth, flexShrink: 0 }} />
+  );
 
   return (
     <div
@@ -1867,7 +2193,7 @@ export function App() {
               borderBottom: "1px solid var(--ed-toast-error-border, #f7c1c1)",
             }}
           >
-            <span style={{ flex: 1 }}>{t("app.importFailed", { error })}</span>
+            <span style={{ flex: 1 }}>{error}</span>
             <button
               type="button"
               aria-label={t("app.dismissImportError")}
@@ -1991,20 +2317,20 @@ export function App() {
           </div>
         )}
 
-        {crumbs.length > 1 && (
-          <Breadcrumb
-            crumbs={crumbs}
-            // While drilled, the breadcrumb is the drill navigator: click an ancestor to re-root there,
-            // or the map root to exit. Otherwise a crumb just centres that node.
-            onPick={(id) => {
-              if (drillId) setDrillId(id === liveDoc.root.id ? null : id);
-              else mapRef.current?.focusNode(id);
-            }}
-          />
-        )}
+        {/* Always there: were it to appear on select, it would push the canvas down between the two
+            clicks of a double-click, and the second would miss the topic. */}
+        <Breadcrumb
+          crumbs={crumbs.length > 0 ? crumbs : [{ id: liveDoc.root.id, topic: liveDoc.root.topic }]}
+          // While drilled, the breadcrumb is the drill navigator: click an ancestor to re-root there,
+          // or the map root to exit. Otherwise a crumb just centres that node.
+          onPick={(id) => {
+            if (drillId) setDrillId(id === liveDoc.root.id ? null : id);
+            else mapRef.current?.focusNode(id);
+          }}
+        />
 
         <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-          {mobileSheetOpen && <MobileSheetScrim onClose={() => closeMobileSheets(panels)} />}
+          {mobileSheetOpen && <MobileSheetScrim onClose={dismissSheets} />}
           {/* Real (was decorative) grab handle for the bottom sheet — drag to resize / dismiss, or
               focus it and use the arrow keys (Escape closes). Fixed at the sheet's top edge via the
               shared --mm-sheet-h var, so it tracks the live height. */}
@@ -2030,6 +2356,7 @@ export function App() {
                   node: (
                     <OutlinePanel
                       root={liveDoc.root}
+                      floatingTopics={liveDoc.floatingTopics}
                       filter={outlineFilter}
                       numbered={panels.numbered}
                       numberStyle={liveDoc.meta?.numberStyle}
@@ -2056,8 +2383,14 @@ export function App() {
                       root={liveDoc.root}
                       floatingTopics={liveDoc.floatingTopics}
                       onPick={(id) => mapRef.current?.focusNode(id)}
-                      onRenameTag={(from, to) => mapRef.current?.renameTag(from, to)}
-                      onDeleteTag={(t) => mapRef.current?.deleteTag(t)}
+                      onRenameTag={(from, to) => {
+                        mapRef.current?.renameTag(from, to);
+                        if (!viewOnly && !playback) filter.retag(from, to.trim() || from);
+                      }}
+                      onDeleteTag={(tag) => {
+                        mapRef.current?.deleteTag(tag);
+                        if (!viewOnly && !playback) filter.retag(tag);
+                      }}
                       tagColorOf={(t) => tagColor(liveDoc.rules, t)}
                       onSetTagColor={(t, color) =>
                         mapRef.current?.setRules(setTagColor(liveDoc.rules, t, color))
@@ -2125,8 +2458,8 @@ export function App() {
                       canFile={!!liveDoc}
                       onCapture={inbox.add}
                       onFile={(id, text) => {
-                        mapRef.current?.addFloatingTopic(text);
-                        inbox.remove(id);
+                        // Only once it is on the map: a read-only one turns it down.
+                        if (mapRef.current?.addFloatingTopic(text)) inbox.remove(id);
                       }}
                       onDiscard={inbox.remove}
                     />
@@ -2140,9 +2473,9 @@ export function App() {
                   node: (
                     <SlideDeckEditorPanel
                       deck={deckRows(liveDoc)}
-                      topics={outlineRows(liveDoc.root)}
+                      topics={mapOutlineRows(liveDoc)}
                       isCustom={hasCustomDeck(liveDoc)}
-                      onChange={(slides) => mapRef.current?.setSlides(slides)}
+                      onChange={(slides, key) => mapRef.current?.setSlides(slides, key)}
                       onRestoreDefault={() => mapRef.current?.setSlides([])}
                     />
                   ),
@@ -2235,7 +2568,10 @@ export function App() {
                     <HistoryPanel
                       versions={versions}
                       onSaveNow={saveVersionNow}
-                      onPlay={startPlayback}
+                      onPlay={async () => {
+                        await startPlayback();
+                        if (isMobile) dismissSheets(); // it plays on the canvas, under the sheet
+                      }}
                       onRestore={restoreVersion}
                       onClose={() => panels.setHistoryOpen(false)}
                     />
@@ -2255,10 +2591,10 @@ export function App() {
           <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
             <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
               <MindMap
-                key={playback ? `pb:${playback.index}` : `${doc.id}:${restoreRev}`}
+                key={canvasKey}
                 ref={mapRef}
                 doc={playback ? playback.snaps[playback.index].doc : doc}
-                readOnly={viewOnly}
+                readOnly={viewOnly || !!playback} // a snapshot under review isn't the live map
                 // Restore this tab's stashed viewport + undo/redo on a switch-back (never during
                 // history playback). Consumed one-shot by the effect below so a later version-restore
                 // remount starts fresh, not from a stale session.
@@ -2271,6 +2607,7 @@ export function App() {
                 hideUnmatched={!playback && filter.hide && panels.filterOpen}
                 highlightIds={playback ? null : searchMatchIds}
                 drillId={playback ? null : drillId}
+                revealId={playback ? null : guidedWalk.node?.id}
                 libraryMaps={maps.map((m) => ({ id: m.id, title: m.title }))}
                 reducedMotion={reducedMotion}
                 activeView={panels.boardOpen ? "board" : panels.outlineOpen ? "outline" : "map"}
@@ -2286,11 +2623,7 @@ export function App() {
                   liveDocRef.current = d;
                   setLiveDoc(d);
                   scheduleSave();
-                  // If this map is bound to a disk file, mark it unsaved-to-disk and write through.
-                  if (handleCache.current.has(d.id)) {
-                    setDirty(true);
-                    scheduleFileSave();
-                  }
+                  markFileBehind();
                   if (!firstRunSeen) dismissFirstRun(); // the first edit retires the tips card (#13)
                 }}
                 onSelect={handleSelect}
@@ -2345,11 +2678,22 @@ export function App() {
                     descendants > 0
                       ? ` and ${descendants} sub-topic${descendants === 1 ? "" : "s"}`
                       : "";
+                  const after = liveDocRef.current;
                   showToast("info", `Deleted “${topic}”${detail}`, {
-                    action: { label: t("cmd.undo"), run: () => mapRef.current?.undo() },
+                    action: {
+                      label: t("cmd.undo"),
+                      // Undo takes back the newest edit, which by now may be another one.
+                      run: () =>
+                        liveDocRef.current === after && mapRef.current
+                          ? mapRef.current.undo()
+                          : showHint(t("hint.undoStale")),
+                    },
                   });
                 }}
                 onHint={showHint}
+                onReadOnly={() =>
+                  refuseEdit(t(playback ? "hint.playbackBlocked" : "hint.viewOnlyBlocked"))
+                }
               />
               {/* First-run tips (#13) — overlays the canvas for a brand-new user; gone after the
                   first edit or an explicit dismiss. */}
@@ -2360,108 +2704,118 @@ export function App() {
               ) : null}
               {/* Kanban board overlays the canvas (the map stays mounted underneath). */}
               {panels.boardOpen && (
-                <div style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-                  <Kanban
-                    doc={liveDoc}
-                    onPick={(id) => {
-                      panels.setBoardOpen(false);
-                      mapRef.current?.focusNode(id);
-                    }}
-                    onRetag={(id, tags) => mapRef.current?.setNodeTags(id, tags)}
-                    onSetMarkers={(id, icons) => mapRef.current?.setNodeMarkers(id, icons)}
-                    onSetPriority={(id, p) => mapRef.current?.setNodePriority(id, p)}
-                    onSetDue={(id, due) => mapRef.current?.setNodeDue(id, due)}
-                    onClose={() => panels.setBoardOpen(false)}
-                  />
+                <div data-covers-map style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+                  <Suspense fallback={null}>
+                    <Kanban
+                      doc={liveDoc}
+                      onPick={(id) => {
+                        panels.setBoardOpen(false);
+                        mapRef.current?.focusNode(id);
+                      }}
+                      onRetag={(id, tags) => mapRef.current?.setNodeTags(id, tags)}
+                      onSetMarkers={(id, icons) => mapRef.current?.setNodeMarkers(id, icons)}
+                      onSetPriority={(id, p) => mapRef.current?.setNodePriority(id, p)}
+                      onSetDue={(id, due) => mapRef.current?.setNodeDue(id, due)}
+                      onClose={() => panels.setBoardOpen(false)}
+                    />
+                  </Suspense>
                 </div>
               )}
               {/* Version-history timeline playback overlay (the canvas above shows the snapshot). */}
               {playback && (
-                <PlaybackBar
-                  index={playback.index}
-                  count={playback.snaps.length}
-                  playing={playback.playing}
-                  label={`${playback.index + 1} / ${playback.snaps.length} · ${timeAgo(
-                    playback.snaps[playback.index].ts,
-                  )}`}
-                  onPlayPause={() =>
-                    setPlayback((p) =>
-                      p ? { ...p, ...togglePlay(p.index, p.snaps.length, p.playing) } : p,
-                    )
-                  }
-                  onStep={(delta) =>
-                    setPlayback((p) =>
-                      p
-                        ? {
-                            ...p,
-                            index: clampIndex(p.index + delta, p.snaps.length),
-                            playing: false,
-                          }
-                        : p,
-                    )
-                  }
-                  onSeek={(i) =>
-                    setPlayback((p) =>
-                      p ? { ...p, index: clampIndex(i, p.snaps.length), playing: false } : p,
-                    )
-                  }
-                  onRestore={() => {
-                    const id = playback.snaps[playback.index].id;
-                    setPlayback(null);
-                    void restoreVersion(id);
-                  }}
-                  onExit={() => setPlayback(null)}
-                />
+                <Suspense fallback={null}>
+                  {" "}
+                  <PlaybackBar
+                    index={playback.index}
+                    count={playback.snaps.length}
+                    playing={playback.playing}
+                    label={`${playback.index + 1} / ${playback.snaps.length} · ${timeAgo(
+                      playback.snaps[playback.index].ts,
+                    )}`}
+                    onPlayPause={() =>
+                      setPlayback((p) =>
+                        p ? { ...p, ...togglePlay(p.index, p.snaps.length, p.playing) } : p,
+                      )
+                    }
+                    onStep={(delta) =>
+                      setPlayback((p) =>
+                        p
+                          ? {
+                              ...p,
+                              index: clampIndex(p.index + delta, p.snaps.length),
+                              playing: false,
+                            }
+                          : p,
+                      )
+                    }
+                    onSeek={(i) =>
+                      setPlayback((p) =>
+                        p ? { ...p, index: clampIndex(i, p.snaps.length), playing: false } : p,
+                      )
+                    }
+                    onRestore={() => {
+                      const id = playback.snaps[playback.index].id;
+                      setPlayback((p) => p && { ...p, playing: false }); // it ends once that is confirmed
+                      void restoreVersion(id);
+                    }}
+                    onExit={() => setPlayback(null)}
+                  />
+                </Suspense>
               )}
               {guidedWalk.index != null && guidedWalk.node && !playback ? (
-                <WalkBar
-                  index={guidedWalk.index}
-                  total={guidedWalk.total}
-                  topic={guidedWalk.node.topic}
-                  note={guidedWalk.node.note}
-                  onPrev={() => guidedWalk.step(-1)}
-                  onNext={() => guidedWalk.step(1)}
-                  onExit={guidedWalk.exit}
-                  cinematic={guidedWalk.cinematic}
-                  onToggleCinematic={guidedWalk.toggleCinematic}
-                />
+                <Suspense fallback={null}>
+                  {" "}
+                  <WalkBar
+                    index={guidedWalk.index}
+                    total={guidedWalk.total}
+                    topic={guidedWalk.node.topic}
+                    note={guidedWalk.node.note}
+                    onOpenLink={(href) => {
+                      const link = classifyLink(href);
+                      if (link.kind !== "node" || !guidedWalk.goTo(link.id)) followInAppLink(href);
+                    }}
+                    onPrev={() => guidedWalk.step(-1)}
+                    onNext={() => guidedWalk.step(1)}
+                    onExit={guidedWalk.exit}
+                    cinematic={guidedWalk.cinematic}
+                    onToggleCinematic={guidedWalk.toggleCinematic}
+                  />
+                </Suspense>
               ) : null}
             </div>
           </div>
           {panels.infoOpen ? (
             selectedEdge ? (
-              <EdgeInspector
-                edge={selectedEdge}
-                fromTopic={edgeTopics.from}
-                toTopic={edgeTopics.to}
-                width={panels.inspectorWidth}
-                onResize={panels.setInspectorWidth}
-                onSetLabel={(label) => mapRef.current?.setLinkLabel(label)}
-                onSetArrow={(arrow) => mapRef.current?.setLinkArrow(arrow)}
-                onSetStyle={(patch) => mapRef.current?.setLinkStyle(patch)}
-                onToggleShowTypes={(on) => mapRef.current?.setShowLinkTypes(on)}
-                onDelete={() => mapRef.current?.deleteLink()}
-                onMinimize={() => {
-                  panels.setInfoOpen(false);
-                  panels.setInfoMinimized(true);
-                }}
-              />
+              <Suspense fallback={inspectorSlot}>
+                <EdgeInspector
+                  edge={selectedEdge}
+                  fromTopic={edgeTopics.from}
+                  toTopic={edgeTopics.to}
+                  width={panels.inspectorWidth}
+                  onResize={panels.setInspectorWidth}
+                  onSetLabel={(label) => mapRef.current?.setLinkLabel(label)}
+                  onSetArrow={(arrow) => mapRef.current?.setLinkArrow(arrow)}
+                  onSetStyle={(patch) => mapRef.current?.setLinkStyle(patch)}
+                  onToggleShowTypes={(on) => mapRef.current?.setShowLinkTypes(on)}
+                  onDelete={() => mapRef.current?.deleteLink()}
+                  onMinimize={minimizeInspector}
+                />
+              </Suspense>
             ) : selectedOverlay ? (
-              <OverlayInspector
-                overlay={selectedOverlay}
-                caption={overlayCaption}
-                width={panels.inspectorWidth}
-                onResize={panels.setInspectorWidth}
-                onSetLabel={(label) => mapRef.current?.setOverlayLabel(label)}
-                onSetColor={(color) => mapRef.current?.setOverlayColor(color)}
-                onSetShape={(shape) => mapRef.current?.setOverlayShape(shape)}
-                onSetDash={(dash) => mapRef.current?.setOverlayDash(dash)}
-                onDelete={() => mapRef.current?.deleteOverlay()}
-                onMinimize={() => {
-                  panels.setInfoOpen(false);
-                  panels.setInfoMinimized(true);
-                }}
-              />
+              <Suspense fallback={inspectorSlot}>
+                <OverlayInspector
+                  overlay={selectedOverlay}
+                  caption={overlayCaption}
+                  width={panels.inspectorWidth}
+                  onResize={panels.setInspectorWidth}
+                  onSetLabel={(label) => mapRef.current?.setOverlayLabel(label)}
+                  onSetColor={(color) => mapRef.current?.setOverlayColor(color)}
+                  onSetShape={(shape) => mapRef.current?.setOverlayShape(shape)}
+                  onSetDash={(dash) => mapRef.current?.setOverlayDash(dash)}
+                  onDelete={() => mapRef.current?.deleteOverlay()}
+                  onMinimize={minimizeInspector}
+                />
+              </Suspense>
             ) : selected ? (
               <InfoPanel
                 selected={selected}
@@ -2562,7 +2916,7 @@ export function App() {
                 onLinkMap={(mapId) =>
                   mapRef.current?.setSelectedHyperlink(`${MAP_LINK_PREFIX}${mapId}`)
                 }
-                jumpTargets={outlineRows(liveDoc.root)
+                jumpTargets={mapOutlineRows(liveDoc)
                   .filter((r) => r.id !== selected?.id)
                   .map((r) => ({ id: r.id, topic: r.topic, depth: r.depth }))}
                 onJump={(id) => mapRef.current?.setSelectedHyperlink(`${NODE_LINK_PREFIX}${id}`)}
@@ -2576,47 +2930,43 @@ export function App() {
                   pendingFocus.current = nodeId;
                   void switchMap(mapId);
                 }}
-                onMinimize={() => {
-                  panels.setInfoOpen(false);
-                  panels.setInfoMinimized(true);
-                }}
+                onMinimize={minimizeInspector}
               />
             ) : (
-              <MapPanel
-                doc={liveDoc}
-                theme={theme}
-                setThemeId={setThemeId}
-                customThemes={customThemes}
-                onManageThemes={() => setThemeDesignerOpen(true)}
-                onApplyDesign={applyDesign}
-                layout={layout}
-                changeLayout={changeLayout}
-                freeform={liveDoc.meta?.freeform}
-                background={liveDoc.meta?.background}
-                onSetBackground={(c) => mapRef.current?.setBackground(c)}
-                accentColor={liveDoc.meta?.accentColor}
-                onSetAccentColor={(c) => mapRef.current?.setAccentColor(c)}
-                onSetBackgroundImage={(u) => mapRef.current?.setBackgroundImage(u)}
-                handleBackgroundImage={handleBackgroundImage}
-                lineJumps={!!liveDoc.meta?.lineJumps}
-                onToggleLineJumps={() => mapRef.current?.setLineJumps(!liveDoc.meta?.lineJumps)}
-                onSetConnectorStyle={(s) => mapRef.current?.setConnectorStyle(s)}
-                onSetBranchGrowth={(w) => mapRef.current?.setBranchGrowth(w)}
-                onSetFontFamily={(f) => mapRef.current?.setFontFamily(f)}
-                onSetFontScale={(s) => mapRef.current?.setFontScale(s)}
-                onSetBackdrop={(k) => mapRef.current?.setBackdrop(k)}
-                onRenameMap={(t) => mapRef.current?.renameMap(t)}
-                onBackdropRings={(d) => mapRef.current?.setBackdropRings(d)}
-                onSetBackdropColor={(c) => mapRef.current?.setBackdropColor(c)}
-                onClearBackdrop={() => mapRef.current?.clearBackdrop()}
-                filteredCount={filterHits?.matches}
-                width={panels.inspectorWidth}
-                onResize={panels.setInspectorWidth}
-                onMinimize={() => {
-                  panels.setInfoOpen(false);
-                  panels.setInfoMinimized(true);
-                }}
-              />
+              <Suspense fallback={inspectorSlot}>
+                <MapPanel
+                  doc={liveDoc}
+                  theme={theme}
+                  setThemeId={setThemeId}
+                  customThemes={customThemes}
+                  onManageThemes={() => setThemeDesignerOpen(true)}
+                  onApplyDesign={applyDesign}
+                  layout={layout}
+                  changeLayout={changeLayout}
+                  freeform={liveDoc.meta?.freeform}
+                  background={liveDoc.meta?.background}
+                  onSetBackground={(c) => mapRef.current?.setBackground(c)}
+                  accentColor={liveDoc.meta?.accentColor}
+                  onSetAccentColor={(c) => mapRef.current?.setAccentColor(c)}
+                  onSetBackgroundImage={(u) => mapRef.current?.setBackgroundImage(u)}
+                  handleBackgroundImage={handleBackgroundImage}
+                  lineJumps={!!liveDoc.meta?.lineJumps}
+                  onToggleLineJumps={() => mapRef.current?.setLineJumps(!liveDoc.meta?.lineJumps)}
+                  onSetConnectorStyle={(s) => mapRef.current?.setConnectorStyle(s)}
+                  onSetBranchGrowth={(w) => mapRef.current?.setBranchGrowth(w)}
+                  onSetFontFamily={(f) => mapRef.current?.setFontFamily(f)}
+                  onSetFontScale={(s) => mapRef.current?.setFontScale(s)}
+                  onSetBackdrop={(k) => mapRef.current?.setBackdrop(k)}
+                  onRenameMap={(t) => mapRef.current?.renameMap(t)}
+                  onBackdropRings={(d) => mapRef.current?.setBackdropRings(d)}
+                  onSetBackdropColor={(c) => mapRef.current?.setBackdropColor(c)}
+                  onClearBackdrop={() => mapRef.current?.clearBackdrop()}
+                  filteredCount={filterHits?.matches}
+                  width={panels.inspectorWidth}
+                  onResize={panels.setInspectorWidth}
+                  onMinimize={minimizeInspector}
+                />
+              </Suspense>
             )
           ) : panels.infoMinimized ? (
             <InspectorRail
@@ -2643,7 +2993,7 @@ export function App() {
         onOpen={() => {
           (document.querySelector('input[aria-label="Search query"]') as HTMLInputElement)?.focus();
           (async () => {
-            const all = await getAllMaps().catch(() => [] as MindMapDoc[]);
+            const all = await getLibraryMaps().catch(() => [] as MindMapDoc[]);
             const live = liveDocRef.current;
             setLibDocs([live, ...all.filter((d) => d.id !== live.id)]);
           })();
@@ -2675,7 +3025,7 @@ export function App() {
           // The operator list stays literal: `tag:`, `marker:`, `due:overdue` are SYNTAX the user
           // types, not prose — the same reasoning that keeps physical key names literal in the cheat
           // sheet. Only the sentence introducing them is a message.
-          title={`${t("search.operatorsHelp")}\ntag:foo  marker:flag-red  priority:1  due:overdue  has:note  level:>=2  -exclude  "exact phrase"`}
+          title={`${t("search.operatorsHelp")}\ntag:foo  marker:flag  priority:1  due:overdue  has:note  level:>=2  -exclude  "exact phrase"`}
           style={{ ...inputStyle, width: "100%", boxSizing: "border-box" }}
           aria-label={t("search.queryLabel")}
         />
@@ -2787,7 +3137,9 @@ export function App() {
       </Dialog>
 
       {/* Keyboard shortcuts cheat-sheet (#2) — opened from the icon-rail (?) and ⌘K. */}
-      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <OnceOpened open={shortcutsOpen}>
+        <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      </OnceOpened>
 
       {/* "Export this branch…" format picker (B4), scoped to the chosen subtree. Lazy: only mounted
           (and fetched) once a branch export is chosen, so it stays out of the entry bundle. */}
@@ -2809,7 +3161,16 @@ export function App() {
         <Suspense fallback={null}>
           <ThemeDesignerDialog
             onClose={() => setThemeDesignerOpen(false)}
-            onChange={reloadCustomThemes}
+            onChange={(saved) => {
+              reloadCustomThemes();
+              // A change to the font or branch weight of the theme in use shows at once, as its colours do.
+              const before = customThemes.find((c) => c.id === saved?.id);
+              if (!saved || !before || saved.id !== theme.id) return;
+              if (saved.fontFamily !== before.fontFamily)
+                mapRef.current?.setFontFamily(saved.fontFamily);
+              if (saved.branchGrowth !== before.branchGrowth)
+                mapRef.current?.setBranchGrowth(saved.branchGrowth);
+            }}
           />
         </Suspense>
       )}
@@ -2818,71 +3179,77 @@ export function App() {
           canvas + panels in place of native window.prompt/confirm. */}
       <DialogHost />
 
-      <SettingsDialog
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        appearance={appearance}
-        setAppearance={setAppearance}
-        motionPref={motionPref}
-        setMotionPref={setMotionPref}
-        contrastPref={contrastPref}
-        setContrastPref={setContrastPref}
-        infoAutoOpen={panels.infoAutoOpen}
-        setInfoAutoOpen={(on) => panels.setInfoAutoOpen(on)}
-        onReShowGettingStarted={reShowFirstRun}
-        onClearRecents={() => {
-          clearRecents();
-          showHint(t("hint.commandHistoryCleared"));
-        }}
-        onClearBranchClipboard={() => {
-          clearBranch();
-          showHint(t("hint.branchClipboardCleared"));
-        }}
-        onExportSettings={() => {
-          const file = collectSettings(new Date().toISOString());
-          const keys = settingsKeysIn(file);
-          if (keys.length === 0) {
-            showHint(t("settings.prefsFile.nothingToExport"));
-            return;
-          }
-          downloadBlob(
-            new Blob([serializeSettings(file)], { type: "application/json" }),
-            "mindmap-studio-preferences.json",
-          );
-          showHint(
-            t("settings.prefsFile.exported", { count: t("count.preferences", { n: keys.length }) }),
-          );
-        }}
-        onImportSettings={(f) => {
-          void (async () => {
-            let parsed: SettingsFile;
-            try {
-              parsed = parseSettingsFile(await f.text());
-            } catch (err) {
-              setError(err instanceof Error ? err.message : t("settings.prefsFile.unreadable"));
-              return;
-            }
-            const keys = settingsKeysIn(parsed);
+      <OnceOpened open={settingsOpen}>
+        <SettingsDialog
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          appearance={appearance}
+          setAppearance={setAppearance}
+          motionPref={motionPref}
+          setMotionPref={setMotionPref}
+          contrastPref={contrastPref}
+          setContrastPref={setContrastPref}
+          infoAutoOpen={panels.infoAutoOpen}
+          setInfoAutoOpen={(on) => panels.setInfoAutoOpen(on)}
+          onReShowGettingStarted={reShowFirstRun}
+          onClearRecents={() => showHint(t("hint.commandHistoryCleared"))}
+          onClearBranchClipboard={() => {
+            clearBranch();
+            showHint(t("hint.branchClipboardCleared"));
+          }}
+          onExportSettings={() => {
+            const file = collectSettings(new Date().toISOString());
+            const keys = settingsKeysIn(file);
             if (keys.length === 0) {
-              setError(t("settings.prefsFile.unusable"));
+              showHint(t("settings.prefsFile.nothingToExport"));
               return;
             }
-            // Preferences are read at mount, so applying them needs a reload to take effect —
-            // confirm first, and say exactly how many are being replaced.
-            const ok = await editorConfirm({
-              title: t("settings.prefsFile.confirmTitle"),
-              body: t("settings.prefsFile.confirmBody", {
+            downloadBlob(
+              new Blob([serializeSettings(file)], { type: "application/json" }),
+              "mindmap-studio-preferences.json",
+            );
+            showHint(
+              t("settings.prefsFile.exported", {
                 count: t("count.preferences", { n: keys.length }),
               }),
-              confirmText: t("settings.prefsFile.confirmAction"),
-            });
-            if (!ok) return;
-            applySettings(parsed);
-            location.reload();
-          })();
-        }}
-        onClearAllData={clearAllLocalData}
-      />
+            );
+          }}
+          onImportSettings={(f) => {
+            void (async () => {
+              // The message shows on the page, which the dialog covers.
+              const refuse = (message: string) => {
+                setSettingsOpen(false);
+                setError(message);
+              };
+              let parsed: SettingsFile;
+              try {
+                parsed = parseSettingsFile(await f.text());
+              } catch (err) {
+                refuse(err instanceof Error ? err.message : t("settings.prefsFile.unreadable"));
+                return;
+              }
+              const keys = settingsKeysIn(parsed);
+              if (keys.length === 0) {
+                refuse(t("settings.prefsFile.unusable"));
+                return;
+              }
+              // Preferences are read at mount, so applying them needs a reload to take effect —
+              // confirm first, and say exactly how many are being replaced.
+              const ok = await editorConfirm({
+                title: t("settings.prefsFile.confirmTitle"),
+                body: t("settings.prefsFile.confirmBody", {
+                  count: t("count.preferences", { n: keys.length }),
+                }),
+                confirmText: t("settings.prefsFile.confirmAction"),
+              });
+              if (!ok) return;
+              applySettings(parsed);
+              location.reload();
+            })();
+          }}
+          onClearAllData={clearAllLocalData}
+        />
+      </OnceOpened>
 
       {/* Paste text → map — controlled <Dialog>; focus the textarea on open. (No drop shadow here —
           the original Paste dialog had none, so cancel the shared base shadow.) */}
@@ -2896,6 +3263,7 @@ export function App() {
             ) as HTMLTextAreaElement
           )?.focus()
         }
+        ariaLabel={t("cmd.paste-topics")}
         style={{ padding: 0, width: "min(560px, 92vw)" }}
       >
         <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -2928,13 +3296,14 @@ export function App() {
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
+              flexWrap: "wrap",
               gap: 8,
             }}
           >
             <span style={{ fontSize: 12, color: "var(--ed-muted)" }}>
               {t("count.topics", { n: paste.count })}
             </span>
-            <span style={{ display: "flex", gap: 6 }}>
+            <span style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               <button
                 type="button"
                 onClick={() => paste.setOpen(false)}
@@ -2965,8 +3334,8 @@ export function App() {
       </Dialog>
 
       {/* In-editor ⌘K command palette — every toolbar action as a searchable command. */}
-      {cmdkOpen && (
-        <CommandPalette
+      {cmdkOpen && palette && (
+        <palette.CommandPalette
           commands={buildEditorCommands(toolbarProps)}
           onClose={() => setCmdkOpen(false)}
           placeholder={t("palette.placeholder")}

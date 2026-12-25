@@ -22,7 +22,7 @@ import {
   resolveSummaryStyle,
 } from "../src/mindmap/flow/style";
 import { widthUnits } from "../src/mindmap/flow/text";
-import type { CrossLink, MindMapDoc } from "../src/model/types";
+import type { CrossLink, MapNode, MindMapDoc } from "../src/model/types";
 import { STICKERS, stickerImage } from "../src/stickers";
 
 const PNG =
@@ -310,7 +310,7 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
     // width so the emoji can't silently start overflowing its own chip again.
     const label = "📅 20 Jun";
     expect(widthUnits(label)).toBeGreaterThan(label.length); // the pill grew, it didn't shrink
-    expect(out).toContain(`width="${Number((widthUnits(label) * 6.2 + 10).toFixed(2))}"`);
+    expect(out).toContain(`width="${Number((widthUnits(label) * 5.6 + 10).toFixed(2))}"`);
   });
 
   it("renders a completed task as a filled pie with a check tick, a partial one as a wedge", () => {
@@ -588,6 +588,13 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
     const base = (svg.match(/<path[\s>]/g) ?? []).length;
     const withCount = (withSummary.match(/<path[\s>]/g) ?? []).length;
     expect(withCount).toBe(base + 1);
+  });
+
+  it("keeps a blank line within a callout", () => {
+    const root = { ...doc.root, callouts: [{ id: "co", text: "a\n\nb", dx: 40, dy: 0 }] };
+    const svg = buildFlowSvg({ ...doc, root }, rects, palette, cssVar);
+    const y = (s: string) => Number(new RegExp(`y="([\\d.-]+)">${s}</tspan>`).exec(svg)?.[1]);
+    expect(y("b") - y("a")).toBe(32);
   });
 
   it("renders callouts (sticky bubble + dashed connector + text)", () => {
@@ -1154,21 +1161,60 @@ describe("PNG export fidelity", () => {
   it("keeps a measured single-line title intact even when estimated glyphs overflow", () => {
     const map = { ...doc, root: { ...doc.root, topic: "Project" } };
     const boxes = new Map(rects);
-    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, singleLineText: "Project" });
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, labelLines: ["Project"] });
     expect(buildFlowSvg(map, boxes, palette, cssVar)).toContain(">Project<");
   });
   it("keeps a numbered single-line title intact too", () => {
     const map = { ...doc, root: { ...doc.root, topic: "Project" } };
     const boxes = new Map(rects);
-    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, singleLineText: "Project" });
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, labelLines: ["Project"] });
     expect(buildFlowSvg(map, boxes, palette, cssVar, true)).toContain(">Project<");
   });
   it("still wraps a 'single-line' title that couldn't fit inside its box", () => {
     const title = "A much longer title than this box could ever hold";
     const map = { ...doc, root: { ...doc.root, topic: title } };
     const boxes = new Map(rects);
-    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, singleLineText: title });
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 400, labelLines: [title] });
     expect(buildFlowSvg(map, boxes, palette, cssVar)).not.toContain(`>${title}<`);
+  });
+  it("breaks a title where the canvas broke it", () => {
+    const map = { ...doc, root: { ...doc.root, topic: "Leaf at forty pixels" } };
+    const boxes = new Map(rects);
+    boxes.set("r", { x: 0, y: 0, w: 160, h: 45, labelLines: ["Leaf at", "forty pixels"] });
+    const svg = buildFlowSvg(map, boxes, palette, cssVar);
+    expect(svg).toContain(">Leaf at<");
+    expect(svg).toContain(">forty pixels<");
+  });
+  it("keeps a blank line within a title, not one around it", () => {
+    const map = { ...doc, root: { ...doc.root, topic: "a\n\nb\n" } };
+    const boxes = new Map(rects);
+    boxes.set("r", { x: 0, y: 0, w: 160, h: 90, labelLines: ["a", "", "b", ""] });
+    const size = Number(
+      /font-size="([\d.]+)"[^>]*><tspan/.exec(buildFlowSvg(map, boxes, palette, cssVar))?.[1],
+    );
+    expect(buildFlowSvg(map, boxes, palette, cssVar)).toContain(
+      ` dy="${size * 2.4}">b</tspan></text>`,
+    );
+  });
+  it("gives task chips that don't fit side by side rows of their own", () => {
+    const task = { priority: 1 as const, progress: 0.5, due: "2030-01-01" };
+    const attachments = [
+      { id: "f", name: "a.txt", mime: "text/plain", size: 1, dataUrl: "data:," },
+    ];
+    const map = { ...doc, root: { ...doc.root, task, attachments } };
+    const chipRows = (w: number) => {
+      const boxes = new Map(rects);
+      boxes.set("r", { x: 0, y: 0, w, h: 90 });
+      const svg = buildFlowSvg(map, boxes, palette, cssVar);
+      const chips = [
+        ...svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="16"/g),
+      ];
+      expect(chips).toHaveLength(3);
+      for (const [, x, , cw] of chips) expect(Number(x) + Number(cw)).toBeLessThanOrEqual(w);
+      return new Set(chips.map((c) => c[2])).size;
+    };
+    expect(chipRows(320)).toBe(1);
+    expect(chipRows(140)).toBeGreaterThan(1);
   });
   it("omits the page colour and image only when transparency is requested", () => {
     const map = { ...doc, meta: { background: "#abc123", backgroundImage: PNG } };
@@ -1178,5 +1224,281 @@ describe("PNG export fidelity", () => {
     expect(normal).toContain("xMidYMid slice");
     expect(clear).not.toContain("#abc123");
     expect(clear).not.toContain("xMidYMid slice");
+  });
+});
+
+describe("buildFlowSvg — remote pictures", () => {
+  it("are left out: opening the export must not call out to another server", () => {
+    const remote = "https://tracker.example/p.png";
+    const map: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        children: [
+          { id: "a", topic: "A", image: { url: remote }, children: [] },
+          { id: "b", topic: "B", style: { fillImage: remote }, children: [] },
+        ],
+      },
+      meta: { backgroundImage: remote },
+    };
+    const rects = new Map(
+      ["r", "a", "b"].map((id, i) => [id, { x: i * 200, y: 0, w: 150, h: 60 }] as const),
+    );
+    expect(buildFlowSvg(map, rects, ["#123456"], {})).not.toContain("tracker.example");
+  });
+});
+
+describe("export bounds", () => {
+  const boundsOf = (svg: string) => {
+    const [x, y, w, h] = (/viewBox="([^"]+)"/.exec(svg)?.[1] ?? "").split(" ").map(Number);
+    return { x, y, right: x + w, bottom: y + h };
+  };
+
+  it("makes room for a summary's label and a relationship's bow", () => {
+    const wide: MindMapDoc = {
+      ...doc,
+      links: [{ id: "l1", from: "r", to: "a", label: "far away", curve: -900 }],
+      boundaries: undefined,
+      summaries: [{ id: "s1", nodeIds: ["b"], label: "A summary with quite a long label on it" }],
+    };
+    const svg = buildFlowSvg(wide, rects, [], {});
+    const view = boundsOf(svg);
+    const labels = [...svg.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)"/g)];
+    expect(labels.length).toBeGreaterThan(1);
+    for (const [, x, y, w] of labels) {
+      expect(Number(x)).toBeGreaterThanOrEqual(view.x);
+      expect(Number(y)).toBeGreaterThanOrEqual(view.y);
+      expect(Number(x) + Number(w)).toBeLessThanOrEqual(view.right);
+    }
+  });
+
+  it("puts a relationship's label on its curve", () => {
+    const svg = buildFlowSvg(doc, rects, [], {});
+    const c = rects.get("c") as NodeRect;
+    const a = rects.get("a") as NodeRect;
+    const box = (r: NodeRect) => ({ ...r, cx: r.x + r.w / 2, cy: r.y + r.h / 2 });
+    const p = floatingPoints(box(a), box(c));
+    const { labelX } = crosslinkBezier(p.sx, p.sy, p.tx, p.ty);
+    expect(svg).toMatch(new RegExp(`<text x="${Math.round(labelX * 100) / 100}"[^>]*>depends on`));
+  });
+});
+
+describe("what the canvas shows is in the export", () => {
+  const box = (x: number, y: number, w = 120, h = 60): NodeRect => ({ x, y, w, h });
+  const viewBox = (svg: string) =>
+    (svg.match(/viewBox="([^"]+)"/)?.[1] ?? "").split(" ").map(Number);
+  const map = (over: Partial<MindMapDoc>, a: Partial<MindMapDoc["root"]> = {}): MindMapDoc => ({
+    schemaVersion: 1,
+    id: "x",
+    title: "R",
+    root: {
+      id: "r",
+      topic: "R",
+      children: [{ id: "a", topic: "A", children: [], ...a }],
+    },
+    ...over,
+  });
+
+  it("breaks the tags into rows by their drawn widths", () => {
+    const d = map({}, { tags: ["illustration", "little"] });
+    const rows = (tagWidths?: number[]) => {
+      const at = new Map([
+        ["r", box(0, 0)],
+        ["a", { ...box(200, 0, 124, 50), tagWidths }],
+      ]);
+      const svg = buildFlowSvg(d, at, palette, cssVar);
+      return new Set([...svg.matchAll(/y="([\d.-]+)"[^>]*height="15" rx="6"/g)].map((m) => m[1]))
+        .size;
+    };
+    expect(rows([63, 34])).toBe(1); // 101 px in a box with room for 100: whole pixels
+    expect(rows([90, 34])).toBe(2);
+    expect(rows()).toBe(2); // not drawn: estimated
+  });
+
+  it("draws every tag, wrapped within the topic and clear of its chips", () => {
+    const tags = ["alpha", "beta", "a longer tag"];
+    const d = map({}, { tags, task: { priority: 1 } });
+    const at = new Map([
+      ["r", box(0, 0)],
+      ["a", box(200, 0, 120, 110)],
+    ]);
+    const svg = buildFlowSvg(d, at, palette, cssVar);
+    for (const tag of tags) expect(svg).toContain(`>${tag}</text>`);
+    const ys = [...svg.matchAll(/y="([\d.-]+)"[^>]*height="(\d+)" rx="[56]"/g)].map((m) => [
+      Number(m[1]),
+      Number(m[1]) + Number(m[2]),
+    ]);
+    expect(Math.max(...ys.map(([, end]) => end))).toBeLessThanOrEqual(110);
+    // The priority chip ends before the first tag row starts.
+    const tagTop = Number(svg.match(/y="([\d.-]+)"[^>]*height="15" rx="6"/)?.[1]);
+    const chipEnd = Number(svg.match(/y="([\d.-]+)"[^>]*height="16" rx="5"/)?.[1]) + 16;
+    expect(chipEnd).toBeLessThanOrEqual(tagTop);
+  });
+
+  it("draws the type of a relationship when the map shows them", () => {
+    const at = new Map([
+      ["r", box(0, 0)],
+      ["a", box(400, 0)],
+    ]);
+    const links: CrossLink[] = [{ id: "l", from: "r", to: "a", type: "blocks" }];
+    const render = (meta: MindMapDoc["meta"]) =>
+      buildFlowSvg(map({ links, meta }), at, palette, cssVar);
+    expect(render({ showLinkTypes: true })).toContain(">blocks</text>");
+    expect(render({})).not.toContain(">blocks</text>");
+  });
+
+  it("leaves room for a boundary's title and for the whole legend", () => {
+    const at = new Map([["a", box(0, 0, 60, 30)]]);
+    const label = "A boundary title much wider than its topic";
+    const boundaries = [{ id: "b", nodeIds: ["a"], label }];
+    const [x, y, w] = viewBox(buildFlowSvg(map({ boundaries }), at, palette, cssVar));
+    expect(x + w).toBeGreaterThan(widthUnits(label) * 6.6);
+    expect(y).toBeLessThan(-16 - 19);
+
+    const tags = Array.from({ length: 12 }, (_, i) => `tag ${i}`);
+    const legend = viewBox(
+      buildFlowSvg(map({ meta: { legend: true } }, { tags }), at, palette, cssVar),
+    );
+    expect(legend[3]).toBeGreaterThan(12 * 17);
+  });
+
+  it("fills a geometric outline with the plain colour, as on screen", () => {
+    const style = { shape: "diamond", fill: "gradient", background: "#336699" } as const;
+    const svg = buildFlowSvg(map({}, { style }), new Map([["a", box(0, 0)]]), palette, cssVar);
+    expect(svg).toContain('fill="#336699"');
+    expect(svg).not.toContain("nfill-a");
+  });
+
+  it("styles a branch by its place in the whole map", () => {
+    const whole = map({}, { children: [{ id: "a1", topic: "A1", children: [] }] });
+    const part = { ...whole, root: whole.root.children[0] };
+    const at = new Map([
+      ["a", box(0, 0)],
+      ["a1", box(200, 0)],
+    ]);
+    const svg = buildFlowSvg(part, at, palette, cssVar, true, "", undefined, "right", false, whole);
+    expect(svg).not.toContain(cssVar["--root-bgcolor"]); // not drawn as a central topic
+    expect(svg).toContain(`fill="${palette[0]}"`); // the branch's own colour
+    expect(svg).toContain("1.1");
+  });
+});
+
+describe("topic details match the canvas", () => {
+  const draw = (over: Partial<MapNode>, r: NodeRect = { x: 0, y: 0, w: 160, h: 90 }) =>
+    buildFlowSvg(
+      {
+        schemaVersion: 1,
+        id: "d",
+        title: "R",
+        root: {
+          id: "r",
+          topic: "R",
+          children: [{ id: "a", topic: "Topic", children: [], ...over }],
+        },
+      },
+      new Map([["a", r]]),
+      ["#123456"],
+      {},
+    );
+
+  it("puts the fold count on the side the branch grows to", () => {
+    const fold = { collapsed: true, children: [{ id: "x", topic: "x", children: [] }] };
+    expect(draw({ ...fold, side: "right" })).toContain('<circle cx="160" cy="90" r="9"');
+    expect(draw({ ...fold, side: "left" })).toContain('<circle cx="0" cy="90" r="9"');
+  });
+
+  it("writes the task line under the chips", () => {
+    const svg = draw({ task: { priority: 1, resources: ["Ann"] } });
+    const chip = Number(svg.match(/y="([\d.-]+)"[^>]*height="16" rx="5"/)?.[1]);
+    const line = Number(svg.match(/y="([\d.-]+)"[^>]*>[^<]*Ann/)?.[1]);
+    expect(line).toBeGreaterThan(chip + 16);
+  });
+
+  it("keeps underlined and struck-through text", () => {
+    expect(draw({ style: { textDecoration: "line-through" } })).toContain(
+      'text-decoration="line-through"',
+    );
+  });
+
+  it("draws a geometric outline as heavy as the canvas does", () => {
+    expect(draw({ style: { shape: "diamond" } })).toContain('stroke="#123456" stroke-width="2"');
+  });
+
+  it("leads a branch to the tip of a geometric outline", () => {
+    const d = (style: MapNode["style"]) =>
+      buildFlowSvg(
+        {
+          schemaVersion: 1,
+          id: "d",
+          title: "R",
+          root: { id: "r", topic: "R", children: [{ id: "a", topic: "A", style, children: [] }] },
+        },
+        new Map([
+          ["r", { x: 0, y: 0, w: 100, h: 40 }],
+          ["a", { x: 200, y: 200, w: 100, h: 80 }],
+        ]),
+        ["#123456"],
+        {},
+      ).match(/<path d="(M[^"]*Z)" fill="#123456"/)?.[1] ?? "";
+    const endY = (path: string) => Number(path.split(" L ")[1].split(" ")[1]);
+    expect(endY(d({}))).toBeLessThan(215);
+    expect(Math.abs(endY(d({ shape: "diamond" })) - 240)).toBeLessThan(3);
+  });
+
+  it("cuts a legend label that doesn't fit its box", () => {
+    const tag = "a tag with a name that goes on for much longer than the legend is wide";
+    const d: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: { id: "r", topic: "R", tags: [tag], children: [] },
+      meta: { legend: true },
+    };
+    const svg = buildFlowSvg(d, new Map([["r", { x: 0, y: 0, w: 400, h: 90 }]]), ["#123456"], {});
+    expect(svg).toMatch(/>a tag with a name[^<]*…<\/text>/);
+  });
+});
+
+describe("corner radius in the export", () => {
+  it("is a half circle at most, as on the canvas", () => {
+    const pill = structuredClone(doc);
+    pill.root.children[2].style = { borderRadius: "999px" };
+    const out = buildFlowSvg(pill, rects, palette, cssVar);
+    expect(out).toContain('rx="25"'); // half of the topic's height of 50
+    expect(out).not.toContain('rx="999"');
+  });
+});
+
+describe("what a branch line and a summary take", () => {
+  const at = (id: string, x: number): MapNode => ({
+    id,
+    topic: id,
+    children: [],
+    pos: { x, y: 0 },
+  });
+  const row: MindMapDoc = {
+    schemaVersion: 1,
+    id: "row",
+    title: "R",
+    root: { ...at("r", 0), children: [at("a", 200), at("b", 400), at("c", 600)] },
+    summaries: [{ id: "s", nodeIds: ["a"], label: "Sum" }],
+  };
+  const boxes = new Map(
+    ["r", "a", "b", "c"].map((id, i) => [id, { x: i * 200, y: 0, w: 100, h: 40 }]),
+  );
+  const svg = buildFlowSvg(row, boxes, palette, cssVar, false, "", undefined, "timeline");
+
+  it("shows the whole of a line that goes around other topics", () => {
+    const top = Number(svg.match(/viewBox="\S+ (\S+)/)?.[1]);
+    const height = Number(svg.match(/viewBox="\S+ \S+ \S+ (\S+)"/)?.[1]);
+    expect(height).toBeGreaterThan(40 + 2 * 40 + 20); // more than the row of topics and the margins
+    expect(top).toBeLessThanOrEqual(-40);
+  });
+
+  it("draws the summary's label over the topics", () => {
+    expect(svg.indexOf(">Sum</text>")).toBeGreaterThan(svg.lastIndexOf(">c</"));
   });
 });

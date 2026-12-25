@@ -2,7 +2,7 @@
 /**
  * Build a fixed-layout A4 PDF of *Thinking in Maps* from docs/guide/*.md.
  *
- *   Output: docs/guide/Thinking-in-Maps.pdf
+ *   Output: public/Thinking-in-Maps.pdf
  *
  * Pure Node — pdf-lib for the document, marked's lexer for the manuscript. No
  * Chromium / Playwright (TP Studio's book uses a headless browser; this project
@@ -138,13 +138,29 @@ export async function buildPdf() {
       if (t.type === "strong") out.push(...inlineRuns(t.tokens, { ...style, b: true }));
       else if (t.type === "em") out.push(...inlineRuns(t.tokens, { ...style, i: true }));
       else if (t.type === "codespan") out.push({ text: t.text, code: true, ...style });
-      else if (t.type === "link") out.push(...inlineRuns(t.tokens, { ...style, link: true }));
+      else if (t.type === "link")
+        out.push(
+          ...inlineRuns(t.tokens, { ...style, link: /^https?:/.test(t.href) ? t.href : undefined }),
+        );
       else if (t.type === "br") out.push({ text: "\n", ...style });
       else if (t.type === "text" && t.tokens) out.push(...inlineRuns(t.tokens, style));
       else out.push({ text: t.text ?? t.raw ?? "", ...style });
     }
     return out;
   }
+
+  const linkTo = (url, x, y, width, height) =>
+    S.page.node.addAnnot(
+      pdf.context.register(
+        pdf.context.obj({
+          Type: "Annot",
+          Subtype: "Link",
+          Rect: [x, y, x + width, y + height],
+          Border: [0, 0, 0],
+          A: { S: "URI", URI: PDFString.of(url) },
+        }),
+      ),
+    );
 
   // Word-wrap styled runs into lines and draw them, paginating as needed.
   function flow(runs, opts = {}) {
@@ -161,14 +177,21 @@ export async function buildPdf() {
 
     // tokenize runs into words (style-carrying) + explicit breaks
     const words = [];
+    let glue = false; // a run that goes on right where the last one ended ("**Tab**, then")
     for (const r of runs) {
       if (r.text === "\n") {
         words.push({ br: true });
+        glue = false;
         continue;
       }
-      for (const p of pdfText(r.text).split(/\s+/)) {
-        if (p !== "") words.push({ text: p, run: r });
+      const text = pdfText(r.text);
+      if (/^\s/.test(text)) glue = false;
+      for (const p of text.split(/\s+/)) {
+        if (p === "") continue;
+        words.push({ text: p, run: r, glue });
+        glue = false;
       }
+      if (text) glue = words.length > 0 && !/\s$/.test(text);
     }
 
     let line = [];
@@ -194,27 +217,35 @@ export async function buildPdf() {
           color: leftBar,
         });
       let cx = x;
-      for (const w of line) {
+      for (const [i, w] of line.entries()) {
+        if (i > 0 && !w.glue) cx += spaceW;
         const f = fontFor(w.run);
         const col = w.run.code ? CODE_INK : w.run.link ? ACCENT : color;
         safeDraw(S.page, w.text, { x: cx, y: PAGE.h - top - size, font: f, size, color: col });
-        cx += safeWidth(f, w.text, size) + spaceW;
+        const ww = safeWidth(f, w.text, size);
+        if (w.run.link) linkTo(w.run.link, cx, boxBottom, ww, lineHeight);
+        cx += ww;
       }
       S.y += lineHeight;
       line = [];
       lineW = 0;
     };
 
-    for (const w of words) {
+    const widthOf = (w) => safeWidth(fontFor(w.run), w.text, size);
+    for (const [i, w] of words.entries()) {
       if (w.br) {
         drawLine();
         continue;
       }
-      const f = fontFor(w.run);
-      const ww = safeWidth(f, w.text, size);
-      if (line.length > 0 && lineW + ww > width) drawLine();
+      if (line.length > 0 && !w.glue) {
+        // What is glued to the word comes along: no line starts with its comma.
+        let ww = spaceW + widthOf(w);
+        for (let j = i + 1; words[j]?.glue; j++) ww += widthOf(words[j]);
+        if (lineW + ww > width) drawLine();
+        else lineW += spaceW;
+      }
       line.push(w);
-      lineW += ww + spaceW;
+      lineW += widthOf(w);
     }
     if (line.length > 0) drawLine();
   }
@@ -245,6 +276,7 @@ export async function buildPdf() {
     }
     S.afterH1 = false;
     gap(depth === 2 ? 10 : 6);
+    space(20 + 3 + 2 * 15.5); // never the last line on a page: with two lines of what it heads
     flow(
       runs,
       depth === 2
@@ -493,7 +525,7 @@ export async function buildPdf() {
       y: PAGE.h - top - 11,
       font: F.regular,
       size: 11.5,
-      color: INK,
+      color: ACCENT,
     });
     // clickable rect over the whole line
     const ctx = pdf.context;

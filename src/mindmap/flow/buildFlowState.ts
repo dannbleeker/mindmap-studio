@@ -7,6 +7,7 @@ import {
   bowToClear,
   computeAxisByParent,
   isTaperBranch,
+  outlineOf,
 } from "./floating";
 import { computeLayout, estimateSizeOf } from "./layout";
 import { project } from "./project";
@@ -33,6 +34,8 @@ export interface BuildFlowStateArgs {
   kind: LayoutKind;
   /** The live React Flow nodes — their measured sizes override the content estimate when present. */
   measured: readonly MeasuredNode[];
+  /** The topic open in the inline editor. */
+  editingId?: string | null;
   selectedIds: ReadonlySet<string>;
   selectedEdgeId: string | null;
   /** Power-filter "lit" set (matches + their ancestors); null = filter off, nothing dimmed. */
@@ -41,18 +44,25 @@ export interface BuildFlowStateArgs {
   hideUnmatched?: boolean;
   /** Find-result set: these nodes get a highlight ring. null = no active search. */
   highlightIds?: ReadonlySet<string> | null;
+  /** Library map titles by id, for the label on a roll-up topic. */
+  rollupTitles?: ReadonlyMap<string, string>;
 }
 
 export function buildFlowState(args: BuildFlowStateArgs): {
   nodes: TopicNode[];
   edges: FlowEdge[];
 } {
-  const { doc, palette, numbered, kind, measured, selectedIds, selectedEdgeId, litIds } = args;
+  const { doc, palette, numbered, kind, measured, selectedIds, selectedEdgeId } = args;
   const highlightIds = args.highlightIds ?? null;
   // "Hide" filter mode: when on, non-lit nodes/edges are removed from the canvas (React Flow `hidden`)
   // instead of dimmed. Matches keep their layout positions, so the map reads as a spotlight.
-  const hideUnmatched = !!args.hideUnmatched && !!litIds;
-  const proj = project(doc, palette, numbered, kind);
+  const hideUnmatched = !!args.hideUnmatched && !!args.litIds;
+  // The topic being typed in stays, whatever the filter makes of it: its editor would go with it.
+  const litIds =
+    hideUnmatched && args.litIds && args.editingId
+      ? new Set([...args.litIds, args.editingId])
+      : args.litIds;
+  const proj = project(doc, palette, numbered, kind, args.rollupTitles);
   const est = estimateSizeOf(proj.nodes);
   // Index the live nodes by id ONCE; sizeOf is called a multiple of N times per layout pass.
   const measuredById = new Map(measured.map((n) => [n.id, n]));
@@ -65,6 +75,11 @@ export function buildFlowState(args: BuildFlowStateArgs): {
   const pos = computeLayout(proj.nodes, proj.edges, sizeOf, kind);
   const nodes: TopicNode[] = proj.nodes.map((n) => ({
     ...n,
+    // React Flow hides a node it has no size for until it is measured again, which takes the focus and the
+    // caret from an editor open in it. The others are measured afresh: their size may be about to change.
+    ...(n.id === args.editingId
+      ? { measured: measuredById.get(n.id)?.measured ?? undefined }
+      : null),
     position: pos.get(n.id) ?? { x: 0, y: 0 },
     selected: selectedIds.has(n.id),
     ...(hideUnmatched && litIds && !litIds.has(n.id) ? { hidden: true } : {}),
@@ -86,7 +101,8 @@ export function buildFlowState(args: BuildFlowStateArgs): {
     const p = pos.get(n.id);
     if (!p) continue;
     const z = sizeOf(n.id);
-    boxById.set(n.id, { cx: p.x + z.width / 2, cy: p.y + z.height / 2, w: z.width, h: z.height });
+    const at = { cx: p.x + z.width / 2, cy: p.y + z.height / 2, w: z.width, h: z.height };
+    boxById.set(n.id, { ...at, outline: outlineOf(n.data) });
   }
   const rectOf = (id: string): Box | null => boxById.get(id) ?? null;
   const axisByParent = computeAxisByParent(proj.edges, rectOf, axisForLayoutKind(kind));

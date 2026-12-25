@@ -1,13 +1,11 @@
 import { t } from "../../../i18n/registry";
 import "../messages";
 import { useRef, useState } from "react";
+import { pickImportFiles } from "../../../io/importAccept";
 import type { StartContext } from "../types";
 
-// Drag-and-drop drop zone + the real supported-format grid (matches App's file <input> accept).
+// Drag-and-drop drop zone + the real supported-format grid.
 // Hands files to App's import pipeline via ctx.onImportFiles.
-
-const ACCEPT =
-  ".mmap,.mmp,.md,.markdown,.json,.opml,.mm,.mmd,.mermaid,.xmind,.smmx,.docx,.xlsx,.itmz,.mind,.mup,.textpack,.textbundle";
 
 const FORMATS: { ext: string; name: string }[] = [
   { ext: ".mmap", name: "MindManager" },
@@ -33,16 +31,7 @@ export function ImportView({ ctx }: { ctx: StartContext }) {
   // depth is positive — the highlight only clears once the drag has truly left the whole zone.
   const dragDepth = useRef(0);
 
-  const browse = () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ACCEPT;
-    input.multiple = true;
-    input.onchange = () => {
-      if (input.files?.length) ctx.onImportFiles([...input.files]);
-    };
-    input.click();
-  };
+  const browse = () => pickImportFiles(ctx.onImportFiles);
 
   return (
     <div className="st-content">
@@ -99,7 +88,7 @@ export function ImportView({ ctx }: { ctx: StartContext }) {
             <div key={f.ext} className="st-card" style={{ padding: "12px 14px" }}>
               <div
                 className="start-mono"
-                style={{ color: "var(--st-accent)", fontSize: 12, fontWeight: 600 }}
+                style={{ color: "var(--st-accent-ink)", fontSize: 12, fontWeight: 600 }}
               >
                 {f.ext}
               </div>

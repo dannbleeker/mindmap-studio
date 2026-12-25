@@ -237,3 +237,178 @@ describe("normalizeDoc", () => {
     expect(out.summaries).toEqual([]);
   });
 });
+
+describe("normalizeDoc — hostile or hand-edited fields", () => {
+  const load = (over: object, node: object = {}) =>
+    normalizeDoc({
+      schemaVersion: 1,
+      id: "d",
+      title: "T",
+      root: { id: "r", topic: "R", children: [{ id: "a", topic: "A", children: [], ...node }] },
+      ...over,
+    } as unknown as MindMapDoc);
+
+  it("gives a repeated topic id a new one, keeping the first", () => {
+    const d = load({ floatingTopics: [{ id: "a", topic: "Twin", children: [] }] });
+    expect(d.root.children[0].id).toBe("a");
+    expect(d.floatingTopics?.[0].id).not.toBe("a");
+  });
+
+  it("drops wrong-typed node fields instead of letting them reach the canvas", () => {
+    const a = load(
+      {},
+      {
+        topicRich: 5,
+        style: "red",
+        image: { url: 7 },
+        pos: { x: "1", y: 2 },
+        callouts: [{ id: "c", text: "ok", dx: '"><script>', dy: 1 }, { id: "bad" }],
+      },
+    ).root.children[0];
+    expect(a.topicRich).toBeUndefined();
+    expect(a.style).toBeUndefined();
+    expect(a.image).toBeUndefined();
+    expect(a.pos).toBeUndefined();
+    expect(a.callouts).toEqual([{ id: "c", text: "ok", dx: 0, dy: 0 }]);
+  });
+
+  it("returns the same list for well-formed callouts", () => {
+    const callouts = [{ id: "c", text: "ok", dx: 3, dy: 4 }];
+    expect(load({}, { callouts }).root.children[0].callouts).toEqual(callouts);
+  });
+});
+
+describe("paints from an untrusted file", () => {
+  it("drops colours that would call a server or aren't text, wherever they sit", () => {
+    const evil = "url(http://evil.test/#a)";
+    const doc = normalizeDoc({
+      schemaVersion: 1,
+      id: "d",
+      title: "T",
+      meta: { background: evil, accentColor: "#123456" },
+      root: {
+        id: "r",
+        topic: "R",
+        branchColor: evil,
+        style: { background: "u\\72l(//evil.test)", color: 5, fontWeight: "700" },
+        callouts: [{ id: "c", text: "x", dx: 1, dy: 1, color: evil }],
+        children: [],
+      },
+      links: [{ id: "l", from: "r", to: "r", color: evil }],
+      boundaries: [{ id: "b", nodeIds: ["r"], color: evil }],
+      summaries: [{ id: "s", nodeIds: ["r"], color: evil }],
+      shapes: [{ id: "q", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 1, h: 1 }, color: evil }],
+      rules: [{ id: "u", kind: "tag", style: { border: `1px solid ${evil}` }, branchColor: evil }],
+      backdrop: { kind: "onion", color: evil },
+    } as unknown as MindMapDoc);
+    expect(JSON.stringify(doc)).not.toContain("evil.test");
+    expect(doc.root.style).toEqual({ fontWeight: "700" });
+    expect(doc.meta?.accentColor).toBe("#123456");
+  });
+
+  it("leaves plain colours, gradients and quoted fonts alone", () => {
+    const style = {
+      background: "linear-gradient(#fff, rgb(0 0 0 / 50%))",
+      border: "2px solid #e23",
+      fontFamily: '"Segoe UI", sans-serif',
+    };
+    const doc = { id: "d", title: "T", root: { id: "r", topic: "R", children: [], style } };
+    expect(normalizeDoc(doc as unknown as MindMapDoc).root.style).toBe(style);
+  });
+});
+
+it("repairs labels, rules, slide notes and view filters of the wrong type", () => {
+  const raw = {
+    schemaVersion: 1,
+    id: "d",
+    title: "D",
+    root: { id: "r", topic: "R", children: [] },
+    links: [{ id: "l", from: "r", to: "r", label: { a: 1 } }],
+    summaries: [{ id: "s", nodeIds: ["r"], label: 5 }],
+    rules: [
+      { id: "x", kind: "text", value: 2026, style: {}, also: [null, { kind: "tag", value: 1 }] },
+    ],
+    meta: {
+      slides: [{ nodeId: "r", note: 7 }],
+      savedViews: [
+        { id: "v", name: "V", viewport: { x: 0, y: 0, zoom: 1 }, criteria: { due: "x" } },
+      ],
+    },
+  };
+  const doc = normalizeDoc(raw as unknown as MindMapDoc);
+  expect(doc.links?.[0].label).toBeUndefined();
+  expect(doc.summaries?.[0].label).toBeUndefined();
+  expect(doc.rules?.[0]).toMatchObject({ value: "2026", also: [{ kind: "tag", value: "1" }] });
+  expect(doc.meta?.slides?.[0].note).toBeUndefined();
+  expect(doc.meta?.savedViews?.[0].criteria).toMatchObject({ text: "", markers: [], tags: [] });
+});
+
+it("gives boundaries, shapes and links without a usable id one", () => {
+  const doc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "T",
+    root: { id: "r", topic: "R", children: [] },
+    boundaries: [{ nodeIds: ["r"] }, { id: 7, nodeIds: ["r"] }, { id: "b", nodeIds: ["r"] }],
+    shapes: [{ kind: "rect", pos: { x: 0, y: 0 }, size: { w: 1, h: 1 } }],
+    links: [{ from: "r", to: "r" }],
+  } as unknown as MindMapDoc;
+  const out = normalizeDoc(doc);
+  const ids = [...(out.boundaries ?? []), ...(out.shapes ?? []), ...(out.links ?? [])].map(
+    (x) => x.id,
+  );
+  expect(ids.every((id) => typeof id === "string" && id)).toBe(true);
+  expect(ids[2]).toBe("b");
+});
+
+describe("normalizeDoc — ids and numbers", () => {
+  const raw = () =>
+    ({
+      schemaVersion: 1,
+      id: "d",
+      title: "T",
+      root: {
+        id: "r",
+        topic: "R",
+        children: [
+          { topic: "no id", callouts: [{ text: "a" }, { text: "b" }], children: [] },
+          {
+            id: "b",
+            topic: "B",
+            image: { url: "data:,", width: "wide", height: 20 },
+            children: [],
+          },
+        ],
+      },
+      links: [
+        { id: "l", from: "r", to: "b", type: 7, curve: "bent" },
+        { id: "l", from: "b", to: "r" },
+      ],
+      boundaries: [{ nodeIds: ["b"] }, { id: "boundary-1", nodeIds: ["r"] }],
+      rules: [{ style: { color: "red" } }],
+      meta: { savedViews: [{ name: "V", viewport: { x: 0, y: 0, zoom: 1 } }] },
+    }) as unknown as MindMapDoc;
+
+  it("gives each entry an id of its own, the same one each time", () => {
+    const d = normalizeDoc(raw());
+    expect(normalizeDoc(raw())).toEqual(d);
+    expect(normalizeDoc(d)).toEqual(d);
+    const lists = [d.links, d.boundaries, d.rules, d.meta?.savedViews, d.root.children[0].callouts];
+    for (const list of lists) {
+      const ids = (list ?? []).map((x) => x.id);
+      expect(ids.every((id) => typeof id === "string" && id)).toBe(true);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+    expect(d.boundaries?.[1].id).toBe("boundary-1"); // one that has an id keeps it
+  });
+
+  it("drops a relationship type that isn't text, and sizes that aren't numbers", () => {
+    const d = normalizeDoc(raw());
+    expect([d.links?.[0].type, d.links?.[0].curve]).toEqual([undefined, undefined]);
+    expect(d.root.children[1].image).toEqual({
+      url: "data:,",
+      width: undefined,
+      height: undefined,
+    });
+  });
+});

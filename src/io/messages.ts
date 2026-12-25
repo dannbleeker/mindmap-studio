@@ -36,7 +36,7 @@ export const IO_EN = {
   "io.warn.fromFreemind":
     "Imported from FreeMind/Freeplane — some styling and icons may not map exactly.",
   "io.warn.fromXmind":
-    "Imported from XMind — styling, relationships and some markers may not be fully preserved.",
+    "Imported from XMind — styling, summary topics and some markers may not be fully preserved.",
   "io.warn.fromSimpleMind":
     "Imported from SimpleMind — styling and some elements may not be fully preserved.",
   "io.warn.fromWord":
@@ -68,6 +68,8 @@ export const IO_EN = {
   "io.err.xmindNoSheet": "XMind content.xml: no <sheet> found",
   "io.err.xmindSheetNoTopic": "XMind content.xml: sheet has no root <topic>",
   "io.err.xmindNoRootTopic": "XMind file has no root topic",
+  "io.err.xmindBadJson":
+    "Can't read this .xmind file: it is damaged or has a password. Remove the password in XMind first.",
   "io.err.xmindUnsupported": "Unsupported .xmind: no content.json or content.xml found",
 
   "io.err.itmzNoMapdata": "Not a valid .itmz file (no mapdata.xml)",
@@ -90,7 +92,13 @@ export const IO_EN = {
   "io.err.mmapNoRootTopic": "Unexpected .mmap: no root <Topic> under <Map>/<OneTopic>.",
 
   // --- import warnings (shown as a toast, not thrown) ------------------------------------------
+  "io.warn.mmapTooManyFiles":
+    "Some pictures or attachments were left out: together they are too large.",
   "io.warn.mmapImageSkipped": "An embedded image was skipped (unsupported format or missing data).",
+  "io.warn.moreSheets": {
+    one: "Only the first sheet was imported: the file has {n} more.",
+    other: "Only the first sheet was imported: the file has {n} more.",
+  },
   "io.warn.mmapFloatingTopics": {
     one: '{n} floating topic imported — shown in a separate, editable "Floating topics" branch.',
     other: '{n} floating topics imported — shown in a separate, editable "Floating topics" branch.',

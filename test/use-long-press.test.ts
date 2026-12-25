@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLongPress } from "../src/hooks/useLongPress";
 
 const evt = (over: Partial<React.PointerEvent> = {}) =>
-  ({ pointerType: "touch", clientX: 0, clientY: 0, ...over }) as unknown as React.PointerEvent;
+  ({
+    pointerType: "touch",
+    isPrimary: true,
+    clientX: 0,
+    clientY: 0,
+    ...over,
+  }) as unknown as React.PointerEvent;
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -24,6 +30,15 @@ describe("useLongPress", () => {
     const onLong = vi.fn();
     const { result } = renderHook(() => useLongPress(onLong, 500));
     act(() => result.current.onPointerDown(evt({ pointerType: "mouse" })));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(onLong).not.toHaveBeenCalled();
+  });
+
+  it("cancels when a second finger comes down (a pinch)", () => {
+    const onLong = vi.fn();
+    const { result } = renderHook(() => useLongPress(onLong, 500));
+    act(() => result.current.onPointerDown(evt()));
+    act(() => result.current.onPointerDown(evt({ isPrimary: false })));
     act(() => vi.advanceTimersByTime(1000));
     expect(onLong).not.toHaveBeenCalled();
   });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { hasFormatting, richToPlain, sanitizeRich } from "../src/io/richText";
+import { foldSourceBreaks, hasFormatting, richToPlain, sanitizeRich } from "../src/io/richText";
 import { setTopicRich } from "../src/mindmap/flow/ops";
 import type { MindMapDoc } from "../src/model/types";
 
@@ -76,5 +76,67 @@ describe("setTopicRich op", () => {
 
   it("renaming the root via rich-text updates the doc title", () => {
     expect(setTopicRich(doc, "r", undefined, "Renamed").doc.title).toBe("Renamed");
+  });
+});
+
+describe("blocks pasted into a topic", () => {
+  it("become lines instead of running together", () => {
+    const clean = sanitizeRich(
+      "<h2>One</h2>\n<p>two <b>three</b></p>\n<ul><li>a</li><li>b</li></ul>",
+    );
+    expect(clean).toBe("One<br>two <b>three</b><br>a<br>b");
+    expect(richToPlain(clean)).toBe("One\ntwo three\na\nb");
+  });
+
+  it("keep an empty line, and drop the break a browser adds at the end", () => {
+    expect(richToPlain(sanitizeRich("a<div><br></div><div>b</div>"))).toBe("a\n\nb");
+    expect(richToPlain("a<br>")).toBe("a");
+  });
+
+  it("separate table cells", () => {
+    const table = "<table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table>";
+    expect(richToPlain(sanitizeRich(table))).toBe("a b\nc");
+  });
+});
+
+describe("blocks inside inline tags", () => {
+  it.each([
+    ['<b style="font-weight:normal"><p><span>Hello</span></p></b>', "Hello"],
+    ["<b><p>One</p><p>Two</p></b><p>Three</p>", "One\nTwo\nThree"],
+    ["<span><div>a</div></span><div>b</div>", "a\nb"],
+    ["<b><div>a<br></div></b><div>b</div>", "a\nb"],
+    ["<div><br></div><div>a</div>", "a"],
+  ])("%s", (html, text) => {
+    const clean = sanitizeRich(html);
+    expect(richToPlain(clean)).toBe(text);
+    expect(sanitizeRich(clean)).toBe(clean);
+  });
+});
+
+describe("foldSourceBreaks", () => {
+  it("leaves no space at the edge of a line or a cell", () => {
+    expect(foldSourceBreaks("<p>one<br>\ntwo</p>")).toBe("<p>one<br>two</p>");
+    expect(foldSourceBreaks("<p>\n  Hello\n</p>")).toBe("<p>Hello</p>");
+    expect(foldSourceBreaks("<p>a <b>b</b>\nc</p>")).toBe("<p>a <b>b</b> c</p>");
+    const table = "<table><tbody><tr><td>x\ny</td>\n<td>b</td></tr></tbody></table>";
+    expect(foldSourceBreaks(table)).toContain("<td>x y</td><td>b</td>");
+  });
+
+  it("turns the line breaks of wrapped source into spaces", () => {
+    expect(foldSourceBreaks("<p>the mail\r\n  client</p>\n<p>b</p>")).toContain("the mail client");
+  });
+  it("takes the copied part out of the page Windows wraps it in", () => {
+    const page = (part: string) =>
+      `<html>\r\n<body>\r\n<!--StartFragment-->${part}<!--EndFragment-->\r\n</body>\r\n</html>`;
+    expect(foldSourceBreaks(page("<b>Hello\r\nworld</b>"))).toBe("<b>Hello world</b>");
+    expect(foldSourceBreaks(page("<b>Hello</b>"))).toBeNull();
+  });
+  it("puts a space between inline elements on lines of their own", () => {
+    expect(foldSourceBreaks("<b>a</b>\n<i>b</i>")).toBe("<b>a</b> <i>b</i>");
+  });
+  it("has nothing to do for markup without them, or where they show", () => {
+    expect(foldSourceBreaks("<p>a</p>\n<p>b</p>")).toBeNull();
+    expect(foldSourceBreaks("<pre>a\nb</pre>")).toBeNull();
+    expect(foldSourceBreaks("")).toBeNull();
   });
 });

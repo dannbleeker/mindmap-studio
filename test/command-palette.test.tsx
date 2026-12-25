@@ -40,11 +40,39 @@ describe("CommandPalette (generic)", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("puts a word of its own before a part of a word", async () => {
+    const run = vi.fn();
+    const labels = ["Copy outline to clipboard", "Toggle Board (Kanban)"];
+    const commands = labels.map((label) => ({
+      id: label,
+      label,
+      kind: "view" as const,
+      run: () => run(label),
+    }));
+    render(<CommandPalette commands={commands} onClose={vi.fn()} />);
+    await u.type(screen.getByPlaceholderText(/search commands/i), "board{Enter}");
+    expect(run).toHaveBeenCalledWith("Toggle Board (Kanban)");
+  });
+
   it("filters by a subsequence query", async () => {
     render(<CommandPalette commands={cmds()} onClose={vi.fn()} />);
     await u.type(screen.getByPlaceholderText(/search commands/i), "prsnt");
     expect(screen.getByText("Present")).toBeTruthy();
     expect(screen.queryByText("Fit map to screen")).toBeNull();
+  });
+
+  it("puts what the label says before what only the keywords do", async () => {
+    const run = () => {};
+    const commands = [
+      { id: "tips", label: "Show tips", kind: "view" as const, keywords: "p d f", run },
+      { id: "pdf", label: "Export .pdf", kind: "export" as const, run },
+    ];
+    render(<CommandPalette commands={commands} onClose={vi.fn()} />);
+    await u.type(screen.getByPlaceholderText(/search commands/i), "pdf");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      expect.stringContaining("Export .pdf"),
+      expect.stringContaining("Show tips"),
+    ]);
   });
 
   it("runs the active result with ArrowDown + Enter", async () => {
@@ -124,6 +152,19 @@ describe("CommandPalette (generic)", () => {
     await u.type(screen.getByPlaceholderText(/search commands/i), "🔗");
     expect(screen.getByText("🔗 Add link")).toBeTruthy();
     expect(screen.queryByText("Other")).toBeNull();
+  });
+
+  it("puts the words as typed before letters spread over a label", async () => {
+    const run = () => {};
+    const commands = ["Business development targets", "Budget 2026"].map((label) => ({
+      id: label,
+      label,
+      kind: "map",
+      run,
+    }));
+    render(<CommandPalette commands={commands} onClose={() => {}} />);
+    await u.type(screen.getByRole("combobox"), "budget");
+    expect(screen.getAllByRole("option")[0].textContent).toContain("Budget 2026");
   });
 
   it("matches hidden keywords and surfaces a Recent section after use (#12)", async () => {

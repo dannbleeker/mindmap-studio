@@ -36,7 +36,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("useIdbAutosave — persist", () => {
   it("writes the doc, records last-opened, and refreshes the library", async () => {
-    const { result, deps } = setup();
+    const { result, deps } = setup(doc("m9"));
     await act(async () => {
       await result.current.persist(doc("m9"));
     });
@@ -45,6 +45,30 @@ describe("useIdbAutosave — persist", () => {
     expect(deps.refreshMaps).toHaveBeenCalledTimes(1);
     expect(deps.maybeSnapshot).not.toHaveBeenCalled(); // no snapshot unless asked
     expect(result.current.saveState).toBe("saved"); // badge can show "Saved locally" truthfully
+  });
+
+  it("doesn't make a map that was left meanwhile the last-opened one", async () => {
+    const { result } = setup(doc("open-now"));
+    await act(async () => {
+      await result.current.persist(doc("just-left"));
+    });
+    expect(mocked.saveMap).toHaveBeenCalledTimes(1);
+    expect(mocked.setLastOpened).not.toHaveBeenCalled();
+  });
+
+  it("flushPendingSave writes a debounced edit now; cancelPendingSave drops it", async () => {
+    vi.useFakeTimers();
+    const { result } = setup();
+    act(() => result.current.scheduleSave());
+    await act(async () => result.current.flushPendingSave());
+    expect(mocked.saveMap).toHaveBeenCalledTimes(1);
+    act(() => result.current.scheduleSave());
+    act(() => result.current.cancelPendingSave());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(mocked.saveMap).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it("feeds the version snapshot only on an edit-driven save (snapshot=true)", async () => {
@@ -143,5 +167,50 @@ describe("useIdbAutosave — beforeunload guard", () => {
     expect(fire()).toBe(false); // clean → unload allowed
     deps.dirtyRef.current = true;
     expect(fire()).toBe(true); // dirty → blocked
+  });
+});
+
+describe("useIdbAutosave — leaving the page", () => {
+  it("commits debounced typing first, so the flush includes it", async () => {
+    const liveDocRef = { current: doc() };
+    const deps = {
+      liveDocRef,
+      dirtyRef: { current: false },
+      refreshMaps: vi.fn(async () => {}),
+      maybeSnapshot: vi.fn(),
+    };
+    const typed = { ...doc(), title: "Typed" };
+    const { result } = renderHook(() => {
+      const hook = useIdbAutosave({
+        ...deps,
+        flushEdits: () => {
+          liveDocRef.current = typed;
+          hook.scheduleSave();
+        },
+      });
+      return hook;
+    });
+    expect(result.current.saveState).toBe("idle");
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(mocked.saveMap).toHaveBeenCalledWith(typed);
+    vi.restoreAllMocks();
+  });
+});
+
+describe("useIdbAutosave — saving on the way out", () => {
+  it("leaves a map that wasn't edited alone, and rejects when an edited one can't be saved", async () => {
+    const { result, deps } = setup();
+    await act(() => result.current.persist(deps.liveDocRef.current));
+    mocked.saveMap.mockClear();
+    await result.current.saveLiveDoc();
+    expect(mocked.saveMap).not.toHaveBeenCalled();
+    deps.liveDocRef.current = doc();
+    mocked.saveMap.mockRejectedValueOnce(new Error("full"));
+    await expect(result.current.saveLiveDoc()).rejects.toThrow("full");
+    await result.current.saveLiveDoc();
+    expect(mocked.saveMap).toHaveBeenCalledTimes(2);
   });
 });

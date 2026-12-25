@@ -180,14 +180,37 @@ export function fontScaleFactor(scale: FontScale | undefined): number {
  *  Used for the level-1 "main topic" pill, whose body is the branch colour rather than white. Non-hex
  *  input → dark text. Shared by the canvas node + the exporter so a filled topic reads the same. */
 export function readableTextOn(hex: string): string {
+  const lum = luminance(hex);
+  return lum === null || lum > 0.5 ? "#1a1a1a" : "#ffffff";
+}
+
+/** The ink for text that sits on the page itself (a topic without a box): the theme's, unless the page
+ *  is another colour than it was picked for, as with a map's own background. */
+export function pageInk(ink: string, page: string): string {
+  const [text, back] = [luminance(ink), luminance(page)];
+  if (text === null || back === null) return ink;
+  const contrast = (lum: number) => (Math.max(lum, back) + 0.05) / (Math.min(lum, back) + 0.05);
+  if (contrast(text) >= 3) return ink;
+  return contrast(1) > contrast(0) ? "#ffffff" : "#1a1a1a";
+}
+
+/** The ink for a topic with a fill of its own: dark or white, whichever reads best on it. Undefined for no
+ *  fill, or one that isn't hex: the theme's ink then. */
+export function fillInk(fill: string | undefined): string | undefined {
+  const back = fill ? luminance(fill) : null;
+  if (back === null) return undefined;
+  return (back + 0.05) ** 2 > 1.05 * 0.065 ? "#23211c" : "#ffffff"; // 0.065: that dark ink's own + 0.05
+}
+
+/** WCAG relative luminance, or null for a colour that isn't hex. */
+function luminance(hex: string): number | null {
   const rgb = parseHex(hex);
-  if (!rgb) return "#1a1a1a";
+  if (!rgb) return null;
   const lin = (c: number): number => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   };
-  const lum = 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
-  return lum > 0.5 ? "#1a1a1a" : "#ffffff";
+  return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
 }
 
 export type TopicFillMode = "tint" | "gradient";

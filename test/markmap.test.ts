@@ -83,3 +83,34 @@ describe("markmap io", () => {
     expect(shape(fromMarkmap(body).root)).toEqual(shape(fromMarkdown(body).root));
   });
 });
+
+describe("markmap without frontmatter", () => {
+  it("doesn't take a longer rule for the start of frontmatter", () => {
+    const doc = fromMarkmap("----\n# Kept\n- a\n\n---\n- b\n");
+    expect(doc.root.topic).toBe("Kept");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["a", "b"]);
+  });
+});
+
+describe("a rule at the top", () => {
+  it("is not taken for frontmatter, which would drop everything up to the next one", () => {
+    const doc = fromMarkmap("---\n\n# Title\n\n- one\n\n---\n\n- two\n");
+    expect(doc.root.topic).toBe("Title");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["one", "two"]);
+  });
+});
+
+describe("fromMarkmap: old Mac line ends", () => {
+  it("reads the front matter", () => {
+    const doc = fromMarkmap(MARKMAP_WITH_FRONTMATTER.replace(/\n/g, "\r"));
+    expect(doc.title).toBe("My Markmap");
+  });
+});
+
+describe("fromMarkmap: spaces after the closing ---", () => {
+  it("still ends the front matter there", () => {
+    const doc = fromMarkmap("---\ntitle: T\nmarkmap:\n- katex\n--- \n# Title\n- a");
+    expect(doc.root.topic).toBe("T");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["a"]);
+  });
+});

@@ -41,22 +41,22 @@ const doc = (): MindMapDoc => ({
 describe("mapStats", () => {
   it("counts structure, tasks, and content in a single pass", () => {
     const s = mapStats(doc(), "2026-06-21");
-    expect(s.topics).toBe(4); // r, a, a1, b
-    expect(s.leaves).toBe(2); // a1, b
+    expect(s.topics).toBe(5); // r, a, a1, b, and the floating f
+    expect(s.leaves).toBe(3); // a1, b, f
     expect(s.maxDepth).toBe(2); // a1
     expect(s.floating).toBe(1);
     expect(s.tasks).toBe(2); // a, a1
-    expect(s.completed).toBe(1); // a
-    expect(s.overdue).toBe(1); // a1 (past due, 50%)
-    expect(s.completion).toBeCloseTo(0.5);
+    expect(s.completed).toBe(0); // a says 100% itself, but its task a1 is at 50%
+    expect(s.overdue).toBe(2); // a and a1 (past due, 50%)
+    expect(s.completion).toBe(0);
     expect(s.notes).toBe(1);
     expect(s.attachments).toBe(1);
     expect(s.tags).toBe(2); // x, y
     expect(s.markers).toBe(2); // ⭐, ❗
     expect(s.links).toBe(1);
     expect(s.boundaries).toBe(1);
-    // words: Root(1) + Alpha(1)+"a note"(2) + A1(1) + Bravo(1) = 6 → <200 so ~1 min
-    expect(s.words).toBe(6);
+    // words: Root(1) + Alpha(1)+"a note"(2) + A1(1) + Bravo(1) + Float(1) = 7 → <200 so ~1 min
+    expect(s.words).toBe(7);
     expect(s.readingMinutes).toBe(1);
   });
 

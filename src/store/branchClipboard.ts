@@ -7,6 +7,9 @@ import type { MapNode } from "../model/types";
 
 const KEY = "mindmap-branch-clipboard";
 
+// The last copy when it was too big to store: good until a reload, or a copy in another tab.
+let unstored: MapNode[] | null = null;
+
 // Minimal shape guard: a node has a string id + topic and a children array.
 function isNode(n: unknown): n is MapNode {
   return (
@@ -17,12 +20,13 @@ function isNode(n: unknown): n is MapNode {
   );
 }
 
-/** Store one or more copied subtrees (overwriting any previous copy). Best-effort. */
+/** Store one or more copied subtrees (overwriting any previous copy). */
 export function setBranches(nodes: MapNode[]): void {
+  clearBranch(); // whatever happens, a paste must not bring back the copy before this one
   try {
     localStorage.setItem(KEY, JSON.stringify(nodes));
   } catch {
-    // storage full or unavailable (e.g. private mode) — copy is best-effort
+    unstored = nodes; // storage full (pictures, attachments) or unavailable (e.g. private mode)
   }
 }
 
@@ -33,6 +37,7 @@ export function setBranch(node: MapNode): void {
 
 /** Empty the branch clipboard (the Settings "clear branch clipboard" action). */
 export function clearBranch(): void {
+  unstored = null;
   try {
     localStorage.removeItem(KEY);
   } catch {
@@ -45,12 +50,12 @@ export function clearBranch(): void {
 export function getBranches(): MapNode[] {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
+    if (!raw) return unstored ?? [];
     const parsed = JSON.parse(raw);
     const arr = Array.isArray(parsed) ? parsed : [parsed]; // back-compat: old single-node payloads
     return arr.filter(isNode);
   } catch {
-    return [];
+    return unstored ?? [];
   }
 }
 

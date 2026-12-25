@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
@@ -10,6 +19,9 @@ import * as mapStore from "../src/store/mapStore";
 // fake IndexedDB, opens a map from the Start screen, and drives the editor's wiring: panels, dialogs,
 // find/replace, undo/redo, the ⌘K palette, and the Start round-trip. The sub-features have their own
 // unit tests; this executes App's glue so a regression in the shell is caught.
+
+// The whole app on a loaded machine (coverage, parallel files) can need more than the default second.
+configure({ asyncUtilTimeout: 4000 });
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
@@ -30,6 +42,7 @@ vi.mock("../src/design/tokens", async (importActual) => {
 // component unmounts at teardown — which would otherwise reach into a torn-down jsdom (null document).
 let realRaf: typeof globalThis.requestAnimationFrame;
 beforeEach(() => {
+  history.replaceState(null, "", "/");
   realRaf = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
     cb(0);
@@ -42,20 +55,19 @@ afterEach(() => {
 
 /** From a fresh mount, land in the editor by opening a template from the Start screen. */
 async function openEditor(user: ReturnType<typeof userEvent.setup>, container: HTMLElement) {
+  // Until boot has read the session, the editor is up with a placeholder. After that it is Start, or a
+  // map with its id in the address.
+  await waitFor(() =>
+    expect(
+      location.search.includes("map=") || screen.queryByLabelText("Start sections"),
+    ).toBeTruthy(),
+  );
   // Boot lands on Start (no saved session); open a template card to enter the editor.
   if (container.querySelector(".mm-editor")) return; // already in the editor
-  // The Start screen's first paint can exceed the 1s default under heavy parallel/coverage load;
-  // give it the same headroom as the editor-mount waits below to avoid an intermittent red.
-  await waitFor(() => expect(screen.getByText("Brainstorm", { exact: true })).toBeTruthy(), {
-    timeout: 4000,
-  });
+  await waitFor(() => expect(screen.getByText("Brainstorm", { exact: true })).toBeTruthy());
   await user.click(screen.getByText("Brainstorm", { exact: true }));
-  await waitFor(() => expect(container.querySelector(".mm-editor")).toBeTruthy(), {
-    timeout: 4000,
-  });
-  await waitFor(() => expect(container.querySelector(".react-flow")).toBeTruthy(), {
-    timeout: 4000,
-  });
+  await waitFor(() => expect(container.querySelector(".mm-editor")).toBeTruthy());
+  await waitFor(() => expect(container.querySelector(".react-flow")).toBeTruthy());
 }
 
 beforeEach(() => {
@@ -163,6 +175,34 @@ describe("App (integration)", () => {
     expect(container.querySelector(".mm-editor")).toBeTruthy();
   });
 
+  it("Undo from the toolbar takes back what is being typed in a panel, not the edit before it", async () => {
+    localStorage.setItem("mindmap-panels", JSON.stringify({ infoOpen: true, infoAutoOpen: false }));
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    localStorage.removeItem("mindmap-panels");
+    // Nothing selected, or the panel is about that topic. Again if the canvas selects one meanwhile, as it
+    // does on a slow machine, but only then: each click changes the page, which calls this again, before
+    // the panel's own file could load. (fireEvent: see the inspector test below.)
+    await waitFor(() => {
+      if (container.querySelector(".react-flow__node.selected"))
+        fireEvent.click(container.querySelector(".react-flow__pane") as Element);
+      expect(screen.getByLabelText("Map title")).toBeTruthy();
+    });
+    const title = () => screen.getByLabelText("Map title") as HTMLInputElement;
+    const before = title().value;
+    await user.clear(title());
+    await user.type(title(), "First{Enter}");
+    await waitFor(() => expect(title().value).toBe("First"));
+    await user.clear(title());
+    await user.type(title(), "Second");
+    await user.click(screen.getAllByRole("button", { name: /Undo/ })[0]);
+    await waitFor(() => expect(title().value).toBe("First"));
+    await user.click(screen.getAllByRole("button", { name: /Undo/ })[0]);
+    await waitFor(() => expect(title().value).toBe(before));
+  });
+
   it("drives the View, Canvas and Export menus without crashing", async () => {
     const user = userEvent.setup();
     const { container } = render(<App />);
@@ -215,7 +255,7 @@ describe("App (integration)", () => {
     const { container } = render(<App />);
     await flush();
     await openEditor(user, container);
-    await user.click(screen.getByRole("button", { name: /More/ }));
+    await user.click(screen.getByRole("button", { name: "More" }));
     await flush();
     const present = screen.queryByText("Present", { exact: true });
     if (present) {
@@ -234,7 +274,7 @@ describe("App (integration)", () => {
     await openEditor(user, container);
     // The import <input> lives in the More menu — open it so the input is mounted, then fire the
     // change directly (the real picker dialog can't open in jsdom).
-    await user.click(screen.getByRole("button", { name: /More/ }));
+    await user.click(screen.getByRole("button", { name: "More" }));
     await flush();
     const input = container.querySelector('input[accept*=".opml"]') as HTMLInputElement;
     expect(input).toBeTruthy();
@@ -272,8 +312,7 @@ describe("App (integration)", () => {
     await flush();
     await openEditor(user, container);
     await user.click(screen.getByRole("button", { name: /^settings$/i }));
-    await flush();
-    expect(screen.getByText("Local data")).toBeTruthy();
+    expect(await screen.findByText("Local data")).toBeTruthy(); // the dialog is code-split
     // Re-show getting-started clears the one-way first-run flag + closes the dialog.
     await user.click(screen.getByRole("button", { name: /getting-started tips/i }));
     await flush();
@@ -418,6 +457,8 @@ describe("App (integration)", () => {
     await flush();
     await openEditor(user, container);
     const saveSpy = vi.spyOn(mapStore, "saveMap").mockRejectedValue(new Error("quota"));
+    // A map that the library already holds as it is needs no saving, so change it.
+    await user.type(screen.getByLabelText("Quick add topic"), "An edit{Enter}");
     await user.click(screen.getByLabelText("Back to Start"));
     await flush();
     // Navigation was aborted (the only copy of the edits is still on screen) and the user is told.
@@ -460,5 +501,86 @@ describe("App (integration)", () => {
     expect(await screen.findByText(/Nothing restored/)).toBeTruthy();
     expect(saveSpy.mock.calls.some(([d]) => d.id === "restore-me")).toBe(false);
     vi.restoreAllMocks();
+  });
+
+  it("stays on Start and says why when an import there fails", async () => {
+    const user = userEvent.setup();
+    cleanup();
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    await user.click(screen.getByLabelText("Back to Start"));
+    await flush();
+    const sections = await screen.findByLabelText("Start sections"); // the editor has an Import as well
+    await user.click(within(sections).getByRole("button", { name: /Import/ }));
+    const zone = await screen.findByText(/Drop a file here/);
+    await act(async () => {
+      fireEvent.drop(zone, { dataTransfer: { files: [new File(["not json"], "broken.json")] } });
+      await flush();
+    });
+    expect(await screen.findByText(/broken\.json/)).toBeTruthy();
+    expect(container.querySelector(".mm-editor")).toBeNull();
+  });
+
+  it("keeps an inbox item that a read-only map turned down, and says why", async () => {
+    const user = userEvent.setup();
+    cleanup();
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    await user.click(screen.getByRole("button", { name: "Read-only mode (lock editing)" }));
+    await user.click(screen.getByRole("button", { name: /Panels/ }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /Inbox/ }));
+    await user.type(await screen.findByLabelText("Capture to inbox"), "Keep me{Enter}");
+    await user.click(await screen.findByRole("button", { name: /File "Keep me" onto the map/ }));
+    expect(screen.getByRole("button", { name: /File "Keep me" onto the map/ })).toBeTruthy();
+    expect(await screen.findByText(/unlock .* to edit/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Unlock editing" }));
+    await user.click(screen.getByRole("button", { name: /File "Keep me" onto the map/ }));
+    expect(screen.queryByRole("button", { name: /File "Keep me" onto the map/ })).toBeNull();
+    expect(container.querySelector(".react-flow")?.textContent).toContain("Keep me");
+  });
+
+  it("shows the restored state when a backup replaces the map that is open", async () => {
+    const user = userEvent.setup();
+    cleanup();
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    const openId = () => new URL(window.location.href).searchParams.get("map");
+    await waitFor(() => expect(openId()).toBeTruthy());
+    const id = openId();
+    act(() => {
+      fireEvent.click(container.querySelector(".react-flow__node") as Element);
+    });
+    const topicInUrl = () => new URL(window.location.href).searchParams.get("node");
+    await waitFor(() => expect(topicInUrl()).toBeTruthy());
+    await user.click(screen.getAllByRole("button", { name: "More" })[0]);
+    await waitFor(() => expect(document.querySelector("#mmap-input")).toBeTruthy());
+    const backup = JSON.stringify({
+      schemaVersion: 1,
+      kind: "mindmap-library",
+      maps: [
+        {
+          schemaVersion: 1,
+          id,
+          title: "From the backup",
+          root: { id: "r", topic: "From the backup", children: [] },
+          meta: { updatedAt: Date.now() + 1_000_000 },
+        },
+      ],
+      folders: [],
+    });
+    await act(async () => {
+      fireEvent.change(document.querySelector("#mmap-input") as HTMLInputElement, {
+        target: { files: [new File([backup], "backup.json")] },
+      });
+      await flush();
+    });
+    await waitFor(() =>
+      expect(container.querySelector(".react-flow")?.textContent).toContain("From the backup"),
+    );
+    // The topic selected on the old canvas is let go, or a note typed now would land on another one.
+    await waitFor(() => expect(topicInUrl()).toBeNull());
   });
 });

@@ -65,6 +65,25 @@ describe("editorThemeVars", () => {
     }
   });
 
+  it("keeps secondary and danger text readable on the card, light and dark (WCAG AA)", () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    for (const dark of [false, true]) {
+      const v = editorThemeVars(dark) as Vars;
+      const card = luminance(String(v["--ed-card"]));
+      for (const key of ["--ed-muted", "--ed-faint", "--ed-danger"]) {
+        const text = luminance(String(v[key]));
+        const ratio = (Math.max(card, text) + 0.05) / (Math.min(card, text) + 0.05);
+        expect(ratio, `${key}, dark: ${dark}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it("pushes borders + text to their extremes in high-contrast light", () => {
     const v = editorThemeVars(false, true) as Vars;
     expect(v["--ed-border"]).toBe("#000000");

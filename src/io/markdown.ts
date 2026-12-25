@@ -1,4 +1,6 @@
 import type { MapNode, MindMapDoc } from "../model/types";
+import { isRule, splitLines } from "./lines";
+import { singleTree } from "./singleTree";
 
 // Markdown <-> canonical model.
 //
@@ -13,6 +15,8 @@ export function toMarkdown(doc: MindMapDoc, numbers?: ReadonlyMap<string, string
   // note→topic conversion) would split the line — and re-import drops the orphaned continuation, since
   // it isn't a bullet. Collapse any whitespace run (incl. newlines) to one space so the tree round-trips.
   const inline = (s: string) => s.replace(/\s+/g, " ").trim();
+  // A topic of dashes or stars alone would read as a horizontal rule.
+  const item = (s: string) => inline(s).replace(/^[-*_](?=[-*_ ]*$)/, "\\$&");
   const lines = [`# ${inline(doc.root.topic)}`];
   const prefix = (id: string) => {
     const n = numbers?.get(id);
@@ -20,11 +24,11 @@ export function toMarkdown(doc: MindMapDoc, numbers?: ReadonlyMap<string, string
   };
   const walk = (node: MapNode, depth: number) => {
     for (const child of node.children) {
-      lines.push(`${"  ".repeat(depth)}- ${prefix(child.id)}${inline(child.topic)}`);
+      lines.push(`${"  ".repeat(depth)}- ${prefix(child.id)}${item(child.topic)}`);
       walk(child, depth + 1);
     }
   };
-  walk(doc.root, 0);
+  walk(singleTree(doc), 0);
   return `${lines.join("\n")}\n`;
 }
 
@@ -32,6 +36,23 @@ let mdId = 0;
 function nextId(): string {
   mdId += 1;
   return `md${mdId}`;
+}
+
+const indentOf = (line: string): number =>
+  (line.match(/^\s*/)?.[0] ?? "").replace(/\t/g, "    ").length;
+
+/** Only a bare fence of the same character, at least as long, closes a code block. */
+function closesFence(line: string, fence: string): boolean {
+  const close = line.match(/^\s*(`{3,}|~{3,})\s*$/)?.[1];
+  return !!close && close[0] === fence[0] && close.length >= fence.length;
+}
+
+/** The level of the heading that line `i` is by the line of `=` or `-` under it. Only a line that stands
+ *  alone counts: under a paragraph, `---` is mostly meant as a rule. */
+function underlinedLevel(lines: string[], i: number): number {
+  if (lines[i - 1]?.trim() || /^(\s{4}|\s*([-*+>|]|\d+[.)]\s))/.test(lines[i])) return 0;
+  const under = /^ {0,3}(=+|--+)\s*$/.exec(lines[i + 1] ?? "")?.[1];
+  return under ? (under[0] === "=" ? 1 : 2) : 0;
 }
 
 export function fromMarkdown(md: string): MindMapDoc {
@@ -44,23 +65,53 @@ export function fromMarkdown(md: string): MindMapDoc {
   headings[1] = root;
   // `section` is the node bullets currently hang under (the deepest heading, or the root).
   let section: MapNode = root;
-  // bulletStack[d] = the node whose children receive a bullet at depth d+1, within the section.
-  let bulletStack: MapNode[] = [root];
+  // The open bullets within the section, outermost first. Nesting compares indents rather than
+  // dividing by a fixed step, because files use 2, 3 or 4 spaces (or tabs) per level.
+  let bullets: { node: MapNode; indent: number }[] = [];
+  let fence: string | null = null; // the open code fence's marker
+  let open: MapNode | null = null; // the bullet on the line above, whose text may go on
 
-  for (const raw of md.split(/\r?\n/)) {
-    if (!raw.trim()) continue;
+  const lines = splitLines(md);
+  for (const [i, raw] of lines.entries()) {
+    // A fenced code block's lines are code: a "# comment" in one is not a heading.
+    if (fence) {
+      // Closed only by a bare fence of the same character, at least as long.
+      if (closesFence(raw, fence)) fence = null;
+      continue;
+    }
+    // (A backtick in what follows a ``` makes the line inline code, not a fence.)
+    fence = raw.match(/^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}(?=[^`]*$)|~{3,})/)?.[1] ?? null;
+    // On a bullet it is a code block only if it closes within that item. If not it is a topic that starts
+    // with those characters, and taking it for a fence would drop every topic after it.
+    if (fence && /^\s*[-*+\d]/.test(raw)) {
+      const item = indentOf(raw);
+      let closed = false;
+      for (let j = i + 1; j < lines.length && !closed; j++) {
+        if (lines[j].trim() !== "" && indentOf(lines[j]) <= item) break; // the next item
+        closed = closesFence(lines[j], fence);
+      }
+      if (!closed) fence = null;
+    }
+    const above: MapNode | null = open;
+    open = null;
+    if (fence || !raw.trim()) continue;
 
     const heading = raw.match(/^(#{1,6})\s+(.*)$/);
-    if (heading) {
-      const level = heading[1].length;
-      const text = heading[2].trim();
+    const level = heading ? heading[1].length : underlinedLevel(lines, i);
+    if (level) {
+      const text = heading
+        ? heading[2]
+            .trim()
+            .replace(/(^|\s)#+$/, "")
+            .trim()
+        : raw.trim();
       if (level === 1 && !h1Seen) {
         // The first H1 names the root rather than creating a child.
         h1Seen = true;
         if (text) root.topic = text;
         headings.length = 2; // keep [_, root]
         section = root;
-        bulletStack = [root];
+        bullets = [];
         continue;
       }
       // Any other heading becomes a node under the nearest shallower heading.
@@ -71,20 +122,31 @@ export function fromMarkdown(md: string): MindMapDoc {
       headings[level] = node;
       headings.length = level + 1; // forget any deeper headings
       section = node;
-      bulletStack = [node];
+      bullets = [];
       continue;
     }
 
-    const bullet = raw.match(/^(\s*)[-*]\s+(.*)$/);
-    if (!bullet) continue;
+    const bullet = raw.match(/^\s*(?:[-*+]|\d+[.)])(?:\s+(.*))?$/);
+    if (isRule(raw)) continue;
+    if (!bullet) {
+      // A long bullet broken over several lines, not a table, quote, tag or picture under it.
+      if (above && !/^\s*([|>=<]|!\[)/.test(raw)) {
+        above.topic = `${above.topic} ${raw.trim()}`.trim();
+        open = above;
+      }
+      continue;
+    }
 
-    const indent = bullet[1].replace(/\t/g, "  ").length;
-    const depth = Math.floor(indent / 2) + 1; // top-level bullets sit under the current section
-    const node: MapNode = { id: nextId(), topic: bullet[2].trim(), children: [] };
-    const parent = bulletStack[depth - 1] ?? section;
-    parent.children.push(node);
-    bulletStack[depth] = node;
-    bulletStack.length = depth + 1; // forget anything deeper than the current line
+    const indent = indentOf(raw);
+    const node: MapNode = {
+      id: nextId(),
+      topic: (bullet[1] ?? "").trim().replace(/^\\(?=[-*_]+[-*_ ]*$)/, ""),
+      children: [],
+    };
+    while (bullets.length > 0 && bullets[bullets.length - 1].indent >= indent) bullets.pop();
+    (bullets[bullets.length - 1]?.node ?? section).children.push(node);
+    bullets.push({ node, indent });
+    open = node;
   }
 
   return {

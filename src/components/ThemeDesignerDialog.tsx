@@ -7,15 +7,19 @@ import type { BranchGrowth } from "../model/types";
 import {
   type CustomTheme,
   getCustomThemes,
+  inkFor,
   newCustomTheme,
+  parseCustomTheme,
   saveCustomThemes,
 } from "../store/customThemes";
+import { useIsMobile } from "../useIsMobile";
 import { Dialog } from "./Dialog";
 
 // The custom-theme designer (C3). Edit a theme's name / 6-colour branch palette / background / node
 // fill / font / branch weight with a live preview, save it (it then appears in the Theme dropdown after
 // the built-ins), delete it, or export / import it as a .json. Self-contained + lazy-loaded so its
-// storage plumbing stays out of the entry bundle. `onChange` re-reads the theme list (dropdown refresh).
+// storage plumbing stays out of the entry bundle. `onChange` re-reads the theme list (dropdown refresh);
+// it gets the theme that was saved, if any.
 
 // `label` is a getter: a plain `label: t("…")` here resolves ONCE at import and never follows a later
 // `setLocale`. `value` (the actual CSS font-family, also the <option> value/React key) stays literal.
@@ -51,11 +55,13 @@ export function ThemeDesignerDialog({
   onChange,
 }: {
   onClose: () => void;
-  onChange: () => void;
+  onChange: (saved?: CustomTheme) => void;
 }) {
+  const isMobile = useIsMobile();
   const [themes, setThemes] = useState<CustomTheme[]>(() => getCustomThemes());
   const [draft, setDraft] = useState<CustomTheme>(() => newCustomTheme(t("theme.myTheme")));
   const fileRef = useRef<HTMLInputElement>(null);
+  const [notATheme, setNotATheme] = useState(false);
 
   const set = (patch: Partial<CustomTheme>) => setDraft((d) => ({ ...d, ...patch }));
   const setPalette = (i: number, color: string) =>
@@ -65,18 +71,19 @@ export function ThemeDesignerDialog({
       return { ...d, palette };
     });
 
-  const persist = (list: CustomTheme[]) => {
+  const persist = (list: CustomTheme[], saved?: CustomTheme) => {
     saveCustomThemes(list);
     setThemes(list);
-    onChange();
+    onChange(saved);
   };
   const save = () => {
     const clean = { ...draft, name: draft.name.trim() || "My theme" };
     const list = themes.some((t) => t.id === clean.id)
       ? themes.map((t) => (t.id === clean.id ? clean : t))
       : [...themes, clean];
-    persist(list);
+    persist(list, clean);
     setDraft(clean);
+    setNotATheme(false);
   };
   const remove = () => {
     persist(themes.filter((t) => t.id !== draft.id));
@@ -88,19 +95,22 @@ export function ThemeDesignerDialog({
       `${draft.name || "theme"}.json`,
     );
   const importJson = async (file: File) => {
-    if (file.size > 1024 * 1024) return; // a theme is a few hundred bytes: refuse anything big
-    try {
-      const parsed = JSON.parse(await file.text()) as Partial<CustomTheme>;
-      if (!Array.isArray(parsed.palette)) return;
+    let theme: CustomTheme | null = null;
+    // A theme is a few hundred bytes: refuse anything big.
+    const parsed =
+      file.size > 1024 * 1024
+        ? null
+        : await file
+            .text()
+            .then(JSON.parse)
+            .catch(() => null);
+    if (Array.isArray(parsed?.palette)) {
+      const blank = newCustomTheme("Imported");
       // Give the imported theme a fresh id so it doesn't clobber an existing one.
-      setDraft({
-        ...newCustomTheme(parsed.name ?? "Imported"),
-        ...parsed,
-        id: newCustomTheme("").id,
-      });
-    } catch {
-      // ignore a non-theme file
+      theme = parseCustomTheme({ ...blank, ...parsed, id: blank.id });
     }
+    setNotATheme(!theme);
+    if (theme) setDraft(theme);
   };
 
   const field = { display: "flex", alignItems: "center", gap: 8, fontSize: 13 } as const;
@@ -144,7 +154,9 @@ export function ThemeDesignerDialog({
         </div>
       ) : null}
 
-      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "1fr 180px" }}>
+      <div
+        style={{ display: "grid", gap: 10, gridTemplateColumns: isMobile ? "1fr" : "1fr 180px" }}
+      >
         {/* Controls */}
         <div style={{ display: "grid", gap: 8 }}>
           <div style={field}>
@@ -242,6 +254,7 @@ export function ThemeDesignerDialog({
           <div
             style={{
               background: draft.nodeFill,
+              color: inkFor(draft.nodeFill),
               border: `2px solid ${draft.palette[0] ?? "#888"}`,
               borderRadius: 12,
               padding: "6px 14px",
@@ -293,6 +306,11 @@ export function ThemeDesignerDialog({
           style={{ display: "none" }}
         />
       </div>
+      {notATheme ? (
+        <p role="alert" style={{ margin: "8px 0 0", fontSize: 13, color: "var(--ed-danger)" }}>
+          {t("theme.notATheme")}
+        </p>
+      ) : null}
     </Dialog>
   );
 }

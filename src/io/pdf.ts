@@ -39,9 +39,11 @@ export async function buildMapPdf(
   const imgH = pxH || png.height;
 
   if ((opts.pageSize ?? "fit") === "fit") {
-    // Page is exactly the image (1px → 1pt), no margin — the sharpest, crop-free output.
-    const page = pdf.addPage([imgW, imgH]);
-    page.drawImage(png, { x: 0, y: 0, width: imgW, height: imgH });
+    // Page is exactly the map, no margin: the image is rendered at 2×, so half its pixels. Readers take no
+    // page over 14,400 pt a side.
+    const scale = Math.min(0.5, 14400 / Math.max(imgW, imgH));
+    const [width, height] = [imgW * scale, imgH * scale];
+    pdf.addPage([width, height]).drawImage(png, { x: 0, y: 0, width, height });
   } else {
     let [w, h] = PAGE_PT[opts.pageSize as Exclude<PdfPageSize, "fit">];
     if (opts.orientation === "landscape") [w, h] = [h, w];

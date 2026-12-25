@@ -7,27 +7,33 @@ import {
   deleteFolder,
   deleteMap,
   emptyTrash,
+  findMapByHandle,
   findMapReferences,
   getAllMaps,
   getFolders,
   getInbox,
   getLastOpened,
+  getLibraryMaps,
   latestVersionDoc,
   listMaps,
   listRecentFiles,
   listTrashedMaps,
+  loadFileState,
   loadMap,
   loadMapHandle,
+  markFileStale,
   moveMapToFolder,
   noteRecentFile,
   renameFolder,
   restoreMapFromTrash,
-  saveInbox,
+  saveFileState,
   saveMap,
   saveMapHandle,
   saveVersion,
   setLastOpened,
+  setMapPinned,
   softDeleteMap,
+  updateInbox,
 } from "../src/store/mapStore";
 
 const docOf = (id: string, title: string): MindMapDoc => ({
@@ -66,6 +72,16 @@ describe("mapStore", () => {
     expect(back?.root.children.map((c) => c.topic)).toEqual(["child"]);
   });
 
+  it("keeps the last-edited time when nothing changed, and a restored map's own", async () => {
+    await saveMap(docOf("m1c", "Same"), 1000);
+    const back = (await loadMap("m1c")) as MindMapDoc;
+    expect(back.meta?.updatedAt).toBe(1000);
+    await saveMap({ ...back, meta: { ...back.meta, updatedAt: 5 } }); // opened, not edited
+    expect((await loadMap("m1c"))?.meta?.updatedAt).toBe(1000);
+    await saveMap({ ...back, title: "Edited" });
+    expect((await loadMap("m1c"))?.meta?.updatedAt).toBeGreaterThan(1000);
+  });
+
   it("stamps meta.updatedAt on save without mutating the caller's doc", async () => {
     const doc = docOf("m1b", "Stamped");
     await saveMap(doc);
@@ -78,7 +94,7 @@ describe("mapStore", () => {
   });
 
   it("round-trips the quick-capture inbox, newest first", async () => {
-    await saveInbox([
+    await updateInbox(() => [
       { id: "a", text: "older", ts: 100 },
       { id: "b", text: "newer", ts: 200 },
     ]);
@@ -87,9 +103,9 @@ describe("mapStore", () => {
   });
 
   it("tolerates a non-array inbox payload (returns [])", async () => {
-    await saveInbox([{ id: "x", text: "keep", ts: 1 }]);
+    await updateInbox(() => [{ id: "x", text: "keep", ts: 1 }]);
     // A non-array shape under the same meta key must degrade to empty, not throw.
-    await saveInbox(42 as never);
+    await updateInbox(() => 42 as never);
     expect(await getInbox()).toEqual([]);
   });
 
@@ -362,6 +378,26 @@ describe("mapStore — library folders (C2)", () => {
   });
 });
 
+describe("mapStore — references and the library view", () => {
+  it("finds a reference through a topic-level map link and an additional link, not from the Trash", async () => {
+    const linker = (id: string, over: object): MindMapDoc => {
+      const d = docOf(id, id);
+      Object.assign(d.root.children[0], over);
+      return d;
+    };
+    await saveMap(docOf("xref-target", "Target"));
+    await saveMap(linker("xref-topic", { hyperlink: "#map=xref-target&node=r" }));
+    await saveMap(linker("xref-extra", { hyperlinks: ["https://x.example", "#map=xref-target"] }));
+    await saveMap(linker("xref-trashed", { hyperlink: "#map=xref-target" }));
+    await softDeleteMap("xref-trashed");
+    const ids = (await findMapReferences("xref-target")).map((m) => m.id).sort();
+    expect(ids).toEqual(["xref-extra", "xref-topic"]);
+    const library = (await getLibraryMaps()).map((d) => d.id);
+    expect(library).toContain("xref-topic");
+    expect(library).not.toContain("xref-trashed");
+  });
+});
+
 // MUST stay last — it deletes the shared database this file's other tests populate.
 describe("mapStore — clearAllData", () => {
   it("wipes the whole library", async () => {
@@ -369,5 +405,31 @@ describe("mapStore — clearAllData", () => {
     expect((await getAllMaps()).length).toBeGreaterThan(0);
     await clearAllData();
     expect(await getAllMaps()).toEqual([]);
+  });
+});
+
+describe("pinning a map", () => {
+  it("leaves its last-edited time alone", async () => {
+    await saveMap(docOf("pin-me", "Pin"));
+    const before = (await loadMap("pin-me"))?.meta?.updatedAt;
+    await setMapPinned("pin-me", true);
+    expect((await loadMap("pin-me"))?.meta).toMatchObject({ pinned: true, updatedAt: before });
+  });
+});
+
+describe("a map and its disk file", () => {
+  const handle = { name: "a.mmst" } as FileSystemFileHandle;
+
+  it("remembers whether the file is behind, until the map is deleted", async () => {
+    await markFileStale("no-file");
+    expect(await loadFileState("no-file")).toEqual({});
+    await saveMapHandle("filed", handle);
+    await saveFileState("filed", { mtime: 5 });
+    await markFileStale("filed");
+    expect(await loadFileState("filed")).toEqual({ mtime: 5, behind: true });
+    expect(await findMapByHandle(async (h) => h.name === "a.mmst")).toBe("filed");
+    await deleteMap("filed");
+    expect(await loadFileState("filed")).toEqual({});
+    expect(await findMapByHandle(async () => true)).toBeNull();
   });
 });

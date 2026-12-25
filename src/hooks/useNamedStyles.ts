@@ -1,12 +1,17 @@
-import { useEffect, useState } from "react";
 import type { NamedStyle } from "../Panels";
 import type { MapNode } from "../model/types";
+import { useStoredList } from "./useStoredList";
 
 // Named styles ("styles organizer"): a small app-wide library of saved looks, persisted in
 // localStorage so a style is reusable across maps. "Save style" captures the *selected* node's style;
 // lifted out of App so the shell isn't carrying the persistence + capture logic inline.
 
 const KEY = "mindmap-named-styles";
+
+const cleanStyles = (stored: unknown[]): NamedStyle[] =>
+  (stored as NamedStyle[]).filter(
+    (s) => typeof s?.name === "string" && s.style && typeof s.style === "object",
+  );
 
 interface Options {
   /** The currently-selected node — its `style` is what "Save style" captures. */
@@ -16,21 +21,7 @@ interface Options {
 }
 
 export function useNamedStyles({ selectedNode, showHint }: Options) {
-  const [namedStyles, setNamedStyles] = useState<NamedStyle[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    } catch {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(namedStyles));
-    } catch {
-      // preference is best-effort
-    }
-  }, [namedStyles]);
+  const [namedStyles, setNamedStyles] = useStoredList(KEY, cleanStyles);
 
   // Capture the selected node's style under `name` (replacing any same-named entry). A node with no
   // style is a no-op with a hint — there's nothing to save.

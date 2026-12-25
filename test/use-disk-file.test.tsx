@@ -22,6 +22,11 @@ vi.mock("../src/store/mapStore", () => ({
   saveMapHandle: vi.fn(async () => {}),
   noteRecentFile: vi.fn(async () => {}),
   loadMapHandle: vi.fn(async () => null),
+  findMapByHandle: vi.fn(async () => null),
+  loadFileState: vi.fn(async () => ({})),
+  saveFileState: vi.fn(async () => {}),
+  loadMap: vi.fn(async () => null),
+  saveVersion: vi.fn(async () => {}),
 }));
 const { editorConfirmMock } = vi.hoisted(() => ({ editorConfirmMock: vi.fn() }));
 vi.mock("../src/components/editorDialogs", () => ({ editorConfirm: editorConfirmMock }));
@@ -52,6 +57,9 @@ function setup(d: MindMapDoc = doc()) {
     setView: vi.fn(),
     setFileName: vi.fn(),
     setDirty: vi.fn(),
+    importFiles: vi.fn(async () => true),
+    flushEditor: vi.fn(async () => true),
+    commitTyping: vi.fn(),
     setError: vi.fn(),
     showHint: vi.fn(),
   };
@@ -75,7 +83,7 @@ describe("useDiskFile — save / save-as", () => {
     });
     expect(mocked.writeMapToHandle).toHaveBeenCalledTimes(1);
     expect(deps.setFileName).toHaveBeenCalledWith("plan.mmst"); // bindFileHandle reflects the name
-    expect(deps.setDirty).toHaveBeenCalledWith(false);
+    expect(deps.setDirty).toHaveBeenCalledWith("m1", false);
     expect(deps.showHint).toHaveBeenCalledWith("Saved plan.mmst");
   });
 
@@ -327,18 +335,70 @@ describe("useDiskFile — open / import", () => {
     expect(deps.setError).toHaveBeenCalledWith("boom");
   });
 
-  it("Open clicks the import <input> when the File System Access API is absent", async () => {
+  it("Open asks for files with an <input> when the File System Access API is absent", async () => {
     mocked.supportsFileSystemAccess.mockReturnValue(false);
-    const input = document.createElement("input");
-    input.id = "mmap-input";
-    document.body.appendChild(input);
-    const click = vi.spyOn(input, "click").mockImplementation(() => {});
-    const { result } = setup();
+    const picked = new File(["{}"], "a.mmst");
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (
+      this: HTMLInputElement,
+    ) {
+      Object.defineProperty(this, "files", { value: [picked] });
+      this.onchange?.(new Event("change"));
+    });
+    const { result, deps } = setup();
     await act(async () => {
       await result.current.openFile();
     });
     expect(click).toHaveBeenCalledTimes(1);
-    input.remove();
+    expect(deps.importFiles).toHaveBeenCalledWith([picked]);
+  });
+
+  it("Open keeps the library's copy as a version when the file differs from it", async () => {
+    const mine = { ...doc(), root: { id: "r", topic: "Edited here", children: [] } };
+    mockedStore.loadMap.mockResolvedValue(mine);
+    mocked.openMapFile.mockResolvedValue({ kind: "native", doc: doc(), handle: fakeHandle() });
+    const { result, deps } = setup({ ...doc(), id: "another" });
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(mockedStore.saveVersion).toHaveBeenCalledWith(mine, expect.any(Number));
+    expect(deps.load).toHaveBeenCalled();
+
+    // The same content (whatever the key order or library folder) is not worth a version.
+    mockedStore.saveVersion.mockClear();
+    const { root, ...rest } = doc();
+    mockedStore.loadMap.mockResolvedValue({ root, ...rest, meta: { updatedAt: 5, folderId: "f" } });
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(mockedStore.saveVersion).not.toHaveBeenCalled();
+    mockedStore.loadMap.mockResolvedValue(null);
+  });
+
+  it("Open keeps the map where the library has it, and out of the Trash", async () => {
+    mockedStore.loadMap.mockResolvedValue({
+      ...doc(),
+      meta: { folderId: "work", pinned: true, trashedAt: 5 },
+    });
+    const file = { ...doc(), meta: { folderId: "old", trashedAt: 3 } };
+    mocked.openMapFile.mockResolvedValue({ kind: "native", doc: file, handle: fakeHandle() });
+    const { result, deps } = setup();
+    await act(async () => {
+      await result.current.openFile();
+    });
+    const opened = deps.load.mock.calls[0][0] as MindMapDoc;
+    expect(opened.meta).toMatchObject({ folderId: "work", pinned: true });
+    expect(opened.meta?.trashedAt).toBeUndefined();
+    mockedStore.loadMap.mockResolvedValue(null);
+  });
+
+  it("Open leaves the open map alone when its latest edits can't be saved first", async () => {
+    mocked.openMapFile.mockResolvedValue({ kind: "native", doc: doc(), handle: fakeHandle() });
+    const { result, deps } = setup();
+    deps.flushEditor.mockResolvedValue(false);
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(deps.load).not.toHaveBeenCalled();
   });
 });
 
@@ -370,5 +430,113 @@ describe("useDiskFile — scheduleFileSave (silent autosave-to-file)", () => {
       await vi.advanceTimersByTimeAsync(1500);
     });
     expect(mocked.writeMapToHandle).not.toHaveBeenCalled();
+  });
+
+  it("flushFileSave writes the pending edit before another map replaces the live doc", async () => {
+    mocked.pickSaveHandle.mockResolvedValue(fakeHandle());
+    const { result, deps } = setup();
+    await act(async () => {
+      await result.current.saveFileAs();
+    });
+    mocked.writeMapToHandle.mockClear();
+    act(() => result.current.scheduleFileSave());
+    act(() => result.current.flushFileSave());
+    deps.liveDocRef.current = { ...doc(), id: "other" };
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(mocked.writeMapToHandle).toHaveBeenCalledTimes(1);
+    expect(mocked.writeMapToHandle.mock.calls[0][1].id).toBe("m1");
+  });
+});
+
+describe("useDiskFile — unsaved state and backups", () => {
+  it("stays unsaved when the map was edited while the file was being written", async () => {
+    mocked.pickSaveHandle.mockResolvedValue(fakeHandle("plan.mmst"));
+    const { result, deps } = setup();
+    mocked.writeMapToHandle.mockImplementationOnce(async () => {
+      deps.liveDocRef.current = { ...doc(), title: "Edited meanwhile" };
+    });
+    await act(async () => {
+      await result.current.saveFileAs();
+    });
+    expect(deps.setDirty).toHaveBeenLastCalledWith("m1", true);
+  });
+
+  it("Open hands a library backup to the import path instead of rejecting it", async () => {
+    const file = new File(["{}"], "mindmap-library.json");
+    const handle = {
+      name: file.name,
+      getFile: async () => file,
+    } as unknown as FileSystemFileHandle;
+    mocked.openMapFile.mockResolvedValue({ kind: "library", handle });
+    const { result, deps } = setup();
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(deps.importFiles).toHaveBeenCalledWith([file]);
+    expect(deps.load).not.toHaveBeenCalled();
+  });
+});
+
+describe("useDiskFile — typing in progress", () => {
+  it("is written to the map before the file is", async () => {
+    const { result, deps } = setup();
+    const typed = { ...doc(), title: "Typed" };
+    deps.commitTyping.mockImplementation(() => {
+      deps.liveDocRef.current = typed;
+    });
+    result.current.handleCache.current.set("m1", fakeHandle());
+    await act(() => result.current.saveFile());
+    expect(mocked.writeMapToHandle).toHaveBeenLastCalledWith(expect.anything(), typed);
+    mocked.pickSaveHandle.mockResolvedValue(fakeHandle("b.mmst"));
+    await act(() => result.current.saveFileAs());
+    expect(deps.commitTyping).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useDiskFile — after a reload", () => {
+  const onDisk = (lastModified: number) =>
+    ({
+      name: "a.mmst",
+      getFile: async () => ({ lastModified, size: 10 }),
+    }) as unknown as FileSystemFileHandle;
+  const edit = async (handle: FileSystemFileHandle) => {
+    vi.useFakeTimers();
+    const { result } = setup();
+    result.current.handleCache.current.set("m1", handle);
+    result.current.scheduleFileSave();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    vi.useRealTimers();
+  };
+
+  it("doesn't write over a file that changed since the last session", async () => {
+    mockedStore.loadFileState.mockResolvedValue({ mtime: 1000 });
+    await edit(onDisk(2000));
+    expect(mocked.writeMapToHandle).not.toHaveBeenCalled();
+    await edit(onDisk(1000));
+    expect(mocked.writeMapToHandle).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks when it doesn't know what the file was", async () => {
+    mockedStore.loadFileState.mockResolvedValue({});
+    await edit(onDisk(2000));
+    expect(mocked.writeMapToHandle).not.toHaveBeenCalled();
+    editorConfirmMock.mockResolvedValue(true);
+    const { result } = setup();
+    result.current.handleCache.current.set("m1", onDisk(2000));
+    await act(() => result.current.saveFile());
+    expect(editorConfirmMock).toHaveBeenCalledTimes(1);
+    expect(mocked.writeMapToHandle).toHaveBeenCalledTimes(1);
+    expect(mockedStore.saveFileState).toHaveBeenCalledWith("m1", { mtime: 2000 });
+  });
+
+  it("gives a copy opened again the map it had", async () => {
+    const bound = { name: "a.mmst", isSameEntry: async () => false } as never;
+    mockedStore.loadMapHandle.mockResolvedValueOnce(bound);
+    mockedStore.findMapByHandle.mockResolvedValueOnce("copy");
+    const { result, deps } = setup();
+    await act(() => result.current.adoptOpenedFile(doc(), onDisk(1)));
+    expect(deps.load.mock.calls[0][0].id).toBe("copy");
   });
 });

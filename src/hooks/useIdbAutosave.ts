@@ -24,11 +24,23 @@ interface Options {
   refreshMaps: () => Promise<void> | void;
   /** Edit-driven saves feed the throttled version-history snapshot. */
   maybeSnapshot: (doc: MindMapDoc) => void;
+  /** Commit any debounced typing to the live doc, so a flush on leaving the page includes it. */
+  flushEdits?: () => void;
 }
 
-export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapshot }: Options) {
+export function useIdbAutosave({
+  liveDocRef,
+  dirtyRef,
+  refreshMaps,
+  maybeSnapshot,
+  flushEdits,
+}: Options) {
+  const flushEditsRef = useRef(flushEdits);
+  flushEditsRef.current = flushEdits;
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  // The doc the library was last given: when it is still the live one, there is nothing to write.
+  const savedDoc = useRef<MindMapDoc | null>(null);
   // Mirror of "the last IndexedDB save failed", readable from the beforeunload handler.
   const errored = useRef(false);
 
@@ -39,7 +51,9 @@ export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapsho
       setSaveState("saving");
       try {
         await saveMap(d);
-        await setLastOpened(d.id);
+        savedDoc.current = d;
+        // A save flushed while leaving a map can land after the next one opened: don't let it win.
+        if (d.id === liveDocRef.current.id) await setLastOpened(d.id);
         await refreshMaps();
         // Edit-driven saves feed the version-history auto-snapshot (throttle lives inside that hook).
         if (snapshot) maybeSnapshot(d);
@@ -53,7 +67,7 @@ export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapsho
         setSaveState("error");
       }
     },
-    [refreshMaps, maybeSnapshot],
+    [refreshMaps, maybeSnapshot, liveDocRef],
   );
 
   const scheduleSave = useCallback(() => {
@@ -64,6 +78,29 @@ export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapsho
       persist(liveDocRef.current, true);
     }, 500);
   }, [persist, liveDocRef]);
+
+  /** Drop a pending autosave (the live doc is about to be deleted or superseded). */
+  const cancelPendingSave = useCallback(() => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+  }, []);
+
+  /** Write a pending autosave now. Called before another map replaces the live doc: the debounce reads
+   *  `liveDocRef` when it fires, so it would save the new map and lose the last edits to this one. */
+  const flushPendingSave = useCallback(() => {
+    if (!saveTimer.current) return;
+    cancelPendingSave();
+    void persist(liveDocRef.current, true);
+  }, [cancelPendingSave, persist, liveDocRef]);
+
+  /** Save the live doc now, waiting for it. Rejects when that fails. An unchanged map is left alone: another
+   *  tab may have saved a newer copy of it. */
+  const saveLiveDoc = useCallback(async () => {
+    const live = liveDocRef.current;
+    if (savedDoc.current === live) return;
+    await saveMap(live);
+    savedDoc.current = live;
+  }, [liveDocRef]);
 
   // Warn before leaving with changes that aren't safely stored: a linked file that's behind
   // (dirtyRef), or an IndexedDB autosave that FAILED (quota / private mode — the edits live only in
@@ -84,14 +121,13 @@ export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapsho
   // IndexedDB copy stays the record of truth.
   useEffect(() => {
     const onHidden = () => {
-      if (document.visibilityState !== "hidden" || !saveTimer.current) return;
-      clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-      void persist(liveDocRef.current, true);
+      if (document.visibilityState !== "hidden") return;
+      flushEditsRef.current?.();
+      flushPendingSave();
     };
     document.addEventListener("visibilitychange", onHidden);
     return () => document.removeEventListener("visibilitychange", onHidden);
-  }, [persist, liveDocRef]);
+  }, [flushPendingSave]);
 
-  return { persist, scheduleSave, saveState };
+  return { persist, scheduleSave, saveLiveDoc, flushPendingSave, cancelPendingSave, saveState };
 }

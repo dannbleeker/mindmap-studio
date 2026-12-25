@@ -220,10 +220,11 @@ export function EdgeInspector({
         {/* Label */}
         <div style={fieldLabel}>{t("panel.label")}</div>
         <input
-          key={`${edge.id}:label`}
+          // The label is in the key so an undo, which changes it from outside, shows here.
+          key={`${edge.id}:${edge.label}`}
           defaultValue={edge.label}
           onKeyDown={(e) => {
-            if (e.key === "Enter") onSetLabel((e.target as HTMLInputElement).value.trim());
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
           }}
           onBlur={(e) => {
             const v = e.target.value.trim();

@@ -261,12 +261,13 @@ describe("smmx text fidelity", () => {
 
 describe("SimpleMind's line breaks", () => {
   const read = (text: string) => {
-    const xml = `<simplemind-mindmaps><mindmap><topics><topic id="0" parent="-1" text="${text}"/><topic id="1" parent="0" text="b"/></topics><relations><relation source="0" target="1"><label text="rel"/></relation></relations></mindmap></simplemind-mindmaps>`;
+    const xml = `<simplemind-mindmaps><mindmap><meta><title text="${text}"/></meta><topics><topic id="0" parent="-1" text="${text}"/><topic id="1" parent="0" text="b"/></topics><relations><relation source="0" target="1"><label text="rel"/></relation></relations></mindmap></simplemind-mindmaps>`;
     return fromSmmx(zipSync({ "document/mindmap.xml": strToU8(xml) }));
   };
 
   it("become line breaks, except in a path", () => {
     expect(read("Central\\NTheme").root.topic).toBe("Central\nTheme");
+    expect(read("Central\\NTheme").title).toBe("Central Theme");
     expect(read("C:\\New").root.topic).toBe("C:\\New");
     expect(read("Option A:\\NCheap\\NFast").root.topic).toBe("Option A:\nCheap\nFast");
   });

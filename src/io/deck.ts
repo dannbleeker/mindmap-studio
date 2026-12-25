@@ -8,8 +8,8 @@
 import { getLocale, t } from "../i18n/registry";
 import "./messages";
 import type { MapNode, MindMapDoc } from "../model/types";
-import { renderNote } from "../noteFormat";
 import { resolveSlides } from "../present/slides";
+import { exportNote } from "./exportNote";
 // Quote-safe (attr-level): deck text lands in element content here, but escaping quotes too keeps it
 // safe if it is ever moved into an attribute, and costs nothing.
 import { escapeHtmlAttr as escapeHtml } from "./htmlEscape";
@@ -24,7 +24,7 @@ function bulletsHtml(node: MapNode): string {
 
 function slideHtml(heading: string, body: string, note: string): string {
   // Speaker notes: hidden by default, revealed with the N key / footer toggle (reveal.js convention).
-  // `note` is already sanitised HTML from renderNote (escaped Markdown subset) — no scripting surface.
+  // `note` is already sanitised HTML from exportNote (escaped Markdown subset) — no scripting surface.
   const notes = note ? `<section class="speaker-notes">${note}</section>` : "";
   return `<section class="slide"><h1>${escapeHtml(heading)}</h1>${body}${notes}</section>`;
 }
@@ -140,9 +140,9 @@ export function buildDeckHtml(
               .join("")}</ul>`
           : bulletsHtml(slide.node);
       // A per-slide SlideRef note (custom deck) overrides the topic's own note — same resolution as the
-      // presenter view. Markdown → sanitised HTML via renderNote.
+      // presenter view. Markdown → sanitised HTML via exportNote.
       const noteMd = (slide.note ?? slide.node.note ?? "").trim();
-      return slideHtml(slide.heading, body, noteMd ? renderNote(noteMd) : "");
+      return slideHtml(slide.heading, body, noteMd ? exportNote(noteMd) : "");
     })
     .join("\n");
 

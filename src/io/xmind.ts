@@ -189,8 +189,17 @@ function pxToPt(v: string): string {
   return `${Number.isFinite(n) ? trim((n * 3) / 4) : 12}pt`;
 }
 
-function styleFromProps(props: Json): NodeStyle | undefined {
-  if (!props || typeof props !== "object") return undefined;
+function styleFromProps(from: Json): NodeStyle | undefined {
+  if (!from || typeof from !== "object") return undefined;
+  // "inherited" says nothing here, and an opaque #rrggbbff is the #rrggbb that contrast is worked out from.
+  const props = Object.fromEntries(
+    Object.entries(from).map(([key, v]) => [
+      key,
+      typeof v !== "string" || /^inherit(ed)?$/i.test(v)
+        ? undefined
+        : v.replace(/^(#[0-9a-f]{6})ff$/i, "$1"),
+    ]),
+  );
   const s: NodeStyle = {};
   const fill = props["svg:fill"];
   if (typeof fill === "string" && fill) s.background = fill;

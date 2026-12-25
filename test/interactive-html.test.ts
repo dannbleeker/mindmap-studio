@@ -75,6 +75,14 @@ describe("buildInteractiveHtml", () => {
     expect(html).toContain("<strong>bold</strong>");
   });
 
+  it("has a note's links to topics as plain text: only the app can follow them", () => {
+    const linked = structuredClone(doc);
+    linked.root.children[0].note = "see [**Beta**](#node=b) and [site](https://x.dk)";
+    const html = buildInteractiveHtml(linked);
+    expect(html).toContain("see <strong>Beta</strong> and <a href");
+    expect(html).not.toContain('href="#node=');
+  });
+
   it("emits only an http(s)/mailto hyperlink, with rel=noopener", () => {
     const html = buildInteractiveHtml(doc);
     expect(html).toContain('href="https:&#47;&#47;example.com"');

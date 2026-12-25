@@ -257,6 +257,17 @@ describe("XMind round-trip closes (item 34)", () => {
     expect(back?.border).toBe("2px solid #00ff00");
   });
 
+  it("reads an opaque eight-digit colour as the plain one, and nothing from inherited", () => {
+    const read = (fill: string) => {
+      const styled = structuredClone(doc);
+      styled.root.style = { background: fill };
+      return fromXmind(toXmind(styled)).root.style;
+    };
+    expect(read("#1F2766FF")).toEqual({ background: "#1F2766" });
+    expect(read("#1F276680")).toEqual({ background: "#1F276680" });
+    expect(read("inherited")).toBeUndefined();
+  });
+
   it("leaves an unstyled, unmarked topic clean", () => {
     const back = fromXmind(toXmind(doc));
     expect(back.root.children[1].style).toBeUndefined();

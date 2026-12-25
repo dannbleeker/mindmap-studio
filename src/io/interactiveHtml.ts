@@ -10,7 +10,7 @@
 //   • Topic text lands in element content AND in the embedded JSON data; both go
 //     through escapeHtml (which also escapes quotes and "/", so a "</script>"
 //     in a topic can't break out of the data <script>). Notes render through the
-//     repo's renderNote (HTML-escaped Markdown subset). No raw user data reaches
+//     repo's exportNote (HTML-escaped Markdown subset). No raw user data reaches
 //     the document, so map content has no scripting surface.
 //   • The runtime <script> and <style> are static string constants — no map
 //     content is interpolated into them.
@@ -18,7 +18,7 @@
 import { getLocale, t } from "../i18n/registry";
 import "./messages";
 import type { MapNode, MindMapDoc } from "../model/types";
-import { renderNote } from "../noteFormat";
+import { exportNote } from "./exportNote";
 // Quote- and slash-safe: escaping `"`/`'` keeps text safe in attributes, and escaping `/` means a
 // topic containing "</script>" survives as text rather than closing the embedded data block.
 import { escapeHtmlScriptSafe as escapeHtml } from "./htmlEscape";
@@ -35,12 +35,12 @@ function nodeHtml(node: MapNode): string {
   const toggle = hasKids
     ? `<button type="button" class="toggle" aria-label="${escapeHtml(t("io.html.toggleChildren"))}">▾</button>`
     : `<span class="bullet" aria-hidden="true">•</span>`;
-  // Only http(s)/mailto links are emitted; renderNote/escapeHtml neutralise the rest.
+  // Only http(s)/mailto links are emitted; exportNote/escapeHtml neutralise the rest.
   const url = withScheme(node.hyperlink?.trim() ?? "");
   const link = /^(?:https?:|mailto:)/i.test(url)
     ? ` <a class="link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">↗</a>`
     : "";
-  const note = node.note?.trim() ? `<div class="note">${renderNote(node.note)}</div>` : "";
+  const note = node.note?.trim() ? `<div class="note">${exportNote(node.note)}</div>` : "";
   const children = hasKids
     ? `<ul class="children">${node.children.map(nodeHtml).join("")}</ul>`
     : "";

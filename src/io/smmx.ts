@@ -3,6 +3,7 @@ import "./messages";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import { relinkTopics } from "../model/topicLinks";
 import type { CrossLink, MapNode, MindMapDoc } from "../model/types";
+import { oneLine } from "./lines";
 import { decodeBreaks } from "./markedBreaks";
 import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
@@ -113,8 +114,8 @@ export function fromSmmx(bytes: Uint8Array): MindMapDoc {
     });
   });
 
-  const title = String(
-    mindmap?.meta?.title?.["@_text"] ?? root.topic ?? t("io.title.importedSimpleMind"),
+  const title = oneLine(
+    textOf(mindmap?.meta?.title?.["@_text"]) || root.topic || t("io.title.importedSimpleMind"),
   );
   return {
     schemaVersion: 1,

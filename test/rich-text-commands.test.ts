@@ -567,3 +567,50 @@ it("insertHtml puts markup at the caret", () => {
   insertHtml(root, "<b>b</b>c");
   expect(root.innerHTML).toBe("a<b>b</b>cd");
 });
+
+describe("with just a caret in a line", () => {
+  const caretAt = (node: Node, offset: number) => window.getSelection()?.collapse(node, offset);
+  /** What typing does: it replaces what is selected. */
+  const type = (text: string) => {
+    window.getSelection()?.getRangeAt(0).deleteContents();
+    insertText(root, text);
+  };
+
+  it.each([
+    ["a list", () => toggleList(root, false), "- alpha more"],
+    ["a numbered list", () => toggleList(root, true), "1. alpha more"],
+    ["a heading", () => formatBlock(root, "h1"), "# alpha more"],
+    ["code", () => formatBlock(root, "pre"), "```\nalpha more\n```"],
+  ])("keeps it for the next key when making %s, and back", (_, press, markdown) => {
+    root.innerHTML = "<div>before</div><div>alpha</div>";
+    caretAt(root.children[1].firstChild as Node, 5);
+    press();
+    type(" more");
+    expect(htmlToNote(root.innerHTML)).toContain(markdown);
+    press();
+    type("!");
+    expect(htmlToNote(root.innerHTML)).toMatch(/^before\n+alpha more!$/);
+  });
+
+  it("starts a list in an empty note and on an empty line", () => {
+    root.innerHTML = "";
+    caretAt(root, 0);
+    toggleList(root, false);
+    type("one");
+    expect(htmlToNote(root.innerHTML)).toBe("- one");
+
+    root.innerHTML = "<div>text</div><div><br></div>";
+    caretAt(root.children[1], 0);
+    toggleList(root, false);
+    type("two");
+    expect(htmlToNote(root.innerHTML)).toMatch(/^text\n+- two$/);
+  });
+
+  it("turns off an empty bullet", () => {
+    root.innerHTML = "<ul><li>one</li><li><br></li></ul>";
+    caretAt(root.querySelectorAll("li")[1], 0);
+    toggleList(root, false);
+    type("after");
+    expect(htmlToNote(root.innerHTML)).toMatch(/^- one\n+after$/);
+  });
+});

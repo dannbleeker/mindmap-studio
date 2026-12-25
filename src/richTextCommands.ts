@@ -70,6 +70,29 @@ function selectAcross(first: Node, last: Node): void {
   sel.addRange(r);
 }
 
+/** Where the caret is; null for a selection. */
+function caretOf(range: Range): { node: Node; offset: number } | null {
+  return range.collapsed ? { node: range.startContainer, offset: range.startOffset } : null;
+}
+
+/** After a command on whole lines: the lines selected again, or the caret back in its place in the text (what
+ *  is typed next would replace a selected line). Text made anew has no such place: then at its end. */
+function reselect(first: Node, last: Node, caret: ReturnType<typeof caretOf>): void {
+  if (!caret) {
+    selectAcross(first, last);
+    return;
+  }
+  const kept =
+    caret.node.nodeType === 3 && (first.contains(caret.node) || last.contains(caret.node));
+  const texts = document.createTreeWalker(last, NodeFilter.SHOW_TEXT);
+  let end: Node | null = null;
+  while (texts.nextNode()) end = texts.currentNode;
+  const sel = window.getSelection();
+  if (kept) sel?.collapse(caret.node, caret.offset);
+  else if (end) sel?.collapse(end, (end as Text).length);
+  else sel?.collapse(last.firstChild?.nodeName === "LI" ? last.firstChild : last, 0);
+}
+
 /** The nearest ancestor of `n` matching `match`, stopping at (and excluding) `root`. */
 function closestWithin(
   n: Node | null,
@@ -305,6 +328,7 @@ export function createLink(range: Range, url: string): void {
 export function formatBlock(root: HTMLElement, tag: string): void {
   const range = rangeWithin(root);
   if (!range) return;
+  const caret = caretOf(range);
   const wanted = tag.replace(/[<>]/g, "").toLowerCase();
   const block = closestWithin(range.commonAncestorContainer, root, (el) =>
     BLOCKS.has(el.tagName.toLowerCase()),
@@ -314,7 +338,7 @@ export function formatBlock(root: HTMLElement, tag: string): void {
     const replacement = document.createElement(isWanted(block) ? "p" : wanted);
     block.before(replacement);
     moveContents(block, replacement);
-    selectContents(replacement);
+    reselect(replacement, replacement, caret);
     return;
   }
   const units = coveredUnits(root, range);
@@ -340,7 +364,7 @@ export function formatBlock(root: HTMLElement, tag: string): void {
       moveUnit(unit, made[made.length - 1]);
     }
   }
-  selectAcross(made[0], made[made.length - 1]);
+  reselect(made[0], made[made.length - 1], caret);
 }
 
 /** The lines of a code block. */
@@ -453,11 +477,13 @@ function liftItem(li: HTMLElement): HTMLElement {
 export function toggleList(root: HTMLElement, ordered: boolean): void {
   const range = rangeWithin(root);
   if (!range) return;
+  const caret = caretOf(range);
   const wanted = ordered ? "ol" : "ul";
   const covered = coveredTextNodes(range, root);
-  if (covered.length === 0) return;
+  if (covered.length === 0 && !caret) return;
 
-  const items = covered.map((n) => closestWithin(n, root, (el) => el.tagName === "LI"));
+  const inText: Node[] = covered.length > 0 ? covered : [range.startContainer]; // on an empty line
+  const items = inText.map((n) => closestWithin(n, root, (el) => el.tagName === "LI"));
   if (items.every(Boolean)) {
     const lis = [...new Set(items as HTMLElement[])];
     const containers = new Set(lis.map((li) => li.parentElement as HTMLElement));
@@ -469,17 +495,25 @@ export function toggleList(root: HTMLElement, ordered: boolean): void {
         while (list.firstChild) next.appendChild(list.firstChild);
         list.replaceWith(next);
       }
-      selectAcross(lis[0], lis[lis.length - 1]);
+      reselect(lis[0], lis[lis.length - 1], caret);
       return;
     }
     // Same kind → toggle off: each item becomes a plain block again.
     const made = lis.map(liftItem);
-    selectAcross(made[0], made[made.length - 1]);
+    reselect(made[0], made[made.length - 1], caret);
     return;
   }
 
+  const units = coveredUnits(root, range);
+  if (units.length === 0) {
+    const empty = document.createElement(wanted);
+    empty.appendChild(document.createElement("li")).appendChild(document.createElement("br"));
+    range.insertNode(empty);
+    reselect(empty, empty, caret);
+    return;
+  }
   const lists: HTMLElement[] = [];
-  for (const run of lineRuns(coveredUnits(root, range))) {
+  for (const run of lineRuns(units)) {
     const list = document.createElement(wanted);
     root.insertBefore(list, run[0][0]);
     for (const unit of run) {
@@ -500,5 +534,5 @@ export function toggleList(root: HTMLElement, ordered: boolean): void {
     }
     lists.push(list);
   }
-  if (lists.length > 0) selectAcross(lists[0], lists[lists.length - 1]);
+  if (lists.length > 0) reselect(lists[0], lists[lists.length - 1], caret);
 }

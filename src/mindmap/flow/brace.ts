@@ -1,5 +1,6 @@
-import type { MapNode, MindMapDoc } from "../../model/types";
+import type { MapNode, MindMapDoc, NodeShape } from "../../model/types";
 import type { LayoutKind } from "../contract";
+import { drawnSides } from "./floating";
 import { type Rect, r2 } from "./geometry";
 import { BRACE_GAP } from "./style";
 
@@ -23,8 +24,13 @@ export interface BraceGeometry {
   stubs: { y: number; fromX: number; toX: number }[];
 }
 
+/** A topic's box, and the outline it is drawn as, if any. */
+export type BraceRect = Rect & { outline?: NodeShape };
+
 /** Resolve a parent + its children rects into the fork's line coordinates (flow space). */
-export function braceGeometry(parent: Rect, children: Rect[]): BraceGeometry {
+export function braceGeometry(parent: BraceRect, children: BraceRect[]): BraceGeometry {
+  const drawn = ({ x, y, w, h, outline }: BraceRect) =>
+    drawnSides({ cx: x + w / 2, cy: y + h / 2, w, h, outline });
   const centerY = (c: Rect) => c.y + c.h / 2;
   const ys = children.map(centerY);
   // The spine reaches the parent's centre, also where a child's own layout pushed the children past it.
@@ -37,9 +43,9 @@ export function braceGeometry(parent: Rect, children: Rect[]): BraceGeometry {
     spineX,
     spineTop,
     spineBottom,
-    parentRightX: parent.x + parent.w,
+    parentRightX: drawn(parent).right,
     parentTeeY,
-    stubs: children.map((c) => ({ y: centerY(c), fromX: spineX, toX: c.x })),
+    stubs: children.map((c) => ({ y: centerY(c), fromX: spineX, toX: drawn(c).left })),
   };
 }
 

@@ -1,8 +1,9 @@
 import { ViewportPortal, useNodes } from "@xyflow/react";
 import { memo, useMemo } from "react";
-import { type BraceGeometry, type BraceGroup, braceGeometry } from "./brace";
-import type { Rect } from "./geometry";
+import { type BraceGeometry, type BraceGroup, type BraceRect, braceGeometry } from "./brace";
+import { outlineOf } from "./floating";
 import { BRACE_STROKE } from "./style";
+import type { TopicData } from "./types";
 
 // Brace-map connectors: a "{" fork per parent, drawn in flow space via ViewportPortal so it
 // pans/zooms with the map. Lines are plain bordered divs (like the summary bracket), positioned
@@ -28,7 +29,7 @@ function BraceConnectors({ braces }: { braces: BraceGroup[] }) {
   const resolved = useMemo<ResolvedBrace[]>(() => {
     if (braces.length === 0) return [];
     const byId = new Map(nodes.filter((n) => !n.hidden).map((n) => [n.id, n]));
-    const rectOf = (id: string): Rect | null => {
+    const rectOf = (id: string): BraceRect | null => {
       const n = byId.get(id);
       if (!n) return null;
       return {
@@ -36,13 +37,14 @@ function BraceConnectors({ braces }: { braces: BraceGroup[] }) {
         y: n.position.y,
         w: n.measured?.width ?? 0,
         h: n.measured?.height ?? 0,
+        outline: outlineOf(n.data as TopicData),
       };
     };
     const out: ResolvedBrace[] = [];
     for (const { parentId, childIds } of braces) {
       const parent = rectOf(parentId);
       if (!parent) continue;
-      const kids = childIds.map(rectOf).filter((r): r is Rect => r !== null);
+      const kids = childIds.map(rectOf).filter((r): r is BraceRect => r !== null);
       if (kids.length === 0) continue;
       out.push({ parentId, g: braceGeometry(parent, kids) });
     }

@@ -196,7 +196,7 @@ export function branchWidths(
 
 /** Where a box's left, right, top and bottom are drawn, halfway along each: an outline such as a star or a
  *  parallelogram lies within its box there. */
-function drawnSides(box: Box): Record<AttachSide, number> {
+export function drawnSides(box: Box): Record<AttachSide, number> {
   const { cx, cy, w, h } = box;
   return {
     left: cx - (outlineReach(box, -1, 0) ?? w / 2),

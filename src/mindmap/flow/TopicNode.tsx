@@ -395,7 +395,7 @@ function ProgressBadge({ info, onCycle }: { info: ProgressInfo; onCycle?: () => 
 // topic/style/progress edits — so the default shallow compare re-renders exactly when needed and
 // skips the rest. Inline-edit + collapse arrive via the `useEditing()` context, which memo never
 // blocks, so editing state still re-renders correctly.
-function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
+function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNodeT>) {
   const {
     topic,
     topicRich,
@@ -743,6 +743,9 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
   // background or border and the node reverts to a normal card.
   const { filledMain, underlineLeaf } = resolveLevelBox({ isRoot, geom, depth, style });
 
+  // An outline depends on the topic's proportions: drawn at its real size, as in exports.
+  const shapeW = width || 100;
+  const shapeH = height || 100;
   const box: CSSProperties = isRoot
     ? {
         // The central topic dominates: larger bold type + a slightly bigger capsule, text centred.
@@ -975,7 +978,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         <svg
           width="100%"
           height="100%"
-          viewBox="0 0 100 100"
+          viewBox={`0 0 ${shapeW} ${shapeH}`}
           preserveAspectRatio="none"
           aria-hidden="true"
           style={{
@@ -987,15 +990,15 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
           }}
         >
           <path
-            d={shapePath(shape, 0, 0, 100, 100)}
+            d={shapePath(shape, 0, 0, shapeW, shapeH)}
             fill={shapeFill}
             stroke={shapeStroke}
             strokeWidth={shapeStrokeW}
             vectorEffect="non-scaling-stroke"
           />
-          {shapeOverlayPath(shape, 0, 0, 100, 100) ? (
+          {shapeOverlayPath(shape, 0, 0, shapeW, shapeH) ? (
             <path
-              d={shapeOverlayPath(shape, 0, 0, 100, 100) ?? ""}
+              d={shapeOverlayPath(shape, 0, 0, shapeW, shapeH) ?? ""}
               fill="none"
               stroke={shapeStroke}
               strokeWidth={shapeStrokeW}

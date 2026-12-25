@@ -538,8 +538,12 @@ export function buildFlowSvg(
   // Brace-map fork connectors (one per parent), behind boundaries and lines, from the shared geometry — canvas == export.
   if (braces) {
     for (const b of braces) {
-      const parent = rects.get(b.parentId);
-      const kids = b.childIds.map((id) => rects.get(id)).filter((rr): rr is NodeRect => !!rr);
+      const rectOf = (id: string) => {
+        const rect = rects.get(id);
+        return rect && { ...rect, outline: outlines.get(id) };
+      };
+      const parent = rectOf(b.parentId);
+      const kids = b.childIds.map(rectOf).filter((rr) => rr !== undefined);
       if (!parent || kids.length === 0) continue;
       parts.push(
         `<path d="${bracePath(braceGeometry(parent, kids))}" fill="none" stroke="${BRACE_STROKE}" stroke-width="2"/>`,
@@ -781,12 +785,14 @@ export function buildFlowSvg(
       // Clamp to the same caps the canvas uses (max 200×140, and never wider than the box) so the
       // image renders at the same size on screen and in the export (canvas == export).
       const full = Math.min(d.image.width ?? 120, 200);
-      const iw = Math.min(full, r.w - 2 * pad - ins.left - ins.right);
+      const side = underlineLeaf ? 8 : pad;
+      const top = r.y + ins.top + (d.isRoot ? 9 : underlineLeaf ? 3 : 6); // the canvas box's padding
+      const iw = Math.min(full, r.w - 2 * side - ins.left - ins.right);
       const ih = (Math.min(d.image.height ?? 120, 140) * iw) / full;
       parts.push(
-        `<image x="${r2(r.x + pad + ins.left)}" y="${r2(r.y + pad + ins.top)}" width="${r2(iw)}" height="${r2(ih)}" href="${esc(imageUrl)}" preserveAspectRatio="xMidYMid meet"/>`,
+        `<image x="${r2(r.x + side + ins.left)}" y="${r2(top)}" width="${r2(iw)}" height="${r2(ih)}" href="${esc(imageUrl)}" preserveAspectRatio="xMidYMid meet"/>`,
       );
-      textTop = r.y + pad + ins.top + ih;
+      textTop = top + ih + 4;
     }
 
     // Markers as fixed-size tiles in a centred row above the title (matches the canvas marker row →

@@ -61,7 +61,7 @@ export const START_EN = {
   "start.organizeMyResearch": "Organize my research",
   "start.mapTheNewOnboarding": "Map the new onboarding",
   "start.pasteAnOutlineIndentationOr":
-    "Paste an outline — indentation or # levels set the hierarchy:\\n\\n# Launch\\n  Product\\n    Beta\\n  Marketing",
+    "Paste an outline — indentation or # levels set the hierarchy:\n\n# Launch\n  Product\n    Beta\n  Marketing",
   "start.twoSided": "Two-sided",
   "start.orgChart": "Org chart",
   "start.typeATopic": "Type a topic",

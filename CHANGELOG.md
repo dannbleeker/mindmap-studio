@@ -339,6 +339,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   or tag no longer says "Filtering by" when it is switched off.
 - With "Hide non-matches" on, Ctrl/⌘+Shift+↑/↓ passes hidden topics, and branch lines no longer bend around them.
 - Typing in a new callout replaces its placeholder text. A web link refused in read-only mode leaves its field.
+- In Free layout, moving or outdenting a topic no longer shifts topics that were added with Quick add, and what is
+  folded away in one of those goes along when it is moved.
+- The file buttons in Details, Style and the Map panel can be reached with the keyboard.
+- Screen readers hear names for the shape, fill and border buttons, the colours of conditional styles, and the
+  layout that is on.
+- A picture address without `https://` works in a note. The "Paste an outline" box shows its example on several
+  lines, and the layout icons on the start screen can be seen in the dark theme.
 - A mouse resting over the command palette, or over the list of a topic being typed in, no longer changes which
   item Enter takes; only moving it does.
 - Cells copied in Excel become topics, one for each row, and not a picture of the cells.

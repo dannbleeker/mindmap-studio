@@ -109,7 +109,7 @@ describe("MapPanel", () => {
     await userEvent.selectOptions(screen.getByLabelText("Canvas theme"), "dark");
     expect(setThemeId).toHaveBeenCalledWith("dark");
     // Layout is a visual gallery (Menu), not a native select (10c) — open it and pick a row.
-    await userEvent.click(screen.getByLabelText("Layout"));
+    await userEvent.click(screen.getByLabelText(/^Layout: /));
     await userEvent.click(screen.getByRole("menuitem", { name: /grid \/ matrix/i }));
     expect(changeLayout).toHaveBeenCalledWith("grid");
     await userEvent.click(screen.getByRole("button", { name: "Reset" }));
@@ -193,13 +193,13 @@ describe("MapPanel", () => {
     setup(doc("F", { id: "root", topic: "F", children: [] }, { freeform: true }), {
       freeform: true,
     });
-    expect((screen.getByLabelText("Layout") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText(/^Layout: /) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("the layout gallery trigger shows the current layout's name and groups every row (10c)", async () => {
     setup(doc("M", { id: "root", topic: "M", children: [] }), { layout: "radial" });
-    expect(screen.getByLabelText("Layout").textContent).toContain("Radial / hub");
-    await userEvent.click(screen.getByLabelText("Layout"));
+    expect(screen.getByLabelText(/^Layout: /).textContent).toContain("Radial / hub");
+    await userEvent.click(screen.getByLabelText(/^Layout: /));
     const menu = screen.getByRole("menu", { name: "Choose a layout" });
     for (const group of ["Radial", "Tree", "Diagram"]) expect(menu.textContent).toContain(group);
     for (const row of ["Both sides", "Org chart ↓", "Timeline", "Brace map"])

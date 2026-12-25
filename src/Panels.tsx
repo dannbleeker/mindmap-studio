@@ -19,6 +19,7 @@ import { editorPrompt } from "./components/editorDialogs";
 import {
   Button,
   Chip,
+  FileButton,
   Input,
   Panel,
   PanelSection,
@@ -537,6 +538,7 @@ export function StyleBar({
         style={btn(isBox)}
         aria-pressed={isBox}
         title={t("panel.box")}
+        aria-label={t("panel.box")}
         onClick={() => onStyle({ borderRadius: "4px", shape: undefined })}
       >
         ▭
@@ -546,6 +548,7 @@ export function StyleBar({
         style={btn(isRounded)}
         aria-pressed={isRounded}
         title={t("panel.rounded")}
+        aria-label={t("panel.rounded")}
         onClick={() => onStyle({ borderRadius: "14px", shape: undefined })}
       >
         ▢
@@ -555,6 +558,7 @@ export function StyleBar({
         style={btn(isPill)}
         aria-pressed={isPill}
         title={t("panel.pill")}
+        aria-label={t("panel.pill")}
         onClick={() => onStyle({ borderRadius: "999px", shape: undefined })}
       >
         ⬭
@@ -566,6 +570,7 @@ export function StyleBar({
           style={{ ...btn(reflect && s?.shape === shape), padding: coarse ? "5px 7px" : "3px 5px" }}
           aria-pressed={reflect && s?.shape === shape}
           title={title}
+          aria-label={title}
           onClick={() => onStyle({ shape })}
         >
           {shapeIcon(shape)}
@@ -581,6 +586,7 @@ export function StyleBar({
         style={btn(noFill)}
         aria-pressed={noFill}
         title={t("panel.noFill")}
+        aria-label={t("panel.noFill")}
         onClick={() => onStyle({ background: "", fill: undefined })}
       >
         ✕
@@ -590,6 +596,7 @@ export function StyleBar({
         style={btn(isTint)}
         aria-pressed={isTint}
         title={t("panel.branchColourTint")}
+        aria-label={t("panel.branchColourTint")}
         onClick={() => onStyle({ fill: "tint" })}
       >
         ◧
@@ -599,6 +606,7 @@ export function StyleBar({
         style={btn(isGradient)}
         aria-pressed={isGradient}
         title={t("panel.gradientFill")}
+        aria-label={t("panel.gradientFill")}
         onClick={() => onStyle({ fill: "gradient" })}
       >
         ◨
@@ -613,6 +621,7 @@ export function StyleBar({
         style={btn(noBorder)}
         aria-pressed={noBorder}
         title={t("panel.noBorder")}
+        aria-label={t("panel.noBorder")}
         onClick={() => onStyle({ border: "" })}
       >
         ✕
@@ -656,6 +665,7 @@ export function StyleBar({
         style={btn(isRaised)}
         aria-pressed={isRaised}
         title={t("panel.raisedDropShadow")}
+        aria-label={t("panel.raisedDropShadow")}
         onClick={() => onStyle({ shadow: true })}
       >
         ◰
@@ -665,6 +675,7 @@ export function StyleBar({
         style={btn(isFlat)}
         aria-pressed={isFlat}
         title={t("panel.flatNoShadow")}
+        aria-label={t("panel.flatNoShadow")}
         onClick={() => onStyle({ shadow: undefined })}
       >
         ◳
@@ -2612,6 +2623,7 @@ export function InfoPanel({
               <Button
                 onClick={() => onSetProgress(undefined)}
                 title={t("panel.clearTaskStatus")}
+                aria-label={t("panel.clearTaskStatus")}
                 style={{ padding: "1px 7px", fontSize: fontSize.sm }}
               >
                 ✕
@@ -2752,19 +2764,17 @@ export function InfoPanel({
                             padding: "4px 10px",
                           }}
                         >
-                          <label style={{ ...styleBtn, fontSize: fontSize.sm, cursor: "pointer" }}>
+                          <FileButton
+                            accept="image/*"
+                            style={{ ...styleBtn, fontSize: fontSize.sm, cursor: "pointer" }}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = "";
+                              if (f) onSetFillImage(f);
+                            }}
+                          >
                             {t("panel.fillImage")}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              style={{ display: "none" }}
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                e.target.value = "";
-                                if (f) onSetFillImage(f);
-                              }}
-                            />
-                          </label>
+                          </FileButton>
                           {node?.style?.fillImage && onClearFillImage ? (
                             <button
                               type="button"
@@ -3111,7 +3121,7 @@ export function InfoPanel({
                               </Button>
                             </div>
                           ))}
-                          <label
+                          <FileButton
                             style={{
                               ...controlStyle,
                               fontSize: fontSize.sm,
@@ -3121,18 +3131,14 @@ export function InfoPanel({
                               border: "1px solid var(--ed-border)",
                               color: "var(--ed-ink2)",
                             }}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) onAddAttachment(f);
+                              e.target.value = "";
+                            }}
                           >
                             + {t("panel.attachFile")}
-                            <input
-                              type="file"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) onAddAttachment(f);
-                                e.target.value = "";
-                              }}
-                              style={{ display: "none" }}
-                            />
-                          </label>
+                          </FileButton>
                         </div>
                       </CollapsibleSection>
 
@@ -3645,13 +3651,15 @@ export function NotesPanel({
       el.scrollTop = el.scrollHeight;
     });
   const insertImage = async () => {
-    const url = (
-      await editorPrompt({
-        title: t("panel.insertImage"),
-        label: t("panel.imageUrl"),
-        placeholder: "https://… or data:image/…",
-      })
-    )?.trim();
+    const url = withScheme(
+      (
+        await editorPrompt({
+          title: t("panel.insertImage"),
+          label: t("panel.imageUrl"),
+          placeholder: "https://… or data:image/…",
+        })
+      )?.trim() ?? "",
+    );
     if (!url || !/^(https?:\/\/|data:image\/)\S+$/i.test(url)) return;
     appendBlock(`![](${linkUrl(url)})`);
   };

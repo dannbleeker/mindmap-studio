@@ -1,6 +1,6 @@
 import type { ChangeEvent } from "react";
 import { CollapsibleSection } from "../Panels";
-import { Menu, MenuItem, MenuLabel } from "../design/primitives";
+import { FileButton, Menu, MenuItem, MenuLabel } from "../design/primitives";
 import { designPreviewModel } from "../designPreview";
 import { DESIGNS } from "../designs";
 import { t } from "../i18n";
@@ -444,7 +444,7 @@ export function MapPanel({
                 </>
               }
               triggerClassName="mm-map-control mm-layout-trigger"
-              triggerAriaLabel={t("toolbar.layout")}
+              triggerAriaLabel={`${t("toolbar.layout")}: ${layoutName(layout)}`}
               disabled={!!freeform}
               triggerTitle={freeform ? t("toolbar.layoutPaused") : t("toolbar.layout")}
               menuAriaLabel={t("panel.chooseALayout")}
@@ -522,15 +522,14 @@ export function MapPanel({
             <div className="mm-map-field">
               <span>{t("toolbar.exportGroup.image")}</span>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <label className="mm-map-control" style={{ cursor: "pointer" }}>
+                <FileButton
+                  className="mm-map-control"
+                  accept="image/*"
+                  onChange={handleBackgroundImage}
+                  style={{ cursor: "pointer" }}
+                >
                   {doc.meta?.backgroundImage ? "Replace…" : "Add…"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleBackgroundImage}
-                    style={{ display: "none" }}
-                  />
-                </label>
+                </FileButton>
                 {doc.meta?.backgroundImage ? (
                   <button
                     type="button"

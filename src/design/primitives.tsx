@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, ChangeEvent, ReactNode, Ref } from "react";
 import {
   createContext,
   useCallback,
@@ -303,6 +303,24 @@ export function Tabs({
         );
       })}
     </div>
+  );
+}
+
+/** Opens the file picker. A label around a hidden input would leave the keyboard nothing to land on. */
+export function FileButton({
+  accept,
+  onChange,
+  ...rest
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onChange"> & {
+  accept?: string;
+  onChange: (e: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button type="button" onClick={() => input.current?.click()} {...rest} />
+      <input ref={input} type="file" accept={accept} onChange={onChange} hidden />
+    </>
   );
 }
 

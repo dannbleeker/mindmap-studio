@@ -195,6 +195,7 @@ export function StylesPanel({
           type="button"
           onClick={() => onPick(selected === c ? "" : c)}
           title={c}
+          aria-label={`${label} ${c}`}
           aria-pressed={selected === c}
           style={{
             forcedColorAdjust: "none",

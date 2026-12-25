@@ -7,7 +7,6 @@ import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -52,13 +51,8 @@ import { htmlToNote, linkUrl, pairedBrackets, renderNote } from "./noteFormat";
 import {
   type Backlink,
   type CrossMapBacklink,
-  type IndexEntry,
-  type IndexHit,
-  type MapLink,
   type OutgoingLink,
-  mapLinks,
   mapOutlineRows,
-  markerTagIndex,
   outlineDropWhere,
   outlineNumbers,
 } from "./outline";
@@ -109,7 +103,7 @@ const BORDER_SWATCHES = colors.borderSwatches;
 
 // Small icon-button look for the StyleBar shape/font controls (a compact white control). One-off to
 // this bar, but its values come from the tokens so it stays in step with the rest of the chrome.
-const styleBtn = {
+export const styleBtn = {
   border: "1px solid var(--ed-border)",
   background: "var(--ed-card)",
   borderRadius: radius.md,
@@ -166,7 +160,7 @@ export function NaturalDateInput({
       return;
     }
     setErr(false);
-    setText(iso);
+    setText(shown); // the new date comes back as `value`; a read-only map turns it down
     onSet(iso);
   };
 
@@ -222,7 +216,7 @@ export function NaturalDateInput({
         type="date"
         value={ISO_DATE.test(text) ? text : ""}
         onChange={(e) => {
-          setText(e.target.value);
+          setText(shown);
           setErr(false);
           onSet(e.target.value);
         }}
@@ -237,7 +231,7 @@ export function NaturalDateInput({
 // A clickable list row inside the rail panels (outline rows, index jump targets, saved-filter +
 // named-style rows): a full-width, left-aligned, single-line-ellipsised transparent button. Callers
 // add their own padding (depth indent / variant). One object so the rows stay visually identical.
-const listRow: CSSProperties = {
+export const listRow: CSSProperties = {
   display: "block",
   width: "100%",
   textAlign: "left",
@@ -1226,285 +1220,8 @@ export function OutlinePanel({
   );
 }
 
-// A map-wide index of every marker + tag and the nodes carrying it — click a node to jump there.
-// Read-only navigation aid (a companion to the per-node Markers palette); reads the live doc.
-// Collection lives in the pure markerTagIndex() so it's unit-tested alongside outlineRows.
-export function MarkerTagIndex({
-  root,
-  floatingTopics,
-  onPick,
-  onRenameTag,
-  onDeleteTag,
-  tagColorOf,
-  onSetTagColor,
-  onFilterBy,
-}: {
-  root: MapNode;
-  floatingTopics?: MapNode[];
-  onPick: (id: string) => void;
-  /** Quick Filter (item 12): show/hide all topics carrying this marker/tag, from the index row. When
-   *  omitted, the index stays a pure navigation aid (no filter buttons). */
-  onFilterBy?: (kind: "marker" | "tag", key: string) => void;
-  /** Tag manager: rename a tag map-wide (rename to an existing name MERGES). When omitted, the Tags
-   *  section stays read-only navigation. */
-  onRenameTag?: (from: string, to: string) => void;
-  /** Tag manager: delete a tag from every node. */
-  onDeleteTag?: (tag: string) => void;
-  /** The colour currently mapped to a tag (undefined = none). */
-  tagColorOf?: (tag: string) => string | undefined;
-  /** Tag manager: map a tag to a colour ("" / undefined clears it). Tints every topic carrying it. */
-  onSetTagColor?: (tag: string, color: string | undefined) => void;
-}) {
-  const { markers, tags } = markerTagIndex(root, floatingTopics);
-  const manageTags = !!(onRenameTag && onDeleteTag);
-  const [editTag, setEditTag] = useState<string | null>(null);
-  const [tagDraft, setTagDraft] = useState("");
-  // The tag whose rename button gets the focus back when its field closes from the keyboard.
-  const refocusTag = useRef<string | null>(null);
-
-  const jump = (hit: IndexHit, key: string) => (
-    <button
-      key={`${key}:${hit.id}`}
-      type="button"
-      onClick={() => onPick(hit.id)}
-      title={hit.topic}
-      style={{ ...listRow, padding: "2px 10px 2px 24px" }}
-    >
-      {hit.topic || t("common.untitled")}
-    </button>
-  );
-
-  const commitTagRename = () => {
-    if (editTag && onRenameTag) onRenameTag(editTag, tagDraft.trim());
-    setEditTag(null);
-  };
-
-  const group = (label: string, entries: IndexEntry[], kind: "marker" | "tag", manage = false) => {
-    if (entries.length === 0) return null;
-    return (
-      <div key={label}>
-        <PanelSection>{label}</PanelSection>
-        {entries.map(({ key, hits }) => (
-          <div key={key}>
-            {manage && editTag === key ? (
-              <input
-                // biome-ignore lint/a11y/noAutofocus: an inline editor opened by an explicit gesture.
-                autoFocus
-                value={tagDraft}
-                onChange={(e) => setTagDraft(e.target.value)}
-                onBlur={commitTagRename}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault(); // or it would press the button that gets the focus
-                    refocusTag.current = tagDraft.trim() || key;
-                    commitTagRename();
-                  } else if (e.key === "Escape") {
-                    refocusTag.current = key;
-                    setEditTag(null);
-                  }
-                }}
-                aria-label={t("panel.renameTagNamed", { tag: key })}
-                style={{ ...inputStyle, margin: "1px 10px", padding: "2px 6px", width: "auto" }}
-              />
-            ) : (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 4,
-                  padding: "2px 10px",
-                  fontSize: fontSize.md,
-                  fontWeight: fontWeight.semibold,
-                  color: colors.text,
-                }}
-              >
-                <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-                  {key}{" "}
-                  <span style={{ color: colors.faint, fontWeight: fontWeight.normal }}>
-                    ({hits.length})
-                  </span>
-                </span>
-                {onFilterBy ? (
-                  <button
-                    type="button"
-                    onClick={() => onFilterBy(kind, key)}
-                    title={
-                      kind === "marker"
-                        ? t("panel.filterToMarker", { key })
-                        : t("panel.filterToTag", { key })
-                    }
-                    aria-label={t("panel.filterByKindKey", { kind, key })}
-                    style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                  >
-                    ⧩
-                  </button>
-                ) : null}
-                {manage ? (
-                  <>
-                    {onSetTagColor ? (
-                      <input
-                        type="color"
-                        value={tagColorOf?.(key) ?? "#3b82f6"}
-                        onChange={(e) => onSetTagColor(key, e.target.value)}
-                        title={t("panel.tagColourTitle", { tag: key })}
-                        aria-label={t("panel.tagColourLabel", { tag: key })}
-                        style={{
-                          width: 18,
-                          height: 18,
-                          padding: 0,
-                          border: `1px solid ${colors.border}`,
-                          borderRadius: 4,
-                          background: "none",
-                          cursor: "pointer",
-                        }}
-                      />
-                    ) : null}
-                    {onSetTagColor && tagColorOf?.(key) ? (
-                      <button
-                        type="button"
-                        onClick={() => onSetTagColor(key, undefined)}
-                        title={t("panel.clearTagColourTitle", { tag: key })}
-                        aria-label={t("panel.clearTagColourLabel", { tag: key })}
-                        style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                      >
-                        ⊘
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      ref={(el) => {
-                        if (!el || refocusTag.current !== key) return;
-                        refocusTag.current = null;
-                        el.focus();
-                      }}
-                      onClick={() => {
-                        refocusTag.current = null;
-                        setEditTag(key);
-                        setTagDraft(key);
-                      }}
-                      title={t("panel.renameMergeTag", { tag: key })}
-                      aria-label={t("panel.renameTagNamed", { tag: key })}
-                      style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                    >
-                      ✎
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteTag?.(key)}
-                      title={t("panel.deleteTagTitle", { tag: key })}
-                      aria-label={t("panel.deleteTagLabel", { tag: key })}
-                      style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                    >
-                      ✕
-                    </button>
-                  </>
-                ) : null}
-              </div>
-            )}
-            {hits.map((hit) => jump(hit, key))}
-          </div>
-        ))}
-      </div>
-    );
-  };
-
-  const empty = markers.length === 0 && tags.length === 0;
-  return (
-    <Panel>
-      <div style={panelTitle}>{t("panel.markersTags")}</div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        {empty ? (
-          <div style={{ padding: "4px 10px", fontSize: fontSize.md, color: colors.faint }}>
-            {t("panel.noMarkersOr")}
-          </div>
-        ) : null}
-        {group(t("common.markers"), markers, "marker")}
-        {group(t("common.tags"), tags, "tag", manageTags)}
-      </div>
-    </Panel>
-  );
-}
-
 // Map statistics: a read-only at-a-glance summary of the whole map (topics, depth, task health,
 // content tallies). Numbers come from the pure mapStats() so they're unit-tested independently.
-// The map-wide link layer as a dockable index: every relationship arrow + in-map topic hyperlink,
-// each end click-to-jump. The map-level complement to the inspector's per-node "Linked from / Links to".
-export function RelationshipsPanel({
-  doc,
-  onPick,
-}: {
-  doc: MindMapDoc;
-  onPick: (id: string) => void;
-}) {
-  const links: MapLink[] = useMemo(() => mapLinks(doc), [doc]);
-  const linkBtn: CSSProperties = {
-    border: "none",
-    background: "transparent",
-    cursor: "pointer",
-    color: colors.text,
-    fontSize: fontSize.sm,
-    padding: "1px 2px",
-    borderRadius: radius.sm,
-    maxWidth: 140,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  };
-  return (
-    <Panel>
-      <div style={panelTitle}>🔗 {t("app.relationships")}</div>
-      {links.length === 0 ? (
-        <div style={{ padding: "8px 12px", color: colors.muted, fontSize: fontSize.sm }}>
-          {t("panel.noRelationshipsOr")}
-        </div>
-      ) : (
-        <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-          {links.map((l, i) => (
-            <div
-              key={`${l.kind}:${l.fromId}:${l.toId}:${i}`}
-              style={{
-                display: "flex",
-                alignItems: "baseline",
-                gap: 4,
-                padding: "2px 10px",
-                fontSize: fontSize.sm,
-              }}
-            >
-              <span
-                style={{ color: colors.muted }}
-                title={l.kind === "relationship" ? t("panel.relationship") : t("panel.topicLink")}
-              >
-                {l.kind === "relationship" ? "↬" : "↪"}
-              </span>
-              <button type="button" onClick={() => onPick(l.fromId)} style={linkBtn}>
-                {l.fromTopic || t("common.untitled")}
-              </button>
-              <span style={{ color: colors.muted }}>→</span>
-              <button type="button" onClick={() => onPick(l.toId)} style={linkBtn}>
-                {l.toTopic || t("common.untitled")}
-              </button>
-              {l.label ? (
-                <span
-                  title={l.label}
-                  style={{
-                    color: colors.muted,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    flexShrink: 99, // before the topics do
-                  }}
-                >
-                  · {l.label}
-                </span>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      )}
-    </Panel>
-  );
-}
-
 export function StatsPanel({ doc }: { doc: MindMapDoc }) {
   const s = mapStats(doc);
   const pct = Math.round(s.completion * 100);
@@ -1673,107 +1390,6 @@ export function MapsPanel({
   );
 }
 
-// Quick-capture inbox: a map-independent "Unfiled" bucket. Jot a thought (Enter to capture), then
-// file it onto the current map as a floating topic — or discard it. Captures survive across maps and
-// reloads (persisted in IndexedDB via useInbox). The list is newest-first.
-export function InboxPanel({
-  items,
-  onCapture,
-  onFile,
-  onDiscard,
-  canFile,
-}: {
-  items: readonly { id: string; text: string; ts: number }[];
-  /** Capture a new snippet (already trimmed by the hook; blank is ignored). */
-  onCapture: (text: string) => void;
-  /** File a snippet onto the current map (adds it as a floating topic, then removes it here). */
-  onFile: (id: string, text: string) => void;
-  /** Drop a snippet without filing it. */
-  onDiscard: (id: string) => void;
-  /** Whether a map is open to file onto (the "→ map" button is disabled otherwise). */
-  canFile: boolean;
-}) {
-  const [draft, setDraft] = useState("");
-  const capture = () => {
-    if (!draft.trim()) return;
-    onCapture(draft);
-    setDraft("");
-  };
-  return (
-    <Panel>
-      <div style={panelTitle}>📥 {t("app.inbox")}</div>
-      <div style={{ padding: "0 10px 6px", display: "flex", gap: 6 }}>
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              capture();
-            }
-          }}
-          placeholder={t("panel.inboxPlaceholder")}
-          aria-label={t("panel.captureToInbox")}
-          style={{ width: "auto", flex: 1, minWidth: 0 }}
-        />
-        <Button onClick={capture} disabled={!draft.trim()} style={{ padding: "2px 8px" }}>
-          {t("common.add")}
-        </Button>
-      </div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        {items.length === 0 ? (
-          <div style={{ padding: "4px 10px", fontSize: fontSize.md, color: colors.faint }}>
-            {t("panel.inboxEmpty")}
-          </div>
-        ) : (
-          items.map((it) => (
-            <div
-              key={it.id}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "3px 10px",
-              }}
-            >
-              <span
-                title={it.text}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  fontSize: fontSize.md,
-                }}
-              >
-                {it.text}
-              </span>
-              <Button
-                onClick={() => onFile(it.id, it.text)}
-                disabled={!canFile}
-                title={canFile ? t("panel.fileOntoThe") : t("panel.openAMap")}
-                aria-label={t("panel.fileOntoMap", { text: it.text })}
-                style={{ padding: "2px 6px", fontSize: fontSize.sm }}
-              >
-                {t("panel.toMap")}
-              </Button>
-              <Button
-                onClick={() => onDiscard(it.id)}
-                title={t("panel.discard")}
-                aria-label={t("panel.discardNamed", { text: it.text })}
-                style={{ padding: "2px 6px", fontSize: fontSize.sm }}
-              >
-                ×
-              </Button>
-            </div>
-          ))
-        )}
-      </div>
-    </Panel>
-  );
-}
-
 // Unified per-node "topic info" panel: one side rail consolidating everything you can set on the
 // selected node — note, markers, tags, style, and links (web / another map / another topic) —
 // replacing the separate Notes / Markers / Style bars and the Link / Jump toolbar selects.
@@ -1865,6 +1481,7 @@ export function InfoPanel({
   onSetFillImage,
   onClearFillImage,
   spellCheck,
+  noteReadOnly,
   width,
   onResize,
   breadcrumb,
@@ -1956,6 +1573,8 @@ export function InfoPanel({
   onClearFillImage?: () => void;
   /** Native browser spell-check in the note editor (view setting; off by default). */
   spellCheck?: boolean;
+  /** The note can't be edited now: the map is read-only, or an older version is on screen. */
+  noteReadOnly?: boolean;
 }) {
   const [tagInput, setTagInput] = useState("");
   // A half-typed tag belongs to the topic it was typed for.
@@ -2279,6 +1898,7 @@ export function InfoPanel({
                     onBlur={onNoteBlur}
                     onOpenLink={onOpenLink}
                     spellCheck={spellCheck}
+                    readOnly={noteReadOnly}
                   />
                 </div>
               )}
@@ -2955,6 +2575,7 @@ export function NoteEditorPanel({
   onClose,
   onOpenLink,
   spellCheck = false,
+  readOnly = false,
 }: {
   selected: SelectedNode | null;
   value: string;
@@ -2963,6 +2584,7 @@ export function NoteEditorPanel({
   onClose: () => void;
   onOpenLink?: (url: string) => void;
   spellCheck?: boolean;
+  readOnly?: boolean;
 }) {
   return (
     <Panel width={320} style={{ minHeight: 0 }}>
@@ -2976,6 +2598,7 @@ export function NoteEditorPanel({
           onOpenLink={onOpenLink}
           cue="The selected topic's note — the same note as the inspector's Notes tab, docked here for more room."
           spellCheck={spellCheck}
+          readOnly={readOnly}
         />
       ) : (
         <>
@@ -3020,6 +2643,7 @@ export function NotesPanel({
   onOpenLink,
   cue,
   spellCheck = false,
+  readOnly = false,
 }: {
   selected: SelectedNode | null;
   value: string;
@@ -3034,6 +2658,7 @@ export function NotesPanel({
   cue?: string;
   /** Native browser spell-check in the note editor (view setting; off by default). */
   spellCheck?: boolean;
+  readOnly?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const shownFor = useRef<string | undefined>(undefined);
@@ -3219,7 +2844,7 @@ export function NotesPanel({
           <div
             role="toolbar"
             aria-label={t("panel.noteFormatting")}
-            style={{ display: "flex", flexWrap: "wrap", gap: 4, rowGap: 4 }}
+            style={{ display: readOnly ? "none" : "flex", flexWrap: "wrap", gap: 4, rowGap: 4 }}
           >
             {fmtBtns.map((b) => (
               <Button
@@ -3326,7 +2951,8 @@ export function NotesPanel({
           <div
             ref={ref}
             className="mm-note-editor"
-            contentEditable
+            contentEditable={!readOnly}
+            aria-readonly={readOnly || undefined}
             suppressContentEditableWarning
             spellCheck={spellCheck}
             role="textbox"

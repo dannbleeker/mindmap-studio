@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useInbox } from "../src/hooks/useInbox";
 import { getInbox, updateInbox } from "../src/store/mapStore";
+
+const onLost = vi.fn();
 
 // The fake IndexedDB is shared across this file, so clear the inbox before each test for isolation.
 beforeEach(async () => {
@@ -12,12 +14,23 @@ beforeEach(async () => {
 
 // Mount, then flush the async mount-load microtask so a later resolve can't clobber our mutations.
 async function mounted() {
-  const hook = renderHook(() => useInbox());
+  const hook = renderHook(() => useInbox(onLost));
   await act(async () => {});
   return hook;
 }
 
 describe("useInbox", () => {
+  it("tells when a capture couldn't be stored", async () => {
+    const { result } = await mounted();
+    onLost.mockClear();
+    const full = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    act(() => result.current.add("idea"));
+    await waitFor(() => expect(onLost).toHaveBeenCalled());
+    full.mockRestore();
+  });
+
   it("captures, persists, and orders newest-first", async () => {
     const { result } = await mounted();
     act(() => result.current.add("first"));

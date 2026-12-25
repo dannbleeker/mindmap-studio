@@ -303,7 +303,7 @@ export const CORE_EN = {
   "shortcuts.action.openFindReplace": "Open Find & Replace, with no topic selected",
   "shortcuts.action.goBackToThePreviousTopic": "Go back to the previous topic you visited",
   "shortcuts.action.goForwardAgain": "Go forward again",
-  "shortcuts.action.cancelClearTheCurrentSelection": "Cancel / clear the current selection",
+  "shortcuts.action.cancelClearTheCurrentSelection": "Cancel, or close what is open",
   "shortcuts.action.panTheCanvas": "Pan the canvas",
   "shortcuts.action.panTheCanvasEvenOverA": "Pan the canvas (even over a topic)",
   "shortcuts.action.zoomInAndOut": "Zoom in and out",
@@ -627,6 +627,8 @@ export const CORE_EN = {
   "hint.selectTopicToMerge": "Select a topic first to merge a map under it.",
   "hint.pickDifferentMap": "Pick a different map to merge in.",
   "hint.mapLoadFailed": "Couldn't load that map.",
+  "hint.deleteFailed": "Couldn't delete this map.",
+  "hint.inboxNotStored": "Couldn't store the Inbox. The change is lost when you close the app.",
   "hint.mergeFailed": "Couldn't merge that map.",
   "hint.noMatchesToExtract": "No matches to extract — adjust the filter first.",
 

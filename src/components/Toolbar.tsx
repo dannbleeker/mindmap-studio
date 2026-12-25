@@ -970,9 +970,11 @@ export function Toolbar({
             label={t("cmd.balance-map")}
             disabled={canvas.layout !== "side" || !!liveDoc.meta?.freeform}
             title={
-              canvas.layout === "side" && !liveDoc.meta?.freeform
-                ? t("toolbar.balanceEnabled")
-                : t("toolbar.balanceDisabled")
+              liveDoc.meta?.freeform
+                ? t("toolbar.layoutPaused")
+                : canvas.layout === "side"
+                  ? t("toolbar.balanceEnabled")
+                  : t("toolbar.balanceDisabled")
             }
             onSelect={() => m()?.balanceMap()}
           />

@@ -14,7 +14,8 @@ export interface UseInbox {
   clear: () => void;
 }
 
-export function useInbox(): UseInbox {
+/** `onLost` is told when a change couldn't be stored (storage full, private mode). */
+export function useInbox(onLost: () => void): UseInbox {
   const [items, setItems] = useState<InboxItem[]>([]);
 
   // Load once on mount. What another tab adds later shows up with the next change here.
@@ -29,10 +30,13 @@ export function useInbox(): UseInbox {
   }, []);
 
   // One writer: every mutation goes through this so persistence can't drift from state.
-  const commit = useCallback((change: (items: InboxItem[]) => InboxItem[]) => {
-    setItems(change);
-    void updateInbox(change).then(setItems, () => {});
-  }, []);
+  const commit = useCallback(
+    (change: (items: InboxItem[]) => InboxItem[]) => {
+      setItems(change);
+      void updateInbox(change).then(setItems, onLost);
+    },
+    [onLost],
+  );
 
   const add = useCallback(
     (text: string) => {

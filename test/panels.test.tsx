@@ -9,20 +9,20 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AgendaPanel,
-  InboxPanel,
   InfoPanel,
   MapsPanel,
-  MarkerTagIndex,
   NoteEditorPanel,
   NotesPanel,
   OutlinePanel,
-  RelationshipsPanel,
   StatsPanel,
   StyleBar,
 } from "../src/Panels";
 import { WalkBar } from "../src/components/CanvasBars";
 import { FilterPanel } from "../src/components/FilterPanel";
 import { HistoryPanel } from "../src/components/HistoryPanel";
+import { InboxPanel } from "../src/components/InboxPanel";
+import { MarkerTagIndex } from "../src/components/MarkerTagIndex";
+import { RelationshipsPanel } from "../src/components/RelationshipsPanel";
 import { SlideDeckEditorPanel } from "../src/components/SlideDeckEditorPanel";
 import { StylesPanel } from "../src/components/StylesPanel";
 import type { NamedStyle } from "../src/hooks/useNamedStyles";
@@ -1542,6 +1542,19 @@ describe("MapsPanel (#18)", () => {
     expect(screen.getByRole("button", { name: "Roadmap" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Launch plan" })).toBeNull();
   });
+});
+
+it("takes no typing in the note of a read-only map", () => {
+  const selected: SelectedNode = { id: "a", topic: "A", note: "Hi" };
+  const props = { selected, value: "Hi", onChange: vi.fn(), onBlur: vi.fn() };
+  const { rerender } = render(<NotesPanel {...props} readOnly />);
+  const editor = screen.getByRole("textbox", { name: "Node note" });
+  expect(editor.getAttribute("contenteditable")).toBe("false");
+  expect(editor.textContent).toBe("Hi");
+  expect(screen.queryByRole("toolbar")).toBeNull();
+  rerender(<NotesPanel {...props} />);
+  expect(editor.getAttribute("contenteditable")).toBe("true");
+  expect(screen.getByRole("toolbar")).toBeTruthy();
 });
 
 describe("InboxPanel (quick capture)", () => {

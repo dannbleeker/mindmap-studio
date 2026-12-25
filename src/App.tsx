@@ -13,13 +13,10 @@ import {
 import { flushSync } from "react-dom";
 import {
   AgendaPanel,
-  InboxPanel,
   InfoPanel,
   MapsPanel,
-  MarkerTagIndex,
   NoteEditorPanel,
   OutlinePanel,
-  RelationshipsPanel,
   StatsPanel,
 } from "./Panels";
 import { Breadcrumb, type Crumb } from "./components/Breadcrumb";
@@ -207,6 +204,15 @@ const FilterPanel = lazy(() =>
 );
 const HistoryPanel = lazy(() =>
   import("./components/HistoryPanel").then((m) => ({ default: m.HistoryPanel })),
+);
+const InboxPanel = lazy(() =>
+  import("./components/InboxPanel").then((m) => ({ default: m.InboxPanel })),
+);
+const MarkerTagIndex = lazy(() =>
+  import("./components/MarkerTagIndex").then((m) => ({ default: m.MarkerTagIndex })),
+);
+const RelationshipsPanel = lazy(() =>
+  import("./components/RelationshipsPanel").then((m) => ({ default: m.RelationshipsPanel })),
 );
 const SlideDeckEditorPanel = lazy(() =>
   import("./components/SlideDeckEditorPanel").then((m) => ({ default: m.SlideDeckEditorPanel })),
@@ -458,7 +464,7 @@ export function App() {
   const { panels, filter, savedFilters } = usePanels();
   // Quick-capture inbox: a map-independent "Unfiled" bucket (persisted in IndexedDB). Filing an item
   // adds it to the current map as a floating topic, then drops it from the inbox.
-  const inbox = useInbox();
+  const inbox = useInbox(useCallback(() => showHint(t("hint.inboxNotStored")), [showHint]));
   // Saved views live on the doc (meta.savedViews) so they travel with an export and across machines;
   // writes go through the canvas like any other map-meta change, landing in undo + autosave.
   const savedViews = useSavedViews(
@@ -1122,10 +1128,15 @@ export function App() {
 
   async function exportLibrary() {
     try {
-      await saveLiveDoc(); // flush current edits into the backup
-      const docs: MindMapDoc[] = [];
+      // Flush current edits into the backup. With storage full, it is the only way to keep them.
+      const stored = await saveLiveDoc().then(
+        () => true,
+        () => false,
+      );
+      const live = liveDocRef.current;
+      const docs: MindMapDoc[] = stored ? [] : [live];
       for (const s of await listMaps()) {
-        const d = await loadMap(s.id);
+        const d = !stored && s.id === live.id ? null : await loadMap(s.id);
         if (d) docs.push(d);
       }
       downloadBlob(
@@ -1530,7 +1541,9 @@ export function App() {
         durationMs: 8000,
       });
     } catch {
-      if (!gone) scheduleSave(); // still here, and so are the edits whose save was called off
+      if (gone) return;
+      scheduleSave(); // still here, and so are the edits whose save was called off
+      showHint(t("hint.deleteFailed"));
     }
   }
 
@@ -2476,35 +2489,37 @@ export function App() {
                   label: PANEL_LABELS.index.tab,
                   onClose: () => panels.setIndexOpen(false),
                   node: (
-                    <MarkerTagIndex
-                      root={liveDoc.root}
-                      floatingTopics={liveDoc.floatingTopics}
-                      onPick={showTopic}
-                      onRenameTag={(from, to) => {
-                        mapRef.current?.renameTag(from, to);
-                        if (!viewOnly && !playback) filter.retag(from, to.trim() || from);
-                      }}
-                      onDeleteTag={(tag) => {
-                        mapRef.current?.deleteTag(tag);
-                        if (!viewOnly && !playback) filter.retag(tag);
-                      }}
-                      tagColorOf={(t) => tagColor(liveDoc.rules, t)}
-                      onSetTagColor={(t, color) =>
-                        mapRef.current?.setRules(
-                          setTagColor(liveDoc.rules, t, color),
-                          `tagColor:${t}`,
-                        )
-                      }
-                      onFilterBy={(kind, key) => {
-                        // Quick Filter (item 12): add this marker/tag to the Power Filter and open it,
-                        // reusing the existing filter pipeline (no new matching logic).
-                        const was = kind === "marker" ? filter.markers : filter.tags;
-                        if (kind === "marker") filter.toggleMarker(key);
-                        else filter.toggleTag(key);
-                        if (!panels.filterOpen) panels.toggleFilter();
-                        if (!was.includes(key)) showHint(t("hint.filteringBy", { kind, key }));
-                      }}
-                    />
+                    <Suspense fallback={null}>
+                      <MarkerTagIndex
+                        root={liveDoc.root}
+                        floatingTopics={liveDoc.floatingTopics}
+                        onPick={showTopic}
+                        onRenameTag={(from, to) => {
+                          mapRef.current?.renameTag(from, to);
+                          if (!viewOnly && !playback) filter.retag(from, to.trim() || from);
+                        }}
+                        onDeleteTag={(tag) => {
+                          mapRef.current?.deleteTag(tag);
+                          if (!viewOnly && !playback) filter.retag(tag);
+                        }}
+                        tagColorOf={(t) => tagColor(liveDoc.rules, t)}
+                        onSetTagColor={(t, color) =>
+                          mapRef.current?.setRules(
+                            setTagColor(liveDoc.rules, t, color),
+                            `tagColor:${t}`,
+                          )
+                        }
+                        onFilterBy={(kind, key) => {
+                          // Quick Filter (item 12): add this marker/tag to the Power Filter and open it,
+                          // reusing the existing filter pipeline (no new matching logic).
+                          const was = kind === "marker" ? filter.markers : filter.tags;
+                          if (kind === "marker") filter.toggleMarker(key);
+                          else filter.toggleTag(key);
+                          if (!panels.filterOpen) panels.toggleFilter();
+                          if (!was.includes(key)) showHint(t("hint.filteringBy", { kind, key }));
+                        }}
+                      />
+                    </Suspense>
                   ),
                 });
               if (panels.relationshipsOpen)
@@ -2512,7 +2527,11 @@ export function App() {
                   key: "relationships",
                   label: PANEL_LABELS.relationships.tab,
                   onClose: () => panels.setRelationshipsOpen(false),
-                  node: <RelationshipsPanel doc={liveDoc} onPick={showTopic} />,
+                  node: (
+                    <Suspense fallback={null}>
+                      <RelationshipsPanel doc={liveDoc} onPick={showTopic} />
+                    </Suspense>
+                  ),
                 });
               if (panels.statsOpen)
                 entries.push({
@@ -2550,16 +2569,18 @@ export function App() {
                   label: PANEL_LABELS.inbox.tab,
                   onClose: () => panels.setInboxOpen(false),
                   node: (
-                    <InboxPanel
-                      items={inbox.items}
-                      canFile={!!liveDoc}
-                      onCapture={inbox.add}
-                      onFile={(id, text) => {
-                        // Only once it is on the map: a read-only one turns it down.
-                        if (mapRef.current?.addFloatingTopic(text)) inbox.remove(id);
-                      }}
-                      onDiscard={inbox.remove}
-                    />
+                    <Suspense fallback={null}>
+                      <InboxPanel
+                        items={inbox.items}
+                        canFile={!!liveDoc}
+                        onCapture={inbox.add}
+                        onFile={(id, text) => {
+                          // Only once it is on the map: a read-only one turns it down.
+                          if (mapRef.current?.addFloatingTopic(text)) inbox.remove(id);
+                        }}
+                        onDiscard={inbox.remove}
+                      />
+                    </Suspense>
                   ),
                 });
               if (panels.deckEditorOpen)
@@ -2596,6 +2617,7 @@ export function App() {
                       onClose={() => panels.setNoteEditorOpen(false)}
                       onOpenLink={followInAppLink}
                       spellCheck={panels.spellcheck}
+                      readOnly={viewOnly || !!playback}
                     />
                   ),
                 });
@@ -2977,6 +2999,7 @@ export function App() {
                 }}
                 onClearFillImage={() => mapRef.current?.setSelectedStyle({ fillImage: "" })}
                 spellCheck={panels.spellcheck}
+                noteReadOnly={viewOnly || !!playback}
                 onAddTag={(t) => {
                   const cur = selectedNode?.tags ?? [];
                   if (!cur.includes(t)) mapRef.current?.setSelectedTags([...cur, t]);

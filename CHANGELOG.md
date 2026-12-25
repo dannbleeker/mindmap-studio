@@ -412,6 +412,19 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Replace in notes leaves a web address alone when it would get a space and stop being a link.
 - A long line of dates and people on a topic stays inside its box in exported pictures.
 - The hint after adding a sticky note says that it can be dragged anywhere in Free layout.
+- Pasting a list of amounts with thousands commas ("Rent $1,200.50"), or prices per a unit with a number in
+  it ("125,50 kr/m2"), no longer splits them into columns.
+- A note keeps `==`, `**` and `~~` as typed when there is a space on both sides, as in "x == 1".
+- Pinching with both fingers on topics zooms the map.
+- The arrowheads of a bent relationship point along the line, on the canvas and in exports.
+- Text on mid-tone colours is dark where white was hard to read.
+- A note can't be typed in while the map is read-only or an older version is on screen; what was typed was lost.
+- A date typed in a read-only map no longer looks as if it was set.
+- With storage full, exporting the library includes the open map as it is on screen instead of failing.
+- The app says so when the Inbox couldn't be stored, or a map couldn't be deleted.
+- The Esc shortcut is described as what it does.
+- "Balance map" explains why it is off in a free layout.
+- Importing a type of file that isn't supported says that, and so does a library backup among other files.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

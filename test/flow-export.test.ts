@@ -1642,6 +1642,10 @@ describe("flow exportSvg: what stands with a topic's text", () => {
     expect(out).toMatch(/>\s*🔗 📝\s*</);
     const wide = svgOf({ topic: "Short", hyperlink: "https://example.com" }, 180, 90);
     expect(wide).toContain("Short 🔗");
+    // A second line needs the height it has on the canvas, also above a row of tags.
+    const tagged = { topic: "Press release", tags: ["x"], hyperlink: "https://example.com" };
+    expect(svgOf(tagged, 145, 60)).toContain("release 🔗");
+    expect(svgOf(tagged, 145, 70)).toMatch(/>\s*🔗\s*</);
   });
 
   it("keeps the outline number of a picture without text", () => {

@@ -187,10 +187,21 @@ const MM_ICON_MAP: Record<string, string> = {
   priority7: "7️⃣",
   priority8: "8️⃣",
   priority9: "9️⃣",
+  prio1: "1️⃣",
+  prio2: "2️⃣",
+  prio3: "3️⃣",
+  prio4: "4️⃣",
+  prio5: "5️⃣",
+  prio6: "6️⃣",
+  prio7: "7️⃣",
+  prio8: "8️⃣",
+  prio9: "9️⃣",
   thumbsup: "👍",
   thumbsdown: "👎",
   flag: "🚩",
   flagred: "🚩",
+  flagyellow: "🚩",
+  flagblack: "🚩",
   flaggreen: "🚩",
   flagblue: "🚩",
   flagorange: "🚩",
@@ -236,7 +247,7 @@ export function markerAnswersTo(marker: string, typed: string): boolean {
 }
 
 // Curated inverse for the `.mmap` writer: emoji -> a single canonical MindManager IconType (PascalCase,
-// as MindManager emits `urn:mindjet:<Name>`). MM_ICON_MAP is many-to-one (🚩 has 6 source names, ✅ has
+// as MindManager emits `urn:mindjet:<Name>`). MM_ICON_MAP is many-to-one (🚩 has 8 source names, ✅ has
 // 4), so the inverse must pick one canonical name per emoji — a colour-flag variant collapses to `Flag`,
 // etc. Emoji with no MindManager stock-icon equivalent (📌 🔴 🟡 🟢 ⏳ 🎯) are intentionally absent and
 // skipped by the writer rather than emitted as junk IconTypes. Round-trips via mindManagerIconToEmoji.

@@ -217,6 +217,22 @@ describe("parseMmap", () => {
     );
   });
 
+  it("reads a Windows line break in a formatted topic as one break", () => {
+    const { doc } = parseMmap(
+      mmapOf(`${MAP_OPEN}
+  <ap:OneTopic><ap:Topic OId="1">
+    <ap:Text PlainText="One&#13;&#10;Two&#13;&#10;Six">
+      <ap:FontRange From="0" To="4" Bold="true" />
+      <ap:FontRange From="5" To="8" Italic="true" />
+    </ap:Text>
+  </ap:Topic></ap:OneTopic>
+</ap:Map>`),
+    );
+    expect(doc.root.topic).toBe("One\nTwo\nSix");
+    expect(doc.root.topicRich?.match(/<br>/g)).toHaveLength(2);
+    expect(doc.root.topicRich).toContain("<em>Two</em>");
+  });
+
   it("imports a geometric topic shape (SubTopicShape → style.shape)", () => {
     const { doc } = parseMmap(
       mmapOf(`${MAP_OPEN}

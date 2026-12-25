@@ -336,7 +336,7 @@ interface RunAttr {
 }
 
 function wrapRun(text: string, a: RunAttr): string {
-  let inner = escapeRich(text).replace(/\n/g, "<br>");
+  let inner = escapeRich(text).replace(/[\r\n]/g, "<br>");
   if (a.b) inner = `<strong>${inner}</strong>`;
   if (a.i) inner = `<em>${inner}</em>`;
   if (a.u) inner = `<u>${inner}</u>`;
@@ -390,7 +390,9 @@ function extractRich(topic: Xml, ctx: ParseContext): string | undefined {
   for (let i = 0; i < plain.length; ) {
     let j = i + 1;
     while (j < plain.length && sig(attrs[j]) === sig(attrs[i])) j++;
-    html += wrapRun(plain.slice(i, j), attrs[i]);
+    // The ranges count both halves of a CR+LF, which are one break.
+    const run = plain.slice(i, j).replace(/\r\n/g, "\n");
+    html += wrapRun(run.endsWith("\r") && plain[j] === "\n" ? run.slice(0, -1) : run, attrs[i]);
     i = j;
   }
   return html;
@@ -497,7 +499,7 @@ function makeId(): string {
 function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   const node: MapNode = {
     id: String(topic?.[`${ATTR}OId`] ?? makeId()),
-    topic: extractText(topic).trim(),
+    topic: extractText(topic).trim().replace(/\r\n?/g, "\n"),
     children: [],
   };
 

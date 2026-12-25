@@ -13,6 +13,8 @@ describe("mindManagerIconToEmoji", () => {
     expect(mindManagerIconToEmoji("ThumbsUp")).toBe("👍");
     expect(mindManagerIconToEmoji("priority1")).toBe("1️⃣");
     expect(mindManagerIconToEmoji("Flag")).toBe("🚩");
+    expect(mindManagerIconToEmoji("FlagYellow")).toBe("🚩");
+    expect(mindManagerIconToEmoji("Prio2")).toBe("2️⃣");
   });
 
   it("keeps unknown names as-is so nothing is lost", () => {

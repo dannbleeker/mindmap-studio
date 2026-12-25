@@ -120,7 +120,7 @@ const CSS = `
     border-top: 1px solid var(--line); }
   /* Visual map layer (C1): the faithful SVG render, shown/hidden by the body mode class. The outline
      (#tree) is the other mode; only one shows at a time inside the shared pan/zoom #pan. */
-  #visual { display: none; }
+  #visual { display: none; -webkit-user-select: none; user-select: none; }
   #visual svg { display: block; max-width: none; height: auto; }
   .mode-visual #visual { display: block; }
   .mode-visual #tree { display: none; }
@@ -147,6 +147,8 @@ const SCRIPT = `
   var body = document.body;
   var modeBtn = document.getElementById('mode');
   function setMode(visual) {
+    // The two share the pan and zoom, and one's would leave the other off-screen.
+    if (visual !== body.classList.contains('mode-visual')) { scale = 1; tx = 0; ty = 0; apply(); }
     body.classList.toggle('mode-visual', visual);
     body.classList.toggle('mode-outline', !visual);
     if (modeBtn) {

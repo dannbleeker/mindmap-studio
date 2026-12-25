@@ -928,7 +928,7 @@ export function buildFlowSvg(
     if (ind) {
       // As on the canvas, on a line of their own where the last one is full.
       const last = text.length > 0 ? text[text.length - 1] : null;
-      const room = (text.length + 1) * fontSize * 1.2 <= bottom - chipRow - textTop;
+      const room = (text.length + 1) * fontSize * 1.35 <= bottom - chipRow - textTop; // the canvas's line height
       if (last === null || (room && estimateTextWidth(last + ind, fontSize) > contentW))
         text.push(ind.trim());
       else text[text.length - 1] += ind;

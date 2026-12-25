@@ -252,6 +252,7 @@ export function EdgeInspector({
               key={a}
               type="button"
               title={title}
+              aria-label={title}
               aria-pressed={edge.arrow === a}
               onClick={() => onSetArrow(a)}
               style={{ ...seg(edge.arrow === a), minWidth: 34, textAlign: "center" }}

@@ -339,11 +339,16 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   or tag no longer says "Filtering by" when it is switched off.
 - With "Hide non-matches" on, Ctrl/⌘+Shift+↑/↓ passes hidden topics, and branch lines no longer bend around them.
 - Typing in a new callout replaces its placeholder text. A web link refused in read-only mode leaves its field.
-- In Free layout, moving or outdenting a topic no longer shifts topics that were added with Quick add, and what is
-  folded away in one of those goes along when it is moved.
+- In Free layout, topics added with Quick add stay where they are when others are added, moved, indented or
+  edited, on the whole map and while showing one branch. What is folded away in one goes along when it is moved.
+- Pasted lines and `.md` lists that begin with a number that doesn't count from 1, such as "24. december", keep it.
+- Comments (`<!-- -->`) in `.md` and Markmap files no longer become topics.
+- Presenting from full-screen editing goes back to full-screen editing afterwards.
+- A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
+  the command palette comes in front of Topic info.
 - The file buttons in Details, Style and the Map panel can be reached with the keyboard.
-- Screen readers hear names for the shape, fill and border buttons, the colours of conditional styles, and the
-  layout that is on.
+- Screen readers hear names for the shape, fill, border and arrow buttons, those above a note, the colours of
+  conditional styles, and the layout that is on.
 - A picture address without `https://` works in a note. The "Paste an outline" box shows its example on several
   lines, and the layout icons on the start screen can be seen in the dark theme.
 - A mouse resting over the command palette, or over the list of a topic being typed in, no longer changes which

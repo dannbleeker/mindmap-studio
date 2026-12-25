@@ -294,6 +294,9 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
   // (e.g. an iframe without allow="fullscreen", or a policy/user denial) and just stay windowed. Kept
   // separate from the focus effect so a fullscreen failure can never affect focus restore.
   useEffect(() => {
+    // In full-screen editing the overlay fills the screen already. A full screen of its own would take the
+    // editor's along when it ends.
+    if (document.fullscreenElement) return;
     overlayRef.current?.requestFullscreen?.().catch(() => {});
     return () => {
       // Only exit if we're still the fullscreen element (avoids InvalidStateError when nothing is).

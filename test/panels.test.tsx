@@ -10,7 +10,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AgendaPanel,
   FilterPanel,
-  HistoryPanel,
   InboxPanel,
   InfoPanel,
   MapsPanel,
@@ -19,11 +18,12 @@ import {
   NotesPanel,
   OutlinePanel,
   RelationshipsPanel,
-  SlideDeckEditorPanel,
   StatsPanel,
   StyleBar,
 } from "../src/Panels";
 import { WalkBar } from "../src/components/CanvasBars";
+import { HistoryPanel } from "../src/components/HistoryPanel";
+import { SlideDeckEditorPanel } from "../src/components/SlideDeckEditorPanel";
 import { StylesPanel } from "../src/components/StylesPanel";
 import type { NamedStyle } from "../src/hooks/useNamedStyles";
 import type { SelectedNode, SelectionFields } from "../src/mindmap";
@@ -932,14 +932,14 @@ describe("StyleBar", () => {
     const onStyle = vi.fn();
     render(<StyleBar onStyle={onStyle} />);
     // Bold button has a "B" icon with accessible text
-    const boldButtons = screen.getAllByRole("button", { name: "B" });
+    const boldButtons = screen.getAllByRole("button", { name: "Bold" });
     expect(boldButtons.length).toBeGreaterThan(0);
   });
 
   it("fires onStyle when bold button is clicked", async () => {
     const onStyle = vi.fn();
     render(<StyleBar onStyle={onStyle} />);
-    const boldBtn = screen.getByRole("button", { name: "B" });
+    const boldBtn = screen.getByRole("button", { name: "Bold" });
     await userEvent.click(boldBtn);
     expect(onStyle).toHaveBeenCalledWith(
       expect.objectContaining({ fontWeight: expect.any(String) }),
@@ -966,7 +966,7 @@ describe("StyleBar", () => {
     expect(screen.getByRole("button", { name: /Diamond/ }).getAttribute("aria-pressed")).toBe(
       "true",
     );
-    expect(screen.getByRole("button", { name: "B" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Bold" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "Fill #e2ecfd" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
@@ -977,7 +977,7 @@ describe("StyleBar", () => {
   it("toggles bold off when the topic is already bold (item 21)", async () => {
     const onStyle = vi.fn();
     render(<StyleBar onStyle={onStyle} style={{ fontWeight: "bold" }} />);
-    await userEvent.click(screen.getByRole("button", { name: "B" }));
+    await userEvent.click(screen.getByRole("button", { name: "Bold" }));
     expect(onStyle).toHaveBeenCalledWith({ fontWeight: "" });
   });
 

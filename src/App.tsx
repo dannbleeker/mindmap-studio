@@ -14,7 +14,6 @@ import { flushSync } from "react-dom";
 import {
   AgendaPanel,
   FilterPanel,
-  HistoryPanel,
   InboxPanel,
   InfoPanel,
   MapsPanel,
@@ -22,7 +21,6 @@ import {
   NoteEditorPanel,
   OutlinePanel,
   RelationshipsPanel,
-  SlideDeckEditorPanel,
   StatsPanel,
 } from "./Panels";
 import { Breadcrumb, type Crumb } from "./components/Breadcrumb";
@@ -204,6 +202,12 @@ const PlaybackBar = lazy(() =>
 const WalkBar = lazy(() => import("./components/CanvasBars").then((m) => ({ default: m.WalkBar })));
 const StylesPanel = lazy(() =>
   import("./components/StylesPanel").then((m) => ({ default: m.StylesPanel })),
+);
+const HistoryPanel = lazy(() =>
+  import("./components/HistoryPanel").then((m) => ({ default: m.HistoryPanel })),
+);
+const SlideDeckEditorPanel = lazy(() =>
+  import("./components/SlideDeckEditorPanel").then((m) => ({ default: m.SlideDeckEditorPanel })),
 );
 // The board is an overlay most sessions never open.
 const Kanban = lazy(() => import("./Kanban").then((m) => ({ default: m.Kanban })));
@@ -2155,15 +2159,17 @@ export function App() {
     .map(([, key]) => key);
   const openDockKey = openDockKeys.join(",");
   const prevOpenDock = useRef("");
+  const { setInfoOpen } = panels;
   useEffect(() => {
     const keys = openDockKey ? openDockKey.split(",") : [];
     const prev = prevOpenDock.current ? prevOpenDock.current.split(",") : [];
     const newly = keys.find((k) => !prev.includes(k)); // a just-opened panel becomes active
     prevOpenDock.current = openDockKey;
+    if (newly && isMobile) setInfoOpen(false); // its sheet would cover the panel
     setActiveDock(
       (cur) => newly ?? (cur && keys.includes(cur) ? cur : (keys[keys.length - 1] ?? null)),
     );
-  }, [openDockKey, setActiveDock]);
+  }, [openDockKey, setActiveDock, isMobile, setInfoOpen]);
 
   if (view === "start") {
     return (
@@ -2546,16 +2552,18 @@ export function App() {
                   label: PANEL_LABELS.deck.tab,
                   onClose: () => panels.setDeckEditorOpen(false),
                   node: (
-                    <SlideDeckEditorPanel
-                      deck={deckRows(liveDoc).map((row) => ({
-                        ...row,
-                        heading: row.heading || t("common.untitled"),
-                      }))}
-                      topics={mapOutlineRows(liveDoc)}
-                      isCustom={hasCustomDeck(liveDoc)}
-                      onChange={(slides, key) => mapRef.current?.setSlides(slides, key)}
-                      onRestoreDefault={() => mapRef.current?.setSlides([])}
-                    />
+                    <Suspense fallback={null}>
+                      <SlideDeckEditorPanel
+                        deck={deckRows(liveDoc).map((row) => ({
+                          ...row,
+                          heading: row.heading || t("common.untitled"),
+                        }))}
+                        topics={mapOutlineRows(liveDoc)}
+                        isCustom={hasCustomDeck(liveDoc)}
+                        onChange={(slides, key) => mapRef.current?.setSlides(slides, key)}
+                        onRestoreDefault={() => mapRef.current?.setSlides([])}
+                      />
+                    </Suspense>
                   ),
                 });
               if (panels.noteEditorOpen)
@@ -2645,16 +2653,18 @@ export function App() {
                   label: PANEL_LABELS.history.tab,
                   onClose: () => panels.setHistoryOpen(false),
                   node: (
-                    <HistoryPanel
-                      versions={versions}
-                      onSaveNow={saveVersionNow}
-                      onPlay={async () => {
-                        await startPlayback();
-                        if (isMobile) dismissSheets(); // it plays on the canvas, under the sheet
-                      }}
-                      onRestore={restoreVersion}
-                      onClose={() => panels.setHistoryOpen(false)}
-                    />
+                    <Suspense fallback={null}>
+                      <HistoryPanel
+                        versions={versions}
+                        onSaveNow={saveVersionNow}
+                        onPlay={async () => {
+                          await startPlayback();
+                          if (isMobile) dismissSheets(); // it plays on the canvas, under the sheet
+                        }}
+                        onRestore={restoreVersion}
+                        onClose={() => panels.setHistoryOpen(false)}
+                      />
+                    </Suspense>
                   ),
                 });
               return (

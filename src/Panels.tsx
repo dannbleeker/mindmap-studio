@@ -54,14 +54,7 @@ import {
 } from "./mindmap";
 import { isSaveKey } from "./mindmap/flow/editorKeys";
 import { shapeOverlayPath, shapePath } from "./mindmap/flow/shapes";
-import type {
-  MapNode,
-  MindMapDoc,
-  NodeShape,
-  NodeStyle,
-  NumberStyle,
-  SlideRef,
-} from "./model/types";
+import type { MapNode, MindMapDoc, NodeShape, NodeStyle, NumberStyle } from "./model/types";
 import { htmlToNote, linkUrl, pairedBrackets, renderNote } from "./noteFormat";
 import {
   type Backlink,
@@ -76,8 +69,6 @@ import {
   outlineDropWhere,
   outlineNumbers,
 } from "./outline";
-import { addSlide, removeSlide, reorderSlides, setSlideNote } from "./present/deckEdit";
-import { OVERVIEW_SLIDE_ID } from "./present/slides";
 import { PRIORITY_LEVELS, nodePriority, priorityHasName, priorityLabel } from "./priority";
 import { hasTaskDescendants, nodeProgress, toPercent } from "./progress";
 import {
@@ -100,9 +91,8 @@ import {
   stickerCategoryLabel,
   stickerDataUrl,
 } from "./stickers";
-import { MAX_VERSIONS, type VersionMeta } from "./store/mapStore";
 import { formatDateShort, parseNaturalDate, todayISO } from "./taskDate";
-import { controlStyle, inputStyle, timeAgo } from "./ui";
+import { controlStyle, inputStyle } from "./ui";
 import {
   WRAP_MAX,
   WRAP_MIN,
@@ -656,6 +646,7 @@ export function StyleBar({
         style={btn(isBold)}
         aria-pressed={isBold}
         title={t("panel.bold")}
+        aria-label={t("panel.bold")}
         onClick={() => onStyle({ fontWeight: isBold ? "" : "bold" })}
       >
         <b>B</b>
@@ -1330,7 +1321,7 @@ export function MarkerTagIndex({
                   color: colors.text,
                 }}
               >
-                <span style={{ flex: 1 }}>
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                   {key}{" "}
                   <span style={{ color: colors.faint, fontWeight: fontWeight.normal }}>
                     ({hits.length})
@@ -1786,148 +1777,6 @@ export function InboxPanel({
   );
 }
 
-// Custom slide-deck editor (#3): reorder / add / remove the presentation slides and give each a
-// speaker note, overriding the auto walk-through. The deck is seeded from the resolved slides (so it
-// starts as today's auto deck), and every edit commits the full explicit deck via onChange — turning
-// the map "custom". "Restore default" clears it back to the auto deck. Pure list ops live in deckEdit.
-export function SlideDeckEditorPanel({
-  deck,
-  topics,
-  isCustom,
-  onChange,
-  onRestoreDefault,
-}: {
-  /** The current deck rows (each ref + a resolved display heading). */
-  deck: { ref: SlideRef; heading: string }[];
-  /** Every topic in the map, for the "add slide" picker. */
-  topics: { id: string; topic: string; depth: number }[];
-  /** Whether a custom deck is in effect (enables "Restore default"). */
-  isCustom: boolean;
-  /** Commit the edited deck (the full explicit slide list). */
-  onChange: (slides: SlideRef[], coalesceKey?: string) => void;
-  /** Clear the custom deck back to the auto walk-through. */
-  onRestoreDefault: () => void;
-}) {
-  const [addId, setAddId] = useState("");
-  const refs = deck.map((d) => d.ref);
-  // Moving or removing a slide takes the button pressed away: which one goes on from there.
-  const list = useRef<HTMLDivElement>(null);
-  const refocus = useRef<{ row: number; act: "up" | "down" | "remove" } | null>(null);
-  const button = (row: number, act: string) =>
-    list.current?.querySelector<HTMLButtonElement>(`[data-slide-act="${row} ${act}"]:enabled`);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once the deck shows the change
-  useEffect(() => {
-    const to = refocus.current;
-    refocus.current = null;
-    if (!to || (document.activeElement && document.activeElement !== document.body)) return;
-    const row = Math.min(to.row, deck.length - 1);
-    const other = to.act === "up" ? "down" : "up";
-    (button(row, to.act) ?? button(row, other))?.focus();
-  }, [deck]);
-  const change = (slides: SlideRef[], row: number, act: "up" | "down" | "remove") => {
-    refocus.current = { row, act };
-    onChange(slides);
-  };
-  return (
-    <Panel>
-      <div style={panelTitle}>🎞 {t("panel.slideDeck")}</div>
-      <div style={{ padding: "0 10px 4px", fontSize: fontSize.sm, color: colors.faint }}>
-        {t("panel.deckExplain")}
-      </div>
-      <div ref={list} style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        {deck.map((row, i) => (
-          <div
-            key={`${row.ref.nodeId}:${i}`}
-            style={{ padding: "4px 10px", borderTop: `1px solid ${colors.border}` }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              <span
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  overflowWrap: "anywhere",
-                  fontSize: fontSize.sm,
-                  color: colors.text,
-                }}
-              >
-                {i + 1}. {row.heading}
-                {row.ref.nodeId === OVERVIEW_SLIDE_ID ? " (overview)" : ""}
-              </span>
-              <Button
-                data-slide-act={`${i} up`}
-                onClick={() => change(reorderSlides(refs, i, i - 1), i - 1, "up")}
-                disabled={i === 0}
-                title={t("panel.moveUp")}
-                aria-label={t("panel.moveSlideUp", { name: row.heading })}
-                style={{ padding: "0 6px", fontSize: fontSize.sm }}
-              >
-                ↑
-              </Button>
-              <Button
-                data-slide-act={`${i} down`}
-                onClick={() => change(reorderSlides(refs, i, i + 1), i + 1, "down")}
-                disabled={i === deck.length - 1}
-                title={t("panel.moveDown")}
-                aria-label={t("panel.moveSlideDown", { name: row.heading })}
-                style={{ padding: "0 6px", fontSize: fontSize.sm }}
-              >
-                ↓
-              </Button>
-              <Button
-                data-slide-act={`${i} remove`}
-                onClick={() => change(removeSlide(refs, i), i, "remove")}
-                title={t("panel.removeSlide")}
-                aria-label={t("panel.removeNamed", { name: row.heading })}
-                style={{ padding: "0 6px", fontSize: fontSize.sm }}
-              >
-                ✕
-              </Button>
-            </div>
-            <textarea
-              value={row.ref.note ?? ""}
-              onChange={(e) => onChange(setSlideNote(refs, i, e.target.value), `slideNote:${i}`)}
-              placeholder={t("panel.speakerNotePlaceholder")}
-              aria-label={t("panel.speakerNoteFor", { name: row.heading })}
-              rows={2}
-              style={{ ...inputStyle, width: "100%", marginTop: 3, resize: "vertical" }}
-            />
-          </div>
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: 4, padding: "6px 10px", alignItems: "center" }}>
-        <Select
-          value={addId}
-          onChange={(e) => setAddId(e.target.value)}
-          aria-label={t("panel.addASlide")}
-          style={{ width: "auto", flex: 1, minWidth: 0 }}
-        >
-          <option value="">{t("panel.addASlide2")}</option>
-          {topics.map((topic) => (
-            <option key={topic.id} value={topic.id}>
-              {`${"  ".repeat(topic.depth)}${topic.topic || t("common.untitled")}`}
-            </option>
-          ))}
-        </Select>
-        <Button
-          onClick={() => {
-            // The topic picked may have been deleted since.
-            if (topics.some((topic) => topic.id === addId)) onChange(addSlide(refs, addId));
-            setAddId("");
-          }}
-          style={{ fontSize: fontSize.sm }}
-        >
-          {t("panel.addRow")}
-        </Button>
-      </div>
-      {isCustom ? (
-        <Button onClick={onRestoreDefault} style={{ margin: "0 10px 8px", fontSize: fontSize.sm }}>
-          {t("panel.restoreDefaultDeck")}
-        </Button>
-      ) : null}
-    </Panel>
-  );
-}
-
 // Read-only Power Filter: a free-text box plus toggle chips for every marker/tag in the map.
 // Matching topics (and the paths to them) stay lit on the canvas; everything else dims. Nothing
 // is deleted — closing the panel (or Clear) restores the full map.
@@ -2223,102 +2072,6 @@ export function FilterPanel({
             </Button>
           </div>
         ) : null}
-      </div>
-    </Panel>
-  );
-}
-
-// Per-map version history: a list of past snapshots (newest first) with a one-click restore, plus
-// an on-demand "Save version now". Snapshots are captured automatically while editing (throttled)
-// and on demand; restoring loads a snapshot back in place (the current state is checkpointed first).
-export function HistoryPanel({
-  versions,
-  onSaveNow,
-  onPlay,
-  onRestore,
-  onClose,
-}: {
-  versions: VersionMeta[];
-  onSaveNow: () => void;
-  onPlay: () => void;
-  onRestore: (id: string) => void;
-  onClose: () => void;
-}) {
-  return (
-    <Panel>
-      <div
-        style={{
-          ...panelTitle,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <span>🕔 {t("app.history")}</span>
-        <Button onClick={onClose} style={{ padding: "2px 8px", fontSize: fontSize.sm }}>
-          {t("common.close")}
-        </Button>
-      </div>
-      <Button
-        onClick={onSaveNow}
-        style={{ margin: "0 10px 6px", padding: "4px 8px", fontSize: fontSize.sm }}
-      >
-        {t("panel.saveVersionNow")}
-      </Button>
-      <Button
-        onClick={onPlay}
-        disabled={versions.length < 2}
-        title={versions.length < 2 ? t("panel.saveAtLeast") : t("panel.playTheMap")}
-        style={{ margin: "0 10px 8px", padding: "4px 8px", fontSize: fontSize.sm }}
-      >
-        {t("panel.playTimeline")}
-      </Button>
-      {/* Be honest that auto-history is finite + throttled, so a user doesn't expect to roll back to
-          an arbitrary point on a busy map (snapshots coalesce to ~3 min; the last MAX_VERSIONS kept). */}
-      <div style={{ padding: "0 10px 8px", fontSize: fontSize.xs, color: colors.faint }}>
-        {t("panel.autoSaveNote", { n: MAX_VERSIONS })}
-      </div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        {versions.length === 0 ? (
-          <div style={{ padding: "4px 10px", fontSize: fontSize.md, color: colors.faint }}>
-            {t("panel.noSavedVersions")}
-          </div>
-        ) : (
-          versions.map((v) => (
-            <div
-              key={v.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 6,
-                padding: "3px 10px",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: fontSize.md,
-                  color: colors.text,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-                title={new Date(v.ts).toLocaleString()}
-              >
-                {timeAgo(v.ts)}{" "}
-                <span style={{ color: colors.faint }}>
-                  · {t("count.topics", { n: v.nodeCount })}
-                </span>
-              </span>
-              <Button
-                onClick={() => onRestore(v.id)}
-                style={{ padding: "1px 8px", fontSize: fontSize.sm }}
-              >
-                {t("common.restore")}
-              </Button>
-            </div>
-          ))
-        )}
       </div>
     </Panel>
   );
@@ -3760,6 +3513,7 @@ export function NotesPanel({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => (b.list ? execList(b.cmd === "ol") : exec(b.cmd as InlineTag))}
                 title={b.title}
+                aria-label={b.title}
                 style={{
                   padding: "2px 8px",
                   fontSize: fontSize.sm,
@@ -3774,6 +3528,7 @@ export function NotesPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => execBlock("<h1>")}
               title={t("panel.heading1")}
+              aria-label={t("panel.heading1")}
               style={tbBtn}
             >
               {t("panel.rt.h1")}
@@ -3782,6 +3537,7 @@ export function NotesPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => execBlock("<h2>")}
               title={t("panel.heading2")}
+              aria-label={t("panel.heading2")}
               style={tbBtn}
             >
               {t("panel.rt.h2")}
@@ -3790,6 +3546,7 @@ export function NotesPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => execBlock("<h3>")}
               title={t("panel.heading3")}
+              aria-label={t("panel.heading3")}
               style={tbBtn}
             >
               {t("panel.rt.h3")}
@@ -3806,6 +3563,7 @@ export function NotesPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => execBlock("<pre>")}
               title={t("panel.codeBlock")}
+              aria-label={t("panel.codeBlock")}
               style={tbBtn}
             >
               {"</>"}

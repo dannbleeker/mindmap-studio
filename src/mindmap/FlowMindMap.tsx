@@ -152,6 +152,7 @@ import {
   renameTag,
   reparent,
   replaceTopics,
+  resumeFreeform,
   selectionFields,
   selectionMarkers,
   selectionTags,
@@ -2722,8 +2723,12 @@ function FlowInner({
       setFreeform: (on) => {
         if (on) {
           // Back to where the topics were the last time. The first time, they stay where they sit now.
-          const was = docRef.current.root.pos;
-          apply(setFreeform(docRef.current, true, was ? undefined : wholeMapPositions()));
+          const now = docRef.current;
+          apply(
+            now.root.pos && !now.meta?.freeform
+              ? resumeFreeform(now, wholeMapPositions(), measuredSizes())
+              : setFreeform(now, true, wholeMapPositions()),
+          );
         } else {
           apply(setFreeform(docRef.current, false));
         }

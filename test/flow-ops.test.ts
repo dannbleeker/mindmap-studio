@@ -51,6 +51,7 @@ import {
   renameTag,
   reparent,
   replaceTopics,
+  resumeFreeform,
   selectionFields,
   selectionMarkers,
   selectionTags,
@@ -1006,6 +1007,31 @@ describe("flow ops — free-canvas (whiteboard) mode", () => {
     expect(findNode(doc, "a")?.pos).toEqual({ x: 10, y: 10 });
     expect(findNode(doc, "a1")?.pos).toEqual({ x: 20, y: 20 });
     expect(findNode(doc, "b")?.pos).toBeUndefined(); // not in the map → untouched
+  });
+
+  it("resumeFreeform keeps the old places, and puts what was added since where nothing is", () => {
+    const at = (x: number, y: number) => ({ x, y });
+    const first = new Map([
+      ["r", at(0, 0)],
+      ["a", at(200, 0)],
+      ["a1", at(400, 0)],
+      ["a2", at(400, 60)],
+      ["b", at(200, 120)],
+    ]);
+    const off = setFreeform(setFreeform(base(), true, first).doc, false).doc;
+    const added = structuredClone(off);
+    added.root.children.push({
+      id: "n",
+      topic: "N",
+      children: [{ id: "n1", topic: "N1", children: [] }],
+    });
+    // The automatic layout has the new topic where "b" was put by hand.
+    const drawn = new Map([...first, ["n", at(200, 110)], ["n1", at(400, 110)]] as const);
+    const { doc } = resumeFreeform(added, drawn, {});
+    expect(doc.meta?.freeform).toBe(true);
+    for (const [id, pos] of first) expect(findNode(doc, id)?.pos).toEqual(pos);
+    expect(findNode(doc, "n")?.pos).toEqual(at(200, 164)); // below "b"
+    expect(findNode(doc, "n1")?.pos).toEqual(at(400, 164)); // still beside its parent
   });
 
   it("setFreeform off clears the flag but retains positions (for re-enabling)", () => {

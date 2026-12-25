@@ -2296,3 +2296,46 @@ export function setFreeform(
   }
   return { doc: next };
 }
+
+/** Free-canvas mode once more: topics go back to their positions from the last time. One added since goes
+ *  where it is drawn beside its parent, below what is there. `sizes` are the drawn sizes. */
+export function resumeFreeform(
+  doc: MindMapDoc,
+  drawn: Map<string, { x: number; y: number }>,
+  sizes: NodeSizes,
+): OpResult {
+  const next = setFreeform(doc, true).doc;
+  const trees = [next.root, ...(next.floatingTopics ?? [])];
+  const boxOf = (n: MapNode, at: { x: number; y: number }) => ({
+    ...at,
+    w: sizes[n.id]?.w || 120, // not measured yet: about what a topic takes
+    h: sizes[n.id]?.h || 36,
+  });
+  const taken: ReturnType<typeof boxOf>[] = [];
+  const collect = (n: MapNode): void => {
+    if (n.pos) taken.push(boxOf(n, n.pos));
+    n.children.forEach(collect);
+  };
+  trees.forEach(collect);
+  const place = (n: MapNode, parent?: MapNode): void => {
+    const at = drawn.get(n.id);
+    if (!n.pos && at) {
+      const from = parent && drawn.get(parent.id);
+      const base =
+        from && parent.pos ? { x: parent.pos.x - from.x, y: parent.pos.y - from.y } : null;
+      const box = boxOf(n, { x: at.x + (base?.x ?? 0), y: at.y + (base?.y ?? 0) });
+      const inTheWay = (b: typeof box) =>
+        b.x < box.x + box.w &&
+        b.x + b.w > box.x &&
+        b.y < box.y + box.h + 8 &&
+        b.y + b.h + 8 > box.y;
+      for (let hit = taken.find(inTheWay); hit; hit = taken.find(inTheWay))
+        box.y = hit.y + hit.h + 8;
+      taken.push(box);
+      n.pos = { x: box.x, y: box.y };
+    }
+    for (const c of n.children) place(c, n);
+  };
+  for (const tree of trees) place(tree);
+  return { doc: next };
+}

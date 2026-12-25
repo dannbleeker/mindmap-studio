@@ -1,4 +1,5 @@
 import { t } from "../i18n/registry";
+import { normalizeDoc } from "../model/normalize";
 import type { MindMapDoc } from "../model/types";
 import { parseDoc } from "./json";
 
@@ -72,7 +73,17 @@ export async function assertImportSize(file: Pick<File, "name" | "size">): Promi
   );
 }
 
+/** Parse a file by its extension. The result is brought into shape as a stored map is: whatever a file
+ *  holds, the canvas gets topics with ids of their own. */
 export async function parseImport(
+  file: File,
+  importMmap: () => Promise<typeof import("../import/mmap")>,
+): Promise<{ doc: MindMapDoc; warnings: string[] }> {
+  const { doc, warnings } = await parseByName(file, importMmap);
+  return { doc: normalizeDoc(doc), warnings };
+}
+
+async function parseByName(
   file: File,
   importMmap: () => Promise<typeof import("../import/mmap")>,
 ): Promise<{ doc: MindMapDoc; warnings: string[] }> {

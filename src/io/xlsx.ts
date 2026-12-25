@@ -259,14 +259,12 @@ function parseRows(xml: string, sharedStrings: string[]): ParsedRow[] {
     const depth = firstCol;
     const topic = firstText;
 
-    // Note: any non-empty cell in a strictly greater column index (the Notes column sits last)
-    let note: string | undefined;
-    for (const [col, text] of colMap) {
-      if (col > firstCol) {
-        note = text;
-        break; // take the first one (Notes is always the rightmost, but guard for any extra)
-      }
-    }
+    // Note: the cells after it, a line each. Our own exports have one, other sheets a column per detail.
+    const note = [...colMap]
+      .filter(([col]) => col > firstCol)
+      .sort(([a], [b]) => a - b)
+      .map(([, text]) => text)
+      .join("\n");
 
     result.push({ depth, topic, ...(note ? { note } : {}) });
   }

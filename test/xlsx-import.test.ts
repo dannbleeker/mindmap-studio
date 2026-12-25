@@ -363,6 +363,14 @@ describe("fromXlsx – files from other writers", () => {
     expect(fromXlsx(bytes).root.topic).toBe("a");
   });
 
+  it("keeps every column after the topic, as lines of the note", () => {
+    const cell = (ref: string, text: string) =>
+      `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
+    const row = `<row r="1">${cell("A1", "Hire")}${cell("B1", "Ann")}${cell("D1", "Open")}</row>`;
+    const sheet = `<worksheet><sheetData>${row}</sheetData></worksheet>`;
+    expect(fromXlsx(makeXlsx(sheet)).root.note).toBe("Ann\nOpen");
+  });
+
   it("reads and writes Excel's escaped characters", () => {
     const sheet =
       '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>one_x000D_\ntwo _x0041_</t></is></c></row></sheetData></worksheet>';

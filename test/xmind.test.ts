@@ -322,3 +322,16 @@ describe("callouts", () => {
     expect(doc.root.callouts?.map((c) => c.text)).toEqual(["Hey"]);
   });
 });
+
+describe("the old XML format", () => {
+  it("gives every topic an id of its own, which its relationships lead to", () => {
+    const topic = (id: string, title: string, below = "") =>
+      `<topic id="${id}"><title>${title}</title><children><topics type="attached">${below}</topics></children></topic>`;
+    const xml = `<xmap-content><sheet>${topic("p", "Plan", topic("b", "Budget", topic("t", "Travel") + topic("h", "Hotel")) + topic("r", "Risks"))}<relationships><relationship end1="r" end2="b"/></relationships></sheet></xmap-content>`;
+    const { root, links } = fromXmind(zipSync({ "content.xml": strToU8(xml) }));
+    const [budget, risks] = root.children;
+    const ids = [root, budget, ...budget.children, risks].map((n) => n.id);
+    expect(new Set(ids).size).toBe(5);
+    expect(links?.map((l) => [l.from, l.to])).toEqual([[risks.id, budget.id]]);
+  });
+});

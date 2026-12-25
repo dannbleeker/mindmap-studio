@@ -308,6 +308,7 @@ function xmlTitle(t: Json): string {
 // produce "@_xlink:href" which some parsers can't handle cleanly).
 function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   xmId += 1;
+  const id = `xm${xmId}`; // before the topics below take theirs
   const topic = xmlTitle(t);
 
   // Attached children live at: children → topics[@_type="attached"] → topic[]
@@ -315,7 +316,7 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   const attachedContainer = childTopicsContainers.find((tp: Json) => tp?.["@_type"] === "attached");
   const children = asList(attachedContainer?.topic).map((c: Json) => xmlTopicToNode(c, idMap));
 
-  const node: MapNode = { id: `xm${xmId}`, topic, children };
+  const node: MapNode = { id, topic, children };
   if (idMap && typeof t?.["@_id"] === "string" && t["@_id"]) idMap.set(t["@_id"], node.id);
 
   // Notes: <notes><plain>text</plain></notes>

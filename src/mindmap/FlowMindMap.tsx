@@ -3236,7 +3236,7 @@ function FlowInner({
               setEdgeMenu({ x: e.clientX, y: e.clientY, id: edge.id });
             }}
           >
-            <BackgroundImage url={renderDoc.meta?.backgroundImage} />
+            <BackgroundImage doc={renderDoc} />
             <DiagramBackdrop backdrop={renderDoc.backdrop} />
             <ShapeLayer
               shapes={renderDoc.shapes ?? EMPTY_SHAPES}

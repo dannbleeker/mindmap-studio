@@ -47,7 +47,7 @@ import {
   summaryLabel,
 } from "./style";
 import { estimateTextWidth, widthUnits, wrapText } from "./text";
-import type { TopicNode } from "./types";
+import type { FlowEdge, TopicNode } from "./types";
 
 // Author a clean, standalone SVG of the map directly from the canonical model + the live
 // node rects — emitting native <text> from the start (no foreignObject), so it renders
@@ -386,35 +386,14 @@ function emitCallouts(callouts: CalloutBox[]): string[] {
   return out;
 }
 
-/** The width of a relationship label's backing. */
-const linkLabelWidth = (label: string) => widthUnits(label) * 6.6 + 8;
-
-export function buildFlowSvg(
+/** The box around everything drawn for the map: topics, boundaries, callouts, summaries, relationships,
+ *  backdrop and shapes. Without the margin. */
+export function mapBounds(
   doc: MindMapDoc,
   rects: Map<string, NodeRect>,
-  palette: string[],
-  cssVar: Record<string, string>,
-  numbered = false,
-  today = "",
-  braces?: BraceGroup[],
-  kind: LayoutKind = "side",
-  transparent = false,
-  // The map `doc` is a part of, when only a branch is exported. Colours, numbers and level styling depend
-  // on a topic's place in the whole map; what isn't in `rects` isn't drawn.
-  whole: MindMapDoc = doc,
-): string {
-  const { nodes, edges } = project(whole, palette, numbered, kind);
-  const boundaries = boundaryBoxes(doc, rects);
-  const callouts = collectCallouts(doc, rects);
-  const summaries = summaryBoxes(doc, rects);
+  edges: FlowEdge[],
+): { x: number; y: number; w: number; h: number } {
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
-  const nodeBg = cssVar["--bgcolor"] ?? "#ffffff";
-  const color = cssVar["--color"] ?? "#2c2c2a";
-  const rootBg = cssVar["--root-bgcolor"] ?? "#1b8a5e"; // match TopicNode's var(--mm-root-bg, …) fallback
-  const rootColor = cssVar["--root-color"] ?? "#ffffff";
-  const pageBg = doc.meta?.background || cssVar["--main-bgcolor"] || "#ffffff";
-
-  // Overall bounds (nodes, boundaries, callouts, summaries, relationships, shapes), padded.
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -425,19 +404,19 @@ export function buildFlowSvg(
     maxX = Math.max(maxX, r.x + r.w);
     maxY = Math.max(maxY, r.y + r.h);
   }
-  for (const b of boundaries) {
+  for (const b of boundaryBoxes(doc, rects)) {
     minX = Math.min(minX, b.x);
     minY = Math.min(minY, b.label ? b.y - 19 : b.y);
     maxX = Math.max(maxX, b.x + b.w, b.x + 14 + b.tabW);
     maxY = Math.max(maxY, b.y + b.h);
   }
-  for (const c of callouts) {
+  for (const c of collectCallouts(doc, rects)) {
     minX = Math.min(minX, c.x);
     minY = Math.min(minY, c.y);
     maxX = Math.max(maxX, c.x + c.w);
     maxY = Math.max(maxY, c.y + c.h);
   }
-  for (const s of summaries) {
+  for (const s of summaryBoxes(doc, rects)) {
     minX = Math.min(minX, s.lx);
     minY = Math.min(minY, s.y0);
     maxX = Math.max(maxX, s.lx + s.lw);
@@ -480,6 +459,42 @@ export function buildFlowSvg(
     maxX = 100;
     maxY = 100;
   }
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+/** The width of a relationship label's backing. */
+const linkLabelWidth = (label: string) => widthUnits(label) * 6.6 + 8;
+
+export function buildFlowSvg(
+  doc: MindMapDoc,
+  rects: Map<string, NodeRect>,
+  palette: string[],
+  cssVar: Record<string, string>,
+  numbered = false,
+  today = "",
+  braces?: BraceGroup[],
+  kind: LayoutKind = "side",
+  transparent = false,
+  // The map `doc` is a part of, when only a branch is exported. Colours, numbers and level styling depend
+  // on a topic's place in the whole map; what isn't in `rects` isn't drawn.
+  whole: MindMapDoc = doc,
+): string {
+  const { nodes, edges } = project(whole, palette, numbered, kind);
+  const boundaries = boundaryBoxes(doc, rects);
+  const callouts = collectCallouts(doc, rects);
+  const summaries = summaryBoxes(doc, rects);
+  const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
+  const nodeBg = cssVar["--bgcolor"] ?? "#ffffff";
+  const color = cssVar["--color"] ?? "#2c2c2a";
+  const rootBg = cssVar["--root-bgcolor"] ?? "#1b8a5e"; // match TopicNode's var(--mm-root-bg, …) fallback
+  const rootColor = cssVar["--root-color"] ?? "#ffffff";
+  const pageBg = doc.meta?.background || cssVar["--main-bgcolor"] || "#ffffff";
+
+  const bounds = mapBounds(doc, rects, edges);
+  let minX = bounds.x;
+  const minY = bounds.y;
+  const maxX = bounds.x + bounds.w;
+  const maxY = bounds.y + bounds.h;
   // The legend sits in the top-left corner: all of it must fit, and none of it may cover a topic.
   const legendRows = doc.meta?.legend ? buildLegend(doc) : [];
   const legendBox = legendSize(legendRows);

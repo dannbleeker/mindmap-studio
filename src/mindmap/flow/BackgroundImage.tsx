@@ -1,34 +1,32 @@
-import { ViewportPortal, useNodes } from "@xyflow/react";
-import { EXPORT_MARGIN } from "./exportSvg";
+import { ViewportPortal, useEdges, useNodes } from "@xyflow/react";
+import type { MindMapDoc } from "../../model/types";
+import { EXPORT_MARGIN, type NodeRect, mapBounds } from "./exportSvg";
+import type { FlowEdge } from "./types";
 
 // The per-map canvas background image, drawn in flow space via ViewportPortal so it pans/zooms with
-// the map and sits behind every node/edge/boundary. It covers the node bounds plus the same margin
-// the SVG exporter uses, so the screen and the export (an <image> over the map bounds) match —
+// the map and sits behind every node/edge/boundary. It covers what the SVG exporter's <image> covers, so
 // canvas == export. The data: URL lives in doc.meta.backgroundImage. On top of the background
 // colour (which the wrapper div paints), so the colour shows only where the image is transparent.
 
-export function BackgroundImage({ url }: { url: string | undefined }) {
+export function BackgroundImage({ doc }: { doc: MindMapDoc }) {
+  const url = doc.meta?.backgroundImage;
+  return url ? <Picture url={url} doc={doc} /> : null;
+}
+
+function Picture({ url, doc }: { url: string; doc: MindMapDoc }) {
   const nodes = useNodes();
-  if (!url) return null;
+  const edges = useEdges<FlowEdge>();
+  const rects = new Map<string, NodeRect>();
+  for (const n of nodes)
+    if (!n.hidden && n.measured?.width)
+      rects.set(n.id, { ...n.position, w: n.measured.width, h: n.measured.height ?? 0 });
+  if (rects.size === 0) return null; // nodes not measured yet
 
-  let minX = Number.POSITIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  for (const n of nodes) {
-    const w = n.measured?.width ?? 0;
-    const h = n.measured?.height ?? 0;
-    minX = Math.min(minX, n.position.x);
-    minY = Math.min(minY, n.position.y);
-    maxX = Math.max(maxX, n.position.x + w);
-    maxY = Math.max(maxY, n.position.y + h);
-  }
-  if (!Number.isFinite(minX)) return null; // nodes not measured yet
-
-  const x = minX - EXPORT_MARGIN;
-  const y = minY - EXPORT_MARGIN;
-  const width = maxX - minX + 2 * EXPORT_MARGIN;
-  const height = maxY - minY + 2 * EXPORT_MARGIN;
+  const box = mapBounds(doc, rects, edges);
+  const x = box.x - EXPORT_MARGIN;
+  const y = box.y - EXPORT_MARGIN;
+  const width = box.w + 2 * EXPORT_MARGIN;
+  const height = box.h + 2 * EXPORT_MARGIN;
 
   return (
     <ViewportPortal>
@@ -46,9 +44,9 @@ export function BackgroundImage({ url }: { url: string | undefined }) {
           objectFit: "cover",
           pointerEvents: "none",
           // ViewportPortal content paints above the node/edge panes by DOM order; a negative z drops
-          // this opaque backdrop behind them (the translucent backdrop/boundary overlays don't need
-          // this). The image still sits above the canvas dot-grid + background colour.
-          zIndex: -1,
+          // this opaque picture behind them, and behind the backdrop, boundaries and shapes, which are at -1. The image still sits
+          // above the canvas dot-grid + background colour.
+          zIndex: -2,
         }}
       />
     </ViewportPortal>

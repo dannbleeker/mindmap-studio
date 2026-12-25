@@ -27,7 +27,7 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - One Escape closes only what is in front: a menu, dialog, editor or the board, not the branch view, guided
   walk or version playback behind it. Keys and pastes no longer change the map behind a dialog, presentation
   or the board.
-- Phones: Present shows its Exit, panels open from the Panels menu without the menu on top of them, and a
+- Phones: Present and version playback show their Exit, panels open from the Panels menu without the menu on top of them, and a
   relationship opens its details again after they were dismissed. The topic bar stays on the screen, All maps
   fits its width, and submenus stay open after a tap.
 - Touch: a second finger during a drag puts the topic back instead of leaving it adrift, and a pinch over a
@@ -40,6 +40,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Editing is much quicker on maps where one topic has many children.
 - A deck that shows a topic twice draws it right both times, and a map file with a number for a text weight
   exports.
+- Opening a map no longer counts as editing it, so a newer backup is restored instead of refused, and a map in
+  the Trash comes back. What a restore replaces is kept as a version.
+- The brainstorm timer's choices show again, several lines pasted in Quick add become topics, and a saved view
+  of a branch brings back its place and zoom.
+- A map file with a boundary, shape or relationship without an id opens instead of stopping the app.
+- Dragging selected text inside a topic being edited moves it there instead of adding a topic. Undo no longer
+  selects a topic that is out of view.
 - A `.mmap` that names one picture hundreds of times can no longer fill the memory.
 - Outline: a row being edited stays in view when it no longer fits the filter, instead of emptying its topic
   later on.

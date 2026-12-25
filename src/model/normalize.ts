@@ -141,8 +141,9 @@ function normalizeNested(node: MapNode): void {
   }
 }
 
+/** A place on the canvas. Far beyond any map, numbers get too coarse to put things side by side. */
 const isPoint = (p: Record<string, unknown>): boolean =>
-  Number.isFinite(p.x) && Number.isFinite(p.y);
+  [p.x, p.y].every((v) => typeof v === "number" && Math.abs(v) <= 1e7);
 
 /** Coerce any value into a structurally-valid MapNode (recursively). Non-object children are dropped,
  *  and an id already in `seen` is replaced: ids key the canvas, so a duplicate would hide a topic and

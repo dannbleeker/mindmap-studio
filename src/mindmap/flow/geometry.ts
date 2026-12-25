@@ -46,7 +46,7 @@ export function boundaryPath(
   }
   if (shape === "cloud") {
     const bump = 12;
-    const n = (len: number): number => Math.max(2, Math.round(len / 38));
+    const n = (len: number): number => Math.min(500, Math.max(2, Math.round(len / 38)));
     const parts: string[] = [`M ${r2(x)} ${r2(y)}`];
     const nT = n(w);
     const sT = w / nT;

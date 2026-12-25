@@ -44,6 +44,35 @@ const indentOf = (line: string): number =>
   (line.match(/^\s*/)?.[0] ?? "").replace(/\t/g, "    ").length;
 
 /** Only a bare fence of the same character, at least as long, closes a code block. */
+/** A line that opens a code fence. (A backtick in what follows a ``` makes it inline code instead.) */
+const FENCE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}(?=[^`]*$)|~{3,})/;
+
+/** The lines whose bullet opens a code fence that closes within that item. Worked out from the last line up,
+ *  so that no line is read again for each bullet above it. */
+function fencedItems(lines: string[]): Set<number> {
+  const found = new Set<number>();
+  const starts: { line: number; indent: number }[] = []; // nearest last
+  const closers: { line: number; mark: string }[] = []; // nearest last, each longer than those after it
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const raw = lines[i];
+    if (!raw.trim()) continue;
+    const indent = indentOf(raw);
+    while (starts.length && starts[starts.length - 1].indent > indent) starts.pop();
+    const fence = /^\s*[-*+\d]/.test(raw) ? raw.match(FENCE)?.[1] : undefined;
+    if (fence) {
+      const close = closers.findLast((c) => c.mark.startsWith(fence));
+      if (close && close.line < (starts[starts.length - 1]?.line ?? lines.length)) found.add(i);
+    }
+    starts.push({ line: i, indent });
+    const mark = raw.match(/^\s*(`{3,}|~{3,})\s*$/)?.[1];
+    if (mark) {
+      const kept = closers.filter((c) => !mark.startsWith(c.mark));
+      closers.splice(0, closers.length, ...kept, { line: i, mark });
+    }
+  }
+  return found;
+}
+
 function closesFence(line: string, fence: string): boolean {
   const close = line.match(/^\s*(`{3,}|~{3,})\s*$/)?.[1];
   return !!close && close[0] === fence[0] && close.length >= fence.length;
@@ -133,6 +162,7 @@ export function fromMarkdown(md: string): MindMapDoc {
   let open: MapNode | null = null; // the bullet on the line above, whose text may go on
 
   const lines = splitLines(md);
+  const fenced = fencedItems(lines);
   const counts = listCounter();
   const dropComments = commentDropper(lines);
   for (const i of lines.keys()) {
@@ -144,18 +174,11 @@ export function fromMarkdown(md: string): MindMapDoc {
       if (closesFence(raw, fence)) fence = null;
       continue;
     }
-    // (A backtick in what follows a ``` makes the line inline code, not a fence.)
-    fence = raw.match(/^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}(?=[^`]*$)|~{3,})/)?.[1] ?? null;
+    fence = raw.match(FENCE)?.[1] ?? null;
     // On a bullet it is a code block only if it closes within that item. If not it is a topic that starts
     // with those characters, and taking it for a fence would drop every topic after it.
     if (fence && /^\s*[-*+\d]/.test(raw)) {
-      const item = indentOf(raw);
-      let closed = false;
-      for (let j = i + 1; j < lines.length && !closed; j++) {
-        if (lines[j].trim() !== "" && indentOf(lines[j]) <= item) break; // the next item
-        closed = closesFence(lines[j], fence);
-      }
-      if (!closed) fence = null;
+      if (!fenced.has(i)) fence = null;
     }
     const above: MapNode | null = open;
     open = null;

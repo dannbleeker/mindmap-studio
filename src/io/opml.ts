@@ -48,9 +48,11 @@ const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"'
 /** Text with Workflowy's formatting tags taken out. A link's address follows its text. */
 function plainText(html: string): string {
   const plain = html
-    .replace(/<a\b[^<>]*\shref="([^"]*)"[^<>]*>([^<>]*)<\/a>/gi, (_, url: string, text: string) =>
-      text.trim() === url ? url : `${text} (${url})`,
-    )
+    .replace(/<a\b([^<>]*)>([^<>]*)<\/a>/gi, (link, attributes: string, text: string) => {
+      const url = /\shref="([^"]*)"/i.exec(attributes)?.[1];
+      if (url === undefined) return link;
+      return text.trim() === url ? url : `${text} (${url})`;
+    })
     .replace(/<\/?(b|i|u|s|a|code|span|mention|time)(\s[^<>]*)?>/gi, "");
   if (plain === html) return html;
   return plain.replace(/&(amp|lt|gt|quot|nbsp);/g, (_, name: string) => ENTITIES[name]);

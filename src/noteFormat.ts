@@ -327,7 +327,7 @@ function serializeNode(node: Node): string {
     if (!text.trim()) return "";
     const lang = el.querySelector("code")?.className.match(/^language-(\S+)/)?.[1] ?? "";
     // Longer than any fence in the code itself, which would otherwise end the block early.
-    const longest = Math.max(2, ...[...text.matchAll(/^\s*(`+)/gm)].map((m) => m[1].length));
+    const longest = Math.max(2, ...[...text.matchAll(/^[ \t]*(`+)/gm)].map((m) => m[1].length));
     const fence = "`".repeat(longest + 1);
     return `${`${fence}${lang}\n${text}\n${fence}`.replaceAll("\n", CODE_BREAK)}\n\n`;
   }

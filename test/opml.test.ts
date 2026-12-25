@@ -113,3 +113,12 @@ describe("Workflowy's formatted text", () => {
     expect(topic("")).toBe('<b>Bold</b> <a href="https://x.dk">link</a> Q&amp;A');
   });
 });
+
+it("reads a crafted Workflowy link without going over it again and again", () => {
+  const text = `&lt;a${" href=&quot;x&quot;".repeat(40_000)}`;
+  const start = performance.now();
+  fromOpml(
+    `<opml><head><ownerEmail>a@example.com</ownerEmail></head><body><outline text="${text}"/></body></opml>`,
+  );
+  expect(performance.now() - start).toBeLessThan(1500); // took 6 s
+});

@@ -185,3 +185,9 @@ describe("amounts with a decimal comma", () => {
     expect(parseTable(text)?.[0]).toHaveLength(2);
   });
 });
+
+it("reads a paste with very many line separators at once", () => {
+  const start = performance.now();
+  expect(parsePaste(`${"\u2028".repeat(100_000)}a\tb\nc\td`)).toHaveLength(2);
+  expect(performance.now() - start).toBeLessThan(1500); // took 9 s
+});

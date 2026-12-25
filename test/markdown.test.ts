@@ -291,3 +291,11 @@ describe("a bullet broken over several lines", () => {
       expect(topics(`# T\n- a\n${rest}`)[0]).toBe("a");
   });
 });
+
+it("reads nested bullets that open a code block which never closes without going over them again", () => {
+  const nested = Array.from({ length: 1000 }, (_, i) => `${" ".repeat(i)}- \`\`\`a`).join("\n");
+  const start = performance.now();
+  const doc = fromMarkdown(`# r\n${nested}${"\n".repeat(200_000)}- z\n`);
+  expect(performance.now() - start).toBeLessThan(1500); // took 7 s
+  expect(doc.root.children.map((n) => n.topic)).toEqual(["```a", "z"]);
+});

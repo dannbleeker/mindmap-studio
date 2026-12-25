@@ -364,3 +364,15 @@ describe("summary topics", () => {
     expect(doc.root.children.map((c) => c.topic)).toEqual(["So"]);
   });
 });
+
+it("writes a crafted border without going over it again and again", () => {
+  const border = `1px solid a${" ".repeat(100_000)}b\nc`;
+  const start = performance.now();
+  toXmind({
+    schemaVersion: 1,
+    id: "d",
+    title: "R",
+    root: { id: "r", topic: "R", style: { border }, children: [] },
+  });
+  expect(performance.now() - start).toBeLessThan(1500); // took 4 s
+});

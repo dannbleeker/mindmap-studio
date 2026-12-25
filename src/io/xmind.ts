@@ -227,7 +227,7 @@ function propsFromStyle(style: NodeStyle | undefined): Json | undefined {
   if (style.fontSize) p["fo:font-size"] = pxToPt(style.fontSize);
   if (style.fontWeight) p["fo:font-weight"] = style.fontWeight;
   if (style.border) {
-    const m = /^\s*([\d.]+)px\s+\w+\s+(.+?)\s*$/.exec(style.border);
+    const m = /^([\d.]+)px\s+\w+\s+(\S.*)$/.exec(style.border.trim());
     if (m) {
       p["border-line-width"] = pxToPt(m[1]);
       p["border-line-color"] = m[2];

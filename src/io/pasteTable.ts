@@ -50,7 +50,7 @@ const LIST_TAB = /^[^\S\n]*(?:[-*+•‣◦·▪§o]|(?:\d+(?:\.\d+)*|[a-z]|[ivx
  *  spreadsheets copy). Commas are also how prose is written, so they count only over several unindented,
  *  unbulleted lines that all have the same ≥2 columns. */
 export function parseTable(text: string): string[][] | null {
-  const block = text.replace(/\r\n?/g, "\n");
+  const block = text.replace(/\r\n?/g, "\n").replace(/[\u2028\u2029]/g, " ");
   // Word and others put a tab after a list's bullet or number: that one separates no columns.
   const unlisted = block.replace(LIST_TAB, "");
   if (unlisted !== block && !/\S\t/.test(unlisted)) return null;

@@ -9,6 +9,7 @@ import { buildNotesAppendix } from "./io/notesAppendix";
 import type { BranchImage } from "./io/pptx";
 import { sanitizeSvg } from "./io/svgSanitize";
 import type { MindMapHandle } from "./mindmap";
+import { viewDoc } from "./mindmap/flow/ops";
 import type { MindMapDoc } from "./model/types";
 import { outlineNumbers } from "./outline";
 import { resolveSlides } from "./present/slides";
@@ -113,7 +114,10 @@ export function useMapExports(
    *  pdf) scoped to that subtree. Model-backed formats scope via a subtree `getDoc`; this only wires the
    *  live-canvas SVG render. Returns null/undefined for the whole map. */
   scopeId?: () => string | null | undefined,
+  /** The branch drilled into, if any. A picture shows that alone, so what goes along with it has to as well. */
+  drilledId?: () => string | null,
 ): MapExports {
+  const pictured = () => viewDoc(getDoc(), drilledId?.());
   const baseName = () => safeFileStem(getDoc().title);
   // The renderer-backed formats (png/svg/html/pdf) need a live canvas; when there isn't one (e.g. the
   // command runs before the canvas mounts) the SVG is null and the
@@ -290,7 +294,7 @@ export function useMapExports(
       // collapsible/searchable text outline (the historical, accessible, no-canvas output).
       const svg = await cleanSvg();
       downloadBlob(
-        new Blob([buildInteractiveHtml(getDoc(), svg ?? undefined)], { type: "text/html" }),
+        new Blob([buildInteractiveHtml(pictured(), svg ?? undefined)], { type: "text/html" }),
         `${baseName()}-interactive.html`,
       );
     },
@@ -313,7 +317,7 @@ export function useMapExports(
         noCanvas();
         return;
       }
-      const html = buildPrintDoc(clean, baseName(), buildNotesAppendix(getDoc()));
+      const html = buildPrintDoc(clean, baseName(), buildNotesAppendix(pictured()));
       const iframe = document.createElement("iframe");
       iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
       iframe.srcdoc = html;

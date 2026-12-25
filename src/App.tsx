@@ -92,7 +92,7 @@ import {
   type SelectionMarkerTags,
   classifyLink,
 } from "./mindmap";
-import { findAnyNode, newMapFromBranch } from "./mindmap/flow/ops";
+import { findAnyNode, newMapFromBranch, viewDoc } from "./mindmap/flow/ops";
 import { anyMobileSheetOpen, closeMobileSheets } from "./mobileSheets";
 import { mapCovered, modalOpen, onBackgroundEscape } from "./modal";
 import { contentOf } from "./model/content";
@@ -894,7 +894,11 @@ export function App() {
       const session = sessionCache.current.get(next.id);
       if (session && !sameMap(session.doc, next)) sessionCache.current.delete(next.id);
       // An imported map can have a topic with the same id: a branch view belongs to its own map.
-      if (prev.id !== next.id) setDrillId(sessionCache.current.get(next.id)?.drillId ?? null);
+      if (prev.id !== next.id) {
+        const drilled = sessionCache.current.get(next.id)?.drillId ?? null;
+        const target = pendingFocus.current; // following a link to a topic outside the branch leaves it
+        setDrillId(target && !findAnyNode(viewDoc(next, drilled), target) ? null : drilled);
+      }
       liveDocRef.current = next;
       setLiveDoc(next);
       setPlayback(null); // it was playing the outgoing map's history
@@ -1539,6 +1543,8 @@ export function App() {
     () => liveDocRef.current,
     () => panels.numbered,
     showHint,
+    undefined,
+    () => drillIdRef.current,
   );
 
   // "Export this branch…" (B4): the chosen subtree root drives the lazy format-picker dialog, which owns

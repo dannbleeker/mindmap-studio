@@ -239,6 +239,28 @@ describe("useMapExports", () => {
     expect(blob.type).toBe("image/svg+xml");
   });
 
+  it("leaves the other branches out of what goes with a picture of the branch drilled into", async () => {
+    const branch = (id: string) => ({ id, topic: id, note: `note of ${id}`, children: [] });
+    const two = (): MindMapDoc => ({
+      ...doc(),
+      root: { id: "r", topic: "Root", children: [branch("mine"), branch("private")] },
+    });
+    const exports = renderHook(() =>
+      useMapExports(svgRef(), two, undefined, undefined, undefined, () => "mine"),
+    ).result.current;
+    await act(async () => {
+      await exports.exportInteractiveHtml();
+      await exports.exportPdf();
+    });
+    const html = await (createObjectURL.mock.calls[0][0] as Blob).text();
+    const print = document.querySelector("iframe")?.srcdoc ?? "";
+    document.querySelector("iframe")?.remove();
+    for (const text of [html, print]) {
+      expect(text).toContain("note of mine");
+      expect(text).not.toContain("private");
+    }
+  });
+
   it("renderer-backed exports are a no-op when no canvas is mounted (ref is null)", async () => {
     const exports = renderHook(() => useMapExports(nullRef, doc)).result.current;
     await act(async () => {

@@ -210,6 +210,18 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   FreeMind files work, and long lists that open code blocks no longer freeze the app.
 - Long words break between letters, never inside an accent or emoji. Underlined topics look the same on the canvas as
   in exported pictures. `priority:2,3` is no longer read as `priority:2`.
+- No more crash when a sticky note, dropped text or a jump leads to a topic that "Hide non-matches" hides, or in a
+  guided walk past folded branches. The walk opens such a branch while it passes, and leaves the map unchanged.
+- Undo while a new topic is still empty takes back that topic only, and a new topic and its name are one step.
+  Priority and arrow-key moves act on every selected topic.
+- Delete no longer removes a relationship or boundary that a fold or the filter hides. In free layout, dragging a
+  swimlane or deleting a topic leaves the others where they are.
+- A map saved as another file in a second tab is saved to that file from here on. The unsaved mark goes away once a
+  slow save is done. A link or tab to a map that no longer exists says so.
+- Jumping into a folded branch lands on the topic. View mode shows no editing handles. Escape in the Outline and in
+  Find gives the focus back.
+- Links between topics survive a FreeMind or XMind export and import. Bold around code is read on paste again. Dates
+  with a time can be shifted. Setting a style on, or dragging, thousands of topics is fast.
 
 ### Changed
 - Security: `parse5` pinned to >=8.1.1 (GHSA-wp8c-jm64-5g84, tests only); the mail action in the book

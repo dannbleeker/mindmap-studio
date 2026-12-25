@@ -222,6 +222,26 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   Find gives the focus back.
 - Links between topics survive a FreeMind or XMind export and import. Bold around code is read on paste again. Dates
   with a time can be shifted. Setting a style on, or dragging, thousands of topics is fast.
+- The toolbar's Undo, pressed while you are typing in Notes or another field of a panel, takes back that typing.
+  It used to drop it and undo the change before it. Naming a new topic a second time is a step of its own again.
+- The canvas shows the background of a dark theme, and a map's own background colour in one.
+- Links between topics, in notes too, lead to the right topic after a trip through SimpleMind, MindManager, XMind
+  or FreeMind, and inside a copied branch, a new map made from one and a roll-up they lead to the copies.
+- Markdown, OPML, FreeMind, Mermaid, Word, Excel, table and interactive HTML exports no longer leave out floating
+  topics: they come last, under "Floating topics".
+- Free layout: a new topic gets a spot clear of the others, and a detached one stays where it is.
+- Presenting: a slide longer than the screen can be scrolled to its top, and each slide starts there.
+- Callouts are as wide as in an exported picture instead of one word wide. Raised topics with a shape cast its
+  shadow, not a box's, and a label with line breaks keeps them as they are in an exported diamond or ellipse.
+- `Ctrl/⌘+D` duplicates every selected branch, and a copy dropped between two topics lands there.
+- A web or mail address without its `https://` or `mailto:` opens that address instead of a second copy of the app.
+- Start: "Move to folder…" works on Home and in Recent, its dialogs follow the dark theme, and a map that another
+  tab moved to the Trash isn't opened for editing.
+- The arrow keys go all the way through the Insert and More menus.
+- Pasted text: no topics for empty bullets, empty checkboxes and horizontal rules, and none of the asterisks of
+  italics inside bold. Search takes the curly quotes a phone types.
+- Text can be selected in the notes of an exported interactive page or slide deck without moving the page.
+- The map panel counts floating topics and puts a cleared title back, and importing a file that isn't a theme says so.
 
 ### Changed
 - Security: `parse5` pinned to >=8.1.1 (GHSA-wp8c-jm64-5g84, tests only); the mail action in the book

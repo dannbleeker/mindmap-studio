@@ -112,7 +112,7 @@ Keyboard-first, just like MindManager:
 - **Ctrl/⌘ + C** — copy the selected branch (a multi-selection copies every selected branch);
   **Ctrl/⌘ + Shift + V** — paste them under the selection, re-numbered, in one undo step. The
   branch clipboard persists across maps and reloads, so this is also cross-map copy/paste.
-  **Ctrl/⌘ + D** duplicates the branch as a sibling
+  **Ctrl/⌘ + D** duplicates the branch (or every selected one) as a sibling
 - **Ctrl/⌘ + Shift + ↑ / ↓** — move the topic up / down among its siblings
 - **Alt + Shift + ← / →** — promote (outdent) / demote (indent) the topic
 - **Ctrl/⌘ + Shift + 1…9** — set the topic's task priority (see [Priority](#topic-info-panel))
@@ -986,7 +986,8 @@ library to another machine or keeping a safe copy.
 
 ## Exporting
 
-Pick a format from the **⬆ Export…** menu:
+Pick a format from the **⬆ Export…** menu. Formats that hold a single outline (`.md`, `.opml`, `.mm`, `.mmd`,
+`.docx`, `.xlsx` and the interactive `.html`) list floating topics last, under a **"Floating topics"** branch.
 
 | Format | Output |
 |---|---|

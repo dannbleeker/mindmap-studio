@@ -7,6 +7,7 @@ import type { BranchGrowth } from "../model/types";
 import {
   type CustomTheme,
   getCustomThemes,
+  inkFor,
   newCustomTheme,
   parseCustomTheme,
   saveCustomThemes,
@@ -252,6 +253,7 @@ export function ThemeDesignerDialog({
           <div
             style={{
               background: draft.nodeFill,
+              color: inkFor(draft.nodeFill),
               border: `2px solid ${draft.palette[0] ?? "#888"}`,
               borderRadius: 12,
               padding: "6px 14px",

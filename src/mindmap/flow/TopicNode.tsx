@@ -731,7 +731,11 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             ? (style?.color ?? "#ffffff")
             : (style?.color ??
               topicFill?.text ??
-              (filledMain ? readableTextOn(branchColor) : "var(--mm-color, #23211c)")),
+              (filledMain
+                ? readableTextOn(branchColor)
+                : underlineLeaf
+                  ? "var(--mm-page-ink, #23211c)"
+                  : "var(--mm-color, #23211c)")),
           textShadow: style?.fillImage ? "0 1px 3px rgba(0,0,0,0.85)" : undefined,
           // Underline leaves carry only a bottom rule. Setting `border` to undefined (rather than
           // omitting the key) still leaves it as an own property, so React's shorthand/longhand

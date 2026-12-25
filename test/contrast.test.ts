@@ -4,7 +4,7 @@
 // or readableTextOn tweak can't silently ship an unreadable pairing. Pure + deterministic (no DOM).
 import { describe, expect, it } from "vitest";
 import { colors } from "../src/design/tokens";
-import { readableTextOn } from "../src/mindmap/flow/style";
+import { pageInk, readableTextOn } from "../src/mindmap/flow/style";
 import { canvasThemes } from "../src/mindmap/theme";
 
 // WCAG 2.x relative-luminance contrast ratio between two #rrggbb colours.
@@ -44,6 +44,15 @@ describe("node text contrast (WCAG AA)", () => {
       expect(contrastRatio(ink, bg)).toBeGreaterThanOrEqual(AA_LARGE);
     });
   }
+
+  it("text on the page keeps the theme's ink where it reads, and gets another where it doesn't", () => {
+    for (const { theme } of canvasThemes) {
+      const ink = theme.cssVar["--color"];
+      expect(pageInk(ink, theme.cssVar["--main-bgcolor"])).toBe(ink);
+      for (const page of ["#101828", "#fef9c3", "#777777"])
+        expect(contrastRatio(pageInk(ink, page), page)).toBeGreaterThanOrEqual(AA_LARGE);
+    }
+  });
 
   it("light tint swatches clear AA-body with the default dark topic ink", () => {
     const ink = "#23211c"; // --color / --main-color in the light theme (default topic text)

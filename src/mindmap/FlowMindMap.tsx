@@ -226,6 +226,7 @@ import {
 } from "./flow/selectionResolve";
 import { capturedBy, moveShapeAndCapture } from "./flow/shapeCapture";
 import { type GuideLine, computeSnap } from "./flow/snap";
+import { pageInk } from "./flow/style";
 import type { EdgeData, FlowEdge, TopicData, TopicNode as TopicNodeT } from "./flow/types";
 import { useLatestRef } from "./flow/useLatestRef";
 import { isViewIntent, onlyFoldsChanged } from "./flow/viewOnly";
@@ -319,11 +320,12 @@ const MENU_SHORTCUT: Record<string, string> = {
   "Link to…": "Ctrl/⌘+Shift+L",
 };
 
-function themeVars(theme: MindMapProps["theme"]): CSSProperties {
+function themeVars(theme: MindMapProps["theme"], page?: string): CSSProperties {
   const v = (theme ?? mindManagerTheme).cssVar;
   return {
     "--mm-node-bg": v["--bgcolor"],
     "--mm-color": v["--color"],
+    "--mm-page-ink": pageInk(v["--color"], page || v["--main-bgcolor"]),
     "--mm-root-bg": v["--root-bgcolor"],
     "--mm-root-color": v["--root-color"],
     "--mm-line-color": v["--line-color"],
@@ -2719,8 +2721,9 @@ function FlowInner({
       },
       setFreeform: (on) => {
         if (on) {
-          // Seed each node's pos from where it currently sits, so the switch is seamless.
-          apply(setFreeform(docRef.current, true, wholeMapPositions()));
+          // Back to where the topics were the last time. The first time, they stay where they sit now.
+          const was = docRef.current.root.pos;
+          apply(setFreeform(docRef.current, true, was ? undefined : wholeMapPositions()));
         } else {
           apply(setFreeform(docRef.current, false));
         }
@@ -3010,7 +3013,7 @@ function FlowInner({
           style={{
             height: "100%",
             width: "100%",
-            ...themeVars(theme),
+            ...themeVars(theme, renderDoc.meta?.background),
             // Per-map background overrides the theme's canvas colour (reads the live mirror).
             ...(renderDoc.meta?.background ? { background: renderDoc.meta.background } : {}),
           }}

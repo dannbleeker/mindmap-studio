@@ -38,7 +38,7 @@ function luminance(hex: string): number {
 const INK_DARK = "#23211c";
 const INK_LIGHT = "#f4f2ea";
 /** Readable ink for a fill: dark text on a light fill, light text on a dark one. */
-function inkFor(fill: string): string {
+export function inkFor(fill: string): string {
   return luminance(fill) < 0.5 ? INK_LIGHT : INK_DARK;
 }
 

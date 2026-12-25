@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MindMap } from "../src/mindmap";
 import { FlowMindMap } from "../src/mindmap/FlowMindMap";
 import type { MindMapHandle } from "../src/mindmap/contract";
-import { findAnyNode } from "../src/mindmap/flow/ops";
+import { findAnyNode, setNodePos } from "../src/mindmap/flow/ops";
 import type { MindMapDoc } from "../src/model/types";
 
 // FlowMindMap — the React Flow canvas. Most of its body is the imperative MindMapHandle (the app's
@@ -1670,6 +1670,16 @@ describe("FlowMindMap selection, undo and seeding", () => {
     expect(last().root.children.map((c) => c.topic)).toEqual(["Renamed", "Beta"]);
     run(() => h.undo());
     expect(last().root.children.map((c) => c.topic)).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("brings hand-placed topics back when free canvas is switched off and on again", () => {
+    const { h, onChange } = mount();
+    const last = () => onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    run(() => h.setFreeform(true));
+    run(() => h.replaceDoc(setNodePos(last(), "a", 700, 300).doc));
+    run(() => h.setFreeform(false));
+    run(() => h.setFreeform(true));
+    expect(findAnyNode(last(), "a")?.pos).toEqual({ x: 700, y: 300 });
   });
 
   it("seeds the whole map when free canvas is switched on while drilled into a branch", () => {

@@ -36,6 +36,7 @@ import {
   TOPIC_SHADOW_SVG_DEF,
   boundaryLabel,
   levelFontSize,
+  pageInk,
   readableTextOn,
   resolveBoundaryStyle,
   resolveCalloutStyle,
@@ -695,7 +696,13 @@ export function buildFlowSvg(
       ? rootColor
       : imageFill
         ? (st?.color ?? "#ffffff")
-        : (st?.color ?? tf?.text ?? (filledMain ? readableTextOn(d.branchColor) : color));
+        : (st?.color ??
+          tf?.text ??
+          (filledMain
+            ? readableTextOn(d.branchColor)
+            : underlineLeaf
+              ? pageInk(color, pageBg)
+              : color));
     // Never past a half circle, as CSS has it: SVG would turn a pill into an ellipse.
     const radius = Math.min(
       d.isRoot ? 16 : underlineLeaf ? 0 : cornerRadius(st?.borderRadius),

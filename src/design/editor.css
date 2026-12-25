@@ -611,6 +611,12 @@
   position: relative;
 }
 /* Drag gutter on the inspector's left (canvas-facing) edge to resize it. */
+/* Holds the panel's place while its file loads. A sheet over the canvas takes none. */
+@media (max-width: 640px), (pointer: coarse) and (max-width: 1024px) {
+  .mm-inspector-slot {
+    display: none;
+  }
+}
 .mm-inspector-resizer {
   position: absolute;
   left: 0;

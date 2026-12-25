@@ -542,13 +542,15 @@ describe("flow ops — content", () => {
   });
 
   it("detachBranch pops a subtree out of the tree into floatingTopics (with a pos)", () => {
-    const { doc, selectId } = detachBranch(base(), "a"); // a has a1, a2
+    const { doc, selectId } = detachBranch(setFreeform(base(), true).doc, "a"); // a has a1, a2
     expect(kids(doc, "r")).toEqual(["b"]); // a removed from the central tree
     expect(floatIds(doc)).toEqual(["a"]); // now a top-level floating topic
     expect(selectId).toBe("a");
     const floated = doc.floatingTopics?.[0];
     expect(floated?.children.map((c) => c.id)).toEqual(["a1", "a2"]); // subtree intact
     expect(floated?.pos).toBeDefined(); // got a position so it lands somewhere in free-canvas
+    // An auto-layout places it, and a position of its own would only be in the way later.
+    expect(detachBranch(base(), "a").doc.floatingTopics?.[0].pos).toBeUndefined();
   });
 
   it("detachBranch is a no-op for the root or an already-floating topic", () => {
@@ -1032,6 +1034,10 @@ describe("flow ops — free-canvas (whiteboard) mode", () => {
     for (const [id, pos] of first) expect(findNode(doc, id)?.pos).toEqual(pos);
     expect(findNode(doc, "n")?.pos).toEqual(at(200, 164)); // below "b"
     expect(findNode(doc, "n1")?.pos).toEqual(at(400, 164)); // still beside its parent
+    // Folded away, so not drawn: beside the parent, below what is there.
+    const folded = new Map(first);
+    const { doc: again } = resumeFreeform(added, folded.set("n", at(200, 110)), {});
+    expect(findNode(again, "n1")?.pos).toEqual(at(368, 164));
   });
 
   it("setFreeform off clears the flag but retains positions (for re-enabling)", () => {
@@ -1229,7 +1235,7 @@ describe("flow ops — copy/paste branch", () => {
 
 describe("flow ops — sticky notes", () => {
   it("addStickyNote adds an amber floating topic with a position", () => {
-    const { doc, selectId } = addStickyNote(base());
+    const { doc, selectId } = addStickyNote(setFreeform(base(), true).doc);
     expect(doc.floatingTopics).toHaveLength(1);
     const note = doc.floatingTopics?.[0];
     expect(note?.topic).toBe("Note");
@@ -1239,7 +1245,7 @@ describe("flow ops — sticky notes", () => {
   });
 
   it("addStickyNote takes custom text and staggers successive notes", () => {
-    const d1 = addStickyNote(base(), "Idea").doc;
+    const d1 = addStickyNote(setFreeform(base(), true).doc, "Idea").doc;
     expect(d1.floatingTopics?.[0]?.topic).toBe("Idea");
     const d2 = addStickyNote(d1).doc;
     expect(d2.floatingTopics).toHaveLength(2);
@@ -2214,6 +2220,32 @@ describe("maximalBranchIds", () => {
   });
   it("keeps independent branches", () => {
     expect(maximalBranchIds(base(), ["a1", "a2"])).toEqual(["a1", "a2"]);
+  });
+});
+
+describe("sortChildren by progress", () => {
+  it("goes by the percentages shown, also those from subtopics", () => {
+    const n = (id: string, progress?: number, children: MapNode[] = []): MapNode => ({
+      id,
+      topic: id,
+      children,
+      ...(progress === undefined ? {} : { task: { progress } }),
+    });
+    const doc: MindMapDoc = {
+      ...base(),
+      root: n("r", undefined, [
+        n("full", undefined, [n("x", 1)]),
+        n("none"),
+        n("empty", undefined, [n("y", 0)]),
+        n("half", 0.5),
+      ]),
+    };
+    expect(kids(sortChildren(doc, "r", "progress").doc, "r")).toEqual([
+      "empty",
+      "half",
+      "full",
+      "none",
+    ]);
   });
 });
 

@@ -43,7 +43,8 @@ export function linkTriggerAt(text: string, caret: number): LinkTrigger | null {
   if (atPos !== -1) {
     const prev = atPos === 0 ? "" : before[atPos - 1];
     const seg = before.slice(atPos + 1);
-    if ((atPos === 0 || /\s/.test(prev)) && !seg.includes("\n"))
+    // "Dinner @ 7" is text: the name follows the `@` at once.
+    if ((atPos === 0 || /\s/.test(prev)) && !/^\s|\n/.test(seg))
       mention = { kind: "mention", query: seg, start: atPos, end };
   }
 

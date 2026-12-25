@@ -30,7 +30,7 @@ detail is in `CHANGELOG.md` — **don't re-plan the migration from this file.** 
 `src/i18n/` holds the registry, the typed English catalogues and the `Intl` plural/collation helpers.
 **1346 catalogue entries across six catalogues** — `core` 979 (eager); `canvas` 129, `start` 149,
 `io` 54, `present` 19, `theme` 16 (all lazy, chunk-local) — reached from **101 files on the guard's
-allowlist**. First-load JS is **181.9 kB gz against a 184 ceiling**; that ceiling measures entry *plus*
+allowlist**. First-load JS is **183.6 kB gz against a 187 ceiling**; that ceiling measures entry *plus*
 modulepreloaded chunks, so it is not comparable to any figure recorded before 2026-07-27 (see the
 header of `scripts/bundle-budget.mjs`). English is the only locale and is expected to stay that way —
 adding one means adding a JSON catalogue, not changing the app.

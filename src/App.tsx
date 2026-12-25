@@ -2112,7 +2112,9 @@ export function App() {
   }
 
   // Holds the inspector's place while its code loads, so the canvas doesn't change width twice.
-  const inspectorSlot = <div style={{ width: panels.inspectorWidth, flexShrink: 0 }} />;
+  const inspectorSlot = (
+    <div className="mm-inspector-slot" style={{ width: panels.inspectorWidth, flexShrink: 0 }} />
+  );
 
   return (
     <div

@@ -22,6 +22,7 @@ import type {
   TaskInfo,
 } from "../../model/types";
 import { nodePriority, withPriorityIcon } from "../../priority";
+import { nodeProgress } from "../../progress";
 import { dropTagColor, renameTagInRules } from "../../tagColors";
 import { addDaysISO } from "../../taskDate";
 import type { SelectionFields } from "../contract";
@@ -470,16 +471,14 @@ export function sortChildren(doc: MindMapDoc, id: string, by: SortKey): OpResult
   const rank = (c: MapNode): number | string => {
     if (by === "priority") return nodePriority(c) ?? Number.POSITIVE_INFINITY;
     if (by === "due") return c.task?.due ?? "￿"; // undated → after every ISO date
-    return c.task?.progress ?? Number.POSITIVE_INFINITY; // no task → last
+    return nodeProgress(c)?.progress ?? Number.POSITIVE_INFINITY; // as its badge shows; no task → last
   };
   node.children = node.children
-    .map((c, i) => [c, i] as const)
+    .map((c, i) => [c, i, by === "alpha" ? "" : rank(c)] as const)
     .sort((a, b) => {
       if (by === "alpha") return compareText(a[0].topic, b[0].topic) || a[1] - b[1];
-      const ra = rank(a[0]);
-      const rb = rank(b[0]);
-      if (ra < rb) return -1;
-      if (ra > rb) return 1;
+      if (a[2] < b[2]) return -1;
+      if (a[2] > b[2]) return 1;
       return a[1] - b[1]; // stable: preserve original order within equal ranks
     })
     .map(([c]) => c);
@@ -1017,8 +1016,7 @@ const stickyStyle = (color: StickyNoteColor): NodeStyle => ({
 });
 
 /** Add a sticky note: a free-floating topic styled as a coloured note card (default amber). New
- *  notes stagger so they don't stack exactly (the offset matters only in free-canvas mode; auto-
- *  layouts ignore it). */
+ *  notes in free-canvas mode stagger so they don't stack exactly; auto-layouts place them. */
 export function addStickyNote(
   doc: MindMapDoc,
   text = "Note",
@@ -1031,7 +1029,7 @@ export function addStickyNote(
     topic: text,
     children: [],
     style: stickyStyle(color),
-    pos: { x: 40 + n * 24, y: 40 + n * 24 },
+    ...(doc.meta?.freeform ? { pos: { x: 40 + n * 24, y: 40 + n * 24 } } : {}),
   };
   birth(node, opsClock());
   next.floatingTopics = [...(next.floatingTopics ?? []), node];
@@ -1039,8 +1037,7 @@ export function addStickyNote(
 }
 
 /** Detach a branch into a free-floating topic: pop the node + its whole subtree out of the central
- *  hierarchy and add it to `floatingTopics` (it keeps a `pos` so it lands somewhere in free-canvas
- *  mode). No-op for the root or a node that's already a top-level floating topic. Re-attach is just
+ *  hierarchy and add it to `floatingTopics` (in free-canvas mode with a `pos`, so it lands somewhere). No-op for the root or a node that's already a top-level floating topic. Re-attach is just
  *  `reparent` (drag it back in, or the "re-attach" menu item). */
 export function detachBranch(doc: MindMapDoc, id: string): OpResult {
   if (id === doc.root.id) return { doc };
@@ -1050,7 +1047,7 @@ export function detachBranch(doc: MindMapDoc, id: string): OpResult {
   if (!src) return { doc };
   src.remove();
   // Give it a position if it has none, staggered by the existing count, so it doesn't stack on others.
-  if (!src.node.pos) {
+  if (!src.node.pos && doc.meta?.freeform) {
     const n = (next.floatingTopics ?? []).length;
     src.node.pos = { x: 60 + n * 24, y: 60 + n * 24 };
   }
@@ -2318,12 +2315,18 @@ export function resumeFreeform(
   };
   trees.forEach(collect);
   const place = (n: MapNode, parent?: MapNode): void => {
-    const at = drawn.get(n.id);
+    const from = parent && drawn.get(parent.id);
+    const base =
+      from && parent.pos ? { x: parent.pos.x - from.x, y: parent.pos.y - from.y } : { x: 0, y: 0 };
+    let at = drawn.get(n.id);
+    if (at) at = { x: at.x + base.x, y: at.y + base.y };
+    else if (parent?.pos) {
+      // Folded away, it isn't drawn: beside its parent then.
+      const beside = boxOf(parent, parent.pos);
+      at = { x: beside.x + beside.w + 48, y: beside.y };
+    }
     if (!n.pos && at) {
-      const from = parent && drawn.get(parent.id);
-      const base =
-        from && parent.pos ? { x: parent.pos.x - from.x, y: parent.pos.y - from.y } : null;
-      const box = boxOf(n, { x: at.x + (base?.x ?? 0), y: at.y + (base?.y ?? 0) });
+      const box = boxOf(n, at);
       const inTheWay = (b: typeof box) =>
         b.x < box.x + box.w &&
         b.x + b.w > box.x &&

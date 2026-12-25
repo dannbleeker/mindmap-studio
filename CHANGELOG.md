@@ -323,6 +323,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Excel numbers such as 2.3 no longer import as 2.2999999999999998.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
+- "Dinner @ 7" in a topic stays text: only a name right after the `@` opens the list of topics to link to.
+- Excel percentages and small decimals no longer import as 7.0000000000000007E-2.
+- Word files with some plain lines before the first heading no longer hang every chapter under the last of them.
+- XMind summary topics come in as topics, with their notes and subtopics.
+- Sorting by progress goes by the percentages shown, also those that come from subtopics.
+- The background picture lies behind shapes, boundaries and backdrops on the canvas, and reaches as far as they do,
+  as in exports.
 - `Esc` while drawing a relationship ends only that. A click on a relationship counts when it also ends an edit.
 - `Ctrl/⌘`-dragging a topic copies the selected ones along when, and only when, it was one of them.
 - A blank line within a topic shows in exported pictures. The slide deck's topic list has the floating topics too.

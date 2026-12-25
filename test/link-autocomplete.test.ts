@@ -9,6 +9,12 @@ import {
 } from "../src/mindmap/flow/linkAutocomplete";
 
 describe("linkTriggerAt", () => {
+  it("takes an @ with a space behind it for text", () => {
+    expect(linkTriggerAt("Dinner @ 7", 10)).toBeNull();
+    expect(linkTriggerAt("Dinner @ ", 9)).toBeNull();
+    expect(linkTriggerAt("ask @John Sm", 12)?.query).toBe("John Sm");
+  });
+
   it("detects a wiki `[[` token up to the caret", () => {
     const t = linkTriggerAt("see [[Intro", 11);
     expect(t).toEqual({ kind: "wiki", query: "Intro", start: 4, end: 11 });

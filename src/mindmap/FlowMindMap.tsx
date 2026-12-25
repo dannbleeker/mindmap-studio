@@ -3155,7 +3155,8 @@ function FlowInner({
       },
       replaceDoc: (next) => apply({ doc: next }),
       setAllExpanded: (expanded) => apply(setAllExpanded(docRef.current, expanded), false, true),
-      setExpandedToLevel: (level) => apply(setExpandedToLevel(docRef.current, level)),
+      setExpandedToLevel: (level) =>
+        apply(setExpandedToLevel(docRef.current, level, drilledRoot())),
       setNodeSide: (id, side) => applySide(id, side),
       // Forget where branches were last drawn, so every unpinned branch is balanced afresh — also when
       // nothing was pinned (balanceMap then leaves the doc as is, so re-sync explicitly).

@@ -905,14 +905,15 @@ export function isolateBranch(doc: MindMapDoc, id: string): OpResult {
 
 /** Expand the central tree to `level` and collapse below it: a topic with children is collapsed iff
  *  its depth ≥ level (root = depth 0). Level 1 shows only the top branches (collapsed); higher levels
- *  reveal more tiers — MindManager's "detail level" control. `level` is clamped to ≥ 1. */
-export function setExpandedToLevel(doc: MindMapDoc, level: number): OpResult {
+ *  reveal more tiers — MindManager's "detail level" control. `level` is clamped to ≥ 1. With `top`, the
+ *  topic that is shown alone, it counts from there and leaves the rest of the map as it is. */
+export function setExpandedToLevel(doc: MindMapDoc, level: number, top?: string | null): OpResult {
   const lvl = Math.max(1, Math.trunc(level));
   const next = copyOf(doc);
-  walkTree(next.root, (node, depth) => {
+  walkTree((top && findAnyNode(next, top)) || next.root, (node, depth) => {
     if (depth > 0 && node.children.length > 0) node.collapsed = depth >= lvl;
   });
-  next.root.collapsed = undefined;
+  if (!top) next.root.collapsed = undefined;
   return { doc: next };
 }
 

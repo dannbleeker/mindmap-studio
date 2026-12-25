@@ -726,6 +726,15 @@ describe("flow ops — content", () => {
     expect(assignBranchColors(base(), []).doc).toEqual(base()); // empty palette = no change
   });
 
+  it("setExpandedToLevel counts from the topic that is shown alone, and leaves the rest", () => {
+    const leaf = (id: string, children: MapNode[] = []): MapNode => ({ id, topic: id, children });
+    const deep = leaf("a", [leaf("a1", [leaf("a2", [leaf("a3")])])]);
+    const d = { ...base(), root: leaf("r", [deep, leaf("b", [leaf("b1")])]) };
+    const out = setExpandedToLevel(d, 1, "a").doc;
+    const folded = (id: string) => !!findNode(out, id)?.collapsed;
+    expect(["r", "a", "a1", "a2", "b"].map(folded)).toEqual([false, false, true, true, false]);
+  });
+
   it("setExpandedToLevel collapses topics at/below the level, expands above it", () => {
     // base(): r(0) → a(1, has children a1/a2) → ...; b(1, leaf). Only `a` is a collapsible branch.
     const l1 = setExpandedToLevel(base(), 1).doc; // level 1 → depth-1 branches collapse

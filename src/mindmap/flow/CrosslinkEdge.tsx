@@ -219,6 +219,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
               border: `1px solid ${color}`,
               borderRadius: 4,
               pointerEvents: "all",
+              zIndex: 1001, // over the topics, the selected one too
             }}
           />
         </EdgeLabelRenderer>

@@ -3114,6 +3114,10 @@ function FlowInner({
             connectOnClick={false}
             onConnectEnd={(e, { fromNode, toNode, isValid }) => {
               const { clientX, clientY } = "changedTouches" in e ? e.changedTouches[0] : e;
+              // Over a panel beside the canvas, the topic behind it isn't what was meant.
+              const pane = document.querySelector(".react-flow__pane")?.getBoundingClientRect();
+              if (!pane || clientX < pane.left || clientX > pane.right) return;
+              if (clientY < pane.top || clientY > pane.bottom) return;
               const at = screenToFlowPosition({ x: clientX, y: clientY });
               const drawn = getNodes().filter((n) => !n.hidden);
               const to = nodeAtPoint(drawn, at.x, at.y) ?? (isValid ? toNode?.id : undefined);

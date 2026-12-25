@@ -590,6 +590,13 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
     expect(withCount).toBe(base + 1);
   });
 
+  it("keeps a blank line within a callout", () => {
+    const root = { ...doc.root, callouts: [{ id: "co", text: "a\n\nb", dx: 40, dy: 0 }] };
+    const svg = buildFlowSvg({ ...doc, root }, rects, palette, cssVar);
+    const y = (s: string) => Number(new RegExp(`y="([\\d.-]+)">${s}</tspan>`).exec(svg)?.[1]);
+    expect(y("b") - y("a")).toBe(32);
+  });
+
   it("renders callouts (sticky bubble + dashed connector + text)", () => {
     expect(svg).toContain("Review me");
     expect(svg).toContain('fill="#fff8c5"'); // sticky-note bubble

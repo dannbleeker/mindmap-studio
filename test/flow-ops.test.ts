@@ -2192,6 +2192,15 @@ describe("maximalBranchIds", () => {
 });
 
 describe("newMapFromBranch", () => {
+  it("opens the branch, however it was folded or locked", () => {
+    const src = base();
+    const node = findNode(src, "a");
+    if (node) Object.assign(node, { collapsed: true, locked: true, side: "left" });
+    const root = newMapFromBranch(src, "a")?.root;
+    expect([root?.collapsed, root?.locked, root?.side]).toEqual([undefined, undefined, undefined]);
+    expect(findNode(src, "a")?.collapsed).toBe(true);
+  });
+
   it("builds a standalone doc rooted at a re-id'd copy of the branch (source untouched)", () => {
     const src = base();
     const fresh = newMapFromBranch(src, "a");

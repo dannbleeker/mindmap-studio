@@ -257,6 +257,14 @@ describe("filterToDoc", () => {
     expect(out.floatingTopics ?? []).toEqual([]);
   });
 
+  it("shows a match that was in a folded branch", () => {
+    const folded = structuredClone(doc);
+    for (const n of folded.root.children) n.collapsed = true;
+    const { lit } = filterResult(folded, crit({ tags: ["q3"] }));
+    const out = filterToDoc(folded, lit, "new-id");
+    expect(out?.root.children.some((n) => n.collapsed)).toBe(false);
+  });
+
   it("returns null when nothing matches (empty lit set)", () => {
     expect(filterToDoc(doc, new Set(), "x")).toBeNull();
   });

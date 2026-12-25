@@ -169,8 +169,10 @@ export function filterToDoc(
 ): MindMapDoc | null {
   if (lit.size === 0) return null; // (the root is kept even when only floating topics matched)
   const title = `${doc.title} (filtered)`;
+  // What is kept shows: a match may have been in a folded branch.
   const prune = (n: MapNode): MapNode => ({
     ...n,
+    collapsed: undefined,
     children: n.children.filter((c) => lit.has(c.id)).map(prune),
   });
   const both = <T extends { from: string; to: string }>(l: T) => lit.has(l.from) && lit.has(l.to);

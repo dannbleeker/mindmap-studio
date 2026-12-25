@@ -374,12 +374,12 @@ function emitCallouts(callouts: CalloutBox[]): string[] {
   for (const c of callouts) {
     const cs = resolveCalloutStyle(c.color);
     const tspans = c.lines
-      .map((l, i) => `<tspan x="${r2(c.x + 8)}"${i > 0 ? ` dy="16"` : ""}>${esc(l)}</tspan>`)
+      .map((l, i) => `<tspan x="${r2(c.x + 8)}" y="${r2(c.y + 15 + i * 16)}">${esc(l)}</tspan>`)
       .join("");
     out.push(
       `<line x1="${r2(c.ax)}" y1="${r2(c.ay)}" x2="${r2(c.x)}" y2="${r2(c.y + 10)}" stroke="${esc(cs.connector)}" stroke-width="1.5" stroke-dasharray="3 3"/>`,
       `<rect x="${r2(c.x)}" y="${r2(c.y)}" width="${r2(c.w)}" height="${r2(c.h)}" rx="8" fill="${esc(cs.bg)}" stroke="${esc(cs.stroke)}"/>`,
-      `<text x="${r2(c.x + 8)}" y="${r2(c.y + 15)}" font-family="sans-serif" font-size="12" fill="${esc(cs.text)}">${tspans}</text>`,
+      `<text font-family="sans-serif" font-size="12" fill="${esc(cs.text)}">${tspans}</text>`,
     );
   }
   return out;

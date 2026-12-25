@@ -904,11 +904,13 @@ export function newMapFromBranch(doc: MindMapDoc, id: string): MindMapDoc | null
   if (id === doc.root.id) return null;
   const node = findAnyNode(doc, id);
   if (!node) return null;
+  const [root] = reIdAll([node], (other) => `#map=${doc.id}&node=${other}`);
   return {
     schemaVersion: doc.schemaVersion,
     id: makeId(),
     title: node.topic || "Untitled map",
-    root: reIdAll([node], (other) => `#map=${doc.id}&node=${other}`)[0],
+    // What it was as a branch says nothing about a centre: folded, the new map would look empty.
+    root: { ...root, collapsed: undefined, locked: undefined, side: undefined },
   };
 }
 

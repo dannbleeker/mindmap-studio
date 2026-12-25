@@ -6,6 +6,8 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- The licence links on the Notices page open the licences.
+- In Free layout, a topic made with a "/" command and then moved stays put when it is renamed.
 - A copied topic link still works after "Skip to content" was used.
 - With the minimap shown, the topic you are typing is moved out from behind it.
 - In the Style tab, each group's name stays on the line of its first control.

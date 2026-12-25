@@ -2139,6 +2139,7 @@ function FlowInner({
         setEditingId(null);
         setEditSeed(null);
         justAddedRef.current = null;
+        leftOfParentRef.current = null; // its naming is over
         switch (commandId) {
           case "child":
             apply(addChild(d, id), true);

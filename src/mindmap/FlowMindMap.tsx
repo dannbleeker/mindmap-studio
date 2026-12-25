@@ -1851,16 +1851,24 @@ function FlowInner({
     const m = editingId ? s.nodeLookup.get(editingId)?.measured : undefined;
     return m ? `${m.width} ${m.height}` : "";
   });
+  // The right edge a topic on the left had when its editing began, and whether it was drawn elsewhere since.
+  const editRightRef = useRef<{ id: string; right: number } | null>(null);
+  const movedForEditRef = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: editingSize is the trigger, not an input.
   useEffect(() => {
-    if (!editingId) return;
+    if (!editingId) {
+      editRightRef.current = null;
+      return;
+    }
     let raf = 0;
     raf = requestAnimationFrame(() => {
       raf = requestAnimationFrame(() => {
         let n = getNodes().find((m) => m.id === editingId);
         if (!n || n.hidden) return;
-        // One to the left of its parent grows away from it as it is typed, as it will be placed. Drawn only:
-        // the place in the map is set with the text.
+        // A topic on the left grows away from its parent as it is typed, as it will be placed. Drawn only: the
+        // layout or, in Free layout, the text being set decides its place.
+        const own = n.measured?.width ?? DEFAULT_SIZE.width;
+        let at: number | undefined;
         const placed = leftOfParentRef.current;
         if (
           editingId === placed?.id &&
@@ -1868,12 +1876,17 @@ function FlowInner({
         ) {
           const parent = findParent(docRef.current, editingId);
           const beside = mapBoxes().find((b) => b.id === parent?.id);
-          if (beside?.x === placed.from) {
-            const at = beside.x - FREE_GAP - (n.measured?.width ?? DEFAULT_SIZE.width);
-            n = { ...n, position: { x: at, y: n.position.y } };
-            const { position } = n;
-            setNodes((all) => all.map((m) => (m.id === editingId ? { ...m, position } : m)));
-          }
+          if (beside?.x === placed.from) at = beside.x - FREE_GAP - own;
+        } else if (!docRef.current.meta?.freeform && n.data.tipLeft) {
+          if (editRightRef.current?.id !== editingId)
+            editRightRef.current = { id: editingId, right: n.position.x + own };
+          at = editRightRef.current.right - own;
+        }
+        if (at !== undefined && at !== n.position.x) {
+          const position = { x: at, y: n.position.y };
+          n = { ...n, position };
+          movedForEditRef.current = true;
+          setNodes((all) => all.map((m) => (m.id === editingId ? { ...m, position } : m)));
         }
         const { x, y, zoom } = getViewport();
         const { width, height: full } = flowStore.getState();
@@ -2582,13 +2595,16 @@ function FlowInner({
       });
       return () => cancelAnimationFrame(raf);
     }
-    const stale = nodes.some((n) => {
-      const { width, height } = n.measured ?? {};
-      if (!width || !height) return false;
-      const used = laidOutRef.current.get(n.id);
-      if (!used?.width || !used.height) return true;
-      return Math.abs(used.width - width) > 1 || Math.abs(used.height - height) > 1;
-    });
+    const stale =
+      movedForEditRef.current ||
+      nodes.some((n) => {
+        const { width, height } = n.measured ?? {};
+        if (!width || !height) return false;
+        const used = laidOutRef.current.get(n.id);
+        if (!used?.width || !used.height) return true;
+        return Math.abs(used.width - width) > 1 || Math.abs(used.height - height) > 1;
+      });
+    movedForEditRef.current = false;
     if (stale) sync(docRef.current, undefined, true);
     else arrive();
   }, [nodes, editingId, editSettled, sync]);

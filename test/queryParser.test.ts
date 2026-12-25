@@ -57,7 +57,14 @@ describe("parseQuery", () => {
   });
 
   it("reads a typed arrow or dash as text, not as an exclusion", () => {
-    for (const text of ["plan -> do", "budget -- draft", "a --> b", "x -= 1"])
+    for (const text of [
+      "plan -> do",
+      "budget -- draft",
+      "a --> b",
+      "x -= 1",
+      "git --force",
+      "in ->out",
+    ])
       expect(parseQuery(text)).toMatchObject({
         include: text.split(" "),
         exclude: [],

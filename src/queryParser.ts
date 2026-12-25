@@ -38,8 +38,8 @@ const HAS_FIELDS = new Set<HasField>(["note", "attachment", "link", "task", "ima
 // "quoted phrase" or a run of non-space, non-quote characters.
 const TOKEN_RE = /(-)?(?:([a-zA-Z]+):)?(?:"([^"]*)"|([^\s"]+))/g;
 
-/** After a "-": an arrow or a dash that was typed (`->`, `--`), nothing to exclude. */
-const PUNCTUATION = /^[!-/:-@[-`{-~]+$/;
+/** After a "-": the rest of an arrow or a dash that was typed (`->`, `--force`), nothing to exclude. */
+const TYPED_DASH = /^([->].*|[!-/:-@[-`{-~]+)$/;
 
 /** Apply a `level:` expression (`N`, `>=N`, `<=N`, `>N`, `<N`) to the parsed bounds. Returns false
  *  when the value isn't a recognised level expression (so the caller can treat it as literal text). */
@@ -75,7 +75,7 @@ export function parseQuery(query: string): ParsedQuery {
     if (raw === undefined) continue; // matched nothing usable
     const value = raw.trim();
     if (quoted?.trim()) out.scoped = true; // an explicit phrase is itself an operator
-    if (neg && !rawKey && quoted === undefined && PUNCTUATION.test(value)) {
+    if (neg && !rawKey && quoted === undefined && TYPED_DASH.test(value)) {
       out.include.push(literal.toLowerCase());
       continue;
     }

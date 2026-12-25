@@ -6,6 +6,7 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- Characters typed with AltGr or Option (such as @ and €) now start editing the selected topic.
 - A topic on the left of the map grows away from its parent while you type, not over it.
 - In Guided walk, a note link to a topic of the same map moves the walk there, in either link form.
 - In Free layout, a topic marked with a "/" command before it is named still grows away from its parent.

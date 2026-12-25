@@ -9,5 +9,8 @@ dist-ssr
 coverage
 .tmp
 
+# Scratch screenshots (real images live in public/ or docs/)
+/*.png
+
 # Local tooling config (Claude Code preview launch config, etc.)
 .claude

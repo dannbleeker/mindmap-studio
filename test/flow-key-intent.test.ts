@@ -169,6 +169,13 @@ describe("keyIntent", () => {
     expect(keyIntent(ev({ key: "-" }), st())).toEqual({ kind: "typeEdit", id: "n1", seed: "-" });
   });
 
+  it("types characters made with AltGr or Option, but not Alt+letter", () => {
+    const typed = { kind: "typeEdit", id: "n1", seed: "€" };
+    expect(keyIntent(ev({ key: "€", ctrlKey: true, altKey: true }), st())).toEqual(typed);
+    expect(keyIntent(ev({ key: "€", altKey: true }), st())).toEqual(typed);
+    expect(keyIntent(ev({ key: "f", altKey: true }), st())).toBeNull();
+  });
+
   it("maps Backspace to delete, same as Delete (Mac keyboards lack forward-Delete)", () => {
     expect(keyIntent(ev({ key: "Backspace" }), st())).toEqual({ kind: "delete", id: "n1" });
     expect(keyIntent(ev({ key: "Delete" }), st())).toEqual({ kind: "delete", id: "n1" });

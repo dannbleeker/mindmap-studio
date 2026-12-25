@@ -144,7 +144,10 @@ export function keyIntent(e: KeyEventLike, state: KeyState): KeyIntent {
   if (e.key === "F2") return { kind: "rename", id };
   // Type-to-edit (MindManager-style): a single printable char starts editing with that char as the seed.
   // Not Space: holding it pans the canvas, and as a seed it would replace the topic with a blank.
-  if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey)
+  // AltGr (reported as Ctrl+Alt on Windows) and Option on a Mac type characters such as @ and €:
+  // with Alt held, anything but a plain letter or digit is text, not a shortcut.
+  const typed = e.altKey ? !/[a-z0-9]/i.test(e.key) : !e.ctrlKey;
+  if (e.key.length === 1 && e.key !== " " && typed && !e.metaKey)
     return { kind: "typeEdit", id, seed: e.key };
   return null;
 }

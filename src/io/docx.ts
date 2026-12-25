@@ -194,7 +194,9 @@ function styleNames(files: Record<string, Uint8Array>, main: string): Map<string
     const seen = new Set<Xml>();
     for (let s = first; s && !seen.has(s); s = byId.get(String(s["w:basedOn"]?.["@_w:val"]))) {
       seen.add(s);
-      if (styleDepth(nameOf(s)) >= 0) return nameOf(s);
+      // Only headings are passed on: a subtitle is often based on the title, and is not a second one.
+      const depth = styleDepth(nameOf(s));
+      if (depth > 0 || (depth === 0 && s === first)) return nameOf(s);
       const level = s["w:pPr"]?.["w:outlineLvl"]?.["@_w:val"];
       if (level !== undefined) return Number(level) < 9 ? `heading ${Number(level) + 1}` : null;
     }

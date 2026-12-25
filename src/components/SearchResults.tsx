@@ -57,6 +57,7 @@ export function SearchResults<T>({
               display: "block",
               width: "100%",
               textAlign: "left",
+              overflowWrap: "anywhere",
               border: "none",
               borderRadius: 6,
               background:

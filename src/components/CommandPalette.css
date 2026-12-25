@@ -46,6 +46,7 @@
   gap: 10px;
   width: 100%;
   text-align: left;
+  overflow-wrap: anywhere;
   border: none;
   background: transparent;
   color: var(--st-ink, var(--ed-ink, #23211c));

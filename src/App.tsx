@@ -13,7 +13,6 @@ import {
 import { flushSync } from "react-dom";
 import {
   AgendaPanel,
-  FilterPanel,
   InboxPanel,
   InfoPanel,
   MapsPanel,
@@ -202,6 +201,9 @@ const PlaybackBar = lazy(() =>
 const WalkBar = lazy(() => import("./components/CanvasBars").then((m) => ({ default: m.WalkBar })));
 const StylesPanel = lazy(() =>
   import("./components/StylesPanel").then((m) => ({ default: m.StylesPanel })),
+);
+const FilterPanel = lazy(() =>
+  import("./components/FilterPanel").then((m) => ({ default: m.FilterPanel })),
 );
 const HistoryPanel = lazy(() =>
   import("./components/HistoryPanel").then((m) => ({ default: m.HistoryPanel })),
@@ -2589,35 +2591,37 @@ export function App() {
                   label: PANEL_LABELS.filter.tab,
                   onClose: () => panels.toggleFilter(),
                   node: (
-                    <FilterPanel
-                      root={liveDoc.root}
-                      floatingTopics={liveDoc.floatingTopics}
-                      text={filter.text}
-                      markers={filter.markers}
-                      tags={filter.tags}
-                      due={filter.due}
-                      priority={filter.priority}
-                      completion={filter.completion}
-                      matchCount={filterHits?.matches ?? 0}
-                      savedFilters={savedFilters.list}
-                      onText={filter.setText}
-                      onToggleMarker={filter.toggleMarker}
-                      onToggleTag={filter.toggleTag}
-                      onDue={filter.setDue}
-                      onPriority={filter.setPriority}
-                      onCompletion={filter.setCompletion}
-                      relDir={filter.relDir}
-                      relType={filter.relType}
-                      onRelDir={filter.setRelDir}
-                      onRelType={filter.setRelType}
-                      hide={filter.hide}
-                      onHide={filter.setHide}
-                      onExtract={extractFilterMatches}
-                      onClear={filter.clear}
-                      onSaveFilter={savedFilters.save}
-                      onApplyFilter={savedFilters.apply}
-                      onDeleteFilter={savedFilters.remove}
-                    />
+                    <Suspense fallback={null}>
+                      <FilterPanel
+                        root={liveDoc.root}
+                        floatingTopics={liveDoc.floatingTopics}
+                        text={filter.text}
+                        markers={filter.markers}
+                        tags={filter.tags}
+                        due={filter.due}
+                        priority={filter.priority}
+                        completion={filter.completion}
+                        matchCount={filterHits?.matches ?? 0}
+                        savedFilters={savedFilters.list}
+                        onText={filter.setText}
+                        onToggleMarker={filter.toggleMarker}
+                        onToggleTag={filter.toggleTag}
+                        onDue={filter.setDue}
+                        onPriority={filter.setPriority}
+                        onCompletion={filter.setCompletion}
+                        relDir={filter.relDir}
+                        relType={filter.relType}
+                        onRelDir={filter.setRelDir}
+                        onRelType={filter.setRelType}
+                        hide={filter.hide}
+                        onHide={filter.setHide}
+                        onExtract={extractFilterMatches}
+                        onClear={filter.clear}
+                        onSaveFilter={savedFilters.save}
+                        onApplyFilter={savedFilters.apply}
+                        onDeleteFilter={savedFilters.remove}
+                      />
+                    </Suspense>
                   ),
                 });
               if (panels.stylesOpen)

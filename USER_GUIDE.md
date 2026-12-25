@@ -355,7 +355,7 @@ editing a topic, a small **format bar** appears above it with **B / I / U** butt
 text-colour swatches — or use the keyboard: **Ctrl + B**, **Ctrl + I**, **Ctrl + U** to bold, italic,
 or underline. Select the characters first. The
 formatting is saved with the map and travels in the `.json` export. The plain text is always
-kept alongside it, so the outline, Find, and the Markdown/Office exports stay clean and readable.
+kept alongside it, and that is what the outline, Find and the exports show, pictures (SVG, PNG, PDF) included.
 
 ---
 
@@ -809,7 +809,7 @@ Two inverse moves keep a growing library well-factored (both in **⌘K**):
 Right-click a branch → **Copy branch** to copy it (the whole subtree) to a clipboard kept in your
 browser. Then — in the *same map or any other* — right-click where you want it → **Paste branch
 here**: it grafts a fresh copy under that node (or drops it in as a floating topic if you paste onto
-nothing). Because the clipboard persists across maps, this is how you **move a branch from one map
+nothing; in Free layout, right where you clicked). Because the clipboard persists across maps, this is how you **move a branch from one map
 into another**, or assemble a roll-up by pasting branches from several maps into one. Each paste is
 re-numbered internally, so you can paste the same branch as many times as you like without clashes.
 

@@ -179,7 +179,12 @@ function MoveDialog({
   onMove: (folderId: string | null) => void;
 }) {
   const folders = useFolders(0); // read anew each time it opens
-  const wide = { justifyContent: "flex-start", width: "100%" } as const;
+  const wide = {
+    justifyContent: "flex-start",
+    width: "100%",
+    textAlign: "left",
+    overflowWrap: "anywhere",
+  } as const;
   const heading = t("start.moveNamedTo", { name: title || t("common.untitled") });
   return (
     <Dialog open onClose={onClose} ariaLabel={heading} style={SURFACE}>

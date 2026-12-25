@@ -115,7 +115,7 @@ export function StartScreen({
       />
       <div className="st-main">
         <StartHeader title={TITLES[section]} onCommand={() => setCmdk(true)} />
-        <div className="st-scroll">
+        <div key={section} className="st-scroll">
           {section === "start" ? <StartHome ctx={ctx} /> : null}
           {section === "all" ? <AllMaps key={visit} ctx={ctx} /> : null}
           {section === "recent" ? <Recent ctx={ctx} /> : null}

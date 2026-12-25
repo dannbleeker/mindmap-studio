@@ -73,7 +73,7 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
   return (
     <div className="st-content">
       <div className="st-row">
-        <div>
+        <div style={{ minWidth: 0 }}>
           <h2 className="st-section-title">
             {openFolder ? (
               <>
@@ -185,7 +185,13 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
               <button
                 type="button"
                 className="st-link"
-                style={{ flex: 1, textAlign: "left", color: "var(--st-ink)", fontWeight: 600 }}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  textAlign: "left",
+                  color: "var(--st-ink)",
+                  fontWeight: 600,
+                }}
                 onClick={() => handleMapAction("open", e, ctx)}
               >
                 {e.title || t("common.untitled")}

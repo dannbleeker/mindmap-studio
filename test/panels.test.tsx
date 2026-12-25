@@ -9,7 +9,6 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AgendaPanel,
-  FilterPanel,
   InboxPanel,
   InfoPanel,
   MapsPanel,
@@ -22,6 +21,7 @@ import {
   StyleBar,
 } from "../src/Panels";
 import { WalkBar } from "../src/components/CanvasBars";
+import { FilterPanel } from "../src/components/FilterPanel";
 import { HistoryPanel } from "../src/components/HistoryPanel";
 import { SlideDeckEditorPanel } from "../src/components/SlideDeckEditorPanel";
 import { StylesPanel } from "../src/components/StylesPanel";

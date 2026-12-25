@@ -22,7 +22,7 @@ function panels(over: Partial<MobileSheetPanels> = {}): MobileSheetPanels {
     noteEditorOpen: false,
     setNoteEditorOpen: vi.fn(),
     filterOpen: false,
-    toggleFilter: vi.fn(),
+    hideFilter: vi.fn(),
     stylesOpen: false,
     setStylesOpen: vi.fn(),
     historyOpen: false,
@@ -64,7 +64,7 @@ describe("closeMobileSheets", () => {
     expect(p.setStylesOpen).toHaveBeenCalled();
     expect(p.setRelationshipsOpen).toHaveBeenCalled();
     expect(p.setInboxOpen).toHaveBeenCalled();
-    expect(p.toggleFilter).toHaveBeenCalledTimes(1); // open filter → toggled off (also clears it)
+    expect(p.hideFilter).toHaveBeenCalledTimes(1); // the panel goes, the filter stays on
     const minimize = (p.setInfoMinimized as unknown as { mock: { calls: unknown[][] } }).mock
       .calls[0][0] as () => boolean;
     expect(minimize()).toBe(false); // or a phone could not open it again
@@ -73,11 +73,5 @@ describe("closeMobileSheets", () => {
     const updater = (p.setOutlineOpen as unknown as { mock: { calls: unknown[][] } }).mock
       .calls[0][0] as () => boolean;
     expect(updater()).toBe(false);
-  });
-
-  it("doesn't toggle the filter when it's already closed", () => {
-    const p = panels({ filterOpen: false });
-    closeMobileSheets(p);
-    expect(p.toggleFilter).not.toHaveBeenCalled();
   });
 });

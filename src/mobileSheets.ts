@@ -28,7 +28,7 @@ export type MobileSheetPanels = Pick<
   | "noteEditorOpen"
   | "setNoteEditorOpen"
   | "filterOpen"
-  | "toggleFilter"
+  | "hideFilter"
   | "stylesOpen"
   | "setStylesOpen"
   | "historyOpen"
@@ -72,7 +72,7 @@ export function closeMobileSheets(p: MobileSheetPanels): void {
   p.setNoteEditorOpen(() => false);
   p.setStylesOpen(() => false);
   p.setHistoryOpen(() => false);
-  if (p.filterOpen) p.toggleFilter();
+  p.hideFilter(); // which stays on: it is for the map under the sheet
   p.setInfoMinimized(() => false);
   p.setInfoOpen(() => false);
 }

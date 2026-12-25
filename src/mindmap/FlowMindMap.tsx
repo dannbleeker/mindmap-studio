@@ -3765,6 +3765,8 @@ function FlowInner({
               }
               onStartLink={(id) => {
                 setLinkingFrom(id);
+                // The target is picked with the arrow keys too, which a focused button would keep.
+                document.getElementById("mm-canvas")?.focus({ preventScroll: true });
                 onHintRef.current?.(t("canvas.hint.linkingPointer"));
               }}
               onMore={openNodeMenuAt}

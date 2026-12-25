@@ -13,6 +13,7 @@ import {
 import { flushSync } from "react-dom";
 import { InfoPanel, MapsPanel, NoteEditorPanel, OutlinePanel } from "./Panels";
 import { Breadcrumb, type Crumb } from "./components/Breadcrumb";
+import { CanvasBar } from "./components/CanvasBar";
 import { Dialog } from "./components/Dialog";
 import { DocumentTabs } from "./components/DocumentTabs";
 import { EditorIcon } from "./components/EditorIcons";
@@ -496,21 +497,9 @@ export function App() {
       relDir: relDir || undefined,
       relType: (relType as FilterCriteria["relType"]) || undefined,
     };
-    if (!panels.filterOpen || !isFilterActive(criteria)) return null;
+    if (!isFilterActive(criteria)) return null;
     return filterResult(liveDoc, criteria, today);
-  }, [
-    panels.filterOpen,
-    text,
-    markers,
-    tags,
-    due,
-    priority,
-    completion,
-    relDir,
-    relType,
-    liveDoc,
-    today,
-  ]);
+  }, [text, markers, tags, due, priority, completion, relDir, relType, liveDoc, today]);
   // Focus / isolate-branch: session-only, reuses the Power Filter's dim pipeline. Focus wins over
   // the filter as the dim source; both fall back to "no dimming".
   // The full selected node (for the Info panel's tags / markers / link state); `selected` only
@@ -2061,7 +2050,7 @@ export function App() {
         if (!name) return;
         const vp = mapRef.current?.getViewport();
         if (!vp) return;
-        const active = panels.filterOpen && isFilterActive(filter.criteria);
+        const active = isFilterActive(filter.criteria);
         // Same-name save replaces the existing view (addView filters by name) — say so rather than
         // silently clobbering a captured perspective.
         const replaced = savedViews.list.some((x) => x.name === name);
@@ -2085,7 +2074,7 @@ export function App() {
           filter.setHide(!!v.hide);
         } else if (panels.filterOpen) {
           panels.toggleFilter(); // closing also clears the filter
-        }
+        } else filter.clear();
       },
       onDelete: (id: string) => {
         // Delete + Undo toast — matches the considered map-delete pattern, so a misclick in the
@@ -2381,71 +2370,32 @@ export function App() {
         <ToastBar toast={toast} onDismiss={dismissToast} variant="inline" />
 
         {focus && (
-          <div
-            className="mm-bar"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 10,
-              padding: "4px 12px",
-              background: "var(--ed-toast-info-bg, #efe9ff)",
-              borderBottom: "1px solid var(--ed-toast-border, #cecbf6)",
-              fontSize: 13,
-              color: "var(--ed-toast-ink, #26215c)",
-            }}
-          >
-            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-              ◎{" "}
-              {tNodes("app.focusingBranch", {
-                topic: (
-                  <strong>
-                    {(findAnyNode(liveDoc, focus.id) ?? focus).topic || t("common.untitled")}
-                  </strong>
-                ),
-              })}
-            </span>
-            <button
-              type="button"
-              data-to-map
-              onClick={() => setFocus(null)}
-              style={{ ...controlStyle, padding: "1px 8px", fontSize: 12, flexShrink: 0 }}
-            >
-              {t("app.showAllEsc")}
-            </button>
-          </div>
+          <CanvasBar tone="info" action={t("app.showAllEsc")} onAction={() => setFocus(null)}>
+            ◎{" "}
+            {tNodes("app.focusingBranch", {
+              topic: (
+                <strong>
+                  {(findAnyNode(liveDoc, focus.id) ?? focus).topic || t("common.untitled")}
+                </strong>
+              ),
+            })}
+          </CanvasBar>
         )}
 
         {drillId && (
-          <div
-            className="mm-bar"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 10,
-              padding: "4px 12px",
-              background: "var(--ed-toast-success-bg, #e9f6ef)",
-              borderBottom: "1px solid var(--ed-toast-border, #bfe6d2)",
-              fontSize: 13,
-              color: "var(--ed-toast-ink, #14573a)",
-            }}
-          >
-            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-              ⤢{" "}
-              {tNodes("app.drilledInto", {
-                topic: <strong>{drillTopic || t("common.untitled")}</strong>,
-              })}
-            </span>
-            <button
-              type="button"
-              data-to-map
-              onClick={() => setDrillId(null)}
-              style={{ ...controlStyle, padding: "1px 8px", fontSize: 12, flexShrink: 0 }}
-            >
-              {t("app.exitEsc")}
-            </button>
-          </div>
+          <CanvasBar tone="success" action={t("app.exitEsc")} onAction={() => setDrillId(null)}>
+            ⤢{" "}
+            {tNodes("app.drilledInto", {
+              topic: <strong>{drillTopic || t("common.untitled")}</strong>,
+            })}
+          </CanvasBar>
+        )}
+
+        {/* On a phone the filter's sheet covers the map, so the filter stays when it goes. */}
+        {filterHits && !panels.filterOpen && (
+          <CanvasBar tone="info" action={t("common.clear")} onAction={filter.clear}>
+            ⧩ {t("app.filter")}: {t("count.matches", { n: filterHits.matches })}
+          </CanvasBar>
         )}
 
         {/* Always there: were it to appear on select, it would push the canvas down between the two
@@ -2771,7 +2721,7 @@ export function App() {
                 numbered={panels.numbered}
                 spellcheck={panels.spellcheck}
                 litIds={playback ? null : litIds}
-                hideUnmatched={!playback && filter.hide && panels.filterOpen}
+                hideUnmatched={!playback && filter.hide}
                 highlightIds={playback ? null : searchMatchIds}
                 drillId={playback ? null : drillId}
                 revealId={playback ? null : guidedWalk.node?.id}

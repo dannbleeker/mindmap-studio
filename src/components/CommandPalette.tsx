@@ -207,7 +207,7 @@ export function CommandPalette({
     fontWeight: 700,
     letterSpacing: "0.6px",
     textTransform: "uppercase",
-    opacity: 0.5,
+    opacity: 0.75,
   } as const;
   // Visually-hidden live region so screen-reader users hear the result count change as they type.
   const srOnly = {

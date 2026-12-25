@@ -101,6 +101,8 @@ export interface PanelsState {
   filterOpen: boolean;
   /** Toggle the Filter panel; closing it also clears the active filter (see `toggleFilter`). */
   toggleFilter: () => void;
+  /** Close it and leave the filter on (a phone's sheet covers the map); a bar over the map says so. */
+  hideFilter: () => void;
   stylesOpen: boolean;
   setStylesOpen: React.Dispatch<React.SetStateAction<boolean>>;
   relationshipsOpen: boolean;
@@ -355,6 +357,7 @@ export function usePanels(onFiltersLost?: () => void): UsePanels {
       setDockActive,
       filterOpen,
       toggleFilter,
+      hideFilter: () => setFilterOpen(false),
       stylesOpen,
       setStylesOpen,
       relationshipsOpen,

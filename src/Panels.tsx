@@ -1984,7 +1984,6 @@ export function InfoPanel({
                               fontSize: fontSize.sm,
                               padding: "1px 6px",
                               color: "var(--ed-muted)",
-                              opacity: 0.7,
                               maxWidth: "100%",
                               overflowWrap: "anywhere",
                             }}

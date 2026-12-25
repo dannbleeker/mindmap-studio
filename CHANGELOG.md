@@ -516,6 +516,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A style rule for a tag finds it in other capitals, and adding a tag to several topics never doubles it.
 - Callouts, boundaries and summaries of a faded branch fade with it.
 - The **Wrap** slider goes back when the map is read-only.
+- On a phone the filter stays on when its sheet is closed, with a line over the map to clear it.
+- In a dark Windows contrast theme the map keeps its own page colour, so that its topics can be read.
+- Titles in an SVG, PNG or PDF export keep clear of the border, the markers, the chips and the tags.
+- "Link to" in the bar over a topic can be finished with the arrow keys and Enter.
+- An exported slide deck prints a page for each slide. A topic's line breaks are kept in a Word export.
 - An interactive HTML export prints whole, over as many pages as it takes, without its buttons.
 - In full screen the exit button no longer covers messages, the focus and drill bars, or "Show topic info".
 - Moving a card on the Board or renaming a tag no longer leaves a topic one tag twice in different capitals.

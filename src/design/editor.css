@@ -1633,6 +1633,7 @@
    the canvas mind map exact — its per-topic fills/markers carry meaning — while letting the chrome
    adopt system colours as intended. Focus uses the system Highlight so it tracks the active scheme. */
 @media (forced-colors: active) {
+  #mm-canvas /* the page's colour */,
   .react-flow__renderer,
   .react-flow__viewport {
     forced-color-adjust: none;

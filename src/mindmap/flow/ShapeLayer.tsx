@@ -283,7 +283,7 @@ function ShapeLayer({
 
   // The shape's effective box (the live preview while dragging it, else its model box).
   const boxOf = (shape: CanvasShape): Box =>
-    preview?.id === shape.id
+    preview && preview.id === shape.id
       ? preview.box
       : { x: shape.pos.x, y: shape.pos.y, w: shape.size.w, h: shape.size.h };
 

@@ -40,7 +40,9 @@ export function popoverShift(
   if (align === "center") return 0;
   const left = align === "start" ? nodeLeft : nodeRight - barWidth;
   const inside = Math.max(EDGE_GAP, Math.min(left, paneWidth - barWidth - EDGE_GAP));
-  return Math.round(inside - left);
+  // `barWidth` errs wide: a shorter bar ends at the node's right edge, which must not leave the pane.
+  const room = align === "end" ? Math.max(0, paneWidth - EDGE_GAP - nodeRight) : 0;
+  return Math.round(align === "end" ? Math.min(inside - left, room) : inside - left);
 }
 
 /** Upper zoom bound for every whole-map "fit to screen" (mount, the Fit command, Ctrl/⌘+1, re-layout).

@@ -1513,6 +1513,17 @@ describe("flow ops — groupBranch + replaceTopics", () => {
     expect(replaceTopics(d, "iVBOR", "x", opts).count).toBe(0);
   });
 
+  it("replaceTopics matches a pattern's start and end once, not around each picture", () => {
+    const note = "before ![shot](data:image/png;base64,iVBORw0KGgo=) after";
+    const root = { id: "r", topic: "Root", note, children: [] };
+    const d: MindMapDoc = { schemaVersion: 1, id: "d", title: "T", root };
+    const replaced = (find: string, to: string) =>
+      replaceTopics(d, find, to, { notes: true, topics: false, regex: true }).doc.root.note;
+    expect(replaced("^", "> ")).toBe(`> ${note}`);
+    expect(replaced("$", ".")).toBe(`${note}.`);
+    expect(replaced("^\\)", "")).toBe(note);
+  });
+
   it("replaceTopics replaces case-insensitively across the tree and counts changes", () => {
     // base topics: Root, A, A1, A2, B — replace every 'a' (case-insensitive).
     const { doc, count } = replaceTopics(base(), "a", "X");

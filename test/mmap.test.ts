@@ -1147,3 +1147,15 @@ it("stops putting files in the map when many topics name the same one", () => {
   expect(doc.root.children.map((c) => !!c.image)).toEqual([true, true, true, false, false]);
   expect(warnings.filter((w) => w.includes("too large"))).toHaveLength(1);
 });
+
+it("keeps an empty attachment, and gives up on formatting made to stall the import", () => {
+  const n = 4000;
+  const ranges = '<ap:FontRange Bold="true"/>'.repeat(n);
+  const files = `<ap:AttachmentGroup><ap:AttachmentData FileName="empty.txt" Type="urn:mindjet:File"><ap:Uri>mmarch://bin/e.bin</ap:Uri></ap:AttachmentData></ap:AttachmentGroup>`;
+  const xml = `${MAP_OPEN}<ap:OneTopic><ap:Topic OId="1"><ap:Text PlainText="${"a".repeat(n)}">${ranges}</ap:Text>${files}</ap:Topic></ap:OneTopic></ap:Map>`;
+  const { doc } = parseMmap(
+    zipSync({ "Document.xml": strToU8(xml), "bin/e.bin": new Uint8Array(0) }),
+  );
+  expect(doc.root.attachments?.[0]).toMatchObject({ name: "empty.txt", size: 0 });
+  expect(doc.root.topicRich).toBeUndefined();
+});

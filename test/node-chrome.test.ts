@@ -42,6 +42,11 @@ describe("popoverShift", () => {
     expect(popoverShift(113, 192, 390, 340)).toBe(-67); // from 113 to 46, ending 4 from the edge
   });
 
+  it("doesn't push a bar shorter than the most it can be past the other edge", () => {
+    const right = 235;
+    expect(right + popoverShift(140, right, 320, 340)).toBeLessThanOrEqual(316);
+  });
+
   it("leaves a bar that fits, and one whose node is out of view", () => {
     expect(popoverShift(480, 520, 1000, 300)).toBe(0);
     expect(popoverShift(900, 960, 1000, 300)).toBe(0);

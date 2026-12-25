@@ -179,8 +179,10 @@ const SCRIPT = `
     }
     el.normalize();
   }
+  // Lower case that keeps every place: a letter such as the dotted capital I can become two.
+  function fold(s) { var low = s.toLowerCase(); return low.length === s.length ? low : s.replace(/[A-Z]/g, function (c) { return c.toLowerCase(); }); }
   function mark(el, needle) {
-    var text = el.textContent, low = text.toLowerCase(), idx = low.indexOf(needle), last = 0, html = '';
+    var text = el.textContent, low = fold(text), idx = low.indexOf(needle), last = 0, html = '';
     while (idx !== -1) {
       html += esc(text.slice(last, idx)) + '<mark>' + esc(text.slice(idx, idx + needle.length)) + '</mark>';
       last = idx + needle.length; idx = low.indexOf(needle, last);

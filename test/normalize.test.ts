@@ -342,3 +342,21 @@ it("repairs labels, rules, slide notes and view filters of the wrong type", () =
   expect(doc.meta?.slides?.[0].note).toBeUndefined();
   expect(doc.meta?.savedViews?.[0].criteria).toMatchObject({ text: "", markers: [], tags: [] });
 });
+
+it("gives boundaries, shapes and links without a usable id one", () => {
+  const doc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "T",
+    root: { id: "r", topic: "R", children: [] },
+    boundaries: [{ nodeIds: ["r"] }, { id: 7, nodeIds: ["r"] }, { id: "b", nodeIds: ["r"] }],
+    shapes: [{ kind: "rect", pos: { x: 0, y: 0 }, size: { w: 1, h: 1 } }],
+    links: [{ from: "r", to: "r" }],
+  } as unknown as MindMapDoc;
+  const out = normalizeDoc(doc);
+  const ids = [...(out.boundaries ?? []), ...(out.shapes ?? []), ...(out.links ?? [])].map(
+    (x) => x.id,
+  );
+  expect(ids.every((id) => typeof id === "string" && id)).toBe(true);
+  expect(ids[2]).toBe("b");
+});

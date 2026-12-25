@@ -290,8 +290,9 @@ function extractAttachments(topic: Xml, ctx: ParseContext): MapAttachment[] {
   for (const a of asList(topic?.AttachmentGroup?.AttachmentData)) {
     if (String(a?.[`${ATTR}Type`] ?? "").replace(/^urn:mindjet:/, "") === "Folder") continue;
     const bytes = resolveBin(uriText(a?.Uri), ctx.files);
-    const data = bytes && embed(bytes, ctx);
-    if (!data) continue;
+    if (!bytes) continue;
+    const data = embed(bytes, ctx);
+    if (data === undefined) continue; // not for an empty file, which is ""
     const name = String(a?.[`${ATTR}FileName`] ?? "attachment");
     out.push({
       name,
@@ -330,6 +331,7 @@ function wrapRun(text: string, a: RunAttr): string {
 function extractRich(topic: Xml, plain: string): string | undefined {
   const ranges = asList(topic?.Text?.FontRange);
   if (ranges.length === 0 || plain.length === 0) return undefined;
+  if (ranges.length * plain.length > 5_000_000) return undefined; // made to stall the import
   const attrs: RunAttr[] = Array.from({ length: plain.length }, () => ({}));
   let any = false;
   for (const r of ranges) {

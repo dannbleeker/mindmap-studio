@@ -159,6 +159,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
             title={t("canvas.dragToReshapeTheRelationship")}
             aria-label={t("canvas.reshapeRelationship")}
             onPointerDown={(e) => {
+              if (e.button !== 0 || !e.isPrimary) return;
               e.stopPropagation();
               (e.target as Element).setPointerCapture?.(e.pointerId);
               dragging.current = true;

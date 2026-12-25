@@ -1671,15 +1671,19 @@ export function setSummaryColor(doc: MindMapDoc, id: string, color: string): OpR
   return { doc: next };
 }
 
-/** `edit` applied to a note's words, but not to the data of a picture stored in it. */
+/** `edit` applied to a note, with the data of each picture stored in it held back as one character (from
+ *  Unicode's private range, and not in the note). */
 function replaceProse(note: string, edit: (text: string) => string): string {
-  let out = "";
-  let at = 0;
-  for (const m of note.matchAll(/\]\(data:[^\s)]*/g)) {
-    out += edit(note.slice(at, m.index)) + m[0];
-    at = m.index + m[0].length;
-  }
-  return out + edit(note.slice(at));
+  const held = new Map<string, string>();
+  let code = 0xe000;
+  const text = note.replace(/(\]\()(data:[^\s)]*)/g, (whole, open, data) => {
+    while (code <= 0xf8ff && note.includes(String.fromCharCode(code))) code++;
+    if (code > 0xf8ff) return whole;
+    const stand = String.fromCharCode(code++);
+    held.set(stand, data);
+    return open + stand;
+  });
+  return edit(text).replace(/[\ue000-\uf8ff]/g, (c) => held.get(c) ?? c);
 }
 
 /** Replace `query` (case-insensitive) in every topic; returns the doc + count changed. */

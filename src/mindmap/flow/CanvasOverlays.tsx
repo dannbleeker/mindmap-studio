@@ -334,7 +334,13 @@ export function LegendPanel({ doc }: { doc: MindMapDoc }) {
           >
             {e.kind === "marker" && e.icon ? (
               markerImage(e.icon) ? (
-                <img src={markerImage(e.icon) as string} alt="" width={13} height={13} />
+                <img
+                  src={markerImage(e.icon) as string}
+                  alt=""
+                  width={13}
+                  height={13}
+                  draggable={false}
+                />
               ) : (
                 <span style={{ width: 13, textAlign: "center" }}>{e.icon}</span>
               )

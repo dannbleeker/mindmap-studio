@@ -84,6 +84,12 @@ function esc(s: unknown): string {
     .replace(/"/g, "&quot;");
 }
 
+/** A topic's corner radius in pixels: its own, 0 included, or the default. */
+function cornerRadius(own: string | undefined): number {
+  const px = Number.parseFloat(own ?? "");
+  return Number.isFinite(px) ? px : 11;
+}
+
 /** A task-completion pie as an SVG string (mirrors the on-canvas ProgressPie via piePath). */
 function pieSvg(cx: number, cy: number, r: number, fraction: number): string {
   const f = Math.max(0, Math.min(1, fraction));
@@ -673,11 +679,7 @@ export function buildFlowSvg(
       : imageFill
         ? (st?.color ?? "#ffffff")
         : (st?.color ?? tf?.text ?? (filledMain ? readableTextOn(d.branchColor) : color));
-    const radius = d.isRoot
-      ? 16
-      : underlineLeaf
-        ? 0
-        : Number.parseFloat(st?.borderRadius ?? "11") || 11;
+    const radius = d.isRoot ? 16 : underlineLeaf ? 0 : cornerRadius(st?.borderRadius);
     const border = st?.border
       ? (parseBorder(st.border) ??
         (geom ? { width: Number.parseFloat(st.border) || 2, color: d.branchColor } : null))

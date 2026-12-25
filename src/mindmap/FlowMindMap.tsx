@@ -323,6 +323,12 @@ function themeVars(theme: MindMapProps["theme"]): CSSProperties {
   } as CSSProperties;
 }
 
+/** Whether a drag is of text onto an editor on the canvas, which moves it there by itself. */
+function movesText(e: React.DragEvent): boolean {
+  const field = (e.target as Element).closest?.('input, textarea, [contenteditable="true"]');
+  return !!field && !e.dataTransfer.types.includes("Files");
+}
+
 function FlowInner({
   doc,
   theme,
@@ -442,6 +448,7 @@ function FlowInner({
     setEdgeMenu(null);
     setPaneMenu(null);
     setOverlayMenu(null);
+    setLinkingFrom(null);
   }, [readOnly]);
   // While set, the next node click completes a relationship from this node (the "Link to…" gesture).
   const [linkingFrom, setLinkingFrom] = useState<string | null>(null);
@@ -671,6 +678,7 @@ function FlowInner({
   // Re-project + refit when the drill target changes (enter / exit / switch). Skips the initial mount
   // so it doesn't fight the restored-session viewport; thereafter a drill change re-roots and fits.
   const drillMounted = useRef(false);
+  const viewportSetRef = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: sync reads drillIdRef; refit only on change.
   useEffect(() => {
     if (!drillMounted.current) {
@@ -678,6 +686,7 @@ function FlowInner({
       return;
     }
     sync(docRef.current);
+    if (viewportSetRef.current) return; // a saved view brings its own
     const raf = requestAnimationFrame(() =>
       fitView({ duration: reducedMotionRef.current ? 0 : motion.dur.fit, maxZoom: FIT_MAX_ZOOM }),
     );
@@ -944,7 +953,12 @@ function FlowInner({
   // selected, not just the structure (MindManager-style). The anchor may be absent in the restored doc
   // (it's just not highlighted then), so this is safe.
   const restore = useCallback(
-    (snap: DocSnapshot) => {
+    ({ doc, anchor }: DocSnapshot) => {
+      // What it selects gets the next key: not a topic outside the drilled-in branch or the filter.
+      const shown = !!anchor && !!findNode(viewDoc(doc, drillIdRef.current), anchor);
+      const filtered = hideUnmatchedRef.current && !!litIdsRef.current;
+      const visible = shown && (!filtered || litIdsRef.current?.has(anchor));
+      const snap = { doc, anchor: visible ? anchor : null };
       sync(snap.doc, snap.anchor);
       // selectOnly drives the React selection STATE (not just the imperative ref sync writes) — without
       // it the state→ref mirror (useLatestRef) reverts the anchor on the next render, so the highlight,
@@ -2263,8 +2277,13 @@ function FlowInner({
       // Snapshot viewport + undo/redo stacks so the tab switcher can restore them on a remount.
       getSession: (): CanvasSession => ({ viewport: getViewport(), history: historyRef.current }),
       getViewport: () => getViewport(),
-      setViewport: (vp) =>
-        setViewport(vp, { duration: reducedMotionRef.current ? 0 : motion.dur.viewport }),
+      setViewport: (vp) => {
+        viewportSetRef.current = true; // for a change of branch made along with it
+        setTimeout(() => {
+          viewportSetRef.current = false;
+        }, 50);
+        setViewport(vp, { duration: reducedMotionRef.current ? 0 : motion.dur.viewport });
+      },
       focusNode: focusNodeById,
       frameBranch,
       setSelectedImage: (image) => withSelected((id) => apply(setImage(docRef.current, id, image))),
@@ -2625,6 +2644,7 @@ function FlowInner({
           }}
           // Drop a link (or text) from the browser onto the canvas → a new floating topic.
           onDragOver={(e) => {
+            if (movesText(e)) return;
             if (
               e.dataTransfer.types.includes("Files") ||
               e.dataTransfer.types.includes("text/uri-list") ||
@@ -2646,6 +2666,7 @@ function FlowInner({
               if (id) onDropFilesOnNodeRef.current?.(id, files);
               return;
             }
+            if (movesText(e)) return;
             const raw = (
               e.dataTransfer.getData("text/uri-list") ||
               e.dataTransfer.getData("text/plain") ||

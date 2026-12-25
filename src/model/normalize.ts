@@ -187,8 +187,14 @@ function normalizeNode(value: unknown, seen: Set<string>): MapNode {
   return node;
 }
 
-const labelled = <T extends object>(list: T[] | undefined): T[] | undefined =>
-  stringOrNone(plainList(list), "label");
+/** Overlays and links are looked up and drawn by their id. */
+const withIds = <T extends { id: string }>(list: T[] | undefined): T[] | undefined =>
+  list?.every((x) => typeof x.id === "string" && x.id)
+    ? list
+    : list?.map((x) => (typeof x.id === "string" && x.id ? x : { ...x, id: newId() }));
+
+const labelled = <T extends { id: string }>(list: T[] | undefined): T[] | undefined =>
+  withIds(stringOrNone(plainList(list), "label"));
 
 const hasNodeIds = (x: Record<string, unknown>): boolean =>
   Array.isArray(x.nodeIds) && x.nodeIds.every((id) => typeof id === "string");

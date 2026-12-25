@@ -121,14 +121,14 @@ export function useMapExports(
 
   // Live-map slides (item 1): render each deck slide's branch to its own clean SVG from the live canvas
   // — the overview slide is the whole map, each branch slide its subtree framed to its bounds — keyed by
-  // slideKey so the deck/PPTX builders can match a slide to its image. Returns undefined when there's no
-  // live canvas (no map open), so the exports degrade to the bullet deck.
+  // slideKey so the deck/PPTX builders can match a slide to its image. A slide that isn't on the canvas
+  // (folded away) keeps its bullets, as they all do when there's no live canvas (no map open).
   const renderDeckSvgs = async (): Promise<Map<string, string> | undefined> => {
     if (!mapRef.current) return undefined;
     const slides = resolveSlides(getDoc());
     const out = new Map<string, string>();
     for (const slide of slides) {
-      const raw = mapRef.current.exportSvg(slide.isOverview ? undefined : slide.node.id);
+      const raw = mapRef.current.exportSvg(slide.node.id);
       if (raw) out.set(slideKey(slide), sanitizeSvg(await raw.text()));
     }
     return out.size > 0 ? out : undefined;

@@ -134,6 +134,7 @@ import {
   moveSelectionInTree,
   moveSibling,
   nextSelectionId,
+  orderedBranches,
   outdent,
   outdentSelection,
   pasteBranch,
@@ -329,6 +330,7 @@ function FlowInner({
   onHistory,
   onDelete,
   onHint,
+  onReadOnly,
   initialSession,
   libraryMaps = [],
   reducedMotion = false,
@@ -520,6 +522,7 @@ function FlowInner({
   const onHistoryRef = useLatestRef(onHistory);
   const onDeleteRef = useLatestRef(onDelete);
   const onHintRef = useLatestRef(onHint);
+  const onReadOnlyRef = useLatestRef(onReadOnly);
   // On mount, report the (possibly restored) history depths so the chrome's undo/redo buttons match a
   // restored tab session. A fresh canvas reports nothing-to-undo, which is also correct.
   useEffect(() => {
@@ -735,9 +738,10 @@ function FlowInner({
     onHistoryRef.current?.(h.past.length > 0, h.future.length > 0);
   }, []);
 
-  // Apply a pure op: persist + re-render; optionally enter edit on the resulting node.
+  // Apply a pure op: persist + re-render; optionally enter edit on the resulting node. False when View
+  // mode turned it down, so a caller doesn't report (or clean up after) an edit that never happened.
   const apply = useCallback(
-    (result: OpResult, edit = false, animate = false, coalesceKey?: string) => {
+    (result: OpResult, edit = false, animate = false, coalesceKey?: string): boolean => {
       // View mode: every canvas edit funnels through here — let folds through, drop the rest whole
       // (including its selection, which may name a node the blocked op would have created).
       if (
@@ -745,8 +749,8 @@ function FlowInner({
         result.doc !== docRef.current &&
         !onlyFoldsChanged(docRef.current, result.doc)
       ) {
-        onHintRef.current?.(t("canvas.hint.viewOnly"));
-        return;
+        onReadOnlyRef.current?.();
+        return false;
       }
       if (result.doc !== docRef.current) {
         // Coalesce repeated same-key edits within a short window into one undo step (S4): on a matching
@@ -780,6 +784,7 @@ function FlowInner({
           justAddedRef.current = result.selectId; // discardable if left empty (Escape / click-away)
         }
       }
+      return true;
     },
     [sync, fireSelect, selectOnly, clearOtherSelections, reportHistory],
   );
@@ -821,7 +826,7 @@ function FlowInner({
   // or null for a normal edit (seed the existing topic + select all).
   const startEdit = useCallback((id: string, seed: string | null = null) => {
     if (readOnlyRef.current) {
-      onHintRef.current?.(t("canvas.hint.viewOnly"));
+      onReadOnlyRef.current?.();
       return;
     }
     suppressCommitRef.current = null; // a fresh edit is never a leftover slash-command suppression
@@ -866,7 +871,7 @@ function FlowInner({
     ],
   );
   const undoAction = useCallback(() => {
-    if (readOnlyRef.current) return; // View mode: history is frozen with the map
+    if (readOnlyRef.current) return onReadOnlyRef.current?.(); // history is frozen with the map
     coalesceRef.current = null; // an undo breaks any open coalesce chain (S4)
     const r = undoHistory(historyRef.current, { doc: docRef.current, anchor: selectedRef.current });
     if (r) {
@@ -876,7 +881,7 @@ function FlowInner({
     }
   }, [restore, reportHistory]);
   const redoAction = useCallback(() => {
-    if (readOnlyRef.current) return; // View mode: history is frozen with the map
+    if (readOnlyRef.current) return onReadOnlyRef.current?.();
     coalesceRef.current = null; // a redo breaks any open coalesce chain (S4)
     const r = redoHistory(historyRef.current, { doc: docRef.current, anchor: selectedRef.current });
     if (r) {
@@ -1046,20 +1051,22 @@ function FlowInner({
       }
       // Ctrl/⌘+drop COPIES the branch (fresh ids) as a child of the target instead of moving it —
       // the original stays put (the re-layout after apply snaps it back to its computed position).
+      const sel = selectedIdsRef.current;
+      const group = sel.size > 1 && sel.has(dragId);
       if (mods?.ctrl && dragId !== docRef.current.root.id) {
-        const node = findAnyNode(docRef.current, dragId);
-        const c = node ? addSubtree(docRef.current, t.id, [node]) : { doc: docRef.current };
+        const nodes = (group ? orderedBranches(docRef.current, sel) : [dragId])
+          .map((id) => findAnyNode(docRef.current, id))
+          .filter((n): n is MapNode => Boolean(n));
+        const c = addSubtree(docRef.current, t.id, nodes);
         if (c.doc !== docRef.current) apply(c);
         else sync(docRef.current);
         return;
       }
       // Group drag: when the grabbed node is part of a multi-selection, move every selected branch to
       // the target in one undo step (previously only the grabbed node moved — a silent surprise).
-      const sel = selectedIdsRef.current;
-      const r =
-        sel.size > 1 && sel.has(dragId)
-          ? moveSelectionInTree(docRef.current, [...sel], dragId, t.id, t.where)
-          : moveInTree(docRef.current, dragId, t.id, t.where);
+      const r = group
+        ? moveSelectionInTree(docRef.current, [...sel], dragId, t.id, t.where)
+        : moveInTree(docRef.current, dragId, t.id, t.where);
       if (r.doc !== docRef.current) apply(r);
       else sync(docRef.current); // snap back to the computed layout
     },
@@ -1574,7 +1581,7 @@ function FlowInner({
           onHintRef.current?.(t("canvas.hint.rootUndeletable"));
         return;
       }
-      apply(r);
+      if (!apply(r)) return;
       onDeleteRef.current?.(node?.topic?.trim() || "topic", node ? countDescendants(node) : 0);
     },
     [apply],
@@ -1598,7 +1605,7 @@ function FlowInner({
         onHintRef.current?.(t("canvas.hint.rootUndeletable"));
       return true;
     }
-    apply(r);
+    if (!apply(r)) return true;
     onDeleteRef.current?.(`${r.removed} topic${r.removed === 1 ? "" : "s"}`, 0);
     return true;
   }, [apply, deleteNodeWithUndo]);
@@ -1669,9 +1676,11 @@ function FlowInner({
       if (!intent) return;
       // View mode: honour only reading / navigating keys; say why an editing key did nothing.
       if (readOnlyRef.current && !isViewIntent(intent.kind)) {
-        onHintRef.current?.(t("canvas.hint.viewOnly"));
+        onReadOnlyRef.current?.();
         return;
       }
+      // Text selected on the page (in a panel, say) is what Ctrl/⌘+C means then: leave it to the browser.
+      if (intent.kind === "copyBranch" && window.getSelection()?.isCollapsed === false) return;
       // Every intent but the two clears consumes the key.
       if (intent.kind !== "clearLinking" && intent.kind !== "clearDropTarget") e.preventDefault();
       switch (intent.kind) {
@@ -1779,8 +1788,6 @@ function FlowInner({
           break;
         }
         case "copyBranch": {
-          // Text selected on the page (in a panel, say) is what Ctrl/⌘+C means then.
-          if (window.getSelection()?.isCollapsed === false) return;
           // Multi-select copies every selected branch (minus any nested inside another); a single
           // selection copies just the anchor. Both land in the cross-map clipboard for paste.
           const sel = selectedIdsRef.current;
@@ -1875,11 +1882,9 @@ function FlowInner({
     };
   }, []);
 
-  const withSelected = useCallback((fn: (id: string) => void): boolean => {
+  const withSelected = useCallback((fn: (id: string) => unknown): boolean => {
     const id = selectedRef.current;
-    if (!id) return false;
-    fn(id);
-    return true;
+    return !!id && fn(id) !== false;
   }, []);
 
   // Fold a pure op over every selected node and commit the result as ONE undo step. Used by the
@@ -2022,11 +2027,12 @@ function FlowInner({
       exportSvg: (rootId?: string, transparent?: boolean) => {
         // Scoped ("Export this branch", B4): render a subtree doc rooted at `rootId`, keeping the live
         // node positions (subtreeExportDoc preserves ids) filtered to that subtree so the branch renders
-        // exactly as on canvas, framed to its own bounds. No rootId → the whole map (unchanged).
-        const exportDoc = rootId
-          ? (subtreeExportDoc(docRef.current, rootId) ?? docRef.current)
-          : docRef.current;
-        const keep = rootId ? new Set(subtreeIds(exportDoc.root)) : null;
+        // exactly as on canvas, framed to its own bounds. No rootId → what the canvas shows: the whole
+        // map, or the branch drilled into.
+        const shown = viewDoc(docRef.current, drillIdRef.current);
+        const branch = rootId ? subtreeExportDoc(docRef.current, rootId) : null;
+        const exportDoc = branch ?? (rootId ? docRef.current : shown);
+        const keep = branch ? new Set(subtreeIds(branch.root)) : null;
         const rects = new Map<string, NodeRect>();
         // Labels the browser laid out on one line stay on one line in the export (#187).
         const labels = new Map<string, Element>();
@@ -2048,6 +2054,8 @@ function FlowInner({
             h: n.measured?.height ?? 0,
           });
         }
+        // Not on the canvas (in a folded branch, or outside the one drilled into): there is no picture.
+        if (!rects.has(rootId ?? shown.root.id)) return null;
         const cssVar = (themeRef.current ?? mindManagerTheme).cssVar;
         const svg = buildFlowSvg(
           // Same sides as the canvas, so connectors leave each branch on the side it's drawn on.
@@ -2060,6 +2068,7 @@ function FlowInner({
           directionRef.current === "brace" ? computeBraces(exportDoc) : undefined,
           exportDoc.meta?.freeform ? "freeform" : directionRef.current,
           transparent,
+          withSideHint(shown, sideHintRef.current),
         );
         return new Blob([svg], { type: "image/svg+xml" });
       },
@@ -2208,13 +2217,11 @@ function FlowInner({
         apply(moveInTree(docRef.current, dragId, targetId, where)),
       addOutlineChild: (id) => {
         const res = addChild(docRef.current, id);
-        if (res.selectId) apply(res);
-        return res.selectId ?? null;
+        return res.selectId && apply(res) ? res.selectId : null;
       },
       addOutlineSibling: (id) => {
         const res = addSibling(docRef.current, id);
-        if (res.selectId) apply(res);
-        return res.selectId ?? null;
+        return res.selectId && apply(res) ? res.selectId : null;
       },
       setBackground: (color) => apply(setBackground(docRef.current, color)),
       setAccentColor: (color) => apply(setAccentColor(docRef.current, color)),
@@ -2287,14 +2294,13 @@ function FlowInner({
       addStickyNote: (color) => apply(addStickyNote(docRef.current, undefined, color)),
       addFloatingTopic: (text) => {
         const t = text.trim();
-        if (!t) return;
-        apply(addFloatingTopic(docRef.current, t), true);
+        return !!t && apply(addFloatingTopic(docRef.current, t), true);
       },
       setSelectedRollup: (mapId) =>
         withSelected((id) => apply(setRollup(docRef.current, id, mapId || undefined))),
       quickAdd: (text) => {
         const t = text.trim();
-        if (!t) return;
+        if (!t) return false;
         const parentId = selectedRef.current ?? docRef.current.root.id;
         // Burst capture: a pasted MULTI-line outline becomes a whole subtree (indentation/headings →
         // nesting) in one undo step. A single line is captured verbatim — parseOutline would strip a
@@ -2303,7 +2309,7 @@ function FlowInner({
         const nodes = parsed.length ? parsed : [{ id: "q", topic: t, children: [] }];
         // Apply without a selectId so the parent stays selected — rapid entry adds siblings.
         const res = addSubtree(docRef.current, parentId, nodes);
-        apply({ doc: res.doc });
+        return apply({ doc: res.doc });
       },
       addChildToSelected: () => withSelected((id) => apply(addChild(docRef.current, id), true)),
       // Start drawing a relationship FROM the selected topic (the ⌘K / command path for the keyboard
@@ -2470,14 +2476,16 @@ function FlowInner({
                 topic = first;
               }
             }
-            apply(addFloatingTopic(docRef.current, topic, link));
+            const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+            apply(addFloatingTopic(docRef.current, topic, link, at));
           }}
           // Double-click the empty canvas to drop a new floating topic and edit it straight away (#6).
           // Node double-clicks stopPropagation (→ inline edit), so only bare-pane double-clicks reach
           // here; the target guard keeps clicks on the controls / minimap from creating stray topics.
           onDoubleClick={(e) => {
             if ((e.target as HTMLElement)?.classList?.contains("react-flow__pane")) {
-              apply(addFloatingTopic(docRef.current, ""), true);
+              const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+              apply(addFloatingTopic(docRef.current, "", undefined, at), true);
             }
           }}
           // Right-click the bare pane → a canvas menu (add topic / paste branch / fit / reset zoom). The
@@ -2580,6 +2588,8 @@ function FlowInner({
               setLinkingFrom(null);
               setMenu(null);
               clearOtherSelections();
+              // Text left selected in a panel would keep Ctrl/⌘+C from copying this topic.
+              if (!editingRef.current) window.getSelection()?.removeAllRanges();
               // A modified click extends the selection — React Flow toggles it and we mirror the
               // result via onSelectionChange; a plain click is a single (anchor) select.
               if (ev.shiftKey || ev.metaKey || ev.ctrlKey) return;
@@ -3240,7 +3250,10 @@ function FlowInner({
             >
               <MenuItem
                 label={t("canvas.pane.addTopic")}
-                onSelect={() => apply(addFloatingTopic(docRef.current, ""), true)}
+                onSelect={() => {
+                  const at = screenToFlowPosition({ x: paneMenu.x, y: paneMenu.y });
+                  apply(addFloatingTopic(docRef.current, "", undefined, at), true);
+                }}
               />
               {getBranches().length ? (
                 <MenuItem

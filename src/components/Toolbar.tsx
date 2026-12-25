@@ -1508,10 +1508,7 @@ export function Toolbar({
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   const v = e.currentTarget.value.trim();
-                  if (v) {
-                    m()?.quickAdd(v);
-                    e.currentTarget.value = "";
-                  }
+                  if (v && m()?.quickAdd(v)) e.currentTarget.value = "";
                 }
               }}
               style={{ width: 130 }}

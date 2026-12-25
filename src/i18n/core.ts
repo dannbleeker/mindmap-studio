@@ -649,6 +649,8 @@ export const CORE_EN = {
   "hint.designApplied": "Applied the {name} design.",
   "hint.viewSaved": 'Saved view "{name}".',
   "hint.viewReplaced": 'Replaced view "{name}".',
+  "hint.viewOnlyBlocked": "Read-only — unlock (🔒) to edit",
+  "hint.playbackBlocked": "Exit playback to edit.",
   "hint.mapInTrash": "That map is in the Trash. Restore it first.",
   "hint.undoStale": "The map has changed since. Use Undo instead.",
   "hint.keptAsVersion": ". The copy from your library is in History.",

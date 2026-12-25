@@ -899,8 +899,8 @@ describe("FlowMindMap canvas", () => {
   });
 
   it("read-only mode blocks every edit but still folds branches", () => {
-    const onHint = vi.fn();
-    const { container, onChange } = mount(baseDoc(), { readOnly: true, onHint });
+    const onReadOnly = vi.fn();
+    const { container, onChange } = mount(baseDoc(), { readOnly: true, onReadOnly });
     run(() => fireEvent.click(nodeEl(container, "b")));
     // No action bar and no ＋ affordances, even on hover.
     expect(screen.queryByRole("button", { name: "Topic info" })).toBeNull();
@@ -917,7 +917,7 @@ describe("FlowMindMap canvas", () => {
     run(() => fireEvent.doubleClick(nodeEl(container, "b").firstElementChild as HTMLElement));
     expect(container.querySelector('[contenteditable="true"]')).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
-    expect(onHint).toHaveBeenCalledWith(expect.stringMatching(/Read-only/));
+    expect(onReadOnly).toHaveBeenCalled();
     // No right-click menu.
     run(() => fireEvent.contextMenu(nodeEl(container, "b")));
     expect(screen.queryByRole("menu")).toBeNull();
@@ -1632,5 +1632,71 @@ describe("FlowMindMap selection, undo and seeding", () => {
     const pos = ["root", "a", "a1", "b"].map((id) => findAnyNode(doc, id)?.pos);
     expect(pos.every(Boolean)).toBe(true);
     expect(new Set(pos.map((p) => `${p?.x},${p?.y}`)).size).toBe(4);
+  });
+});
+
+describe("round 4: copy, export and placement", () => {
+  it("leaves Ctrl+C to the browser while text is selected, until a topic is clicked", () => {
+    const { container } = mount();
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    const aside = document.body.appendChild(document.createElement("p"));
+    aside.textContent = "selected text";
+    window.getSelection()?.selectAllChildren(aside);
+    const press = () => {
+      const e = new KeyboardEvent("keydown", {
+        key: "c",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      run(() => document.dispatchEvent(e));
+      return e.defaultPrevented;
+    };
+    expect(press()).toBe(false);
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    expect(press()).toBe(true);
+    aside.remove();
+  });
+
+  it("has no picture of a topic that isn't on the canvas", () => {
+    const folded = baseDoc();
+    folded.root.children[0].collapsed = true;
+    expect(mount(folded).h.exportSvg("a1")).toBeNull();
+    const drilled = mount(baseDoc(), { drillId: "a" }).h;
+    expect(drilled.exportSvg("b")).toBeNull();
+    expect(drilled.exportSvg("root")).toBeNull();
+    expect(drilled.exportSvg("a1")).not.toBeNull();
+    expect(drilled.exportSvg()).not.toBeNull();
+  });
+
+  it("puts a topic where the canvas was double-clicked, in free layout only", () => {
+    const added = (freeform: boolean) => {
+      const d = baseDoc();
+      d.meta = { freeform };
+      const { container, onChange } = mount(d);
+      const pane = container.querySelector(".react-flow__pane") as Element;
+      run(() => fireEvent.doubleClick(pane, { clientX: 300, clientY: 200 }));
+      return (onChange.mock.lastCall?.[0] as MindMapDoc).floatingTopics?.at(-1)?.pos;
+    };
+    expect(added(true)).toEqual({ x: expect.any(Number), y: expect.any(Number) });
+    expect(added(false)).toBeUndefined();
+  });
+
+  it("turns edits down in read-only mode without claiming they happened", () => {
+    const { h, onChange, onDelete, container } = mount(baseDoc(), { readOnly: true });
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    let results: unknown[] = [];
+    run(() => {
+      results = [
+        h.addFloatingTopic("x"),
+        h.quickAdd("x"),
+        h.addSubtreeToSelected([{ id: "n", topic: "N", children: [] }]),
+        h.addOutlineChild("a"),
+      ];
+      h.deleteSelected();
+    });
+    expect(results).toEqual([false, false, false, null]);
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 import { markerImage } from "../../icons";
 import { buildLegend } from "../../legend";
-import type { MapNode, MindMapDoc } from "../../model/types";
+import type { Boundary, MapNode, MindMapDoc } from "../../model/types";
 import { priorityColor, priorityLabel } from "../../priority";
 import { checkPath, piePath } from "../../progress";
 import { formatDateShort, isOverdue, taskInfoLine } from "../../taskDate";
@@ -60,6 +60,10 @@ export type NodeRect = Rect & { singleLineText?: string };
 // Exporter-specific spacing: text/image insets inside a node box, and the viewBox margin.
 const PAD = 12;
 const ROOT_PAD = 18;
+/** The height one row of tag chips takes. */
+const TAG_ROW = 18;
+const LEGEND_INSET = 12;
+const LEGEND_ROW = 17;
 /** Padding around the map bounds in the export viewBox; shared with the on-canvas background-image
  *  layer (BackgroundImage.tsx) so the screen and the export cover the same region — canvas == export. */
 export const EXPORT_MARGIN = 40;
@@ -185,10 +189,16 @@ function collectCallouts(doc: MindMapDoc, rects: Map<string, NodeRect>): Callout
   return out;
 }
 
-/** SVG for every boundary enclosure (shape path + soft gradient + title-tab), sized to its members'
- *  rects — the same geometry + resolver the canvas overlay uses (canvas == export). */
-function emitBoundaries(doc: MindMapDoc, rects: Map<string, NodeRect>): string[] {
-  const out: string[] = [];
+interface BoundaryBox extends Rect {
+  boundary: Boundary;
+  /** The title on its tab, above the box, and the tab's width. */
+  label: string;
+  tabW: number;
+}
+
+/** Where each boundary goes: around those of its topics that are drawn. */
+function boundaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>): BoundaryBox[] {
+  const out: BoundaryBox[] = [];
   for (const b of doc.boundaries ?? []) {
     let bx = Number.POSITIVE_INFINITY;
     let by = Number.POSITIVE_INFINITY;
@@ -205,10 +215,25 @@ function emitBoundaries(doc: MindMapDoc, rects: Map<string, NodeRect>): string[]
       found += 1;
     }
     if (found === 0) continue;
-    const x = bx - BOUNDARY_PAD;
-    const y = by - BOUNDARY_PAD;
-    const w = bX - bx + 2 * BOUNDARY_PAD;
-    const h = bY - by + 2 * BOUNDARY_PAD;
+    const label = boundaryLabel(b.label);
+    out.push({
+      boundary: b,
+      x: bx - BOUNDARY_PAD,
+      y: by - BOUNDARY_PAD,
+      w: bX - bx + 2 * BOUNDARY_PAD,
+      h: bY - by + 2 * BOUNDARY_PAD,
+      label,
+      tabW: label ? widthUnits(label) * 6.6 + 14 : 0,
+    });
+  }
+  return out;
+}
+
+/** SVG for every boundary enclosure (shape path + soft gradient + title-tab), sized to its members'
+ *  rects — the same geometry + resolver the canvas overlay uses (canvas == export). */
+function emitBoundaries(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
+  const out: string[] = [];
+  for (const { boundary: b, x, y, w, h, label, tabW } of boxes) {
     const bs = resolveBoundaryStyle(b.color, doc.meta?.accentColor);
     const gid = `bgrad-${b.id}`;
     const da = dashArray(b.dash);
@@ -217,10 +242,9 @@ function emitBoundaries(doc: MindMapDoc, rects: Map<string, NodeRect>): string[]
       `<defs><linearGradient id="${esc(gid)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${esc(bs.fillTop)}"/><stop offset="1" stop-color="${esc(bs.fillBottom)}"/></linearGradient></defs>`,
       `<path d="${boundaryPath(b.shape, x, y, w, h)}" fill="url(#${esc(gid)})" stroke="${esc(bs.stroke)}" stroke-width="1.5"${dashAttr}/>`,
     );
-    const label = boundaryLabel(b.label);
     if (label) {
       out.push(
-        `<rect x="${r2(x + 14)}" y="${r2(y - 19)}" width="${r2(widthUnits(label) * 6.6 + 14)}" height="19" rx="6" fill="${esc(bs.stroke)}"/>`,
+        `<rect x="${r2(x + 14)}" y="${r2(y - 19)}" width="${r2(tabW)}" height="19" rx="6" fill="${esc(bs.stroke)}"/>`,
         `<text x="${r2(x + 20)}" y="${r2(y - 5.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
       );
     }
@@ -358,8 +382,12 @@ export function buildFlowSvg(
   braces?: BraceGroup[],
   kind: LayoutKind = "side",
   transparent = false,
+  // The map `doc` is a part of, when only a branch is exported. Colours, numbers and level styling depend
+  // on a topic's place in the whole map; what isn't in `rects` isn't drawn.
+  whole: MindMapDoc = doc,
 ): string {
-  const { nodes, edges } = project(doc, palette, numbered, kind);
+  const { nodes, edges } = project(whole, palette, numbered, kind);
+  const boundaries = boundaryBoxes(doc, rects);
   const callouts = collectCallouts(doc, rects);
   const summaries = summaryBoxes(doc, rects);
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
@@ -369,8 +397,7 @@ export function buildFlowSvg(
   const rootColor = cssVar["--root-color"] ?? "#ffffff";
   const pageBg = doc.meta?.background || cssVar["--main-bgcolor"] || "#ffffff";
 
-  // Overall bounds (nodes, callouts, summaries, relationships, shapes), padded. Boundaries stay within
-  // the padding.
+  // Overall bounds (nodes, boundaries, callouts, summaries, relationships, shapes), padded.
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -380,6 +407,12 @@ export function buildFlowSvg(
     minY = Math.min(minY, r.y);
     maxX = Math.max(maxX, r.x + r.w);
     maxY = Math.max(maxY, r.y + r.h);
+  }
+  for (const b of boundaries) {
+    minX = Math.min(minX, b.x);
+    minY = Math.min(minY, b.label ? b.y - 19 : b.y);
+    maxX = Math.max(maxX, b.x + b.w, b.x + 14 + b.tabW);
+    maxY = Math.max(maxY, b.y + b.h);
   }
   for (const c of callouts) {
     minX = Math.min(minX, c.x);
@@ -424,10 +457,17 @@ export function buildFlowSvg(
     maxX = 100;
     maxY = 100;
   }
+  // The legend sits in the top-left corner: all of it must fit, and none of it may cover a topic.
+  const legendRows = doc.meta?.legend ? buildLegend(doc) : [];
+  const legendBox = legendSize(legendRows);
+  const legendRight = minX - EXPORT_MARGIN + LEGEND_INSET + legendBox.w;
+  const legendBottom = minY - EXPORT_MARGIN + LEGEND_INSET + legendBox.h;
+  if ([...rects.values()].some((r) => r.x < legendRight && r.y < legendBottom) && legendRows.length)
+    minX = Math.min(minX, minX - (legendBox.w + 2 * LEGEND_INSET - EXPORT_MARGIN));
   const vbX = minX - EXPORT_MARGIN;
   const vbY = minY - EXPORT_MARGIN;
-  const vbW = maxX - minX + 2 * EXPORT_MARGIN;
-  const vbH = maxY - minY + 2 * EXPORT_MARGIN;
+  const vbW = Math.max(maxX - minX + 2 * EXPORT_MARGIN, legendBox.w + 2 * LEGEND_INSET);
+  const vbH = Math.max(maxY - minY + 2 * EXPORT_MARGIN, legendBox.h + 2 * LEGEND_INSET);
 
   const parts: string[] = [];
 
@@ -439,7 +479,7 @@ export function buildFlowSvg(
 
   // Boundaries (behind everything), then summary brackets — extracted emitters; the same geometry +
   // resolvers the canvas overlays use, so the bytes are identical (canvas == export).
-  parts.push(...emitBoundaries(doc, rects));
+  parts.push(...emitBoundaries(doc, boundaries));
   parts.push(...emitSummaries(summaries));
 
   // Line-jumps: when on, every relationship line is drawn as its chord with semicircular hops cut
@@ -515,6 +555,17 @@ export function buildFlowSvg(
         parts.push(`<path d="${arrowHeadPath(tx, ty, sx, sy, headSize)}" fill="${esc(clColor)}"/>`);
       if (arrowAtSource)
         parts.push(`<path d="${arrowHeadPath(sx, sy, tx, ty, headSize)}" fill="${esc(clColor)}"/>`);
+      const { linkType, showLinkTypes } = e.data;
+      if (showLinkTypes && linkType && linkType !== "relates-to") {
+        // The type pill, where the canvas has it: 72% along the chord, clear of the label.
+        const px = sx + (tx - sx) * 0.72;
+        const py = sy + (ty - sy) * 0.72;
+        const w = estimateTextWidth(linkType, 10) + 12;
+        parts.push(
+          `<rect x="${r2(px - w / 2)}" y="${r2(py - 7.5)}" width="${r2(w)}" height="15" rx="7.5" fill="${esc(clColor)}"/>`,
+          `<text x="${r2(px)}" y="${r2(py + 3.5)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="600" fill="#ffffff">${esc(linkType)}</text>`,
+        );
+      }
       const label = typeof e.label === "string" ? e.label : "";
       if (label) {
         // Centred on the curve, on the same backing as the canvas edge's label.
@@ -591,7 +642,8 @@ export function buildFlowSvg(
           background: st?.background,
           branchColor: d.branchColor,
         });
-    const gradId = tf?.gradient ? `nfill-${esc(n.id)}` : null;
+    // A geometric outline is filled with the plain colour, as on the canvas.
+    const gradId = tf?.gradient && !geom ? `nfill-${esc(n.id)}` : null;
     if (tf?.gradient && gradId) {
       parts.push(
         `<defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${esc(tf.gradient.top)}"/><stop offset="1" stop-color="${esc(tf.gradient.bottom)}"/></linearGradient></defs>`,
@@ -706,7 +758,6 @@ export function buildFlowSvg(
       resources: d.resources,
     });
     const chipRow = d.progress || d.due || d.priority || d.attachmentCount ? 20 : 0;
-    const pieReserve = chipRow + (taskInfo ? 15 : 0);
 
     const fontSize =
       Number.parseFloat(st?.fontSize ?? "") || levelFontSize(d.depth) * (d.fontScale ?? 1);
@@ -716,6 +767,28 @@ export function buildFlowSvg(
     // wrap width is the same and a leaf label doesn't break a line earlier in the export.
     const hpad = underlineLeaf ? 8 : pad;
     const contentW = Math.max(16, r.w - 2 * hpad - ins.left - ins.right);
+    // The tag chips wrap along the bottom edge, under everything else.
+    const tagLeft = r.x + hpad + ins.left;
+    const tags: { tag: string; x: number; w: number; row: number }[] = [];
+    let tagX = 0;
+    let tagRow = 0;
+    for (const tag of d.tags ?? []) {
+      const w = Math.min(contentW, widthUnits(tag) * 5.5 + 12);
+      if (tagX > 0 && tagX + w > contentW) {
+        tagX = 0;
+        tagRow += 1;
+      }
+      tags.push({ tag, x: tagLeft + tagX, w, row: tagRow });
+      tagX += w + 4;
+    }
+    const bottom = r.y + r.h - (tags.length ? (tagRow + 1) * TAG_ROW : 0);
+    for (const { tag, x, w, row } of tags) {
+      const y = bottom + row * TAG_ROW - 2;
+      parts.push(
+        `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="15" rx="6" fill="rgba(0,0,0,0.06)"/>`,
+        `<text x="${r2(x + 6)}" y="${r2(y + 11)}" font-family="sans-serif" font-size="11" fill="${esc(textColor)}">${esc(tag)}</text>`,
+      );
+    }
     // The outline number prefixes the title, drawn de-emphasised via textBlock (markers — incl. emoji
     // — now all draw in the marker row above, so they no longer prefix the title text).
     const numberPrefix = d.number ? String(d.number) : "";
@@ -742,7 +815,7 @@ export function buildFlowSvg(
           nonEmpty,
           r.x + r.w / 2,
           textTop,
-          r.y + r.h - pieReserve - ins.bottom,
+          bottom - chipRow - (taskInfo ? 15 : 0) - ins.bottom,
           fontSize,
           textColor,
           d.isRoot ? "700" : (st?.fontWeight ?? (filledMain ? "600" : undefined)),
@@ -757,20 +830,20 @@ export function buildFlowSvg(
       const label = priorityLabel(d.priority);
       const w = widthUnits(label) * 6.4 + 8;
       parts.push(
-        `<rect x="${r2(badgeX)}" y="${r2(r.y + r.h - 20)}" width="${r2(w)}" height="16" rx="5" fill="${priorityColor(d.priority)}"/>`,
-        `<text x="${r2(badgeX + 4)}" y="${r2(r.y + r.h - 8)}" font-family="sans-serif" font-size="10.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
+        `<rect x="${r2(badgeX)}" y="${r2(bottom - 20)}" width="${r2(w)}" height="16" rx="5" fill="${priorityColor(d.priority)}"/>`,
+        `<text x="${r2(badgeX + 4)}" y="${r2(bottom - 8)}" font-family="sans-serif" font-size="10.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
       );
       badgeX += w + 4;
     }
     if (d.progress) {
-      parts.push(pieSvg(badgeX + 8, r.y + r.h - 12, 8, d.progress.progress));
+      parts.push(pieSvg(badgeX + 8, bottom - 12, 8, d.progress.progress));
       badgeX += 22;
     }
     if (d.due) {
       const over = isOverdue(d.due, d.progress?.progress ?? 0, today);
       const label = `📅 ${formatDateShort(d.due)}`; // match the canvas DateChip (Badge.tsx) — keep the glyph
       const chipW = widthUnits(label) * 6.2 + 10;
-      const chipY = r.y + r.h - 20;
+      const chipY = bottom - 20;
       parts.push(
         `<rect x="${r2(badgeX)}" y="${r2(chipY)}" width="${r2(chipW)}" height="16" rx="5" fill="${over ? "#fde2e2" : "rgba(0,0,0,0.06)"}"/>`,
         `<text x="${r2(badgeX + 5)}" y="${r2(chipY + 12)}" font-family="sans-serif" font-size="10.5" fill="${over ? "#b42318" : esc(textColor)}">${esc(label)}</text>`,
@@ -781,7 +854,7 @@ export function buildFlowSvg(
       // Attachment count chip — drawn in the export too (the canvas had it; the export dropped it).
       const label = `📎 ${d.attachmentCount}`;
       const chipW = widthUnits(label) * 6.6 + 8;
-      const chipY = r.y + r.h - 20;
+      const chipY = bottom - 20;
       parts.push(
         `<rect x="${r2(badgeX)}" y="${r2(chipY)}" width="${r2(chipW)}" height="16" rx="5" fill="rgba(0,0,0,0.06)"/>`,
         `<text x="${r2(badgeX + 5)}" y="${r2(chipY + 12)}" font-family="sans-serif" font-size="10.5" fill="${esc(textColor)}">${esc(label)}</text>`,
@@ -792,7 +865,7 @@ export function buildFlowSvg(
     // canvas TopicNode line (canvas == export).
     if (taskInfo) {
       parts.push(
-        `<text x="${r2(r.x + r.w / 2)}" y="${r2(r.y + r.h - chipRow - 5)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="${esc(textColor)}" opacity="0.65">${esc(taskInfo)}</text>`,
+        `<text x="${r2(r.x + r.w / 2)}" y="${r2(bottom - chipRow - 5)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="${esc(textColor)}" opacity="0.65">${esc(taskInfo)}</text>`,
       );
     }
     // Collapsed-branch indicator: a small circle showing the hidden-subtopic count at the box's
@@ -826,7 +899,7 @@ export function buildFlowSvg(
 
   // Map legend (top-left), drawn on top of everything when meta.legend is on — the same rows the
   // on-canvas LegendPanel shows (shared buildLegend), so the legend reads the same on screen + export.
-  const legend = doc.meta?.legend ? emitLegend(doc, vbX, vbY) : "";
+  const legend = emitLegend(legendRows, vbX, vbY);
 
   // Inject the drop-shadow filter def once, only when a topic actually uses it (#4) — keeps the export
   // byte-stable + minimal for maps with no raised topics.
@@ -837,23 +910,27 @@ export function buildFlowSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(vbX)} ${r2(vbY)} ${r2(vbW)} ${r2(vbH)}" width="${r2(vbW)}" height="${r2(vbH)}"><rect x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" fill="${transparent ? "none" : esc(pageBg)}"/>${shadowDef}${transparent ? "" : bgImage}${parts.join("")}${legend}</svg>`;
 }
 
+type LegendRows = ReturnType<typeof buildLegend>;
+
+function legendSize(entries: LegendRows): { w: number; h: number } {
+  if (entries.length === 0) return { w: 0, h: 0 };
+  const longest = Math.max(6, ...entries.map((e) => e.label.length));
+  return { w: Math.min(240, 28 + longest * 6.2), h: 24 + entries.length * LEGEND_ROW };
+}
+
 /** SVG for the map legend box anchored at the viewBox's top-left — one row per marker / tag / rule
  *  (the shared buildLegend rows). Markers draw their vector tile; tags/rules a coloured swatch. */
-function emitLegend(doc: MindMapDoc, vbX: number, vbY: number): string {
-  const entries = buildLegend(doc);
+function emitLegend(entries: LegendRows, vbX: number, vbY: number): string {
   if (entries.length === 0) return "";
-  const x = vbX + 12;
-  const y = vbY + 12;
-  const rowH = 17;
-  const longest = Math.max(6, ...entries.map((e) => e.label.length));
-  const w = Math.min(240, 28 + longest * 6.2);
-  const h = 22 + entries.length * rowH;
+  const x = vbX + LEGEND_INSET;
+  const y = vbY + LEGEND_INSET;
+  const { w, h } = legendSize(entries);
   const out: string[] = [
     `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" rx="6" fill="#ffffff" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>`,
     `<text x="${r2(x + 9)}" y="${r2(y + 15)}" font-family="sans-serif" font-size="11" font-weight="600" fill="#6b6b6b">Legend</text>`,
   ];
   entries.forEach((e, i) => {
-    const ry = y + 24 + i * rowH;
+    const ry = y + 24 + i * LEGEND_ROW;
     const img = e.icon ? markerImage(e.icon) : null;
     if (e.kind === "marker" && img) {
       out.push(`<image x="${r2(x + 9)}" y="${r2(ry)}" width="12" height="12" href="${esc(img)}"/>`);

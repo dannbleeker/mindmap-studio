@@ -31,7 +31,6 @@ import { Breadcrumb, type Crumb } from "./components/Breadcrumb";
 import { CommandPalette, clearRecents } from "./components/CommandPalette";
 import { Dialog } from "./components/Dialog";
 import { DocumentTabs } from "./components/DocumentTabs";
-import { EdgeInspector } from "./components/EdgeInspector";
 import { EditorIcon } from "./components/EditorIcons";
 import { FindReplaceOverlay } from "./components/FindReplaceOverlay";
 import { FirstRunCard } from "./components/FirstRunCard";
@@ -41,7 +40,6 @@ import { InstallButton } from "./components/InstallButton";
 import { MapPanel } from "./components/MapPanel";
 import { MobileSheetScrim } from "./components/MobileSheetScrim";
 import { OnceOpened } from "./components/OnceOpened";
-import { OverlayInspector } from "./components/OverlayInspector";
 import { type DockEntry, PanelDock } from "./components/PanelDock";
 import { SearchResults } from "./components/SearchResults";
 import { ToastBar } from "./components/ToastBar";
@@ -187,6 +185,13 @@ const ThemeDesignerDialog = lazy(() =>
   import("./components/ThemeDesignerDialog").then((m) => ({ default: m.ThemeDesignerDialog })),
 );
 
+// The panels for a selected relationship and for a selected boundary, summary or callout.
+const EdgeInspector = lazy(() =>
+  import("./components/EdgeInspector").then((m) => ({ default: m.EdgeInspector })),
+);
+const OverlayInspector = lazy(() =>
+  import("./components/OverlayInspector").then((m) => ({ default: m.OverlayInspector })),
+);
 // The board is an overlay most sessions never open.
 const Kanban = lazy(() => import("./Kanban").then((m) => ({ default: m.Kanban })));
 const SettingsDialog = lazy(() =>
@@ -276,7 +281,23 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [presentDoc, setPresentDoc] = useState<MindMapDoc | null>(null);
   // Transient toast: a message + an optional action button (e.g. "Refresh now") — owned by useToast.
-  const { toast, showToast, showHint, dismiss: dismissToast } = useToast();
+  const { toast, showToast, showHint: hint, dismiss: dismissToast } = useToast();
+  // The canvas reports a blocked edit while the command that tried it is still running. That reason stands:
+  // what the command would say next ("added", "select a topic first") is wrong.
+  const editRefused = useRef(false);
+  const showHint = useCallback(
+    (message: string) => {
+      if (!editRefused.current) hint(message);
+    },
+    [hint],
+  );
+  const refuseEdit = (reason: string) => {
+    showHint(reason);
+    editRefused.current = true;
+    queueMicrotask(() => {
+      editRefused.current = false;
+    });
+  };
   const { theme, setThemeId, customThemes, reloadCustomThemes } = useTheme();
   // The custom-theme designer (C3), opened from the Map panel's Theme dropdown ("Manage themes…").
   const [themeDesignerOpen, setThemeDesignerOpen] = useState(false);
@@ -848,6 +869,7 @@ export function App() {
     setFileName,
     setDirty: setMapDirty,
     importFiles: importFromStart,
+    flushEditor: async () => view !== "editor" || (await flushLiveMap()),
     setError,
     showHint,
   });
@@ -1162,18 +1184,16 @@ export function App() {
     load(next);
     if (nextLayout) changeLayout(nextLayout as LayoutKind);
     setView("editor");
-    dropDeletedTabs();
   }
-  // Maps deleted on the start screen may still have tabs: drop those.
-  function dropDeletedTabs() {
+  // Maps deleted on the start screen may still have tabs: drop those on the way back to the editor.
+  useEffect(() => {
+    if (view !== "editor") return;
     void listMaps()
       .then((lib) => pruneTabs(new Set([liveDocRef.current.id, ...lib.map((m) => m.id)])))
       .catch(() => {});
-  }
+  }, [view, pruneTabs]);
   async function importFromStart(files: File[]) {
-    if (!(await processFiles(files))) return;
-    setView("editor");
-    dropDeletedTabs();
+    if (await processFiles(files)) setView("editor");
   }
   // Return to the start screen, flushing the current map first so Recent reflects the latest edit.
   async function goHome() {
@@ -1302,8 +1322,7 @@ export function App() {
       sessionCache.current.delete(deleted.id); // its stashed canvas session goes with it
       // Drop its tab and prefer the adjacent open tab; only fall back to the library / a blank map
       // when no other tab is open.
-      const neighbour = closeTab(deleted.id);
-      let next = neighbour ? await loadMap(neighbour).catch(() => null) : null;
+      let next = await closeTabForNext(deleted.id);
       if (!next) {
         const remaining = await listMaps();
         next = remaining.length > 0 ? await loadMap(remaining[0].id) : null;
@@ -1335,14 +1354,24 @@ export function App() {
   async function closeMapTab(mapId: string) {
     const wasActive = mapId === doc.id;
     if (wasActive && !(await flushLiveMap())) return;
-    const neighbour = closeTab(mapId);
+    let next: MindMapDoc | null = null;
+    if (wasActive) next = await closeTabForNext(mapId);
+    else closeTab(mapId);
     // Drop any stashed canvas session so reopening this map later starts fresh (not a stale viewport
     // + undo stack from before it was closed).
     sessionCache.current.delete(mapId);
     if (!wasActive) return;
-    const next = neighbour ? await loadMap(neighbour).catch(() => null) : null;
     if (next) load(next);
     else setView("start");
+  }
+  // Close a map's tab and load the one that takes its place. A tab can outlive its map, or have it in the
+  // Trash, where edits would go when that is emptied: those are closed as well.
+  async function closeTabForNext(mapId: string): Promise<MindMapDoc | null> {
+    for (let id = closeTab(mapId); id; id = closeTab(id)) {
+      const next = await loadMap(id).catch(() => null);
+      if (next && !next.meta?.trashedAt) return next;
+    }
+    return null;
   }
 
   const {
@@ -1801,7 +1830,7 @@ export function App() {
         const v = savedViews.list.find((x) => x.id === id);
         savedViews.remove(id);
         const mapId = liveDocRef.current.id;
-        if (v)
+        if (v && !editRefused.current)
           showToast("info", t("hint.viewDeleted", { name: v.name }), {
             action: {
               label: t("cmd.undo"),
@@ -1912,6 +1941,9 @@ export function App() {
       </>
     );
   }
+
+  // Holds the inspector's place while its code loads, so the canvas doesn't change width twice.
+  const inspectorSlot = <div style={{ width: panels.inspectorWidth, flexShrink: 0 }} />;
 
   return (
     <div
@@ -2248,8 +2280,8 @@ export function App() {
                       canFile={!!liveDoc}
                       onCapture={inbox.add}
                       onFile={(id, text) => {
-                        mapRef.current?.addFloatingTopic(text);
-                        inbox.remove(id);
+                        // Only once it is on the map: a read-only one turns it down.
+                        if (mapRef.current?.addFloatingTopic(text)) inbox.remove(id);
                       }}
                       onDiscard={inbox.remove}
                     />
@@ -2477,6 +2509,9 @@ export function App() {
                   });
                 }}
                 onHint={showHint}
+                onReadOnly={() =>
+                  refuseEdit(t(playback ? "hint.playbackBlocked" : "hint.viewOnlyBlocked"))
+                }
               />
               {/* First-run tips (#13) — overlays the canvas for a brand-new user; gone after the
                   first edit or an explicit dismiss. */}
@@ -2559,38 +2594,42 @@ export function App() {
           </div>
           {panels.infoOpen ? (
             selectedEdge ? (
-              <EdgeInspector
-                edge={selectedEdge}
-                fromTopic={edgeTopics.from}
-                toTopic={edgeTopics.to}
-                width={panels.inspectorWidth}
-                onResize={panels.setInspectorWidth}
-                onSetLabel={(label) => mapRef.current?.setLinkLabel(label)}
-                onSetArrow={(arrow) => mapRef.current?.setLinkArrow(arrow)}
-                onSetStyle={(patch) => mapRef.current?.setLinkStyle(patch)}
-                onToggleShowTypes={(on) => mapRef.current?.setShowLinkTypes(on)}
-                onDelete={() => mapRef.current?.deleteLink()}
-                onMinimize={() => {
-                  panels.setInfoOpen(false);
-                  panels.setInfoMinimized(true);
-                }}
-              />
+              <Suspense fallback={inspectorSlot}>
+                <EdgeInspector
+                  edge={selectedEdge}
+                  fromTopic={edgeTopics.from}
+                  toTopic={edgeTopics.to}
+                  width={panels.inspectorWidth}
+                  onResize={panels.setInspectorWidth}
+                  onSetLabel={(label) => mapRef.current?.setLinkLabel(label)}
+                  onSetArrow={(arrow) => mapRef.current?.setLinkArrow(arrow)}
+                  onSetStyle={(patch) => mapRef.current?.setLinkStyle(patch)}
+                  onToggleShowTypes={(on) => mapRef.current?.setShowLinkTypes(on)}
+                  onDelete={() => mapRef.current?.deleteLink()}
+                  onMinimize={() => {
+                    panels.setInfoOpen(false);
+                    panels.setInfoMinimized(true);
+                  }}
+                />
+              </Suspense>
             ) : selectedOverlay ? (
-              <OverlayInspector
-                overlay={selectedOverlay}
-                caption={overlayCaption}
-                width={panels.inspectorWidth}
-                onResize={panels.setInspectorWidth}
-                onSetLabel={(label) => mapRef.current?.setOverlayLabel(label)}
-                onSetColor={(color) => mapRef.current?.setOverlayColor(color)}
-                onSetShape={(shape) => mapRef.current?.setOverlayShape(shape)}
-                onSetDash={(dash) => mapRef.current?.setOverlayDash(dash)}
-                onDelete={() => mapRef.current?.deleteOverlay()}
-                onMinimize={() => {
-                  panels.setInfoOpen(false);
-                  panels.setInfoMinimized(true);
-                }}
-              />
+              <Suspense fallback={inspectorSlot}>
+                <OverlayInspector
+                  overlay={selectedOverlay}
+                  caption={overlayCaption}
+                  width={panels.inspectorWidth}
+                  onResize={panels.setInspectorWidth}
+                  onSetLabel={(label) => mapRef.current?.setOverlayLabel(label)}
+                  onSetColor={(color) => mapRef.current?.setOverlayColor(color)}
+                  onSetShape={(shape) => mapRef.current?.setOverlayShape(shape)}
+                  onSetDash={(dash) => mapRef.current?.setOverlayDash(dash)}
+                  onDelete={() => mapRef.current?.deleteOverlay()}
+                  onMinimize={() => {
+                    panels.setInfoOpen(false);
+                    panels.setInfoMinimized(true);
+                  }}
+                />
+              </Suspense>
             ) : selected ? (
               <InfoPanel
                 selected={selected}

@@ -392,7 +392,7 @@ export function indent(doc: MindMapDoc, id: string): OpResult {
 
 /** The movable part of a multi-selection: maximal branches only (a selected child travels with its
  *  selected ancestor), in document order rather than the order they were clicked. */
-function orderedBranches(doc: MindMapDoc, ids: Iterable<string>): string[] {
+export function orderedBranches(doc: MindMapDoc, ids: Iterable<string>): string[] {
   const wanted = new Set(maximalBranchIds(doc, [...ids]));
   const out: string[] = [];
   const walk = (n: MapNode) => {
@@ -896,14 +896,21 @@ export function pasteBranch(doc: MindMapDoc, parentId: string | null, node: MapN
   return { doc: next, selectId: fresh.id };
 }
 
-/** Add a detached floating topic (e.g. a link dropped onto the canvas), optionally with a link. */
-export function addFloatingTopic(doc: MindMapDoc, topic: string, hyperlink?: string): OpResult {
+/** Add a detached floating topic (e.g. a link dropped onto the canvas), optionally with a link. `pos` is
+ *  where it was dropped: used in free layout only, as the others place their own topics. */
+export function addFloatingTopic(
+  doc: MindMapDoc,
+  topic: string,
+  hyperlink?: string,
+  pos?: { x: number; y: number },
+): OpResult {
   const next = structuredClone(doc);
   const node: MapNode = {
     id: makeId(),
     topic,
     children: [],
     ...(hyperlink ? { hyperlink } : {}),
+    ...(pos && doc.meta?.freeform ? { pos } : {}),
   };
   birth(node, opsClock());
   next.floatingTopics = [...(next.floatingTopics ?? []), node];

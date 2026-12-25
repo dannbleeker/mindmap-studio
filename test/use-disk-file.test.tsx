@@ -55,6 +55,7 @@ function setup(d: MindMapDoc = doc()) {
     setFileName: vi.fn(),
     setDirty: vi.fn(),
     importFiles: vi.fn(async () => true),
+    flushEditor: vi.fn(async () => true),
     setError: vi.fn(),
     showHint: vi.fn(),
   };
@@ -367,6 +368,33 @@ describe("useDiskFile — open / import", () => {
     });
     expect(mockedStore.saveVersion).not.toHaveBeenCalled();
     mockedStore.loadMap.mockResolvedValue(null);
+  });
+
+  it("Open keeps the map where the library has it, and out of the Trash", async () => {
+    mockedStore.loadMap.mockResolvedValue({
+      ...doc(),
+      meta: { folderId: "work", pinned: true, trashedAt: 5 },
+    });
+    const file = { ...doc(), meta: { folderId: "old", trashedAt: 3 } };
+    mocked.openMapFile.mockResolvedValue({ kind: "native", doc: file, handle: fakeHandle() });
+    const { result, deps } = setup();
+    await act(async () => {
+      await result.current.openFile();
+    });
+    const opened = deps.load.mock.calls[0][0] as MindMapDoc;
+    expect(opened.meta).toMatchObject({ folderId: "work", pinned: true });
+    expect(opened.meta?.trashedAt).toBeUndefined();
+    mockedStore.loadMap.mockResolvedValue(null);
+  });
+
+  it("Open leaves the open map alone when its latest edits can't be saved first", async () => {
+    mocked.openMapFile.mockResolvedValue({ kind: "native", doc: doc(), handle: fakeHandle() });
+    const { result, deps } = setup();
+    deps.flushEditor.mockResolvedValue(false);
+    await act(async () => {
+      await result.current.openFile();
+    });
+    expect(deps.load).not.toHaveBeenCalled();
   });
 });
 

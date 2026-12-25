@@ -687,15 +687,15 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         borderRadius: 16,
         padding: "9px 20px",
         fontWeight: 700,
-        fontSize: 20 * fontScale,
-        fontFamily: mapFontFamily,
+        fontSize: style?.fontSize ?? 20 * fontScale,
+        fontFamily: familyFor(style),
         textAlign: "center",
-        border: "none",
+        border: style?.border ?? "none",
       }
     : geom && ins
       ? {
           background: "transparent",
-          color: style?.color ?? "var(--mm-color, #2c2c2a)",
+          color: style?.color ?? topicFill?.text ?? "var(--mm-color, #2c2c2a)",
           border: "none",
           padding: `${6 + ins.top}px ${12 + ins.right}px ${6 + ins.bottom}px ${12 + ins.left}px`,
           fontSize: style?.fontSize ?? scaledFont,

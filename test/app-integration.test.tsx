@@ -479,6 +479,25 @@ describe("App (integration)", () => {
     expect(container.querySelector(".mm-editor")).toBeNull();
   });
 
+  it("keeps an inbox item that a read-only map turned down, and says why", async () => {
+    const user = userEvent.setup();
+    cleanup();
+    const { container } = render(<App />);
+    await flush();
+    await openEditor(user, container);
+    await user.click(screen.getByRole("button", { name: "Read-only mode (lock editing)" }));
+    await user.click(screen.getByRole("button", { name: /Panels/ }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /Inbox/ }));
+    await user.type(await screen.findByLabelText("Capture to inbox"), "Keep me{Enter}");
+    await user.click(await screen.findByRole("button", { name: /File "Keep me" onto the map/ }));
+    expect(screen.getByRole("button", { name: /File "Keep me" onto the map/ })).toBeTruthy();
+    expect(await screen.findByText(/unlock .* to edit/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Unlock editing" }));
+    await user.click(screen.getByRole("button", { name: /File "Keep me" onto the map/ }));
+    expect(screen.queryByRole("button", { name: /File "Keep me" onto the map/ })).toBeNull();
+    expect(container.querySelector(".react-flow")?.textContent).toContain("Keep me");
+  });
+
   it("shows the restored state when a backup replaces the map that is open", async () => {
     const user = userEvent.setup();
     cleanup();

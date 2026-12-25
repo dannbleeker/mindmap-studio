@@ -13,6 +13,7 @@ import {
 } from "../io/fileSystem";
 import { pickImportFiles } from "../io/importAccept";
 import { parseImport } from "../io/importDispatch";
+import { useLatestRef } from "../mindmap/flow/useLatestRef";
 import type { MindMapDoc } from "../model/types";
 import {
   loadMap,
@@ -39,6 +40,8 @@ interface Options {
   setDirty: (id: string, dirty: boolean) => void;
   /** Import files through the same path as the import <input>: it also restores library backups. */
   importFiles: (files: File[]) => Promise<unknown>;
+  /** Save the open map to the library, if the editor is showing. False if that failed (and it said so). */
+  flushEditor: () => Promise<boolean>;
   setError: (message: string | null) => void;
   showHint: (message: string) => void;
 }
@@ -72,9 +75,11 @@ export function useDiskFile({
   setFileName,
   setDirty,
   importFiles,
+  flushEditor,
   setError,
   showHint,
 }: Options) {
+  const flushEditorRef = useLatestRef(flushEditor);
   // map id → FileSystemFileHandle, for maps opened from / saved to a file (mirrored in IndexedDB so it
   // survives a reload). Exposed so the boot-restore + edit-autosave paths can read/rebind it.
   const handleCache = useRef<Map<string, FileSystemFileHandle>>(new Map());
@@ -139,10 +144,15 @@ export function useDiskFile({
         handleCache.current.get(opened.id) ?? (await loadMapHandle(opened.id).catch(() => null));
       if (bound && !(await isSameFile(bound, handle))) opened.id = crypto.randomUUID();
       // The library's copy of this map may hold edits that never reached the file: keep it as a version.
-      const live = liveDocRef.current;
-      const mine = live.id === opened.id ? live : await loadMap(opened.id).catch(() => null);
+      // It is the latest once the editor is saved; the Start screen writes to it directly.
+      if (liveDocRef.current.id === opened.id && !(await flushEditorRef.current())) return;
+      const mine = await loadMap(opened.id).catch(() => null);
       const kept = !!mine && contentOf(mine) !== contentOf(opened);
       if (kept) await saveVersion(mine, Date.now());
+      // Where the library keeps it isn't the file's to say, and opening it takes it out of the Trash.
+      if (mine)
+        opened.meta = { ...opened.meta, folderId: mine.meta?.folderId, pinned: mine.meta?.pinned };
+      if (opened.meta?.trashedAt) opened.meta = { ...opened.meta, trashedAt: undefined };
       await bindFileHandle(opened.id, handle);
       await recordMtime(opened.id, handle); // baseline for later conflict detection
       await noteRecentFile(opened.id, handle.name).catch(() => {}); // Open Recent is best-effort

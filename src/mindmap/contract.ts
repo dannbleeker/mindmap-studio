@@ -94,7 +94,8 @@ export interface SelectedOverlay {
 /** Imperative API a canvas component exposes via its ref. */
 export interface MindMapHandle {
   /** Render the map to a portable SVG. With `rootId` set, scope the render to that node's subtree
-   *  ("Export this branch", B4) — the branch framed to its own bounds at its live canvas positions. */
+   *  ("Export this branch", B4) — the branch framed to its own bounds at its live canvas positions. Null
+   *  when it isn't on the canvas (folded away, or outside the branch drilled into). */
   exportSvg: (rootId?: string, transparent?: boolean) => Blob | null;
   focusNode: (id: string) => void;
   /** Animate the camera to frame a node's whole subtree (zoom + pan) — the cinematic walk's framing. */
@@ -281,7 +282,8 @@ export interface MindMapHandle {
   addSelectedAttachment: (attachment: MapAttachment) => boolean;
   /** Remove the attachment at `index` from the selected node; false if nothing is selected. */
   removeSelectedAttachment: (index: number) => boolean;
-  /** Graft a forest of nodes (e.g. parsed from pasted text) under the selected node; false if none. */
+  /** Graft a forest of nodes (e.g. parsed from pasted text) under the selected node; false if none, or if
+   *  the map is read-only. */
   addSubtreeToSelected: (nodes: MapNode[]) => boolean;
   /** Add a sticky note — a free-floating topic styled as an amber note card. */
   /** Add a sticky note (default amber, or a named colour from the sticky palette). */
@@ -289,12 +291,12 @@ export interface MindMapHandle {
   /** Bind the selected node to mirror another map (a roll-up source); "" unbinds. False if none selected. */
   setSelectedRollup: (mapId: string) => boolean;
   /** Quick capture: add a named child under the selected node (or the root if none), keeping the
-   *  current selection so repeated calls add siblings under the same parent. */
-  quickAdd: (text: string) => void;
+   *  current selection so repeated calls add siblings under the same parent. False if nothing was added. */
+  quickAdd: (text: string) => boolean;
   /** Add a detached floating topic carrying `text` (the quick-capture inbox's "file onto the map"):
    *  it lands unattached on the canvas for the user to position + selected, in one undo step. Blank
-   *  is ignored. */
-  addFloatingTopic: (text: string) => void;
+   *  is ignored. False if nothing was added. */
+  addFloatingTopic: (text: string) => boolean;
   /** Add an empty child to the selected node and drop straight into editing it (the ⌘K / command
    *  path for "add child"); false if nothing is selected. */
   addChildToSelected: () => boolean;
@@ -441,7 +443,7 @@ export interface MindMapProps {
    *  Notes tab for the (now-selected) node. */
   onOpenNote?: () => void;
   /** View mode: the map can be read, navigated and folded but not edited (viewOnly.ts). Editing chrome
-   *  (action bar, ＋, context menus, drag) is hidden and blocked edits surface a hint via onHint. */
+   *  (action bar, ＋, context menus, drag) is hidden and a blocked edit is reported via onReadOnly. */
   readOnly?: boolean;
   /** Fires from the selection action bar's ⓘ — the app should open the inspector for the (already
    *  selected) topic. The inspector no longer opens on every selection by default. */
@@ -466,6 +468,8 @@ export interface MindMapProps {
   /** A transient one-line hint from the canvas (e.g. "The central topic can't be deleted") — the app
    *  surfaces it as a toast. For feedback on a refused/no-op action, where `onDelete` wouldn't fire. */
   onHint?: (message: string) => void;
+  /** Fires when an edit was turned down because of `readOnly`; the app says why. */
+  onReadOnly?: () => void;
   /** Canvas style/theme (light, dark, or a palette); image exports inherit it. */
   theme?: MindMapTheme;
   /** Layout: a direction, or an alternate layout (org-chart, radial, timeline, fishbone). */

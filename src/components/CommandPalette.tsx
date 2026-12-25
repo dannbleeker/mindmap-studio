@@ -158,10 +158,13 @@ export function CommandPalette({
     const matched = enabled.filter((c) =>
       matches(`${c.label} ${c.keywords ?? ""}`.toLowerCase(), query),
     );
-    // The words as typed come first, then their letters spread over a label, then the hidden keywords.
+    // The words as typed come first ("board" is Board before it is Clipboard), then their letters spread
+    // over a label, then the hidden keywords.
+    const words = (s: string) => ` ${s.replace(/[^\p{L}\p{N}]/gu, " ")}`;
     const named = (c: Command) => {
       const label = c.label.toLowerCase();
-      return label.includes(query) ? 0 : matches(label, query) ? 1 : 2;
+      if (label.includes(query)) return words(label).includes(words(query)) ? 0 : 1;
+      return matches(label, query) ? 2 : 3;
     };
     matched.sort((a, b) => named(a) - named(b));
     const qc = makeQueryCommand?.(q.trim());

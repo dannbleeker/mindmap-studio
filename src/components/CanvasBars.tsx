@@ -147,6 +147,8 @@ export function WalkBar({
         border: `1px solid ${colors.playbackBorder}`,
         borderRadius: radius.xl,
         boxShadow: "0 6px 24px rgba(31,27,77,0.18)",
+        width: "max-content",
+        boxSizing: "border-box",
         maxWidth: "min(620px, calc(100% - 24px))",
       }}
     >

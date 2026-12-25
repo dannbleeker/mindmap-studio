@@ -40,6 +40,20 @@ describe("CommandPalette (generic)", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("puts a word of its own before a part of a word", async () => {
+    const run = vi.fn();
+    const labels = ["Copy outline to clipboard", "Toggle Board (Kanban)"];
+    const commands = labels.map((label) => ({
+      id: label,
+      label,
+      kind: "view" as const,
+      run: () => run(label),
+    }));
+    render(<CommandPalette commands={commands} onClose={vi.fn()} />);
+    await u.type(screen.getByPlaceholderText(/search commands/i), "board{Enter}");
+    expect(run).toHaveBeenCalledWith("Toggle Board (Kanban)");
+  });
+
   it("filters by a subsequence query", async () => {
     render(<CommandPalette commands={cmds()} onClose={vi.fn()} />);
     await u.type(screen.getByPlaceholderText(/search commands/i), "prsnt");

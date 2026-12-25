@@ -323,6 +323,18 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Excel numbers such as 2.3 no longer import as 2.2999999999999998.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
+- In Free layout, topics from Quick add, pasted text, the outline or a branch folded until now get a free place
+  instead of covering other topics.
+- Tags in exports break into rows where the canvas breaks them, so they no longer run into the title, and markers keep
+  their distance from the topic's top edge.
+- Word headings that skip a level no longer end up under a line of text, and "List Bullet 2" and its like keep their
+  nesting.
+- A Markdown bullet broken over several lines is read whole.
+- Importing an Excel workbook says so when other sheets were left out, and a damaged or password-protected XMind file
+  gets a readable message.
+- Copy as table marks topics that a spreadsheet would run as a formula as text.
+- Typing "board" in the command palette puts the Board before "Copy outline to clipboard".
+- The presenter's speaker notes start at the top on each slide, and the guided walk's bar uses the width of a phone.
 - "Dinner @ 7" in a topic stays text: only a name right after the `@` opens the list of topics to link to.
 - Excel percentages and small decimals no longer import as 7.0000000000000007E-2.
 - Word files with some plain lines before the first heading no longer hang every chapter under the last of them.

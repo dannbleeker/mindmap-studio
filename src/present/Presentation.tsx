@@ -93,8 +93,14 @@ function PresenterSidebar({
   const ctx = presenterContext(slides, index);
   const clockColor = pacingColor(elapsed, budgetMin * 60);
   const isMobile = useIsMobile();
+  const asideRef = useRef<HTMLElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each slide's notes start at their top.
+  useEffect(() => {
+    if (asideRef.current) asideRef.current.scrollTop = 0;
+  }, [index]);
   return (
     <aside
+      ref={asideRef}
       aria-label={t("present.presenterView")}
       style={{
         // On a phone it goes below the slide.

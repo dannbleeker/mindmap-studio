@@ -190,7 +190,7 @@ export function NaturalDateInput({
         title={err ? t("panel.couldnTRead") : undefined}
         style={{
           ...inputStyle,
-          width: 104,
+          width: 128,
           padding: "2px 4px",
           // Override the whole `border` shorthand (not just borderColor) so we never mix shorthand +
           // longhand for the same property across rerenders (React warns on that).
@@ -3059,7 +3059,7 @@ export function MarkerBar({
         aria-label={t("panel.searchMarkers")}
         style={{
           ...inputStyle,
-          width: 110,
+          width: 120,
           padding: "2px 6px",
           fontSize: fontSize.sm,
           marginRight: 2,

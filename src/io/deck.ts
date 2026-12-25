@@ -8,8 +8,8 @@
 import { getLocale, t } from "../i18n/registry";
 import "./messages";
 import type { MapNode, MindMapDoc } from "../model/types";
-import { renderNote } from "../noteFormat";
 import { resolveSlides } from "../present/slides";
+import { exportNote } from "./exportNote";
 // Quote-safe (attr-level): deck text lands in element content here, but escaping quotes too keeps it
 // safe if it is ever moved into an attribute, and costs nothing.
 import { escapeHtmlAttr as escapeHtml } from "./htmlEscape";
@@ -24,7 +24,7 @@ function bulletsHtml(node: MapNode): string {
 
 function slideHtml(heading: string, body: string, note: string): string {
   // Speaker notes: hidden by default, revealed with the N key / footer toggle (reveal.js convention).
-  // `note` is already sanitised HTML from renderNote (escaped Markdown subset) — no scripting surface.
+  // `note` is already sanitised HTML from exportNote (escaped Markdown subset) — no scripting surface.
   const notes = note ? `<section class="speaker-notes">${note}</section>` : "";
   return `<section class="slide"><h1>${escapeHtml(heading)}</h1>${body}${notes}</section>`;
 }
@@ -39,7 +39,7 @@ const DECK_CSS = `
   #stage { flex: 1; overflow: auto; cursor: pointer; }
   .slide { display: none; flex-direction: column; justify-content: center;
     min-height: 100%; max-width: 1000px; margin: 0 auto; width: 100%;
-    padding: 48px clamp(24px, 8vw, 120px); }
+    padding: 48px clamp(24px, 8vw, 120px); overflow-wrap: anywhere; }
   .slide h1 { font-size: clamp(28px, 5vw, 48px); margin: 0 0 0.4em; color: #fff; }
   /* Live-map slide (item 1): the branch rendered as its own SVG fills the slide body, framed to its
      bounds. Falls back to the bullet outline when no canvas image was captured at export time. */
@@ -64,8 +64,25 @@ const DECK_CSS = `
   .speaker-notes p { margin: 0 0 0.5em; } .speaker-notes p:last-child { margin: 0; }
   .speaker-notes ul, .speaker-notes ol { margin: 0 0 0 18px; padding: 0; }
   .speaker-notes ul { list-style: disc; } .speaker-notes ol { list-style: decimal; }
+  .speaker-notes ol[start] { margin-left: 0; list-style-position: inside; }
+  .speaker-notes img { max-width: 100%; height: auto; }
+  .speaker-notes pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .speaker-notes table { border-collapse: collapse; }
+  .speaker-notes th, .speaker-notes td { border: 1px solid currentColor; padding: 2px 6px; }
   .speaker-notes h1, .speaker-notes h2, .speaker-notes h3 { font-size: 1em; margin: 0 0 0.3em; color: #fff; }
   .speaker-notes code { font-family: ui-monospace, monospace; }
+  /* On paper: a page for each slide, in ink that shows without the background, without the controls. */
+  @media print {
+    @page { size: landscape; }
+    :root { color-scheme: light; }
+    body { background: #fff; color: #23211c; }
+    .deck { display: block; height: auto; }
+    #stage { overflow: visible; }
+    .slide { display: flex !important; min-height: 0; padding: 24px; break-after: page; }
+    .slide:last-child { break-after: auto; }
+    .slide * { color: inherit !important; }
+    footer { display: none; }
+  }
 `;
 
 // Static — no map content is interpolated here, so there is no XSS surface.
@@ -84,7 +101,9 @@ const DECK_SCRIPT = `
     if (notesBtn) notesBtn.addEventListener('click', toggleNotes);
     var i = 0;
     function show(n) {
+      var was = i;
       i = Math.max(0, Math.min(n, slides.length - 1));
+      if (i !== was) document.getElementById('stage').scrollTop = 0;
       for (var k = 0; k < slides.length; k++) slides[k].style.display = k === i ? 'flex' : 'none';
       counter.textContent = (i + 1) + ' / ' + slides.length;
       prev.disabled = i === 0;
@@ -133,9 +152,9 @@ export function buildDeckHtml(
               .join("")}</ul>`
           : bulletsHtml(slide.node);
       // A per-slide SlideRef note (custom deck) overrides the topic's own note — same resolution as the
-      // presenter view. Markdown → sanitised HTML via renderNote.
+      // presenter view. Markdown → sanitised HTML via exportNote.
       const noteMd = (slide.note ?? slide.node.note ?? "").trim();
-      return slideHtml(slide.heading, body, noteMd ? renderNote(noteMd) : "");
+      return slideHtml(slide.heading, body, noteMd ? exportNote(noteMd) : "");
     })
     .join("\n");
 

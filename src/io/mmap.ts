@@ -2,6 +2,7 @@ import { strToU8, zipSync } from "fflate";
 import { emojiToMindManagerIcon } from "../icons";
 import { relinkTopics } from "../model/topicLinks";
 import type { CrossLink, MapNode, MindMapDoc, NodeId } from "../model/types";
+import { FIXED_MTIME } from "./ooxml";
 import { isDangerousUrl } from "./urlSafety";
 import { escapeXmlAttr } from "./xml";
 
@@ -29,12 +30,9 @@ import { escapeXmlAttr } from "./xml";
 // Now also round-trips (Phase 8, item 8): tags (Topic>TextLabels), task info (Task@TaskPriority /
 // TaskPercentage / StartDate / DeadlineDate / Resources), and embedded PNG/JPEG images (Topic>OneImage
 // + a bin/ archive entry) — each matched to the importer's own extractor.
-// Write-only (emitted but the importer doesn't read back): collapsed state. Dropped: rich text,
+// So does collapsed state. Dropped: rich text,
 // attachments, per-node style, callouts, freeform pos, per-branch layout, summaries, conditional
 // rules, backdrop, theme — none have a round-trip path today.
-
-// Pinned so the ZIP is byte-reproducible (same pattern as src/io/ooxml.ts).
-const FIXED_MTIME = Date.parse("1980-01-01T00:00:00Z");
 
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="no"?>';
 const XML_CLIENT = '<?xml-client name="MindManager" version="24.1.150" platform="Windows"?>';
@@ -199,14 +197,12 @@ function setEq(a: Set<string>, b: Set<string>): boolean {
 // inverse is only faithful when a boundary's node set equals some topic's full subtree. Returns that
 // topic's id, or null (the boundary is then dropped — an arbitrary cross-branch selection has no
 // lossless representation in MindManager's subtree model).
-function findSubtreeMatch(roots: MapNode[], target: Set<string>): NodeId | null {
-  const stack = [...roots];
-  while (stack.length > 0) {
-    const n = stack.pop() as MapNode;
+function findSubtreeMatch(sizes: Map<MapNode, number>, target: Set<string>): NodeId | null {
+  for (const [n, size] of sizes) {
+    if (size !== target.size || !target.has(n.id)) continue;
     const sub = new Set<string>();
     collectIds(n, sub);
     if (setEq(sub, target)) return n.id;
-    for (const c of n.children) stack.push(c);
   }
   return null;
 }
@@ -339,9 +335,16 @@ export function toMmap(source: MindMapDoc): Uint8Array {
 
   // Boundaries -> the topic whose full subtree they enclose (others dropped).
   const boundaryHeads = new Set<NodeId>();
+  const sizes = new Map<MapNode, number>(); // of each topic's subtree
+  const measure = (n: MapNode): number => {
+    const size = n.children.reduce((sum, c) => sum + measure(c), 1);
+    sizes.set(n, size);
+    return size;
+  };
+  if (doc.boundaries?.length) allRoots.forEach(measure);
   for (const b of doc.boundaries ?? []) {
     if (!b.nodeIds?.length) continue;
-    const head = findSubtreeMatch(allRoots, new Set(b.nodeIds));
+    const head = findSubtreeMatch(sizes, new Set(b.nodeIds));
     if (head) boundaryHeads.add(head);
   }
 

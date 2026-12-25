@@ -10,7 +10,7 @@ import { timeAgo } from "../../../ui";
 import { Dialog } from "../../Dialog";
 import { MapCard, type MapEntry } from "../MapCard";
 import { SURFACE } from "../MapDialogs";
-import { handleMapAction } from "../mapActions";
+import { change, handleMapAction } from "../mapActions";
 import type { StartContext } from "../types";
 import { useFolders, useLibrary } from "../useLibrary";
 import { EmptyMaps } from "./EmptyMaps";
@@ -57,23 +57,20 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
   const submitName = async () => {
     const name = namePrompt?.value ?? "";
     if (!name.trim()) return;
-    if (namePrompt?.id) await renameFolder(namePrompt.id, name);
-    else await createFolder(name);
+    await change(ctx, namePrompt?.id ? renameFolder(namePrompt.id, name) : createFolder(name));
     setNamePrompt(null);
-    ctx.onLibraryChange();
   };
 
   const removeFolder = async () => {
     if (!openFolder) return;
-    await deleteFolder(openFolder.id);
+    await change(ctx, deleteFolder(openFolder.id));
     setFolderId(null);
-    ctx.onLibraryChange();
   };
 
   return (
     <div className="st-content">
       <div className="st-row">
-        <div>
+        <div style={{ minWidth: 0 }}>
           <h2 className="st-section-title">
             {openFolder ? (
               <>
@@ -175,9 +172,12 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
       {entries.length === 0 ? (
         <EmptyMaps ctx={ctx} />
       ) : shown.length === 0 ? (
-        <div className="st-empty">
-          {query ? t("start.noMapsMatch", { query: q }) : t("start.noMapsHereYetMove")}
-        </div>
+        // At the top level every map is in a folder, and those are shown above.
+        (query || openFolder) && (
+          <div className="st-empty">
+            {query ? t("start.noMapsMatch", { query: q }) : t("start.noMapsHereYetMove")}
+          </div>
+        )
       ) : list ? (
         <div className="st-list">
           {shown.map((e) => (
@@ -185,7 +185,13 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
               <button
                 type="button"
                 className="st-link"
-                style={{ flex: 1, textAlign: "left", color: "var(--st-ink)", fontWeight: 600 }}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  textAlign: "left",
+                  color: "var(--st-ink)",
+                  fontWeight: 600,
+                }}
                 onClick={() => handleMapAction("open", e, ctx)}
               >
                 {e.title || t("common.untitled")}
@@ -213,7 +219,7 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
       <Dialog
         open={namePrompt != null}
         onClose={() => setNamePrompt(null)}
-        onOpen={() => nameInputRef.current?.focus()}
+        onOpen={() => nameInputRef.current?.select()}
         ariaLabel={namePrompt?.id ? t("start.renameFolder") : t("start.newFolder")}
         style={SURFACE}
       >

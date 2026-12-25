@@ -2,11 +2,11 @@ import { type RefObject, useEffect } from "react";
 import { t } from "../i18n";
 import { fileToMapImage } from "../io/image";
 import type { MindMapHandle } from "../mindmap";
-import { mapCovered } from "../modal";
+import { mapCovered, typing } from "../modal";
 
 // Smart Ctrl/⌘+V on the canvas (not while focused in a text field / note editor, where ordinary paste
 // wins). Routes by what's on the clipboard:
-//   • an image → the selected topic's picture (the node-image pipeline);
+//   • an image without words → the selected topic's picture (the node-image pipeline);
 //   • otherwise text → parsed into topics and grafted UNDER the selection with no dialog (a single
 //     http(s) URL becomes one linked topic; an outline / bullet list / table becomes a subtree —
 //     parsePaste already handles both). The Paste-text dialog stays for the no-selection / "as new
@@ -23,15 +23,18 @@ export function useClipboardImagePaste(
     if (!enabled) return;
     const onPaste = (e: ClipboardEvent) => {
       if (mapCovered()) return; // the map is behind it
-      const el = document.activeElement as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
-        return;
+      // A picture pasted while a topic is being named is for that topic, which is the selected one.
+      const naming = !!(e.target as Element | null)?.closest?.(
+        ".react-flow__node [contenteditable]",
+      );
+      if (typing() && !naming) return;
       const data = e.clipboardData;
       if (!data) return;
       // Image first (a screenshot / copied picture): drop it onto the selected topic.
       const item = [...(data.items ?? [])].find((i) => i.type.startsWith("image/"));
       const file = item?.getAsFile();
-      if (file) {
+      // …but Excel sends a picture of its cells along with them: words in the HTML mean words were copied.
+      if (file && !hasWords(data.getData("text/html"))) {
         e.preventDefault();
         (async () => {
           try {
@@ -44,6 +47,7 @@ export function useClipboardImagePaste(
         })();
         return;
       }
+      if (naming) return;
       // Otherwise, plain text → topics under the selection (URL → linked topic; outline → subtree).
       const text = data.getData("text/plain");
       if (!text.trim()) return;
@@ -64,6 +68,9 @@ export function useClipboardImagePaste(
     return () => window.removeEventListener("paste", onPaste);
   }, [enabled, mapRef, showHint]);
 }
+
+const hasWords = (html: string): boolean =>
+  !!html && !!new DOMParser().parseFromString(html, "text/html").body.textContent?.trim();
 
 function countKids(nodes: { children: { children: unknown[] }[] }[]): number {
   return nodes.reduce((s, n) => s + 1 + countKids(n.children as never), 0);

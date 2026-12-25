@@ -1,5 +1,7 @@
 import { hierarchy, tree } from "d3-hierarchy";
+import { taskInfoLine } from "../../taskDate";
 import type { LayoutKind } from "../contract";
+import { MARKER_ROW, markerRows } from "./markerRows";
 import { levelFontSize } from "./style";
 import { widthUnits, wrapText } from "./text";
 import type { FlowEdge, TopicNode } from "./types";
@@ -25,8 +27,14 @@ const ROW_GAP = 18; // vertical gap between sibling slots (horizontal layouts)
 const VROW_GAP = 56; // vertical gap between depth rows (vertical layouts)
 const VCOL_GAP = 26; // horizontal gap between siblings (vertical layouts)
 const GRID_GAP = 90; // gap between grid/matrix cells
-const FLOAT_GAP = 48;
+const FLOAT_GAP = 72; // under the map: room for a summary there
 export const DEFAULT_SIZE: LayoutSize = { width: 120, height: 36 };
+/** What the row with a task's progress, date and priority mostly takes up. */
+const CHIPS_WIDTH = 145;
+/** The font size of the line with a task's start, length and people. */
+export const INFO_FONT = 11;
+/** Lower than any topic with text in it. */
+const BLANK_HEIGHT = 18;
 
 /** Estimate a node's rendered size from its content (used before React Flow measures it). */
 export function estimateSizeOf(nodes: TopicNode[]): SizeOf {
@@ -45,16 +53,28 @@ export function estimateSizeOf(nodes: TopicNode[]): SizeOf {
     const fs = levelFontSize(d.depth) * (d.fontScale ?? 1);
     const rawLines = d.topic.split("\n");
     const longest = Math.max(1, ...rawLines.map((l) => widthUnits(l)));
-    // Markers now sit in their own fixed-height row above the title (~16px tiles).
-    const markerRow = d.icons?.length ? 18 : 0;
     // Per-topic wrap width caps the estimate (and re-wraps for height) so a constrained topic reserves
     // the right slot before React Flow measures it.
     const cap = d.style?.maxWidth ? Number.parseFloat(d.style.maxWidth) : undefined;
     let width = Math.min(
       320,
-      Math.max(64, longest * fs * 0.46 + 30, (d.icons?.length ?? 0) * 16 + 12),
+      Math.max(
+        64,
+        longest * fs * 0.46 + 30,
+        ...markerRows(d.icons ?? [], 290).map((m) => 30 - 2 * m.x),
+      ),
     );
     if (cap && Number.isFinite(cap)) width = Math.min(width, Math.max(64, cap));
+    // Markers sit in rows of their own above the title.
+    const markers = markerRows(d.icons ?? [], Math.max(16, width - 30));
+    const markerRow = markers.length ? ((markers.at(-1)?.row ?? 0) + 1) * MARKER_ROW + 2 : 0;
+    // The rows with a task's details, as TopicNode draws them.
+    const chips = d.progress || d.due || d.priority || d.attachmentCount;
+    const info = taskInfoLine(d);
+    const most = cap && Number.isFinite(cap) ? Math.max(64, cap) : 320;
+    if (chips) width = Math.max(width, Math.min(most, CHIPS_WIDTH));
+    if (info) width = Math.max(width, Math.min(most, widthUnits(info) * INFO_FONT * 0.46 + 30));
+    const infoLines = info ? wrapText(info, Math.max(16, width - 30), INFO_FONT).length : 0;
     // Reserve height for the WRAPPED line count (the box wraps at ~width), not just the explicit
     // newlines — so a long single-line topic that wraps on screen doesn't overflow its reserved box.
     const wrapped = wrapText(d.topic, Math.max(16, width - 30), fs);
@@ -63,7 +83,9 @@ export function estimateSizeOf(nodes: TopicNode[]): SizeOf {
       markerRow +
       wrapped.length * (fs * 1.25) +
       16 +
-      (d.tags?.length ? 22 : 0);
+      (d.tags?.length ? 22 : 0) +
+      (chips ? 20 : 0) +
+      (info ? 3 + infoLines * 15 : 0);
     const size = { width, height };
     cache.set(id, size);
     return size;
@@ -91,7 +113,10 @@ export function computeLayout(
   const overrideRoots =
     kind === "freeform"
       ? []
-      : nodes.filter((n) => n.data.layout && !n.data.isRoot && n.data.layout !== kind);
+      : // A floating topic doesn't follow the map's layout, so the same kind is a choice as well.
+        nodes.filter(
+          (n) => n.data.layout && !n.data.isRoot && (n.data.floating || n.data.layout !== kind),
+        );
   return overrideRoots.length === 0
     ? computeLayoutPlain(nodes, edges, sizeOf, kind)
     : computeLayoutComposite(nodes, edges, sizeOf, kind, overrideRoots);
@@ -491,7 +516,12 @@ function layoutGrid(ctx: Ctx, opts?: { singleRow?: boolean }): void {
 // its parent (siblings stacked down), or a cascade for a parentless (floating) root, below what is there. Nodes are in
 // tree order (parents before children), so a parent is always positioned before its children.
 function layoutFreeform(ctx: Ctx): void {
-  const { nodes, branchChildren, size, positions } = ctx;
+  const { nodes, branchChildren, positions } = ctx;
+  // A topic that was measured while it was blank still has that size when it has just been named.
+  const size = (id: string): LayoutSize => {
+    const measured = ctx.size(id);
+    return measured.height < BLANK_HEIGHT ? DEFAULT_SIZE : measured;
+  };
   const parentOf = new Map<string, string>();
   for (const [p, kids] of branchChildren) for (const k of kids) parentOf.set(k, p);
   // Rows taken under each parent. A child takes as many as its own unplaced branch needs.

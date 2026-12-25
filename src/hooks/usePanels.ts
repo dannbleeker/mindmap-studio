@@ -101,6 +101,8 @@ export interface PanelsState {
   filterOpen: boolean;
   /** Toggle the Filter panel; closing it also clears the active filter (see `toggleFilter`). */
   toggleFilter: () => void;
+  /** Close it and leave the filter on (a phone's sheet covers the map); a bar over the map says so. */
+  hideFilter: () => void;
   stylesOpen: boolean;
   setStylesOpen: React.Dispatch<React.SetStateAction<boolean>>;
   relationshipsOpen: boolean;
@@ -201,7 +203,7 @@ function buildCriteria(
   };
 }
 
-export function usePanels(): UsePanels {
+export function usePanels(onFiltersLost?: () => void): UsePanels {
   // Durable panels restore from "mindmap-panels"; the rest start closed each session.
   const persisted = readPersistedPanels();
   const [outlineOpen, setOutlineOpen] = useState(!!persisted.outlineOpen);
@@ -298,7 +300,11 @@ export function usePanels(): UsePanels {
     });
 
   // --- Saved Power-Filter presets (persisted app-wide, reusable across maps) ---
-  const [savedFilters, setSavedFilters] = useStoredList(SAVED_FILTERS_KEY, cleanSavedFilters);
+  const [savedFilters, setSavedFilters] = useStoredList(
+    SAVED_FILTERS_KEY,
+    cleanSavedFilters,
+    onFiltersLost,
+  );
 
   const saveCurrentFilter = (name: string) => {
     const criteria = buildCriteria(
@@ -351,6 +357,7 @@ export function usePanels(): UsePanels {
       setDockActive,
       filterOpen,
       toggleFilter,
+      hideFilter: () => setFilterOpen(false),
       stylesOpen,
       setStylesOpen,
       relationshipsOpen,

@@ -18,7 +18,11 @@ function shortDateFormatter(): Intl.DateTimeFormat {
     shortDateFmt = { locale, fmt: new Intl.DateTimeFormat(locale, dateChipOptions) };
   return shortDateFmt.fmt;
 }
-const dateChipOptions: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+const dateChipOptions: Intl.DateTimeFormatOptions = {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+};
 
 /** Compact date label for the node chip — "Jun 20" in English, "20. jun." in Danish (returns the input
  *  unchanged if it isn't an ISO date).
@@ -27,19 +31,16 @@ const dateChipOptions: Intl.DateTimeFormatOptions = { month: "short", day: "nume
  *  day/month ORDER both follow the locale — an English table gets the order wrong for most of the
  *  world even after translating the names.
  *
- *  The ISO string is split and rebuilt as LOCAL midnight, matching `addDaysISO`/`isoWeekday` above.
- *  Two wrong ways to do this, both verified in `America/New_York`: `new Date("2026-06-20")` parses as
- *  UTC midnight and renders as the 19th, and so does `Date.UTC(...)` — because `Intl.DateTimeFormat`
- *  formats in the LOCAL zone unless told otherwise, so building a UTC instant only moves the bug. Local
- *  midnight formatted locally is the pairing that holds. (`timeZone: "UTC"` on both sides also works;
- *  local is chosen to match the rest of the module.)
+ *  UTC on both sides: the date is built as UTC midnight and the formatter is told `timeZone: "UTC"`. Local on
+ *  both sides fails when the computer changes zone while the app is open, as the cached formatter keeps the zone
+ *  it was made in; UTC on one side only shows the day before west of Greenwich.
  *
  *  Shared with the SVG exporter (`flow/exportSvg.ts`) as well as the canvas chip (`Badge.tsx`), which
  *  is what keeps canvas == export: both sides get the same string from the same formatter. */
 export function formatDateShort(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return iso;
-  return shortDateFormatter().format(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return shortDateFormatter().format(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
 }
 
 /** The inline task-info row (MindManager schedule/assignment line): "▶ start · Nd · @resources",

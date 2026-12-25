@@ -44,7 +44,7 @@ describe("useNamedStyles", () => {
     const { result } = renderHook(() =>
       useNamedStyles({ selectedNode: styled, showHint: vi.fn() }),
     );
-    act(() => result.current.saveNamedStyle("Card"));
+    act(() => void result.current.saveNamedStyle("Card"));
     expect(result.current.namedStyles).toHaveLength(1);
     expect(result.current.namedStyles[0]).toMatchObject({
       name: "Card",
@@ -61,9 +61,9 @@ describe("useNamedStyles", () => {
         useNamedStyles({ selectedNode: p.selectedNode, showHint: vi.fn() }),
       { initialProps: { selectedNode: styled } },
     );
-    act(() => result.current.saveNamedStyle("Brand"));
+    act(() => void result.current.saveNamedStyle("Brand"));
     rerender({ selectedNode: node({ style: { color: "#222" } }) });
-    act(() => result.current.saveNamedStyle("Brand"));
+    act(() => void result.current.saveNamedStyle("Brand"));
     expect(result.current.namedStyles).toHaveLength(1); // replaced, not appended
     expect(result.current.namedStyles[0].style).toEqual({ color: "#222" });
   });
@@ -71,13 +71,27 @@ describe("useNamedStyles", () => {
   it("hints (and saves nothing) when there's no styled selection", () => {
     const showHint = vi.fn();
     const { result } = renderHook(() => useNamedStyles({ selectedNode: node(), showHint })); // no style
-    act(() => result.current.saveNamedStyle("X"));
+    act(() => void result.current.saveNamedStyle("X"));
     expect(showHint).toHaveBeenCalledTimes(1);
     expect(result.current.namedStyles).toEqual([]);
     // also a null selection
     const r2 = renderHook(() => useNamedStyles({ selectedNode: null, showHint }));
-    act(() => r2.result.current.saveNamedStyle("X"));
+    act(() => void r2.result.current.saveNamedStyle("X"));
     expect(showHint).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a style back and says so when storage is full", () => {
+    const showHint = vi.fn();
+    const styled = node({ style: { color: "#abc" } });
+    const { result } = renderHook(() => useNamedStyles({ selectedNode: styled, showHint }));
+    act(() => void result.current.saveNamedStyle("One"));
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    act(() => void result.current.saveNamedStyle("Two"));
+    full.mockRestore();
+    expect(result.current.namedStyles.map((s) => s.name)).toEqual(["One"]);
+    expect(showHint).toHaveBeenCalledTimes(1);
   });
 
   it("deletes a style by id", () => {
@@ -85,7 +99,7 @@ describe("useNamedStyles", () => {
     const { result } = renderHook(() =>
       useNamedStyles({ selectedNode: styled, showHint: vi.fn() }),
     );
-    act(() => result.current.saveNamedStyle("One"));
+    act(() => void result.current.saveNamedStyle("One"));
     const id = result.current.namedStyles[0].id;
     act(() => result.current.deleteNamedStyle(id));
     expect(result.current.namedStyles).toEqual([]);

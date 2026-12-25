@@ -2,6 +2,7 @@ import type { InternalNode } from "@xyflow/react";
 import type { BranchGrowth, NodeShape } from "../../model/types";
 import type { LayoutKind } from "../contract";
 import { isGeometric, shapePath } from "./shapes";
+import { estimateTextWidth, labelUnits } from "./text";
 import type { TopicData } from "./types";
 
 // Floating-edge geometry: connect a node's border to another's, on the ray between their
@@ -19,11 +20,9 @@ export interface Box {
 }
 
 /** The outline a topic is drawn as, if any: a branch has to enter it at the middle of a side. */
-export function outlineOf(
-  d: Pick<TopicData, "isRoot" | "style" | "condStyle">,
-): NodeShape | undefined {
+export function outlineOf(d: Pick<TopicData, "style" | "condStyle">): NodeShape | undefined {
   const shape = d.style?.shape ?? d.condStyle?.shape;
-  return !d.isRoot && isGeometric(shape) ? shape : undefined;
+  return isGeometric(shape) ? shape : undefined;
 }
 
 export interface FloatingPoints {
@@ -145,8 +144,18 @@ export function computeAxisByParent(
   return out;
 }
 
-/** The side of the parent a child sits on, along the parent's dominant axis. */
-export function attachSideFor(parent: Box, child: Box, axis: "h" | "v"): AttachSide {
+/** The room between two boxes along an axis; negative when they overlap on it. */
+const gapAlong = (a: Box, b: Box, axis: "h" | "v"): number =>
+  axis === "h" ? Math.abs(b.cx - a.cx) - (a.w + b.w) / 2 : Math.abs(b.cy - a.cy) - (a.h + b.h) / 2;
+
+/** The side of the parent a child sits on, along the parent's dominant axis. A child beside its parent, with
+ *  next to no room along that axis (radial, grid), goes by the other one: a ribbon that has to leave upwards
+ *  to a topic on the same height has no thickness left. */
+export function attachSideFor(parent: Box, child: Box, along: "h" | "v"): AttachSide {
+  const other = along === "h" ? "v" : "h";
+  const room = gapAlong(parent, child, along);
+  const across = gapAlong(parent, child, other);
+  const axis = room < 24 && across > 0 && across > 2 * room ? other : along;
   if (axis === "h") return child.cx >= parent.cx ? "right" : "left";
   return child.cy >= parent.cy ? "bottom" : "top";
 }
@@ -183,6 +192,18 @@ export function branchWidths(
   };
 }
 
+/** Where a box's left, right, top and bottom are drawn, halfway along each: an outline such as a star or a
+ *  parallelogram lies within its box there. */
+export function drawnSides(box: Box): Record<AttachSide, number> {
+  const { cx, cy, w, h } = box;
+  return {
+    left: cx - (outlineReach(box, -1, 0) ?? w / 2),
+    right: cx + (outlineReach(box, 1, 0) ?? w / 2),
+    top: cy - (outlineReach(box, 0, -1) ?? h / 2),
+    bottom: cy + (outlineReach(box, 0, 1) ?? h / 2),
+  };
+}
+
 /** The single origin on the parent's `side` + the child's near-end entry, both tucked INTO the boxes
  *  (by `overlap`) so the branch always touches and the chunky bases merge into one trunk. The child
  *  entry slides toward the origin's level ("enter from the near end"): the top child connects at its
@@ -196,17 +217,11 @@ export function branchEndpoints(
   endInset = 9,
 ): FloatingPoints {
   const ov = Math.min(overlap, parent.w / 2, parent.h / 2, child.w / 2, child.h / 2);
-  const pl = parent.cx - parent.w / 2;
-  const pr = parent.cx + parent.w / 2;
-  const pt = parent.cy - parent.h / 2;
-  const pb = parent.cy + parent.h / 2;
-  const cl = child.cx - child.w / 2;
-  const cr = child.cx + child.w / 2;
-  const ct = child.cy - child.h / 2;
-  const cb = child.cy + child.h / 2;
+  const { left: pl, right: pr, top: pt, bottom: pb } = drawnSides(parent);
+  const { left: cl, right: cr, top: ct, bottom: cb } = drawnSides(child);
   // Clamp the entry to the child's near edge, leaving a small inset so it lands on the rounded end.
   const slide = (lo: number, hi: number, v: number): number => {
-    if (child.outline) return (lo + hi) / 2;
+    if (child.outline) return side === "left" || side === "right" ? child.cy : child.cx;
     const pad = Math.min(endInset, (hi - lo) / 2);
     return Math.max(lo + pad, Math.min(hi - pad, v));
   };
@@ -267,19 +282,33 @@ export function taperedRibbonPath(
   ].join(" ");
 }
 
+/** How far along the relationship its type pill sits. */
+const PILL_AT = 0.72;
+
 /** The relationship (cross-link) curve: a cubic that bows along the X axis, with both control points
  *  pinned to the horizontal midpoint. Shared by the live canvas edge (BranchEdge's sibling
  *  CrosslinkEdge) AND the SVG exporter so a relationship bows the SAME way on screen and in every
  *  export — canvas == export. Without this the canvas used React Flow's default bottom/top handles
  *  (a vertical bow) while the exporter drew this horizontal S, so the two disagreed. The label sits at
- *  the curve's geometric midpoint. */
+ *  the curve's geometric midpoint; the type pill further along it, clear of the label and the arrowhead. */
 export function crosslinkBezier(
   sx: number,
   sy: number,
   tx: number,
   ty: number,
   curve?: number,
-): { path: string; labelX: number; labelY: number } {
+): {
+  path: string;
+  labelX: number;
+  labelY: number;
+  pillX: number;
+  pillY: number;
+  /** Where the line comes from at the target's end, and goes to at the source's: arrowheads follow these. */
+  c1x: number;
+  c1y: number;
+  c2x: number;
+  c2y: number;
+} {
   // Bow PERPENDICULAR to the chord (not a fixed axis), so the arc leaves/enters each end smoothly
   // instead of looking pinned. `curve` is the signed perpendicular offset of the arc's midpoint (a
   // draggable handle / the inspector sets it); absent = a gentle auto-bow proportional to the span.
@@ -297,7 +326,30 @@ export function crosslinkBezier(
   // Label at the cubic's midpoint (t=0.5).
   const labelX = (sx + 3 * c1x + 3 * c2x + tx) / 8;
   const labelY = (sy + 3 * c1y + 3 * c2y + ty) / 8;
-  return { path, labelX, labelY };
+  const at = (p0: number, p1: number, p2: number, p3: number, t: number) =>
+    (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3;
+  const pillX = at(sx, c1x, c2x, tx, PILL_AT);
+  const pillY = at(sy, c1y, c2y, ty, PILL_AT);
+  return { path, labelX, labelY, pillX, pillY, c1x, c1y, c2x, c2y };
+}
+
+/** The width of a relationship label's backing, and of its type pill. */
+export const linkLabelWidth = (label: string): number => labelUnits(label) * 6.6 + 8;
+export const linkPillWidth = (type: string): number => estimateTextWidth(type, 10) + 12;
+
+/** Where the type pill goes: its spot on the curve, or right under the label when a short line has no room
+ *  for both. */
+export function pillSpot(
+  at: { labelX: number; labelY: number; pillX: number; pillY: number },
+  label: string,
+  type: string,
+): { pillX: number; pillY: number } {
+  const { labelX, labelY, pillX, pillY } = at;
+  const clash =
+    !!label &&
+    Math.abs(pillX - labelX) < (linkLabelWidth(label) + linkPillWidth(type)) / 2 + 2 &&
+    Math.abs(pillY - labelY) < 18;
+  return clash ? { pillX: labelX, pillY: labelY + 18 } : { pillX, pillY };
 }
 
 /** A React-Flow node reduced to what hit-testing needs: its top-left position + measured size. */
@@ -348,19 +400,8 @@ export function curveFromHandle(
  *  taper, which reads wrong for a formal hierarchy. Siblings share the parent-edge point and the bus
  *  level, so they form the classic org "T". Pure → canvas (BranchEdge) and exporter share it. */
 export function elbowPath(parent: Box, child: Box, side: AttachSide): string {
-  const pl = parent.cx - parent.w / 2;
-  const pr = parent.cx + parent.w / 2;
-  const pt = parent.cy - parent.h / 2;
-  const pb = parent.cy + parent.h / 2;
-  const cl = child.cx - child.w / 2;
-  const cr = child.cx + child.w / 2;
-  const ct = child.cy - child.h / 2;
-  const cb = child.cy + child.h / 2;
   // Endpoints on the facing edge centres (the org-chart "drop from the bottom-centre").
-  const sx = side === "left" ? pl : side === "right" ? pr : parent.cx;
-  const sy = side === "top" ? pt : side === "bottom" ? pb : parent.cy;
-  const tx = side === "left" ? cr : side === "right" ? cl : child.cx;
-  const ty = side === "top" ? cb : side === "bottom" ? ct : child.cy;
+  const { sx, sy, tx, ty } = sideEndpoints(parent, child, side);
   if (side === "top" || side === "bottom") {
     const my = (sy + ty) / 2;
     const hx = Math.sign(tx - sx) || 1;
@@ -402,23 +443,12 @@ export type ConnectorStyle = "organic" | "curved" | "elbow" | "straight";
 /** Parent's near-edge centre + child's near-edge centre, on the parent's attach `side` — the endpoints
  *  for the uniform-stroke connector styles (straight / curved / elbow). */
 export function sideEndpoints(parent: Box, child: Box, side: AttachSide): FloatingPoints {
-  const sx =
-    side === "left"
-      ? parent.cx - parent.w / 2
-      : side === "right"
-        ? parent.cx + parent.w / 2
-        : parent.cx;
-  const sy =
-    side === "top"
-      ? parent.cy - parent.h / 2
-      : side === "bottom"
-        ? parent.cy + parent.h / 2
-        : parent.cy;
-  const tx =
-    side === "left" ? child.cx + child.w / 2 : side === "right" ? child.cx - child.w / 2 : child.cx;
-  const ty =
-    side === "top" ? child.cy + child.h / 2 : side === "bottom" ? child.cy - child.h / 2 : child.cy;
-  return { sx, sy, tx, ty };
+  const p = drawnSides(parent);
+  const c = drawnSides(child);
+  if (side === "right") return { sx: p.right, sy: parent.cy, tx: c.left, ty: child.cy };
+  if (side === "left") return { sx: p.left, sy: parent.cy, tx: c.right, ty: child.cy };
+  if (side === "bottom") return { sx: parent.cx, sy: p.bottom, tx: child.cx, ty: c.top };
+  return { sx: parent.cx, sy: p.top, tx: child.cx, ty: c.bottom };
 }
 
 /** A straight (direct) connector: one uniform line from the parent's edge to the child's near edge. */

@@ -1,3 +1,4 @@
+import { findPattern } from "../../findPattern";
 import { compareText } from "../../i18n/registry";
 import { markerGroupOf, toggleMarkerInList } from "../../icons";
 import { isDangerousUrl, withScheme } from "../../io/urlSafety";
@@ -26,7 +27,9 @@ import { nodeProgress } from "../../progress";
 import { dropTagColor, renameTagInRules } from "../../tagColors";
 import { addDaysISO } from "../../taskDate";
 import type { SelectionFields } from "../contract";
+import { isBoldTopic, resolveLevelBox } from "./levelBox";
 import { walkTree } from "./nodeWalk";
+import { isGeometric } from "./shapes";
 
 // Pure tree-edit transforms on the canonical MindMapDoc. Each returns a NEW doc (the input
 // is never mutated) plus, where relevant, the id to select next. This is the model-first
@@ -68,6 +71,18 @@ function birth(n: MapNode, t: number): void {
 function touch(n: MapNode, t: number): void {
   if (n.createdAt === undefined) n.createdAt = t;
   n.modifiedAt = t;
+}
+
+/** Whether two values of a map say the same, apart from when a topic was last touched. */
+export function sameContent(a: unknown, b: unknown): boolean {
+  // A switch that is off reads the same as one that was never set.
+  if (Object.is(a === false ? undefined : a, b === false ? undefined : b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every(
+    (key) => key === "createdAt" || key === "modifiedAt" || sameContent(x[key], y[key]),
+  );
 }
 
 interface Located {
@@ -199,17 +214,32 @@ export function nextSelectionId(
 /** Summarise the task fields across a multi-node selection: a field is "mixed" when the selected
  *  nodes hold more than one distinct value for it. Lets the inspector blank-out + label a field as
  *  "Mixed" in bulk mode instead of showing (and silently overwriting from) the anchor's value. Pure;
- *  `count` reflects only ids that resolve to a node. */
-export function selectionFields(doc: MindMapDoc, ids: Iterable<string>): SelectionFields {
+ *  `count` reflects only ids that resolve to a node. `ruleStyle` gives what the map's rules style a
+ *  topic with, below its own style. */
+export function selectionFields(
+  doc: MindMapDoc,
+  ids: Iterable<string>,
+  ruleStyle?: (id: string) => NodeStyle | undefined,
+): SelectionFields {
   const progress = new Set<number | undefined>();
   const priority = new Set<number | undefined>();
   const start = new Set<string | undefined>();
   const due = new Set<string | undefined>();
   let count = 0;
+  let bold = true;
+  let boldByDefault = false;
+  const mains = new Set([...doc.root.children, ...(doc.floatingTopics ?? [])].map((n) => n.id));
   for (const id of ids) {
     const node = findAnyNode(doc, id);
     if (!node) continue;
     count++;
+    const style = { ...ruleStyle?.(id), ...node.style };
+    const isRoot = id === doc.root.id;
+    const geom = isGeometric(style.shape);
+    const byDefault =
+      isRoot || (mains.has(id) && resolveLevelBox({ isRoot, geom, depth: 1, style }).filledMain);
+    if (byDefault) boldByDefault = true;
+    if (!isBoldTopic(style.fontWeight, byDefault)) bold = false;
     progress.add(node.task?.progress);
     priority.add(nodePriority(node));
     start.add(node.task?.start);
@@ -223,6 +253,8 @@ export function selectionFields(doc: MindMapDoc, ids: Iterable<string>): Selecti
       start: start.size > 1,
       due: due.size > 1,
     },
+    bold: bold && count > 0,
+    boldByDefault,
   };
 }
 
@@ -240,10 +272,59 @@ function batch(doc: MindMapDoc, edits: (copy: MindMapDoc) => MindMapDoc): MindMa
   batchRoot = copy.root;
   try {
     const next = edits(copy);
-    return next === copy ? doc : next;
+    batchRoot = null;
+    return next === copy ? doc : regroup(doc, next);
   } finally {
     batchRoot = null;
   }
+}
+
+/** Boundaries and summaries follow a branch they hold all of: a topic that comes into it is taken in, one that
+ *  leaves it is let go. A hand-picked selection that holds only some of a branch stays as it was picked.
+ *  `after` is the map `before` became; a running `batch` does this once, at its end. */
+function regroup(before: MindMapDoc, after: MindMapDoc): MindMapDoc {
+  if (batchRoot || !(before.boundaries?.length || before.summaries?.length)) return after;
+  const parentWas = new Map<string, string>();
+  const note = (n: MapNode) => {
+    for (const c of n.children) {
+      parentWas.set(c.id, n.id);
+      note(c);
+    }
+  };
+  const tops = (doc: MindMapDoc) => [doc.root, ...(doc.floatingTopics ?? [])];
+  for (const top of tops(before)) note(top);
+
+  const follow = <T extends { id: string; nodeIds: string[] }>(
+    were: T[] | undefined,
+    are: T[] | undefined,
+  ): T[] | undefined =>
+    are?.map((group) => {
+      const held = new Set(were?.find((g) => g.id === group.id)?.nodeIds);
+      if (held.size === 0) return group; // new
+      const whole = new Set<string>(); // the topics it held with everything under them
+      const check = (n: MapNode): boolean => {
+        const all = n.children.map(check).every(Boolean) && held.has(n.id);
+        if (all) whole.add(n.id);
+        return all;
+      };
+      for (const top of tops(before)) check(top);
+      const now = new Set<string>();
+      const walk = (n: MapNode, parent: { in: boolean; whole: boolean }) => {
+        const partOfBranch = whole.has(parentWas.get(n.id) ?? "");
+        const isIn = parent.whole || (held.has(n.id) && (parent.in || !partOfBranch));
+        if (isIn) now.add(n.id);
+        for (const c of n.children)
+          walk(c, { in: isIn, whole: parent.whole || (isIn && whole.has(n.id)) });
+      };
+      for (const top of tops(after)) walk(top, { in: false, whole: false });
+      const kept = group.nodeIds.filter((id) => now.has(id));
+      return kept.length === group.nodeIds.length && now.size === kept.length
+        ? group
+        : { ...group, nodeIds: [...new Set([...kept, ...now])] };
+    });
+  after.boundaries = follow(before.boundaries, after.boundaries);
+  after.summaries = follow(before.summaries, after.summaries);
+  return after;
 }
 
 /** Every topic by its id, the first holder of one. */
@@ -318,7 +399,8 @@ export function bulkToggleIcon(doc: MindMapDoc, ids: Iterable<string>, icon: str
   return applyAcrossIds(doc, change, (d, id) => toggleIcon(d, id, icon));
 }
 
-/** Tri-state bulk tag toggle (same semantics as bulkToggleIcon), folding setTags per node. */
+/** Tri-state bulk tag toggle (same semantics as bulkToggleIcon), folding setTags per node. Adding it takes the
+ *  place of the same tag in other capitals. */
 export function bulkToggleTag(doc: MindMapDoc, ids: Iterable<string>, tag: string): OpResult {
   const byId = topicsById(doc);
   const idList = [...new Set(ids)].filter((id) => byId.has(id));
@@ -326,7 +408,13 @@ export function bulkToggleTag(doc: MindMapDoc, ids: Iterable<string>, tag: strin
   const allHave = idList.every((id) => tagsOf(id).includes(tag));
   const change = allHave ? idList : idList.filter((id) => !tagsOf(id).includes(tag));
   return applyAcrossIds(doc, change, (d, id) =>
-    setTags(d, id, allHave ? tagsOf(id).filter((t) => t !== tag) : [...tagsOf(id), tag]),
+    setTags(
+      d,
+      id,
+      allHave
+        ? tagsOf(id).filter((t) => t !== tag)
+        : [...tagsOf(id).filter((t) => t.toLowerCase() !== tag.toLowerCase()), tag],
+    ),
   );
 }
 
@@ -379,7 +467,7 @@ export function addSibling(doc: MindMapDoc, id: string): OpResult {
   const sib: MapNode = { id: makeId(), topic: "", children: [] };
   birth(sib, opsClock());
   loc.container.splice(loc.index + 1, 0, sib);
-  return { doc: next, selectId: sib.id };
+  return { doc: regroup(doc, next), selectId: sib.id };
 }
 
 /** Append an empty child to `id` and expand it (works on a floating topic too). */
@@ -391,7 +479,7 @@ export function addChild(doc: MindMapDoc, id: string): OpResult {
   birth(child, opsClock());
   node.children.push(child);
   node.collapsed = false;
-  return { doc: next, selectId: child.id };
+  return { doc: regroup(doc, next), selectId: child.id };
 }
 
 /** Move `id` up to be a sibling of its parent. For a direct child of a top-level floating topic this
@@ -405,7 +493,7 @@ export function outdent(doc: MindMapDoc, id: string): OpResult {
   if (!grand || !grand.container) return { doc };
   loc.container.splice(loc.index, 1);
   grand.container.splice(grand.index + 1, 0, loc.node);
-  return { doc: next, selectId: loc.node.id };
+  return { doc: regroup(doc, next), selectId: loc.node.id };
 }
 
 /** Move `id` under its previous sibling (no-op if it's the first child). Floating-aware: a top-level
@@ -418,7 +506,7 @@ export function indent(doc: MindMapDoc, id: string): OpResult {
   loc.container.splice(loc.index, 1);
   prev.children.push(loc.node);
   prev.collapsed = false;
-  return { doc: next, selectId: loc.node.id };
+  return { doc: regroup(doc, next), selectId: loc.node.id };
 }
 
 /** The movable part of a multi-selection: maximal branches only (a selected child travels with its
@@ -446,13 +534,21 @@ export function outdentSelection(doc: MindMapDoc, ids: Iterable<string>): OpResu
   return applyAcrossIds(doc, orderedBranches(doc, ids).reverse(), outdent);
 }
 
-/** Swap `id` with its previous/next sibling (reorder among siblings). No-op at an end. Floating-aware. */
-export function moveSibling(doc: MindMapDoc, id: string, dir: "up" | "down"): OpResult {
+/** Swap `id` with its previous/next sibling (reorder among siblings), of those that `counts` lets through.
+ *  No-op at an end. Floating-aware. */
+export function moveSibling(
+  doc: MindMapDoc,
+  id: string,
+  dir: "up" | "down",
+  counts: (sibling: string) => boolean = () => true,
+): OpResult {
   const next = copyOf(doc);
   const loc = locateSib(next, id);
   if (!loc || !loc.container) return { doc };
   const sibs = loc.container;
-  const j = dir === "up" ? loc.index - 1 : loc.index + 1;
+  const step = dir === "up" ? -1 : 1;
+  let j = loc.index + step;
+  while (sibs[j] && !counts(sibs[j].id)) j += step;
   if (j < 0 || j >= sibs.length) return { doc };
   [sibs[loc.index], sibs[j]] = [sibs[j], sibs[loc.index]];
   return { doc: next, selectId: loc.node.id };
@@ -615,7 +711,7 @@ export function reparent(
   destParent.collapsed = false;
   // A floating topic moved into the tree empties the array; drop it so the doc stays clean (lossless).
   if (next.floatingTopics && next.floatingTopics.length === 0) next.floatingTopics = undefined;
-  return { doc: next, selectId: id };
+  return { doc: regroup(doc, next), selectId: id };
 }
 
 /** Reorder / restructure from an outline or canvas drag: place `dragId` relative to
@@ -651,7 +747,7 @@ export function moveInTree(
   }
   touch(src.node, opsClock());
   if (next.floatingTopics && next.floatingTopics.length === 0) next.floatingTopics = undefined;
-  return { doc: next, selectId: dragId };
+  return { doc: regroup(doc, next), selectId: dragId };
 }
 
 /** Group drag in tree mode: move every selected branch to `targetId` (as a child, or before/after the
@@ -809,14 +905,15 @@ export function isolateBranch(doc: MindMapDoc, id: string): OpResult {
 
 /** Expand the central tree to `level` and collapse below it: a topic with children is collapsed iff
  *  its depth ≥ level (root = depth 0). Level 1 shows only the top branches (collapsed); higher levels
- *  reveal more tiers — MindManager's "detail level" control. `level` is clamped to ≥ 1. */
-export function setExpandedToLevel(doc: MindMapDoc, level: number): OpResult {
+ *  reveal more tiers — MindManager's "detail level" control. `level` is clamped to ≥ 1. With `top`, the
+ *  topic that is shown alone, it counts from there and leaves the rest of the map as it is. */
+export function setExpandedToLevel(doc: MindMapDoc, level: number, top?: string | null): OpResult {
   const lvl = Math.max(1, Math.trunc(level));
   const next = copyOf(doc);
-  walkTree(next.root, (node, depth) => {
+  walkTree((top && findAnyNode(next, top)) || next.root, (node, depth) => {
     if (depth > 0 && node.children.length > 0) node.collapsed = depth >= lvl;
   });
-  next.root.collapsed = undefined;
+  if (!top) next.root.collapsed = undefined;
   return { doc: next };
 }
 
@@ -834,8 +931,11 @@ export function setNote(doc: MindMapDoc, id: string, note: string): OpResult {
 
 /** Deep-clone subtrees with fresh ids (so grafted/pasted nodes never collide with existing ones). Links
  *  between their topics lead to the copies, for others see `relinkTopics`. */
-function reIdAll(nodes: MapNode[], elsewhere?: (id: string) => string): MapNode[] {
-  const ids = new Map<string, string>();
+function reIdAll(
+  nodes: MapNode[],
+  elsewhere?: (id: string) => string,
+  ids = new Map<string, string>(),
+): MapNode[] {
   const copies = nodes.map((n) => reId(n, ids));
   relinkTopics(copies, (id) => ids.get(id), elsewhere);
   return copies;
@@ -880,36 +980,140 @@ function shiftClear(doc: MindMapDoc, branch: MapNode): void {
   });
 }
 
+/** Take the free-canvas positions off these branches. */
+export function forgetPlaces(doc: MindMapDoc, ids: string[]): MindMapDoc {
+  if (ids.length === 0) return doc;
+  const next = copyOf(doc);
+  for (const id of ids) {
+    const top = findAnyNode(next, id);
+    if (top) clearPlaces(top);
+  }
+  return next;
+}
+
+const clearPlaces = (top: MapNode): void =>
+  walkTree(top, (n) => {
+    n.pos = undefined;
+  });
+
+export type Box = { x: number; y: number; w: number; h: number };
+
+/** Free-canvas mode: put a branch with its top topic at `at`, or below that until nothing it shows covers one
+ *  of the `taken` boxes. What it takes up is added to those. */
+export function placeBranch(
+  doc: MindMapDoc,
+  id: string,
+  at: { x: number; y: number },
+  taken: Box[],
+  sizeOf: (id: string) => { w: number; h: number },
+): MindMapDoc {
+  const next = copyOf(doc);
+  const top = findAnyNode(next, id);
+  if (!top) return doc;
+  // What lies under a top topic without a place of its own has one from elsewhere: it is laid out anew.
+  if (!top.pos) clearPlaces(top);
+  const from = top.pos ?? at;
+  top.pos = { ...from };
+  const boxes: Box[] = [];
+  const show = (n: MapNode): void => {
+    if (n.pos)
+      boxes.push({ x: n.pos.x + at.x - from.x, y: n.pos.y + at.y - from.y, ...sizeOf(n.id) });
+    if (!n.collapsed) n.children.forEach(show);
+  };
+  show(top);
+  let down = 0;
+  const hit = () => {
+    for (const b of boxes)
+      for (const t of taken)
+        if (
+          b.x < t.x + t.w &&
+          t.x < b.x + b.w &&
+          b.y + down < t.y + t.h + 8 &&
+          t.y < b.y + down + b.h + 8
+        )
+          return t.y + t.h + 16 - b.y;
+    return null;
+  };
+  for (let to = hit(); to !== null; to = hit()) down = to;
+  const dx = at.x - from.x;
+  const dy = at.y - from.y + down;
+  const move = (n: MapNode): void => {
+    if (n.pos) n.pos = { x: n.pos.x + dx, y: n.pos.y + dy };
+    n.children.forEach(move);
+  };
+  move(top);
+  taken.push(...boxes.map((b) => ({ ...b, y: b.y + down })));
+  return next;
+}
+
+type Drawn = Pick<MindMapDoc, "links" | "boundaries" | "summaries">;
+
+/** What is drawn on topics, for their copies: `ids` is each topic's id and that of its copy. */
+function redrawn({ links, boundaries, summaries }: Drawn, ids: Map<string, string>): Drawn {
+  const copies = <T extends { nodeIds: string[] }>(groups?: T[]) =>
+    groups?.map((g) => ({
+      ...g,
+      id: makeId(),
+      nodeIds: g.nodeIds.flatMap((id) => ids.get(id) ?? []),
+    }));
+  return {
+    links: links?.flatMap((link) => {
+      const [from, to] = [ids.get(link.from), ids.get(link.to)];
+      return from && to ? [{ ...link, id: makeId(), from, to }] : [];
+    }),
+    boundaries: copies(boundaries),
+    summaries: copies(summaries),
+  };
+}
+
 /** Graft a forest of nodes (e.g. parsed from pasted text) as children of a node; expands it.
- *  The nodes are re-id'd, so the same parsed forest can be pasted repeatedly without id clashes. */
-export function addSubtree(doc: MindMapDoc, parentId: string, nodes: MapNode[]): OpResult {
+ *  The nodes are re-id'd, so the same parsed forest can be pasted repeatedly without id clashes. `drawn`: the
+ *  relationships, boundaries and summaries that belong to them. */
+export function addSubtree(
+  doc: MindMapDoc,
+  parentId: string,
+  nodes: MapNode[],
+  drawn: Drawn = {},
+): OpResult {
   if (nodes.length === 0) return { doc };
   const next = copyOf(doc);
   const parent = findAnyNode(next, parentId);
   if (!parent) return { doc };
-  const grafted = reIdAll(nodes);
+  const ids = new Map<string, string>();
+  const grafted = reIdAll(nodes, undefined, ids);
   for (const branch of grafted) shiftClear(next, branch);
   parent.children.push(...grafted);
   parent.collapsed = false;
-  return { doc: next, selectId: grafted[0]?.id };
+  const out = regroup(doc, next);
+  const { links, boundaries, summaries } = redrawn(drawn, ids);
+  if (links?.length) out.links = [...(out.links ?? []), ...links];
+  if (boundaries) out.boundaries = [...(out.boundaries ?? []), ...boundaries];
+  if (summaries) out.summaries = [...(out.summaries ?? []), ...summaries];
+  return { doc: out, selectId: grafted[0]?.id };
 }
 
 /** Build a brand-new standalone map document from a node's branch ("New map from topic") — the subtree
  *  re-id'd as the new map's root, so the two maps never share ids. Returns null for the central root or
  *  a missing node. Non-destructive: the source map is untouched (the branch is COPIED). The caller
- *  assigns the library id + persists. Branch-internal relationships/boundaries aren't carried (they
- *  reference the source map's ids). */
+ *  assigns the library id + persists. What is drawn on topics inside the branch comes along, and so do the
+ *  rules; a boundary or summary of the branch itself doesn't, as it would be one of the whole map. */
 export function newMapFromBranch(doc: MindMapDoc, id: string): MindMapDoc | null {
   if (id === doc.root.id) return null;
-  const node = findAnyNode(doc, id);
-  if (!node) return null;
-  const [root] = reIdAll([node], (other) => `#map=${doc.id}&node=${other}`);
+  const branch = subtreeExportDoc(doc, id);
+  if (!branch) return null;
+  const ids = new Map<string, string>();
+  const [root] = reIdAll([branch.root], (other) => `#map=${doc.id}&node=${other}`, ids);
+  const inside = <T extends { nodeIds: string[] }>(groups?: T[]) =>
+    groups?.filter((g) => !g.nodeIds.includes(id));
+  const { links, boundaries, summaries } = branch;
   return {
     schemaVersion: doc.schemaVersion,
     id: makeId(),
-    title: node.topic || "Untitled map",
+    title: root.topic || "Untitled map",
     // What it was as a branch says nothing about a centre: folded, the new map would look empty.
     root: { ...root, collapsed: undefined, locked: undefined, side: undefined },
+    ...redrawn({ links, boundaries: inside(boundaries), summaries: inside(summaries) }, ids),
+    rules: structuredClone(doc.rules),
   };
 }
 
@@ -957,7 +1161,7 @@ export function pasteBranch(doc: MindMapDoc, parentId: string | null, node: MapN
     if (parent) {
       parent.children.push(fresh);
       parent.collapsed = false;
-      return { doc: next, selectId: fresh.id };
+      return { doc: regroup(doc, next), selectId: fresh.id };
     }
   }
   next.floatingTopics = [...(next.floatingTopics ?? []), fresh];
@@ -1015,21 +1219,22 @@ const stickyStyle = (color: StickyNoteColor): NodeStyle => ({
   borderRadius: "2px",
 });
 
-/** Add a sticky note: a free-floating topic styled as a coloured note card (default amber). New
- *  notes in free-canvas mode stagger so they don't stack exactly; auto-layouts place them. */
+/** Add a sticky note: a free-floating topic styled as a coloured note card (default amber), in
+ *  free-canvas mode placed `at`, or staggered; auto-layouts place them. */
 export function addStickyNote(
   doc: MindMapDoc,
   text = "Note",
   color: StickyNoteColor = "amber",
+  at?: { x: number; y: number },
 ): OpResult {
   const next = copyOf(doc);
-  const n = (next.floatingTopics ?? []).length;
+  const step = 40 + (next.floatingTopics ?? []).length * 24;
   const node: MapNode = {
     id: makeId(),
     topic: text,
     children: [],
     style: stickyStyle(color),
-    ...(doc.meta?.freeform ? { pos: { x: 40 + n * 24, y: 40 + n * 24 } } : {}),
+    ...(doc.meta?.freeform ? { pos: at ?? { x: step, y: step } } : {}),
   };
   birth(node, opsClock());
   next.floatingTopics = [...(next.floatingTopics ?? []), node];
@@ -1052,7 +1257,7 @@ export function detachBranch(doc: MindMapDoc, id: string): OpResult {
     src.node.pos = { x: 60 + n * 24, y: 60 + n * 24 };
   }
   next.floatingTopics = [...(next.floatingTopics ?? []), src.node];
-  return { doc: next, selectId: id };
+  return { doc: regroup(doc, next), selectId: id };
 }
 
 /** Replace a node's tags (an empty array clears them). */
@@ -1113,9 +1318,10 @@ export function renameTag(doc: MindMapDoc, from: string, to: string): OpResult {
   let changed = false;
   const walk = (n: MapNode) => {
     if (n.tags?.includes(from)) {
-      const set = n.tags.filter((t) => t !== from);
-      if (!set.includes(next)) set.push(next);
-      n.tags = set.length > 0 ? set : undefined;
+      const others = n.tags.filter((t) => t !== from);
+      n.tags = others.includes(next)
+        ? others
+        : [...others.filter((t) => t.toLowerCase() !== next.toLowerCase()), next];
       touch(n, opsClock());
       changed = true;
     }
@@ -1370,14 +1576,15 @@ export function setLineDash(
   return { doc: next };
 }
 
-/** Set a node's hyperlink ("" clears it). */
+/** Set a node's hyperlink ("" clears it). One that could run a script is refused, and the old one stays. */
 export function setHyperlink(doc: MindMapDoc, id: string, url: string): OpResult {
+  // At the store boundary (mirrors the import + canvas-sync guards), so a javascript:/data:/vbscript:
+  // URL never persists on the node or in the lossless .json export.
+  if (isDangerousUrl(url)) return { doc };
   const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
-  // Drop a script-bearing scheme at the store boundary (mirrors the import + canvas-sync guards) so a
-  // javascript:/data:/vbscript: URL never persists on the node or in the lossless .json export.
-  node.hyperlink = url && !isDangerousUrl(url) ? withScheme(url) : undefined;
+  node.hyperlink = url ? withScheme(url) : undefined;
   touch(node, opsClock());
   return { doc: next };
 }
@@ -1430,11 +1637,11 @@ export function removeAttachment(doc: MindMapDoc, id: string, index: number): Op
   return { doc: next };
 }
 
-/** Set a node's image. */
-export function setImage(doc: MindMapDoc, id: string, image: MapImage): OpResult {
+/** Set a node's image, or take it away. */
+export function setImage(doc: MindMapDoc, id: string, image: MapImage | undefined): OpResult {
   const next = copyOf(doc);
   const node = findAnyNode(next, id);
-  if (!node) return { doc };
+  if (!node || (!image && !node.image)) return { doc };
   node.image = image;
   touch(node, opsClock());
   return { doc: next };
@@ -1772,25 +1979,30 @@ function expandReplacement(replacement: string, args: unknown[]): string {
   });
 }
 
-/** `note` with what `pattern` finds put through `replacement`. The data of each picture stored in the note
- *  is held back as one character (from Unicode's private range, in neither text), and a match that takes
- *  in that character without the whole picture is left alone: it would drop the picture's data. */
+/** `note` with what `pattern` finds put through `replacement`. Some link targets are held back, each as one
+ *  character (from Unicode's private range, in neither text): the data of a picture stored in the note, the
+ *  target of a link to a topic, which nobody sees, and an address that would get a space, as it is then none.
+ *  A match that takes in that character without the whole picture is left alone: it would drop its data. */
 function replaceProse(note: string, pattern: RegExp, replacement: string | (() => string)): string {
+  const swap = (...args: Parameters<typeof expandReplacement>[1]) =>
+    typeof replacement === "string" ? expandReplacement(replacement, args) : replacement();
   const held = new Map<string, string>();
   const taken = note + (typeof replacement === "string" ? replacement : replacement());
   let code = 0xe000;
-  const text = note.replace(/(\]\()(data:[^\s)]*)/g, (whole, open, data) => {
+  const text = note.replace(/(\]\()([^\s)]+)/g, (whole, open, target: string) => {
+    if (!/^(?:data:|#(?:node|map)=)/.test(target) && !/\s/.test(target.replace(pattern, swap)))
+      return whole;
     while (code <= 0xf8ff && taken.includes(String.fromCharCode(code))) code++;
     if (code > 0xf8ff) return whole;
     const stand = String.fromCharCode(code++);
-    held.set(stand, data);
+    held.set(stand, target);
     return open + stand;
   });
   const hasHeld = (s: string) => /[\ue000-\uf8ff]/.test(s) && [...s].some((c) => held.has(c));
   const edited = text.replace(pattern, (...args) => {
     const match: string = args[0];
     if (hasHeld(match.replace(/!?\[[^[\]]*\]\([\ue000-\uf8ff][^()]*\)/g, ""))) return match;
-    return typeof replacement === "string" ? expandReplacement(replacement, args) : replacement();
+    return swap(...args);
   });
   return edited.replace(/[\ue000-\uf8ff]/g, (c) => held.get(c) ?? c);
 }
@@ -1803,20 +2015,12 @@ export function replaceTopics(
   scope: { topics?: boolean; notes?: boolean; regex?: boolean; matchCase?: boolean } = {},
 ): { doc: MindMapDoc; count: number } {
   if (!query) return { doc, count: 0 };
+  // A malformed pattern → count -1 so the UI can say "invalid regex" instead of silently doing nothing.
+  const pattern = findPattern(query, scope);
+  if (!pattern) return { doc, count: -1 };
   // Default to topics (back-compat); callers opt into notes.
   const inTopics = scope.topics ?? true;
   const inNotes = scope.notes ?? false;
-  // `regex` treats the query as a pattern (else it's a literal — special chars escaped); `matchCase`
-  // drops the case-insensitive flag. A malformed pattern → count -1 so the UI can say "invalid regex"
-  // instead of silently doing nothing.
-  const pattern = scope.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const flags = `g${scope.matchCase ? "" : "i"}`;
-  try {
-    new RegExp(pattern, flags);
-  } catch {
-    return { doc, count: -1 };
-  }
-  const re = () => new RegExp(pattern, flags);
   // A literal replacement must stay literal: String.replace would read "$&" / "$$" in it.
   const repl: string | (() => string) = scope.regex ? replacement : () => replacement;
   const next = copyOf(doc);
@@ -1825,7 +2029,7 @@ export function replaceTopics(
   const walk = (n: MapNode) => {
     const before = count;
     if (inTopics) {
-      const replaced = n.topic.replace(re(), repl as string);
+      const replaced = n.topic.replace(pattern, repl as string);
       if (replaced !== n.topic) {
         n.topic = replaced;
         n.topicRich = undefined; // the canvas draws this in preference: it would still show the old text
@@ -1833,7 +2037,7 @@ export function replaceTopics(
       }
     }
     if (inNotes && n.note) {
-      const replaced = replaceProse(n.note, re(), repl);
+      const replaced = replaceProse(n.note, pattern, repl);
       if (replaced !== n.note) {
         n.note = replaced;
         count += 1;
@@ -2202,6 +2406,7 @@ export function applyRollups(
   doc: MindMapDoc,
   sources: Map<string, MapNode[]>,
 ): { doc: MindMapDoc; count: number } {
+  const before = topicsById(doc);
   const next = copyOf(doc);
   const pulled = (n: MapNode) => !!n.rollup && sources.has(n.rollup);
   // The topics outside the roll-ups, one dragged out of a roll-up among them: their ids are taken.
@@ -2218,6 +2423,7 @@ export function applyRollups(
     const id = `${under}~${n.id}`;
     if (!taken.has(id)) copy.id = id;
     taken.add(copy.id);
+    copy.pos = before.get(copy.id)?.pos; // where it is on this canvas, not on that of its own map
     copy.children = n.children.map((c) => mirror(c, under, ids));
     ids.set(n.id, copy.id);
     return copy;
@@ -2242,34 +2448,32 @@ export function applyRollups(
   for (const f of next.floatingTopics ?? []) walk(f);
   const gone = [...topicsById(doc).keys()].filter((id) => !taken.has(id));
   if (gone.length > 0) dropReferences(next, new Set(gone));
-  return { doc: count > 0 ? next : doc, count };
+  return { doc: count > 0 ? regroup(doc, next) : doc, count };
 }
 
-/** Before `moving` are given a position in free-canvas mode: a topic without one is drawn in a stack beside
- *  its parent, so taking one out would shift the rest. Those that would shift get the position they are
- *  drawn at. What hangs under a topic that moves goes along with it. */
+/** Whether a topic that shows (not folded away) has no position of its own. */
+export function hasUnplaced(doc: MindMapDoc): boolean {
+  const check = (n: MapNode): boolean => !n.pos || (!n.collapsed && n.children.some(check));
+  return [doc.root, ...(doc.floatingTopics ?? [])].some(check);
+}
+
+/** Free-canvas mode: every topic without a position gets the one it is `drawn` at. */
 export function pinDrawn(
   doc: MindMapDoc,
   drawn: Map<string, { x: number; y: number }>,
-  moving: Iterable<string>,
 ): MindMapDoc {
   const next = copyOf(doc);
-  const moved = new Set(moving);
   let changed = false;
-  // Returns whether the stack changes: one leaves it, or takes up less of it.
-  const walk = (stack: MapNode[]): boolean => {
-    const leaves = (n: MapNode) => moved.has(n.id) && !n.locked;
-    const shifts = stack.map((n) => (walk(n.children) || leaves(n)) && !n.pos).some(Boolean);
-    if (shifts)
-      for (const n of stack) {
-        const at = drawn.get(n.id);
-        if (n.pos || !at || leaves(n)) continue;
-        n.pos = { x: at.x, y: at.y };
-        changed = true;
-      }
-    return shifts;
+  const walk = (n: MapNode): void => {
+    const at = drawn.get(n.id);
+    if (!n.pos && at) {
+      n.pos = { x: at.x, y: at.y };
+      changed = true;
+    }
+    n.children.forEach(walk);
   };
-  walk([next.root, ...(next.floatingTopics ?? [])]);
+  walk(next.root);
+  next.floatingTopics?.forEach(walk);
   return changed ? next : doc;
 }
 

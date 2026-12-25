@@ -94,7 +94,7 @@ export function PlaybackBar({
       <Button onClick={onRestore} style={btn} title={t("panel.restoreThisVersion")}>
         {t("panel.restoreThis")}
       </Button>
-      <Button onClick={onExit} style={btn} title={t("panel.exitPlaybackEsc")}>
+      <Button data-to-map onClick={onExit} style={btn} title={t("panel.exitPlaybackEsc")}>
         {t("common.exit")}
       </Button>
     </div>
@@ -193,14 +193,14 @@ export function WalkBar({
             aria-pressed={!!cinematic}
             style={{
               ...btn,
-              ...(cinematic ? { background: colors.accent, color: colors.white } : {}),
+              ...(cinematic ? { background: colors.accent, color: colors.onAccent } : {}),
             }}
             title={cinematic ? t("panel.cinematicZoomOn") : t("panel.cinematicZoomOff")}
           >
             🎬
           </Button>
         ) : null}
-        <Button onClick={onExit} style={btn} title={t("panel.exitWalkEsc")}>
+        <Button data-to-map onClick={onExit} style={btn} title={t("panel.exitWalkEsc")}>
           {t("common.exit")}
         </Button>
       </div>

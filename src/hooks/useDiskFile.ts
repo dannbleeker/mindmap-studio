@@ -154,14 +154,18 @@ export function useDiskFile({
           crypto.randomUUID(); // the copy's own map, when it has been opened before
       // The library's copy of this map may hold edits that never reached the file: keep it as a version.
       // It is the latest once the editor is saved; the Start screen writes to it directly.
-      if (liveDocRef.current.id === opened.id && !(await flushEditorRef.current())) return;
+      if (!(await flushEditorRef.current())) return;
       const mine = await loadMap(opened.id).catch(() => null);
       const kept = !!mine && contentOf(mine) !== contentOf(opened);
       if (kept) await saveVersion(mine, Date.now());
-      // Where the library keeps it isn't the file's to say, and opening it takes it out of the Trash.
-      if (mine)
-        opened.meta = { ...opened.meta, folderId: mine.meta?.folderId, pinned: mine.meta?.pinned };
-      if (opened.meta?.trashedAt) opened.meta = { ...opened.meta, trashedAt: undefined };
+      // Where the library keeps it isn't the file's to say (a colleague's pin is theirs), and opening it takes it
+      // out of the Trash.
+      opened.meta = {
+        ...opened.meta,
+        folderId: mine?.meta?.folderId,
+        pinned: mine?.meta?.pinned,
+        trashedAt: undefined,
+      };
       await bindFileHandle(opened.id, handle);
       await recordMtime(opened.id, handle); // baseline for later conflict detection
       await noteRecentFile(opened.id, handle.name).catch(() => {}); // Open Recent is best-effort
@@ -171,7 +175,7 @@ export function useDiskFile({
       setView("editor");
       showHint(`Opened ${handle.name}${kept ? t("hint.keptAsVersion") : ""}`);
     },
-    [liveDocRef, bindFileHandle, recordMtime, load, setFileName, setDirty, setView, showHint],
+    [bindFileHandle, recordMtime, load, setFileName, setDirty, setView, showHint],
   );
 
   // Open a foreign file (a MindManager `.mmap`) as a one-way import: convert its bytes into a fresh
@@ -189,6 +193,7 @@ export function useDiskFile({
       const lead = handle.name.toLowerCase().endsWith(".mmap")
         ? t("app.importedFromMindmanagerSavedTo")
         : t("app.importedSavedToLibrary");
+      if (!(await flushEditorRef.current())) return;
       load(next, [lead, ...warnings]);
       setFileName(null); // library-only: not bound to a disk file
       setView("editor");

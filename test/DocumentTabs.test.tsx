@@ -26,6 +26,24 @@ describe("DocumentTabs", () => {
     expect(screen.getByRole("tab", { name: "Beta" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("keeps the focus in the strip when a tab is closed from the keyboard", () => {
+    const strip = (open: typeof docs, activeId: string) => (
+      <DocumentTabs
+        docs={open}
+        activeId={activeId}
+        onActivate={() => {}}
+        onClose={() => {}}
+        onNew={() => {}}
+      />
+    );
+    const { rerender } = render(strip(docs, "b"));
+    const close = screen.getByLabelText("Close Beta");
+    close.focus();
+    fireEvent.click(close, { detail: 0 });
+    rerender(strip(docs.slice(0, 1), "a"));
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Alpha" }));
+  });
+
   it("fires onActivate on a tab click and onNew on the + button", () => {
     const onActivate = vi.fn();
     const onNew = vi.fn();

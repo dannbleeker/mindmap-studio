@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MapNode, MindMapDoc } from "../src/model/types";
 import {
+  findDocHits,
   findDocMatches,
   findMatches,
   fuzzyHit,
@@ -291,4 +292,58 @@ it("Find does not look inside the data of a picture stored in a note", () => {
   };
   expect(findMatches(node, "cat")).toEqual([]);
   expect(findMatches(node, "sea sand")).toEqual(["p"]);
+});
+
+describe("findDocHits with the box's switches on", () => {
+  const doc: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "T",
+    root: {
+      id: "r",
+      topic: "Trip",
+      children: [
+        { id: "a", topic: "Alpha", note: "Some Beta here", children: [] },
+        { id: "b", topic: "Beta", children: [] },
+      ],
+    },
+  };
+  const ids = (query: string, how: object) => findDocMatches(doc, query, undefined, how);
+
+  it("reads the query as Replace does", () => {
+    expect(ids("^B", { regex: true })).toEqual(["b"]);
+    expect(ids("alpha", {})).toEqual(["a"]);
+    expect(ids("alpha", { matchCase: true })).toEqual([]);
+    expect(ids("Beta", { matchCase: true })).toEqual(["a", "b"]);
+    expect(ids("(", { regex: true })).toEqual([]);
+    expect(findDocHits(doc, "b.ta h", undefined, { regex: true })[0].snippet).toContain(
+      "Beta here",
+    );
+  });
+});
+
+it("shows the note around the match itself when case counts", () => {
+  const note = `the alpha version came long before anybody had thought of it, and then ${"x".repeat(40)} Alpha`;
+  const doc: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "T",
+    root: { id: "r", topic: "alpha plan", note, children: [] },
+  };
+  const [hit] = findDocHits(doc, "Alpha", undefined, { matchCase: true });
+  expect(hit.snippet).toMatch(/^….*Alpha$/);
+});
+
+it("finds words on either side of a line break", () => {
+  const doc: MindMapDoc = {
+    schemaVersion: 1,
+    id: "m",
+    title: "M",
+    root: { id: "r", topic: "Line\nbreak", note: "first\n\nsecond", children: [] },
+  };
+  expect(findDocMatches(doc, "line break")).toEqual(["r"]);
+  expect(findDocHits(doc, '"first second"')).toHaveLength(1);
+  expect(findDocHits(doc, "first  second")[0].snippet).toBe("first second");
+  expect(searchLibrary([doc], "line break")).toHaveLength(1);
+  expect(findDocMatches(doc, "Line break", undefined, { matchCase: true })).toEqual(["r"]);
 });

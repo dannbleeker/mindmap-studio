@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { buildDocx, fromDocx } from "../src/io/docx";
 import type { MapNode, MindMapDoc } from "../src/model/types";
@@ -142,6 +142,9 @@ describe("fromDocx – indented paragraphs", () => {
     expect(doc.root.topic).toBe("Root Node");
     expect(doc.root.children.map((c) => c.topic)).toEqual(["Child 1", "Child 2"]);
     expect(doc.root.children[0].children.map((c) => c.topic)).toEqual(["Grandchild"]);
+    // The way LibreOffice writes it.
+    const start = fromDocx(makeDocx(xml.replaceAll("w:left=", "w:start=")));
+    expect(start.root.children[0].children.map((c) => c.topic)).toEqual(["Grandchild"]);
   });
 });
 
@@ -326,4 +329,46 @@ describe("fromDocx – chapters without a title", () => {
     const root = outline(["Title", "T"], ["List Bullet", "one"], ["List Bullet 2", "one a"]);
     expect(root.children[0].children.map((c) => c.topic)).toEqual(["one a"]);
   });
+});
+
+describe("line breaks in a topic", () => {
+  it("are breaks in Word, and come back", () => {
+    const root = { id: "r", topic: "R", children: [{ id: "a", topic: "one\ntwo", children: [] }] };
+    const file = buildDocx({ schemaVersion: 1, id: "d", title: "R", root });
+    expect(strFromU8(unzipSync(file)["word/document.xml"])).toContain("<w:br/>");
+    expect(fromDocx(file).root.children[0].topic).toBe("one\ntwo");
+  });
+});
+
+describe("code in a note", () => {
+  it("keeps its indentation there and back", () => {
+    const note = "```\nif (a) {\n    go();  // now\n}\n```\n\nlast";
+    const root = { id: "r", topic: "R", note, children: [] };
+    const doc: MindMapDoc = { schemaVersion: 1, id: "d", title: "R", root };
+    expect(fromDocx(buildDocx(doc)).root.note).toBe(note.replace("\n\n", "\n")); // no empty lines
+  });
+});
+
+it("reads a file whose parts have other names, as Word for the web writes them", () => {
+  const type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const rels = (role: string, target: string) =>
+    strToU8(
+      `<Relationships><Relationship Id="r1" Type="${type}/${role}" Target="${target}"/></Relationships>`,
+    );
+  const p = (style: string, text: string) =>
+    `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const doc = fromDocx(
+    zipSync({
+      "_rels/.rels": rels("officeDocument", "/word/document2.xml"),
+      "word/_rels/document2.xml.rels": rels("styles", "styles2.xml"),
+      "word/styles2.xml": strToU8(
+        '<w:styles><w:style w:styleId="Titel"><w:name w:val="Title"/></w:style><w:style w:styleId="Overskrift1"><w:name w:val="heading 1"/></w:style></w:styles>',
+      ),
+      "word/document2.xml": strToU8(
+        `<w:document><w:body>${p("Titel", "Plan")}${p("Overskrift1", "One")}${p("Overskrift1", "Two")}</w:body></w:document>`,
+      ),
+    }),
+  );
+  expect(doc.root.topic).toBe("Plan");
+  expect(doc.root.children.map((n) => n.topic)).toEqual(["One", "Two"]);
 });

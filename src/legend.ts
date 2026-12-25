@@ -1,4 +1,4 @@
-import { markerName } from "./icons";
+import { isWordMarker, markerName } from "./icons";
 import type { MindMapDoc } from "./model/types";
 import { markerTagIndex } from "./outline";
 import { describeRule } from "./rules";
@@ -9,7 +9,7 @@ import { describeRule } from "./rules";
 
 export interface LegendEntry {
   kind: "marker" | "tag" | "rule";
-  /** Marker glyph (marker rows only). */
+  /** Marker glyph (marker rows only, and not for a word, which is the label already). */
   icon?: string;
   /** The label shown beside the swatch. */
   label: string;
@@ -29,7 +29,11 @@ export function buildLegend(doc: MindMapDoc): LegendEntry[] {
   const { markers, tags } = markerTagIndex(doc.root, doc.floatingTopics);
   const entries: LegendEntry[] = [];
   for (const m of markers)
-    entries.push({ kind: "marker", icon: m.key, label: markerName(m.key) ?? m.key });
+    entries.push({
+      kind: "marker",
+      ...(isWordMarker(m.key) ? {} : { icon: m.key }),
+      label: markerName(m.key) ?? m.key,
+    });
   for (const t of tags) entries.push({ kind: "tag", label: t.key });
   for (const r of doc.rules ?? [])
     entries.push({

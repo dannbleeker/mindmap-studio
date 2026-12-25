@@ -15,6 +15,7 @@ export const THEME_EN = {
   "theme.themePreview": "Theme preview",
   "theme.myTheme": "My theme",
   "theme.branch": "Branch",
+  "theme.topic": "Topic",
   "theme.yourThemes": "Your themes",
   "theme.name": "Name",
   "theme.palette": "Palette",

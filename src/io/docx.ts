@@ -25,7 +25,7 @@ import "./messages";
 
 import { strFromU8 } from "fflate";
 import type { MapNode, MindMapDoc } from "../model/types";
-import { escapeXml, zipOoxml } from "./ooxml";
+import { escapeXml, relatedPart, zipOoxml } from "./ooxml";
 import { parseXml, parseXmlOrdered, walkOrdered } from "./parseXml";
 import { singleTree } from "./singleTree";
 import { unzipOrThrow } from "./zip";
@@ -45,8 +45,12 @@ function run(text: string, opts: RunOpts = {}): string {
     opts.italic ? "<w:i/>" : "",
     opts.sizeHalfPt ? `<w:sz w:val="${opts.sizeHalfPt}"/>` : "",
   ].join("");
-  // xml:space="preserve" keeps the bullet's trailing space and any indentation.
-  return `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
+  // xml:space="preserve" keeps the bullet's trailing space and any indentation. The line break itself stays in
+  // the text too, where Word shows a space: that tells our import the break from one of somebody else's.
+  const lines = (text.match(/[^\n]*\n|[^\n]+$/g) ?? [""]).map(
+    (line) => `<w:t xml:space="preserve">${escapeXml(line)}</w:t>`,
+  );
+  return `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}${lines.join("<w:br/>")}</w:r>`;
 }
 
 function paragraph(runsXml: string, indentTwips = 0): string {
@@ -136,7 +140,8 @@ function paraText(rawParagraph: string): string {
       if (tag === "#text") out += inText ? text : "";
       else if (tag === "w:t") inText = true;
       else if (tag === "w:noBreakHyphen") out += "-";
-      else if (tag === "w:tab" || tag === "w:br" || tag === "w:cr") out += " ";
+      else if (tag === "w:tab" || tag === "w:br" || tag === "w:cr")
+        out += out.endsWith("\n") ? "" : " ";
     },
     (tag) => {
       if (SKIPPED_IN_PARA.has(tag)) skipping -= 1;
@@ -162,7 +167,7 @@ function isAllItalic(p: Xml): boolean {
 function paraIndent(p: Xml): number {
   const ind = p?.["w:pPr"]?.["w:ind"];
   if (ind == null) return 0;
-  const val = ind["@_w:left"];
+  const val = ind["@_w:left"] ?? ind["@_w:start"]; // LibreOffice writes the second
   return Number(val) || 0;
 }
 
@@ -178,8 +183,8 @@ function listLevel(p: Xml, style: string): number {
 
 /** Style id → style name. The id is in the language of the Word that wrote the file ("Overskrift1");
  *  the name of a built-in style is always the English one. */
-function styleNames(files: Record<string, Uint8Array>): Map<string, string> {
-  const entry = files["word/styles.xml"];
+function styleNames(files: Record<string, Uint8Array>, main: string): Map<string, string> {
+  const entry = files[relatedPart(files, main, "styles") ?? "word/styles.xml"];
   const styles = entry ? parseXml(strFromU8(entry))?.["w:styles"]?.["w:style"] : undefined;
   return new Map(
     asList(styles).map((s: Xml) => [
@@ -212,6 +217,7 @@ function nextId(): string {
 }
 
 interface ParaRow {
+  raw: string; // with the spaces it starts with
   text: string;
   depth: number;
   indent: number; // raw twip indent — used for note detection
@@ -222,9 +228,10 @@ interface ParaRow {
 export function fromDocx(bytes: Uint8Array): MindMapDoc {
   dxCounter = 0;
 
-  // Unzip and locate word/document.xml.
+  // Unzip and locate the main part.
   const files = unzipOrThrow(bytes, ".docx");
-  const xmlEntry = files["word/document.xml"];
+  const main = relatedPart(files, "", "officeDocument") ?? "word/document.xml";
+  const xmlEntry = files[main];
   if (!xmlEntry) throw new Error(t("io.err.docxNoDocument"));
 
   // Paragraphs are kept as raw markup and parsed one by one: their text needs document order. They are
@@ -245,11 +252,12 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
   if (rawParas.length === 0) throw new Error(t("io.err.docxNoParagraphs"));
 
   // Build (text, depth, indent, italic) rows — skip empty paragraphs.
-  const names = styleNames(files);
+  const names = styleNames(files, main);
   const rows: ParaRow[] = [];
   let bodyDepth = 0; // where plain text goes: under the heading it follows, or beside the first ones
   for (const markup of rawParas) {
-    const text = paraText(markup).trim();
+    const raw = paraText(markup).trimEnd();
+    const text = raw.trim();
     if (!text) continue;
     const p = parseXml(`<p>${markup}</p>`)?.p;
     const style = styleName(p, names);
@@ -261,7 +269,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     const list = listLevel(p, style);
     const level = list >= 0 ? list : Math.round(indent / TWIPS_PER_LEVEL);
     const depth = sd >= 0 ? sd : bodyDepth + level;
-    rows.push({ text, depth, indent, italic: isAllItalic(p), heading: sd >= 0 });
+    rows.push({ text, raw, depth, indent, italic: isAllItalic(p), heading: sd >= 0 });
   }
 
   if (rows.length === 0) throw new Error(t("io.err.docxNoParagraphs"));
@@ -300,7 +308,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     const top = stack[stack.length - 1];
     if (row.italic && row.indent === top.indent + TWIPS_PER_LEVEL) {
       // Append to the current top node's note (multi-line notes get multiple paragraphs).
-      top.node.note = top.node.note ? `${top.node.note}\n${row.text}` : row.text;
+      top.node.note = top.node.note ? `${top.node.note}\n${row.raw}` : row.raw;
       continue;
     }
 

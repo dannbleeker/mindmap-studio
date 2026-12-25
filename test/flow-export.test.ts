@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vitest";
+import { sanitizeSvg } from "../src/io/svgSanitize";
 // @vitest-environment jsdom
 //
 // Phase F go/no-go: the React Flow SVG exporter. buildFlowSvg() authors a standalone,
@@ -8,21 +10,20 @@
 // topics (incl. multi-line), markers, images, branch + cross-link paths, boundary box —
 // AND the labels a foreignObject-based export drops (cross-link + boundary); (2) all of
 // that survives the export pipeline unchanged.
-import { describe, expect, it } from "vitest";
-import { sanitizeSvg } from "../src/io/svgSanitize";
+import type { LayoutKind } from "../src/mindmap/contract";
 import { arrowHeadPath } from "../src/mindmap/flow/arrowhead";
 import { EXPORT_MARGIN, type NodeRect, buildFlowSvg } from "../src/mindmap/flow/exportSvg";
 import { crosslinkBezier, floatingPoints } from "../src/mindmap/flow/floating";
+import { resolveLevelBox } from "../src/mindmap/flow/levelBox";
 import { shapePath } from "../src/mindmap/flow/shapes";
 import {
   CROSSLINK_COLOR,
   resolveBoundaryStyle,
   resolveCalloutStyle,
-  resolveLevelBox,
   resolveSummaryStyle,
 } from "../src/mindmap/flow/style";
 import { widthUnits } from "../src/mindmap/flow/text";
-import type { CrossLink, MapNode, MindMapDoc } from "../src/model/types";
+import type { CrossLink, MapNode, MindMapDoc, NodeStyle } from "../src/model/types";
 import { STICKERS, stickerImage } from "../src/stickers";
 
 const PNG =
@@ -574,6 +575,21 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
     expect(filled(withBraces)).toBeLessThan(filled(withRibbons)); // ribbons gone in brace mode
   });
 
+  it("draws a summary under its branch in an org chart, where the neighbours are beside it", () => {
+    const d = { ...doc, summaries: [{ id: "su1", nodeIds: ["b"], label: "Phase 1" }] };
+    const draw = (kind: LayoutKind) => {
+      const svg = buildFlowSvg(d, rects, palette, cssVar, false, "", undefined, kind);
+      const at = /<text x="([\d.-]+)" y="([\d.-]+)"[^>]*>Phase 1</.exec(svg);
+      return { x: Number(at?.[1]), y: Number(at?.[2]) };
+    };
+    const b = rects.get("b") as NodeRect;
+    expect(draw("org-down").y).toBeGreaterThan(b.y + b.h);
+    expect(draw("org-up").y).toBeLessThan(b.y);
+    const beside = draw("side").y;
+    expect(beside).toBeGreaterThan(b.y);
+    expect(beside).toBeLessThan(b.y + b.h);
+  });
+
   it("draws a summary bracket (path) + its label, side-aware", () => {
     // Isolated doc so the shared-doc path count above stays branch+crosslink only.
     const withSummary = buildFlowSvg(
@@ -1084,8 +1100,13 @@ describe("flow exportSvg — branch-derived topic fills (canvas == export)", () 
     expect(out).toMatch(
       /<image[^>]*preserveAspectRatio="xMidYMid slice"[^>]*clip-path="url\(#nclip-a\)"/,
     );
-    expect(out).toContain('fill="rgba(0,0,0,0.32)"'); // readability scrim
+    expect(out).toContain('<g filter="url(#mm-picture-text)"><text'); // the title's shadow
     expect(out).toContain(PNG); // the data URL is embedded
+
+    d.root.children[0].style = { fillImage: PNG, shape: "diamond" }; // cut to its outline, as on the canvas
+    const cut = buildFlowSvg(d, rr("a", 120, 44), palette, cssVar);
+    expect(cut).toMatch(/<clipPath id="nclip-a"><path d="[^"]+"\/><\/clipPath><\/defs><image/);
+    expect(cut).toContain('<g filter="url(#mm-picture-text)"><text');
   });
 });
 
@@ -1116,6 +1137,29 @@ describe("flow exportSvg — map legend", () => {
     expect(out).toContain(">q3</text>"); // the tag row
     expect(out).toContain(">tag q3</text>"); // the rule row (describeRule)
     expect(out).toContain('fill="#fee2e2"'); // the rule's colour swatch
+    const dark = { ...cssVar, "--bgcolor": "#15161a", "--color": "#eceae4" };
+    const night = buildFlowSvg(d, rr("a", 120, 44), palette, dark);
+    expect(night).toMatch(/rx="6" fill="#15161a"/);
+    expect(night).toContain('fill="#eceae4">q3</text>');
+  });
+
+  it("stands beside a boundary's name, not on it", () => {
+    const root = {
+      id: "r",
+      topic: "R",
+      icons: ["⭐"],
+      children: [{ id: "a", topic: "A", children: [] }],
+    };
+    const d: MindMapDoc = { schemaVersion: 1, id: "lg", title: "L", meta: { legend: true }, root };
+    const low = new Map<string, NodeRect>([
+      ["r", { x: 300, y: 0, w: 120, h: 50 }],
+      ["a", { x: 0, y: 40, w: 120, h: 44 }],
+    ]);
+    const left = (boundaries: MindMapDoc["boundaries"]) =>
+      Number(buildFlowSvg({ ...d, boundaries }, low, palette, cssVar).match(/viewBox="(\S+)/)?.[1]);
+    expect(left([{ id: "b", nodeIds: ["a"], label: "Name" }])).toBeLessThan(
+      left([{ id: "b", nodeIds: ["a"] }]) - 50,
+    );
   });
 
   it("omits the legend when meta.legend is unset", () => {
@@ -1188,12 +1232,12 @@ describe("PNG export fidelity", () => {
   it("keeps a blank line within a title, not one around it", () => {
     const map = { ...doc, root: { ...doc.root, topic: "a\n\nb\n" } };
     const boxes = new Map(rects);
-    boxes.set("r", { x: 0, y: 0, w: 160, h: 90, labelLines: ["a", "", "b", ""] });
+    boxes.set("r", { x: 0, y: 0, w: 160, h: 120, labelLines: ["a", "", "b", ""] });
     const size = Number(
       /font-size="([\d.]+)"[^>]*><tspan/.exec(buildFlowSvg(map, boxes, palette, cssVar))?.[1],
     );
     expect(buildFlowSvg(map, boxes, palette, cssVar)).toContain(
-      ` dy="${size * 2.4}">b</tspan></text>`,
+      ` dy="${Math.round(size * 270) / 100}">b</tspan></text>`, // two lines of the canvas's 1.35
     );
   });
   it("gives task chips that don't fit side by side rows of their own", () => {
@@ -1313,9 +1357,41 @@ describe("what the canvas shows is in the export", () => {
       return new Set([...svg.matchAll(/y="([\d.-]+)"[^>]*height="15" rx="6"/g)].map((m) => m[1]))
         .size;
     };
-    expect(rows([63, 34])).toBe(1); // 101 px in a box with room for 100: whole pixels
+    expect(rows([63, 34])).toBe(1); // 101 px in a box with room for 100: its width is rounded
     expect(rows([90, 34])).toBe(2);
     expect(rows()).toBe(2); // not drawn: estimated
+  });
+
+  it("keeps the task chips on one row where the canvas has them on one", () => {
+    const d = map({}, { task: { priority: 1, progress: 0.5, due: "2027-01-05" } });
+    const chipTops = (chipWidths?: number[]) => {
+      const at = new Map([
+        ["r", box(0, 0)],
+        ["a", { ...box(200, 0, 137, 50), chipWidths }],
+      ]);
+      const svg = buildFlowSvg(d, at, palette, cssVar);
+      return new Set([...svg.matchAll(/y="([\d.-]+)"[^>]*height="16" rx="5"/g)].map((m) => m[1]))
+        .size;
+    };
+    expect(chipTops([32, 16, 53])).toBe(1);
+    expect(chipTops([32, 16, 80])).toBe(2);
+    expect(chipTops([32])).toBe(chipTops()); // not those of this topic: estimated
+  });
+
+  it("wraps a long task info line within the topic", () => {
+    const resources = ["Anna Andersen", "Bo Bertelsen", "Cecilie Christensen", "David Dam"];
+    const d = map({}, { task: { start: "2026-12-01", durationDays: 120, resources } });
+    const lines = (infoLines?: string[]) => {
+      const at = new Map([
+        ["r", box(0, 0)],
+        ["a", { ...box(200, 0, 330, 70), infoLines }],
+      ]);
+      const svg = buildFlowSvg(d, at, palette, cssVar);
+      return [...svg.matchAll(/opacity="0.65">([^<]*)</g)].map((m) => m[1]);
+    };
+    expect(lines().length).toBeGreaterThan(1);
+    expect(lines().join(" ")).toContain("Anna Andersen, Bo Bertelsen, Cecilie Christensen");
+    expect(lines(["as", "drawn"])).toEqual(["as", "drawn"]);
   });
 
   it("draws every tag, wrapped within the topic and clear of its chips", () => {
@@ -1350,6 +1426,36 @@ describe("what the canvas shows is in the export", () => {
     expect(render({})).not.toContain(">blocks</text>");
   });
 
+  it("writes in dark on a light boundary title or relationship type", () => {
+    const at = new Map([
+      ["r", box(0, 0)],
+      ["a", box(400, 0)],
+    ]);
+    const boundaries = [{ id: "b", nodeIds: ["a"], label: "Titled", color: "#ffe066" }];
+    const links: CrossLink[] = [{ id: "l", from: "r", to: "a", type: "blocks", color: "#ffff66" }];
+    const extra = { boundaries, links, meta: { showLinkTypes: true } };
+    const svg = buildFlowSvg(map(extra), at, palette, cssVar);
+    expect(svg).toContain('fill="#1a1a1a">Titled</text>');
+    expect(svg).toContain('fill="#1a1a1a">blocks</text>');
+  });
+
+  it("draws the words of a relationship over every line", () => {
+    const at = new Map([
+      ["r", box(0, 0)],
+      ["a", box(400, 0)],
+      ["b", box(400, 100)],
+    ]);
+    const links: CrossLink[] = [
+      { id: "l", from: "r", to: "a", type: "blocks", label: "why" },
+      { id: "m", from: "a", to: "b" },
+    ];
+    const svg = buildFlowSvg(map({ links, meta: { showLinkTypes: true } }), at, palette, cssVar);
+    const lastLine = svg.lastIndexOf("stroke-dasharray");
+    expect(lastLine).toBeGreaterThan(0);
+    expect(svg.indexOf(">blocks</text>")).toBeGreaterThan(lastLine);
+    expect(svg.indexOf(">why</text>")).toBeGreaterThan(lastLine);
+  });
+
   it("leaves room for a boundary's title and for the whole legend", () => {
     const at = new Map([["a", box(0, 0, 60, 30)]]);
     const label = "A boundary title much wider than its topic";
@@ -1363,6 +1469,55 @@ describe("what the canvas shows is in the export", () => {
       buildFlowSvg(map({ meta: { legend: true } }, { tags }), at, palette, cssVar),
     );
     expect(legend[3]).toBeGreaterThan(12 * 17);
+  });
+
+  it("sets the legend beside a summary's bracket or a shape in that corner", () => {
+    const at = new Map([
+      ["r", box(300, 60)],
+      ["a", box(60, 0)],
+      ["b", box(60, 300)],
+    ]);
+    const tagged = { tags: ["urgent"] };
+    const summaries = [{ id: "s", nodeIds: ["a", "b"], label: "S" }];
+    const shapes = [
+      { id: "x", kind: "rect" as const, pos: { x: -200, y: -200 }, size: { w: 700, h: 700 } },
+    ];
+    for (const extra of [{ summaries }, { shapes }]) {
+      const x = (legend: boolean) =>
+        viewBox(buildFlowSvg(map({ ...extra, meta: { legend } }, tagged), at, palette, cssVar))[0];
+      expect(x(true)).toBeLessThan(x(false));
+    }
+  });
+
+  it("sets markers that are words side by side, and names them once in the legend", () => {
+    const icons = ["🚩", "Bomb", "symbol-idea"];
+    const svg = buildFlowSvg(
+      map({ meta: { legend: true } }, { icons }),
+      new Map([["a", { ...box(0, 0), w: 300 }]]),
+      palette,
+      cssVar,
+    );
+    const at = (word: string) =>
+      [...svg.matchAll(new RegExp(`<text x="([-\\d.]+)"[^>]*>${word}<`, "g"))].map((m) => +m[1]);
+    expect(at("Bomb")).toHaveLength(2);
+    expect(at("symbol-idea")).toHaveLength(2);
+    const gap = Math.min(...at("symbol-idea").map((x) => Math.abs(x - at("Bomb")[0])));
+    expect(Math.max(gap, Math.abs(at("symbol-idea")[1] - at("Bomb")[1]))).toBeGreaterThan(40);
+  });
+
+  it("shades tags and chips on a picture like the title, but not the priority", () => {
+    const style = { fillImage: "data:image/png;base64,AAAA" };
+    const task = { due: "2030-01-02", priority: 1 };
+    const svg = buildFlowSvg(
+      map({}, { style, tags: ["alpha"], task }),
+      new Map([["a", box(0, 0)]]),
+      palette,
+      cssVar,
+    );
+    const shaded = [...svg.matchAll(/mm-picture-text\)"><text[^>]*>([^<]*)/g)].map((m) => m[1]);
+    expect(shaded).toContain("alpha");
+    expect(shaded.join()).toContain("📅");
+    expect(shaded.join()).not.toContain("High");
   });
 
   it("fills a geometric outline with the plain colour, as on screen", () => {
@@ -1418,8 +1573,9 @@ describe("topic details match the canvas", () => {
   });
 
   it("keeps underlined and struck-through text", () => {
-    expect(draw({ style: { textDecoration: "line-through" } })).toContain(
-      'text-decoration="line-through"',
+    // The title only, as on the canvas: not the icons after it.
+    expect(draw({ style: { textDecoration: "line-through" }, note: "n" })).toMatch(
+      /<tspan text-decoration="line-through">[^<]+<\/tspan> 📝/,
     );
   });
 
@@ -1500,5 +1656,65 @@ describe("what a branch line and a summary take", () => {
 
   it("draws the summary's label over the topics", () => {
     expect(svg.indexOf(">Sum</text>")).toBeGreaterThan(svg.lastIndexOf(">c</"));
+  });
+});
+
+describe("flow exportSvg: what stands with a topic's text", () => {
+  const svgOf = (node: Partial<MapNode>, w: number, h: number) =>
+    buildFlowSvg(
+      {
+        schemaVersion: 1,
+        id: "d",
+        title: "R",
+        root: { id: "r", topic: "R", children: [{ id: "a", topic: "", children: [], ...node }] },
+      },
+      new Map([
+        ["r", { x: 0, y: 0, w: 80, h: 30 }],
+        ["a", { x: 120, y: 0, w, h }],
+      ]),
+      palette,
+      cssVar,
+      true,
+    );
+
+  it("puts the link and note icons on their own line where the last one is full", () => {
+    const topic = "Write the press release about our new flagship";
+    const out = svgOf({ topic, hyperlink: "https://example.com", note: "n" }, 180, 101); // as tall as on the canvas
+    expect(out).toMatch(/>\s*🔗 📝\s*</);
+    const wide = svgOf({ topic: "Short", hyperlink: "https://example.com" }, 180, 90);
+    expect(wide).toContain("Short 🔗");
+    // A second line needs the height it has on the canvas, also above a row of tags.
+    const tagged = { topic: "Press release", tags: ["x"], hyperlink: "https://example.com" };
+    expect(svgOf(tagged, 145, 60)).toContain("release 🔗");
+    expect(svgOf(tagged, 145, 77)).toMatch(/>\s*🔗\s*</);
+  });
+
+  it("draws the central topic with its own colour, corners and shape", () => {
+    const rootSvg = (style?: NodeStyle) =>
+      buildFlowSvg(
+        {
+          schemaVersion: 1,
+          id: "d",
+          title: "R",
+          root: { id: "r", topic: "R", children: [], style },
+        },
+        new Map([["r", { x: 0, y: 0, w: 80, h: 40 }]]),
+        palette,
+        { ...cssVar, "--root-bgcolor": "#0b3954", "--root-color": "#fafafa" },
+        true,
+      );
+    expect(rootSvg()).toMatch(/rx="16" fill="#0b3954"/);
+    expect(rootSvg()).toContain('fill="#fafafa"');
+    expect(rootSvg({ background: "#fde2e2", borderRadius: "4px" })).toMatch(
+      /rx="4" fill="#fde2e2"/,
+    );
+    expect(rootSvg({ background: "#fde2e2" })).not.toContain('fill="#fafafa"');
+    expect(rootSvg({ fill: "gradient" })).toContain('fill="#fafafa"');
+    expect(rootSvg({ shape: "ellipse" })).toMatch(/<path d="[^"]+" fill="#0b3954" stroke=/);
+  });
+
+  it("keeps the outline number of a picture without text", () => {
+    const image = { url: "data:image/png;base64,AAAA", width: 60, height: 40 };
+    expect(svgOf({ image }, 100, 90)).toMatch(/>1\s*</);
   });
 });

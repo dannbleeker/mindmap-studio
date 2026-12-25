@@ -38,7 +38,13 @@ export function toFreemind(doc: MindMapDoc): string {
     if (node.note) {
       const body = node.note
         .split(/\r?\n/)
-        .map((line) => `<p>${escapeXml(line)}</p>`)
+        .map((line) => {
+          // Spaces that indent or line up code: plain ones would be folded.
+          const kept = line.replace(/^[ \t]+| {2,}/g, (gap) =>
+            gap.replace(/\t/g, "  ").replace(/ /g, "\u00a0"),
+          );
+          return `<p>${escapeXml(kept)}</p>`;
+        })
         .join("");
       lines.push(
         `${pad}  <richcontent TYPE="NOTE"><html><head></head><body>${body}</body></html></richcontent>`,
@@ -69,6 +75,11 @@ function richTextOf(o: Xml, type: "NODE" | "NOTE" | "DETAILS"): string {
   return xhtmlToText(body);
 }
 
+/** FreeMind 0.8 kept a formatted topic as HTML in its TEXT. A hand-typed one need not be closed, and the parser
+ *  leaves out what follows the last tag of one that isn't. */
+const plainText = (text: string) =>
+  (/^\s*<html>/i.test(text) && xhtmlToText(`${text}</html>`)) || text;
+
 let fmId = 0;
 
 export function fromFreemind(text: string): MindMapDoc {
@@ -81,15 +92,24 @@ export function fromFreemind(text: string): MindMapDoc {
 
   // FreeMind's id of a topic → ours, for the links between topics.
   const ids = new Map<string, string>();
-  const toNode = (o: Xml): MapNode => {
+  // A Freeplane clone names its original in place of a text of its own.
+  const originals = new Map<string, Xml>();
+  const index = (o: Xml): void => {
+    if (o?.["@_ID"]) originals.set(String(o["@_ID"]), o);
+    for (const child of asList(o?.node)) index(child);
+  };
+  index(rootEl);
+  const toNode = (own: Xml): MapNode => {
     fmId += 1;
+    const original = originals.get(String(own?.["@_TREE_ID"] ?? own?.["@_CONTENT_ID"] ?? ""));
+    const o: Xml = original ? { ...original, ...own } : own;
     const node: MapNode = {
       id: `fm${fmId}`,
       // A topic formatted in FreeMind / Freeplane has no TEXT attribute, only rich content.
-      topic: String(o?.["@_TEXT"] ?? "").trim() || richTextOf(o, "NODE"),
-      children: asList(o?.node).map(toNode),
+      topic: plainText(String(o?.["@_TEXT"] ?? "")).trim() || richTextOf(o, "NODE"),
+      children: asList(own?.node).map(toNode),
     };
-    if (o?.["@_ID"]) ids.set(String(o["@_ID"]), node.id);
+    if (own?.["@_ID"]) ids.set(String(own["@_ID"]), node.id);
     const link = o?.["@_LINK"];
     if (typeof link === "string" && link && !isDangerousUrl(link)) {
       node.hyperlink = link.replace(/^#(?!map=|node=)/, "#node=");

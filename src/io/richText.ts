@@ -7,6 +7,8 @@
 // `MapNode.topic` always holds the plain-text fallback (search / outline / every io/* exporter
 // read it), so rich text is a canvas-only enhancement that never affects the flat formats.
 
+import { withoutLastBreaks } from "./lines";
+
 // Inline formatting elements kept verbatim; everything else is unwrapped (its text survives).
 const ALLOWED_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "S", "STRIKE", "SPAN", "BR"]);
 
@@ -80,6 +82,9 @@ function cleanNode(node: Node): string {
   if (tag === "BR") return "<br>";
   if (BLOCK.test(tag)) return `${EDGE}${inner}${EDGE}`;
   if (/^T[DH]$/.test(tag)) return `${inner} `;
+  // What Chrome wraps the text in that is typed where a coloured one was deleted.
+  const color = tag === "FONT" ? el.getAttribute("color") : null;
+  if (color && safeColor(color)) return `<span style="color: ${escapeAttr(color)}">${inner}</span>`;
   if (!ALLOWED_TAGS.has(tag)) return inner; // unwrap a disallowed element, keep its text
   const styleAttr = el.getAttribute("style");
   const style = styleAttr ? cleanStyle(styleAttr) : "";
@@ -170,10 +175,8 @@ export function richToPlain(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   for (const br of Array.from(doc.querySelectorAll("br"))) br.replaceWith("\n");
   // Contenteditable inserts non-breaking spaces; normalise them to plain spaces.
-  return (doc.body.textContent ?? "")
-    .split(NBSP)
-    .join(" ")
-    .replace(/^\n+|\n+$/g, "");
+  const text = (doc.body.textContent ?? "").split(NBSP).join(" ").replace(/^\n+/, "");
+  return withoutLastBreaks(text);
 }
 
 /** True if sanitised HTML carries any real inline formatting (else the plain topic suffices). */

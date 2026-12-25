@@ -209,7 +209,7 @@ when you keep many maps -- a faint green wash on the "ideas" map, a warm one on 
 know which map you're in at a glance. The colour saves with the map and follows it into an image or
 PDF export; the **✕** clears it back to the theme.
 
-Right beside it, the **🖼** button goes a step further and lets you drop a whole **image** behind the
+Right beside it, the **🖼** picture button goes a step further and lets you drop a whole **image** behind the
 map -- a faint grid, a watermark, a photograph of the whiteboard you're rebuilding, your team's brand
 backdrop. Pick a file and it fills the canvas behind every topic, sitting on top of the background
 colour (so a transparent PNG lets that colour glow through the gaps). The picture is shrunk to a sane
@@ -271,7 +271,7 @@ arrange is what you ship.
 
 One more pass, this time on a group. Select three or four nodes at once -- the Markers palette switches to **bulk** mode. Click a marker and watch it land on the whole selection; notice that a chip already on *all* of them reads **lit** (click to clear all) while one on only *some* reads **dashed** (click to add to all). Add a **tag** across the same selection the same way. Then pin a **callout** and open its inspector: give it a **colour** from the swatch row so the remark reads as deliberately set-apart, and try **Default** to drop it back. Finally, just look at a node's inspector header -- the faint **created** and **modified** line is there without your having lifted a finger, and on an old map that one glance tells you what's still alive and what has gone quiet.
 
-A last pass for this chapter's quieter tools, in one loop. Hover a noted topic's **📝** and peek
+A last pass for this chapter's quieter tools, in one loop. Hover a noted topic's **📝** icon and peek
 the note without opening anything; **drag** a marker from the palette onto a topic you haven't
 even selected; give one node a **branch-colour tint** and set a **wrap width** on your longest
 label so it folds instead of stretching. Then run a checklist from the canvas: hover three topics'

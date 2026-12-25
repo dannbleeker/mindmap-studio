@@ -70,7 +70,7 @@ describe("MapCard", () => {
     render(<MapCard entry={e} onAction={onAction} />);
     expect(screen.getByText("(untitled)")).toBeTruthy();
     expect(screen.getByText(/^3 nodes ·/)).toBeTruthy(); // plural + timeAgo appended
-    const trigger = screen.getByRole("button", { name: "Map actions" });
+    const trigger = screen.getByRole("button", { name: "Map actions: (untitled)" });
     for (const label of ["Rename", "Duplicate", "Export…", "Delete"]) {
       await u.click(trigger);
       await u.click(screen.getByRole("menuitem", { name: label }));
@@ -102,7 +102,7 @@ describe("MapCard", () => {
     const e: MapEntry = { id: "m4", title: "Important", nodeCount: 1, pinned: true };
     render(<MapCard entry={e} onAction={onAction} />);
     expect(screen.getByTitle("Pinned")).toBeTruthy(); // ★ indicator on a pinned card
-    await u.click(screen.getByRole("button", { name: "Map actions" }));
+    await u.click(screen.getByRole("button", { name: "Map actions: Important" }));
     await u.click(screen.getByRole("menuitem", { name: "Unpin" }));
     expect(onAction).toHaveBeenCalledWith("pin", e);
   });
@@ -123,7 +123,7 @@ describe("MapCard", () => {
       }) as unknown as MediaQueryList) as typeof window.matchMedia;
     try {
       render(<MapCard entry={{ id: "m5", title: "Phone", nodeCount: 1 }} onAction={vi.fn()} />);
-      await u.click(screen.getByRole("button", { name: "Map actions" }));
+      await u.click(screen.getByRole("button", { name: "Map actions: Phone" }));
       expect(screen.getByRole("menu").classList.contains("mm-menu-sheet")).toBe(true);
     } finally {
       window.matchMedia = realMatchMedia;

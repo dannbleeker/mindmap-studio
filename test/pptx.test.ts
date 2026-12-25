@@ -96,6 +96,24 @@ describe("buildPptx", () => {
     expect(text("ppt/slides/slide2.xml")).toContain("Alpha One");
   });
 
+  it("makes a long title smaller, so it stays above the body", () => {
+    const size = (title: string) => {
+      const { text } = open({ ...doc, title, root: { ...doc.root, topic: title } });
+      return Number(/sz="(\d+)" b="1"/.exec(text("ppt/slides/slide1.xml"))?.[1]);
+    };
+    expect(size("Plan")).toBe(4000);
+    expect(size("x".repeat(80))).toBe(2800);
+    expect(size("One\nTwo\nThree")).toBe(2800);
+    expect(size("x".repeat(180))).toBe(2000);
+  });
+
+  it("keeps a topic of two lines one bullet", () => {
+    const root = { id: "r", topic: "T", children: [{ id: "x", topic: "one\ntwo", children: [] }] };
+    const { text } = open({ schemaVersion: 1, id: "e", title: "T", root });
+    expect(text("ppt/slides/slide1.xml")).toMatch(/>one<\/a:t><\/a:r><a:br\/><a:r>.*>two</);
+    expect(text("ppt/slides/slide1.xml").match(/<a:buChar/g)).toHaveLength(1);
+  });
+
   it("escapes XML metacharacters in topics", () => {
     const evil: MindMapDoc = {
       schemaVersion: 1,
@@ -230,4 +248,23 @@ describe("buildPptx", () => {
       );
     });
   });
+});
+
+it("has a notes master when a slide has notes, and only then", () => {
+  const root = {
+    id: "r",
+    topic: "R",
+    children: [{ id: "a", topic: "A", note: "Say this", children: [] }],
+  };
+  const files = unzipSync(buildPptx({ schemaVersion: 1, id: "d", title: "R", root }));
+  const text = (name: string) => strFromU8(files[name]);
+  expect(XMLValidator.validate(text("ppt/notesMasters/notesMaster1.xml"))).toBe(true);
+  const id = /notesMasterId r:id="(rId\d+)"/.exec(text("ppt/presentation.xml"))?.[1];
+  expect(text("ppt/_rels/presentation.xml.rels").match(new RegExp(`"${id}"`, "g"))).toHaveLength(1);
+  expect(text("ppt/_rels/presentation.xml.rels")).toContain(`Id="${id}" Type=`);
+  expect(text("[Content_Types].xml")).toContain("/ppt/notesMasters/notesMaster1.xml");
+  expect(text("[Content_Types].xml")).toContain("/ppt/theme/theme2.xml");
+  const plain = { ...root, children: [] };
+  const without = unzipSync(buildPptx({ schemaVersion: 1, id: "d", title: "R", root: plain }));
+  expect(Object.keys(without).some((name) => name.includes("notes"))).toBe(false);
 });

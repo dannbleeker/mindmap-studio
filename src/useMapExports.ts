@@ -9,6 +9,7 @@ import { buildNotesAppendix } from "./io/notesAppendix";
 import type { BranchImage } from "./io/pptx";
 import { sanitizeSvg } from "./io/svgSanitize";
 import type { MindMapHandle } from "./mindmap";
+import { viewDoc } from "./mindmap/flow/ops";
 import type { MindMapDoc } from "./model/types";
 import { outlineNumbers } from "./outline";
 import { resolveSlides } from "./present/slides";
@@ -113,7 +114,12 @@ export function useMapExports(
    *  pdf) scoped to that subtree. Model-backed formats scope via a subtree `getDoc`; this only wires the
    *  live-canvas SVG render. Returns null/undefined for the whole map. */
   scopeId?: () => string | null | undefined,
+  /** The branch drilled into, if any. A picture shows that alone, so what goes along with it has to as well. */
+  drilledId?: () => string | null,
+  /** The map all this is a part of, for the numbers of its topics. */
+  wholeMap: () => MindMapDoc = getDoc,
 ): MapExports {
+  const pictured = () => viewDoc(getDoc(), drilledId?.());
   const baseName = () => safeFileStem(getDoc().title);
   // The renderer-backed formats (png/svg/html/pdf) need a live canvas; when there isn't one (e.g. the
   // command runs before the canvas mounts) the SVG is null and the
@@ -137,7 +143,7 @@ export function useMapExports(
     if (!mapRef.current) return undefined;
     const out: (string | undefined)[] = [];
     for (const [i, slide] of resolveSlides(getDoc()).entries()) {
-      const raw = mapRef.current.exportSvg(slide.node.id);
+      const raw = mapRef.current.exportSvg(slide.node.id, false, true);
       out.push(raw ? sanitizeSvg(await raw.text(), `s${i}-`) : undefined); // all in one page
     }
     return out;
@@ -166,7 +172,7 @@ export function useMapExports(
     return out;
   };
 
-  return {
+  return tellFailure({
     exportJson() {
       downloadBlob(
         new Blob([serializeDoc(getDoc())], { type: "application/json" }),
@@ -175,7 +181,8 @@ export function useMapExports(
     },
     exportMarkdown() {
       const d = getDoc();
-      const nums = numbered?.() ? outlineNumbers(d.root, d.meta?.numberStyle) : undefined;
+      const whole = wholeMap();
+      const nums = numbered?.() ? outlineNumbers(whole.root, whole.meta?.numberStyle) : undefined;
       downloadBlob(new Blob([toMarkdown(d, nums)], { type: "text/markdown" }), `${baseName()}.md`);
     },
     async exportMermaid() {
@@ -276,7 +283,7 @@ export function useMapExports(
         return;
       }
       downloadBlob(
-        new Blob([wrapSvgHtml(clean, baseName())], { type: "text/html" }),
+        new Blob([wrapSvgHtml(clean, getDoc().title || baseName())], { type: "text/html" }),
         `${baseName()}.html`,
       );
     },
@@ -290,7 +297,7 @@ export function useMapExports(
       // collapsible/searchable text outline (the historical, accessible, no-canvas output).
       const svg = await cleanSvg();
       downloadBlob(
-        new Blob([buildInteractiveHtml(getDoc(), svg ?? undefined)], { type: "text/html" }),
+        new Blob([buildInteractiveHtml(pictured(), svg ?? undefined)], { type: "text/html" }),
         `${baseName()}-interactive.html`,
       );
     },
@@ -313,7 +320,7 @@ export function useMapExports(
         noCanvas();
         return;
       }
-      const html = buildPrintDoc(clean, baseName(), buildNotesAppendix(getDoc()));
+      const html = buildPrintDoc(clean, baseName(), buildNotesAppendix(pictured(), wholeMap()));
       const iframe = document.createElement("iframe");
       iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
       iframe.srcdoc = html;
@@ -386,5 +393,19 @@ export function useMapExports(
         `${baseName()}.xlsx`,
       );
     },
-  };
+  });
+
+  /** An export that fails says so, instead of just making no file. */
+  function tellFailure(all: MapExports): MapExports {
+    const tell = (e: unknown) =>
+      onHint?.(t("hint.exportFailed", { error: e instanceof Error ? e.message : String(e) }));
+    const told = Object.entries(all).map(([name, run]) => [
+      name,
+      (options?: object) => {
+        const done: unknown = run(options);
+        return done instanceof Promise ? done.catch(tell) : done;
+      },
+    ]);
+    return Object.fromEntries(told);
+  }
 }

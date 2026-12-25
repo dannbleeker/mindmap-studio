@@ -29,6 +29,7 @@ import {
   saveFileState,
   saveMap,
   saveMapHandle,
+  saveMapLeaving,
   saveVersion,
   setLastOpened,
   setMapPinned,
@@ -66,10 +67,18 @@ describe("mapStore — cold boot", () => {
 
 describe("mapStore", () => {
   it("saves and loads a map by id", async () => {
+    await saveMapLeaving(docOf("m1", "Leaving"));
+    expect((await loadMap("m1"))?.meta?.updatedAt).toBeGreaterThan(0);
     await saveMap(docOf("m1", "First"));
     const back = await loadMap("m1");
     expect(back?.title).toBe("First");
     expect(back?.root.children.map((c) => c.topic)).toEqual(["child"]);
+  });
+
+  it("doesn't let a save that was overtaken write over the newer one", async () => {
+    const old = saveMap(docOf("m1o", "Old"));
+    await Promise.all([old, saveMapLeaving(docOf("m1o", "New"))]);
+    expect((await loadMap("m1o"))?.title).toBe("New");
   });
 
   it("keeps the last-edited time when nothing changed, and a restored map's own", async () => {
@@ -227,6 +236,16 @@ describe("mapStore — findMapReferences", () => {
       floatingTopics: [{ id: "f", topic: "loose", rollup: "ref-target", children: [] }],
     });
     expect((await findMapReferences("ref-target")).some((r) => r.id === "ref-float")).toBe(true);
+  });
+
+  it("finds a link in a note", async () => {
+    await saveMap({
+      schemaVersion: 1,
+      id: "ref-note",
+      title: "Notes",
+      root: { id: "r", topic: "N", note: "see [T](#map=ref-target&node=x)", children: [] },
+    });
+    expect((await findMapReferences("ref-target")).some((r) => r.id === "ref-note")).toBe(true);
   });
 });
 

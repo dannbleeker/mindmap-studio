@@ -11,10 +11,15 @@ describe("NaturalDateInput", () => {
   it("resolves natural language on Enter and commits the ISO date", async () => {
     const user = userEvent.setup();
     const onSet = vi.fn();
-    render(<NaturalDateInput value="" onSet={onSet} ariaLabel="Due date" />);
+    const field = (value: string) => (
+      <NaturalDateInput value={value} onSet={onSet} ariaLabel="Due date" />
+    );
+    const { rerender } = render(field(""));
     const input = screen.getByLabelText("Due date") as HTMLInputElement;
     await user.type(input, "today{Enter}");
     expect(onSet).toHaveBeenCalledWith(todayISO());
+    expect(input.value).toBe(""); // a read-only map turns it down
+    rerender(field(todayISO()));
     expect(input.value).toBe(todayISO());
   });
 

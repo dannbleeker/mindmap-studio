@@ -20,7 +20,7 @@ export function relinkTopics(
     if (n.hyperlink) n.hyperlink = relink(n.hyperlink);
     if (n.hyperlinks) n.hyperlinks = n.hyperlinks.map((l) => relink(l) ?? l);
     if (n.note)
-      n.note = n.note.replace(/\]\((#node=[^)\s]+)\)/g, (_, link) => `](${relink(link) ?? link})`);
+      n.note = n.note.replace(/\]\((#node=[^)\s]+)/g, (_, link) => `](${relink(link) ?? link}`);
     relinkTopics(n.children, newId, elsewhere);
   }
 }

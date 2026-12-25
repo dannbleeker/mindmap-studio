@@ -8,11 +8,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { htmlToNote, renderNote } from "../src/noteFormat";
 import {
   applyColor,
+  cellAtCaret,
   createLink,
   formatBlock,
   insertHtml,
   insertText,
   rangeWithin,
+  splitItem,
+  tidyChecklist,
+  toCellBelow,
   toggleInline,
   toggleList,
 } from "../src/richTextCommands";
@@ -566,4 +570,310 @@ it("insertHtml puts markup at the caret", () => {
   window.getSelection()?.addRange(r);
   insertHtml(root, "<b>b</b>c");
   expect(root.innerHTML).toBe("a<b>b</b>cd");
+});
+
+describe("with just a caret in a line", () => {
+  const caretAt = (node: Node, offset: number) => window.getSelection()?.collapse(node, offset);
+  /** What typing does: it replaces what is selected. */
+  const type = (text: string) => {
+    window.getSelection()?.getRangeAt(0).deleteContents();
+    insertText(root, text);
+  };
+
+  it.each([
+    ["a list", () => toggleList(root, false), "- alpha more"],
+    ["a numbered list", () => toggleList(root, true), "1. alpha more"],
+    ["a heading", () => formatBlock(root, "h1"), "# alpha more"],
+    ["code", () => formatBlock(root, "pre"), "```\nalpha more\n```"],
+  ])("keeps it for the next key when making %s, and back", (_, press, markdown) => {
+    root.innerHTML = "<div>before</div><div>alpha</div>";
+    caretAt(root.children[1].firstChild as Node, 5);
+    press();
+    type(" more");
+    expect(htmlToNote(root.innerHTML)).toContain(markdown);
+    press();
+    type("!");
+    expect(htmlToNote(root.innerHTML)).toMatch(/^before\n+alpha more!$/);
+  });
+
+  it("starts a list in an empty note and on an empty line", () => {
+    root.innerHTML = "";
+    caretAt(root, 0);
+    toggleList(root, false);
+    type("one");
+    expect(htmlToNote(root.innerHTML)).toBe("- one");
+
+    root.innerHTML = "<div>text</div><div><br></div>";
+    caretAt(root.children[1], 0);
+    toggleList(root, false);
+    type("two");
+    expect(htmlToNote(root.innerHTML)).toMatch(/^text\n+- two$/);
+  });
+
+  it("turns off an empty bullet", () => {
+    root.innerHTML = "<ul><li>one</li><li><br></li></ul>";
+    caretAt(root.querySelectorAll("li")[1], 0);
+    toggleList(root, false);
+    type("after");
+    expect(htmlToNote(root.innerHTML)).toMatch(/^- one\n+after$/);
+  });
+});
+
+describe("commands on text of several lines", () => {
+  const md = () => htmlToNote(root.innerHTML);
+
+  it("makes each pasted line an item or heading of its own", () => {
+    for (const [html, at] of [
+      ["", root],
+      ["<p><br></p>", null],
+    ] as const) {
+      root.innerHTML = html;
+      window.getSelection()?.collapse(at ?? (root.firstChild as Node), 0);
+      insertText(root, "one\r\ntwo\nthree");
+      expect(md()).toBe("one\ntwo\nthree");
+      selectAll();
+      toggleList(root, false);
+      expect(md()).toBe("- one\n- two\n- three");
+    }
+  });
+
+  it("takes only the line the caret is in", () => {
+    root.innerHTML = renderNote("one\ntwo\nthree");
+    selectSubstring("two");
+    window.getSelection()?.collapseToEnd();
+    formatBlock(root, "h1");
+    expect(md()).toBe("one\n\n# two\n\nthree");
+    insertText(root, "!");
+    expect(md()).toBe("one\n\n# two!\n\nthree");
+  });
+
+  it("makes a heading of each line of a code block", () => {
+    root.innerHTML = renderNote("```\none\n\ntwo\n```");
+    selectAll();
+    formatBlock(root, "h2");
+    expect(md()).toBe("## one\n\n## two");
+  });
+
+  it("lists the line just pasted", () => {
+    window.getSelection()?.collapse(root, 0);
+    insertText(root, "hello");
+    toggleList(root, false);
+    expect(md()).toBe("- hello");
+  });
+
+  it("keeps the numbers of a list that an item is taken out of", () => {
+    root.innerHTML = renderNote("24. a\n25. b\n26. c");
+    selectSubstring("b");
+    toggleList(root, true);
+    expect(md()).toBe("24. a\n\nb\n\n26. c");
+  });
+});
+
+describe("pasting over a selection of several lines", () => {
+  const paste = (note: string, from: [string, number], to: [string, number], text: string) => {
+    root.innerHTML = renderNote(note);
+    const find = (needle: string) => {
+      const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode())
+        if (texts.currentNode.textContent === needle) return texts.currentNode;
+      throw new Error(needle);
+    };
+    window.getSelection()?.setBaseAndExtent(find(from[0]), from[1], find(to[0]), to[1]);
+    insertText(root, text);
+    return htmlToNote(root.innerHTML);
+  };
+
+  it("replaces a whole list", () => {
+    root.innerHTML = renderNote("- milk\n- eggs");
+    selectAll();
+    insertText(root, "new");
+    expect(htmlToNote(root.innerHTML)).toBe("new");
+    expect(paste("- milk\n- eggs", ["milk", 0], ["eggs", 4], "new")).toBe("new");
+    expect(paste("# T\n\npara\n\n- a", ["T", 0], ["a", 1], "new")).toBe("new");
+  });
+
+  it("joins the first and last line around it", () => {
+    expect(paste("- aaa\n- bbb\n- ccc", ["aaa", 1], ["bbb", 1], "Z")).toBe("- aZbb\n- ccc");
+    expect(paste("- aaa\n- bbb\n- ccc", ["aaa", 1], ["ccc", 1], "Z")).toBe("- aZcc");
+    expect(paste("- [ ] aaa\n- [ ] bbb", [" aaa", 4], [" bbb", 1], "Z")).toBe("- [ ] aaaZbbb");
+    expect(paste("hello world\n\nfoo bar", ["hello world", 6], ["foo bar", 4], "Z")).toBe(
+      "hello Zbar",
+    );
+    expect(paste("para\n\n- one\n\nend", ["para", 2], ["one", 2], "Z")).toBe("paZe\n\nend");
+  });
+
+  it("leaves the line after whole ones alone", () => {
+    expect(paste("one\n\ntwo\n\nthree", ["one", 0], ["three", 0], "Z")).toBe("Z\n\nthree");
+  });
+
+  it("leaves no empty bullets before a table", () => {
+    const note = "- x1\n- x2\n- x3\n\n| A | B |\n| --- | --- |\n| c | d |";
+    expect(paste(note, ["x1", 0], ["A", 1], "Z")).toBe("- Z\n\n|  | B |\n| --- | --- |\n| c | d |");
+  });
+
+  it("keeps the cells of a table", () => {
+    const table = "| A | B |\n| --- | --- |\n| c | d |";
+    expect(paste(table, ["A", 1], ["d", 0], "Z")).toBe("| AZ |  |\n| --- | --- |\n|  | d |");
+  });
+});
+
+it("recolours a word that had a colour of its own", () => {
+  root.innerHTML = 'one <span style="color: red;">two</span>';
+  selectAll();
+  applyColor(root, "blue");
+  expect(root.querySelectorAll("span")).toHaveLength(1);
+  expect(root.querySelector("span")?.textContent).toBe("one two");
+});
+
+describe("typing in a checklist", () => {
+  const typed = (html: string) => {
+    const el = document.createElement("div");
+    el.innerHTML = html;
+    el.addEventListener("input", tidyChecklist);
+    el.dispatchEvent(new Event("input"));
+    return el.innerHTML;
+  };
+  const box = '<input type="checkbox">';
+
+  it("keeps one box, in front", () => {
+    expect(typed(`<ul><li>${box} Milk${box}<span> Eggs</span></li></ul>`)).toBe(
+      `<ul><li>${box} Milk<span> Eggs</span></li></ul>`,
+    );
+    expect(typed(`<ul><li>un${box} paid</li></ul>`)).toBe(`<ul><li>${box} unpaid</li></ul>`);
+    const fine = `<ul><li>${box} Milk<ul><li>${box} Oat</li></ul></li><li>Plain</li></ul>`;
+    expect(typed(fine)).toBe(fine);
+  });
+});
+
+describe("Enter in a checklist", () => {
+  const caret = (text: string, offset: number) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode())
+      if (walker.currentNode.textContent === text)
+        window.getSelection()?.collapse(walker.currentNode, offset);
+  };
+
+  it("starts another item to tick off, with what followed the caret", () => {
+    root.innerHTML = renderNote("- [x] one two\n- [ ] three");
+    caret(" one two", 4);
+    splitItem(root);
+    insertText(root, "Z");
+    expect(htmlToNote(root.innerHTML)).toBe("- [x] one\n- [ ] Z two\n- [ ] three");
+  });
+
+  it("leaves the list from an empty item", () => {
+    root.innerHTML = renderNote("- [ ] one\n- [ ] two");
+    caret(" one", 4);
+    splitItem(root);
+    splitItem(root);
+    insertText(root, "Z");
+    expect(htmlToNote(root.innerHTML)).toBe("- [ ] one\n\nZ\n\n- [ ] two");
+  });
+
+  it("goes to the cell below in a table, and stays in the last row", () => {
+    root.innerHTML = renderNote("| A | B |\n| --- | --- |\n| one | two |");
+    const cell = () => cellAtCaret(root) as HTMLTableCellElement;
+    caret("B", 1);
+    toCellBelow(cell());
+    expect(cell().textContent).toBe("two");
+    toCellBelow(cell());
+    expect(cell().textContent).toBe("two");
+  });
+
+  it("splits a plain item too", () => {
+    root.innerHTML = renderNote("1. onetwo\n2. three");
+    caret("onetwo", 3);
+    splitItem(root);
+    expect(htmlToNote(root.innerHTML)).toBe("1. one\n2. two\n3. three");
+  });
+
+  it("pastes lines as items of the same kind", () => {
+    root.innerHTML = renderNote("- [x] one\n- [ ] two");
+    caret(" one", 4);
+    insertText(root, "\nx\ny");
+    insertText(root, "Z");
+    expect(root.querySelectorAll("li")).toHaveLength(4);
+    expect(htmlToNote(root.innerHTML)).toBe("- [x] one\n- [ ] x\n- [ ] yZ\n- [ ] two");
+  });
+
+  it("goes when the list is numbered instead", () => {
+    root.innerHTML = renderNote("- [x] one\n- [ ] two");
+    selectAll();
+    toggleList(root, true);
+    expect(root.querySelector("input")).toBeNull();
+    expect(htmlToNote(root.innerHTML)).toBe("1. one\n2. two");
+  });
+});
+
+it("makes no items of the empty lines pasted into a list", () => {
+  root.innerHTML = "<ol><li>one</li><li><br></li></ol>";
+  window.getSelection()?.collapse(root.querySelectorAll("li")[1], 0);
+  insertText(root, "x\n\ny\n");
+  insertText(root, "Z");
+  expect([...root.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["one", "x", "yZ"]);
+});
+
+describe("toggleInline over a part of a formatted run", () => {
+  const off = (html: string, word: string, tag: "b" | "i" = "b") => {
+    root.innerHTML = html;
+    selectSubstring(word);
+    toggleInline(root, tag);
+    return root.innerHTML;
+  };
+
+  it("takes the format off that part only", () => {
+    expect(off("<b>one two three</b>", "two")).toBe("<b>one </b>two<b> three</b>");
+    const note = renderNote(htmlToNote(root.innerHTML));
+    expect(note).toContain("<strong>one</strong> two <strong>three</strong>");
+    expect(off("<b>one two</b>", "one")).toBe("one<b> two</b>");
+    expect(off("<b>one <i>two three</i> four</b>", "two")).toBe(
+      "<b>one </b><i>two</i><b><i> three</i> four</b>",
+    );
+    expect(off("<b>one <i>two three</i></b>", "three", "i")).toBe("<b>one <i>two </i>three</b>");
+    expect(off("<b><strong>one two</strong></b>", "two")).toBe("<b><strong>one </strong></b>two");
+  });
+
+  it("keeps the text selected, for the next format", () => {
+    off("<b>one two three</b>", "two");
+    expect(window.getSelection()?.toString()).toBe("two");
+    toggleInline(root, "i");
+    expect(root.innerHTML).toBe("<b>one </b><i>two</i><b> three</b>");
+    toggleInline(root, "i");
+    toggleInline(root, "b");
+    expect(htmlToNote(root.innerHTML)).toContain("two");
+    expect(root.textContent).toBe("one two three");
+  });
+});
+
+describe("the selection after a format over text that had it in part", () => {
+  it("is still all of it", () => {
+    root.innerHTML = "one <b>two</b> three";
+    const range = document.createRange();
+    range.setStart(root.firstChild as Text, 0);
+    range.setEnd(root.querySelector("b")?.firstChild as Text, 3);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    toggleInline(root, "b");
+    expect(window.getSelection()?.toString()).toBe("one two");
+    toggleInline(root, "b");
+    expect(root.innerHTML).toBe("one two three");
+  });
+});
+
+describe("a format on inline code", () => {
+  it("goes around all of the code, and comes off again", () => {
+    root.innerHTML = "Run <code>npm install</code> first";
+    selectSubstring("install");
+    toggleInline(root, "b");
+    expect(root.innerHTML).toBe("Run <b><code>npm install</code></b> first");
+    const note = htmlToNote(root.innerHTML);
+    expect(note).toBe("Run **`npm install`** first");
+    expect(renderNote(note)).toContain("<strong><code>npm install</code></strong>");
+    toggleInline(root, "b");
+    expect(root.innerHTML).toBe("Run <code>npm install</code> first");
+  });
+
+  it("that is inside the code already isn't written into it", () => {
+    expect(htmlToNote("Run <code>npm <b>install</b></code>")).toBe("Run `npm install`");
+  });
 });

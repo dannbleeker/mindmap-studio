@@ -26,6 +26,22 @@ describe("renderNote", () => {
     );
   });
 
+  it("leaves signs with a space on both sides alone", () => {
+    const text = "if x == 1 and y == 2, 2 ** 3 ** 4, a ~~ b ~~ c";
+    expect(renderNote(text)).toBe(`<p>${text}</p>`);
+    for (const code of ["if a==b and c == d", "2**3 is 8 and 2 ** 4 is 16"])
+      expect(renderNote(code)).toBe(`<p>${code}</p>`);
+    expect(renderNote("==a b== and **c == d**")).toBe(
+      "<p><mark>a b</mark> and <strong>c == d</strong></p>",
+    );
+  });
+
+  it("keeps formatting that ends in a space", () => {
+    expect(renderNote("==Due: == Friday, x == 1")).toBe("<p><mark>Due: </mark> Friday, x == 1</p>");
+    expect(htmlToNote("<p><b>Due: </b> Friday, a<i> b</i></p>")).toBe("**Due:**  Friday, a *b*");
+    expect(htmlToNote("<p><s> </s>x</p>").trim()).toBe("x");
+  });
+
   it("renders strikethrough", () => {
     expect(renderNote("~~gone~~")).toBe("<p><del>gone</del></p>");
   });
@@ -397,4 +413,37 @@ describe("notes made to be slow to read", () => {
   it("starts a new line at a lone carriage return", () => {
     expect(renderNote("- a\r- b")).toBe(renderNote("- a\n- b"));
   });
+});
+
+describe("numbers in a note", () => {
+  it("keeps the ones typed, such as dates", () => {
+    for (const md of [
+      "24. december",
+      "24. december\n31. december\n1. januar",
+      "1. one\n2. two\n3. three",
+      "5. a\n6. b\n\n9. c",
+      "0. zero\n1. one",
+      "- x\n24. december\n- y",
+      "007. Bond",
+      "20241224123. id",
+    ])
+      expect(htmlToNote(renderNote(md)).replace(/\n\n/g, "\n")).toBe(md.replace(/\n\n/g, "\n"));
+    expect(htmlToNote(renderNote("24. a\n31. b"))).toBe("24. a\n31. b");
+  });
+
+  it("counts up a list written with ones", () => {
+    expect(htmlToNote(renderNote("1. a\n1. b\n1. c"))).toBe("1. a\n2. b\n3. c");
+  });
+});
+
+it("leaves out list items without contents", () => {
+  const box = '<input type="checkbox" disabled>';
+  expect(htmlToNote("<ul><li>a</li><li><br></li><li>b</li></ul>")).toBe("- a\n- b");
+  expect(htmlToNote("<ol><li>a</li><li></li><li>b</li></ol>")).toBe("1. a\n2. b");
+  expect(htmlToNote(`<ul><li>${box} a</li><li>${box}&nbsp;</li></ul>`)).toBe("- [ ] a");
+});
+
+it("saves the lines of a list item as items", () => {
+  expect(htmlToNote("<ol><li>a<br>b</li><li>c</li></ol>")).toBe("1. a\n2. b\n3. c");
+  expect(htmlToNote("<ul><li>a<ul><li>b</li></ul></li></ul>")).toBe("- a\n- b");
 });

@@ -99,6 +99,7 @@ const MIGRATED = [
   "src/components/ThemeDesignerDialog.tsx",
   "src/present/Presentation.tsx",
   "src/components/MapPanel.tsx",
+  "src/components/StylesPanel.tsx",
   "src/components/EdgeInspector.tsx",
   "src/components/FindReplaceOverlay.tsx",
   "src/components/OverlayInspector.tsx",

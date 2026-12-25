@@ -1,21 +1,17 @@
 import { ViewportPortal, useNodes } from "@xyflow/react";
 import { type CSSProperties, memo, useMemo, useRef, useState } from "react";
-import type { Summary } from "../../model/types";
-import {
-  type ResolvedSummaryStyle,
-  SUMMARY_BRACKET_W,
-  SUMMARY_GAP,
-  SUMMARY_PAD,
-  resolveSummaryStyle,
-  summaryLabel,
-} from "./style";
+import type { Boundary, Summary } from "../../model/types";
+import type { LayoutKind } from "../contract";
+import { fadedIn } from "./faded";
+import type { Rect } from "./geometry";
+import { type ResolvedSummaryStyle, resolveSummaryStyle, summaryLabel } from "./style";
+import { type SummarySide, placeSummaries } from "./summaryGeometry";
 
 // Summary brackets: a labelled bracket drawn to one side of a node's subtree, in flow space via
-// ViewportPortal (so it pans/zooms with the map). Side follows the range's position relative to the
-// root — a right-side branch gets a "]" on its right; a left-side branch gets a "[" on its left.
+// ViewportPortal (so it pans/zooms with the map), on the side that ./summaryGeometry picks.
 // Double-click the label to rename it IN PLACE (like callouts and edge labels — no modal); an empty
-// committed label removes the summary (unchanged semantics), Escape cancels. Geometry + colours come
-// from ./style so the SVG export matches.
+// committed label removes the summary (unchanged semantics), Escape cancels. Geometry + colours
+// are shared, so the SVG export matches.
 
 // Label-chip layout (colours come per-bracket from the resolved style → a recoloured summary
 // re-tints its chip).
@@ -67,29 +63,48 @@ function SummaryLabelEditor({
 /** A summary bracket resolved to its drawn geometry from the live node rects + its resolved colours. */
 interface PlacedSummary {
   id: string;
+  nodeIds: readonly string[];
   label: string;
   /** The raw (possibly empty) stored label — the inline editor's seed, before the display default. */
   rawLabel: string;
-  onLeft: boolean;
-  top: number;
-  height: number;
-  bracketLeft: number;
+  side: SummarySide;
+  bracket: Rect;
   style: ResolvedSummaryStyle;
 }
 
+/** The label chip's place: beyond the bracket, in its middle. */
+function chipPlace(side: SummarySide, { x, y, w, h }: Rect): CSSProperties {
+  if (side === "left") return { left: x - 6, top: y + h / 2 - 11, transform: "translateX(-100%)" };
+  if (side === "right") return { left: x + w + 6, top: y + h / 2 - 11 };
+  if (side === "top") return { left: x + w / 2, top: y - 6, transform: "translate(-50%, -100%)" };
+  return { left: x + w / 2, top: y + h + 6, transform: "translateX(-50%)" };
+}
+
+/** The bracket is open toward its topics: the border it leaves out. */
+const OPEN = { left: "Right", right: "Left", top: "Bottom", bottom: "Top" } as const;
+
 function Summaries({
   summaries,
+  boundaries,
+  kind,
   onCommitLabel,
   allowEdit,
+  onEdit,
   selectedId,
   onSelect,
   onContextMenu,
 }: {
   summaries: readonly Summary[];
+  /** The boundaries on the map, whose title-tabs a bracket keeps clear of. */
+  boundaries: readonly Boundary[];
+  /** The layout on screen: it decides which side has room. */
+  kind: LayoutKind;
   /** Commit an in-place label edit ("" removes the summary, matching the old prompt's semantics). */
   onCommitLabel: (id: string, label: string) => void;
   /** False when the map can't be edited right now (it tells the user why). */
   allowEdit: () => boolean;
+  /** The text is about to be typed on the canvas. */
+  onEdit?: () => void;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   /** Right-click a summary → open its context menu (recolour / delete). */
@@ -102,74 +117,66 @@ function Summaries({
   // live — identical geometry, just not recomputed needlessly.
   const placed = useMemo<PlacedSummary[]>(() => {
     if (summaries.length === 0) return [];
-    const byId = new Map(nodes.filter((n) => !n.hidden).map((n) => [n.id, n]));
-    const rootNode = nodes.find((n) => (n.data as { isRoot?: boolean })?.isRoot);
-    const rootCenterX = rootNode ? rootNode.position.x + (rootNode.measured?.width ?? 0) / 2 : 0;
+    const rects = new Map<string, Rect>();
+    for (const n of nodes)
+      if (!n.hidden)
+        rects.set(n.id, { ...n.position, w: n.measured?.width ?? 0, h: n.measured?.height ?? 0 });
+    const rootId = nodes.find((n) => (n.data as { isRoot?: boolean })?.isRoot)?.id ?? "";
     const out: PlacedSummary[] = [];
-    for (const s of summaries) {
-      let minX = Number.POSITIVE_INFINITY;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxX = Number.NEGATIVE_INFINITY;
-      let maxY = Number.NEGATIVE_INFINITY;
-      let found = 0;
-      for (const id of s.nodeIds) {
-        const n = byId.get(id);
-        if (!n) continue;
-        minX = Math.min(minX, n.position.x);
-        minY = Math.min(minY, n.position.y);
-        maxX = Math.max(maxX, n.position.x + (n.measured?.width ?? 0));
-        maxY = Math.max(maxY, n.position.y + (n.measured?.height ?? 0));
-        found += 1;
-      }
-      if (found === 0) continue;
-      // Left-side branch → bracket opens right ("["); right-side → bracket opens left ("]").
-      const onLeft = (minX + maxX) / 2 < rootCenterX;
-      const top = minY - SUMMARY_PAD;
-      const height = maxY - minY + 2 * SUMMARY_PAD;
-      const bracketLeft = onLeft ? minX - SUMMARY_GAP - SUMMARY_BRACKET_W : maxX + SUMMARY_GAP;
+    const places = placeSummaries(summaries, rects, rootId, kind, boundaries);
+    for (const [i, s] of summaries.entries()) {
+      const place = places[i];
+      if (!place) continue;
       out.push({
         id: s.id,
+        nodeIds: s.nodeIds,
         label: summaryLabel(s.label),
         rawLabel: s.label ?? "",
-        onLeft,
-        top,
-        height,
-        bracketLeft,
+        side: place.side,
+        bracket: place.bracket,
         style: resolveSummaryStyle(s.color),
       });
     }
     return out;
-  }, [nodes, summaries]);
+  }, [nodes, summaries, boundaries, kind]);
 
   if (placed.length === 0) return null;
+  const faded = fadedIn(nodes);
 
   return (
     <ViewportPortal>
-      {placed.map(({ id, label, rawLabel, onLeft, top, height, bracketLeft, style }) => {
+      {placed.map(({ id, nodeIds, label, rawLabel, side, bracket, style }) => {
         const selected = id === selectedId;
         const chipPlacement: CSSProperties = {
           ...labelChipBase,
           background: style.labelBg,
           color: style.labelColor,
           border: `1px solid ${style.labelBorder}`,
-          top: top + height / 2 - 11,
-          left: onLeft ? bracketLeft - 6 : bracketLeft + SUMMARY_BRACKET_W + 6,
-          transform: onLeft ? "translateX(-100%)" : undefined,
+          ...chipPlace(side, bracket),
         };
         return (
-          <div key={id} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
+          <div
+            key={id}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              pointerEvents: "none",
+              opacity: faded(nodeIds) ? 0.22 : undefined,
+            }}
+          >
             <div
               style={{
                 position: "absolute",
-                left: bracketLeft,
-                top,
-                width: SUMMARY_BRACKET_W,
-                height,
+                left: bracket.x,
+                top: bracket.y,
+                width: bracket.w,
+                height: bracket.h,
                 boxSizing: "border-box",
-                borderTop: `2px solid ${style.stroke}`,
-                borderBottom: `2px solid ${style.stroke}`,
-                borderLeft: onLeft ? `2px solid ${style.stroke}` : undefined,
-                borderRight: onLeft ? undefined : `2px solid ${style.stroke}`,
+                borderStyle: "solid",
+                borderColor: style.stroke,
+                borderWidth: 2,
+                [`border${OPEN[side]}Width`]: 0,
                 pointerEvents: "none",
                 // Selection halo (view-only, additive — not exported).
                 filter: selected ? `drop-shadow(0 0 4px ${style.stroke})` : undefined,
@@ -193,7 +200,11 @@ function Summaries({
                 title="Click to select · double-click to rename this summary"
                 onClick={() => onSelect?.(id)}
                 onContextMenu={(e) => onContextMenu?.(e, id)}
-                onDoubleClick={() => allowEdit() && setEditingId(id)}
+                onDoubleClick={() => {
+                  if (!allowEdit()) return;
+                  onEdit?.();
+                  setEditingId(id);
+                }}
                 style={{
                   ...chipPlacement,
                   cursor: "pointer",

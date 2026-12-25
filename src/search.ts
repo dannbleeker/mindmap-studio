@@ -1,3 +1,4 @@
+import { type FindOptions, findPattern } from "./findPattern";
 import { markerAnswersTo } from "./icons";
 import { picturesToCaptions } from "./io/noteText";
 import type { MapNode, MindMapDoc } from "./model/types";
@@ -6,23 +7,31 @@ import { progressMap } from "./progress";
 import { type HasField, type ParsedQuery, parseQuery } from "./queryParser";
 import { isDueSoon, isOverdue, todayISO } from "./taskDate";
 
-// Every searchable surface of a node, joined into one lowercased haystack. Topic + note are the
+// Every searchable surface of a node. Topic + note are the
 // primary content; tags, marker (icon) ids, the hyperlink, callout bubbles, attachment filenames,
 // and task resources are searchable too — so Find reaches a node by anything it actually carries.
+const searchableParts = (node: MapNode): string[] => [
+  node.topic,
+  picturesToCaptions(node.note ?? ""),
+  ...(node.tags ?? []),
+  ...(node.icons ?? []),
+  node.hyperlink ?? "",
+  ...(node.hyperlinks ?? []),
+  ...(node.callouts?.map((c) => c.text) ?? []),
+  ...(node.attachments?.map((a) => a.name) ?? []),
+  ...(node.task?.resources ?? []),
+];
+
+const NOTE_PART = 1; // where the note is in those
+
+const oneSpace = (text: string): string => text.replace(/\s+/g, " ");
+
+/** `text` as Find and the filter compare it: without case, and with a line break as good as a space. */
+export const comparable = (text: string): string => oneSpace(text).toLowerCase();
+
+/** All of them joined into one haystack. */
 export const searchableText = (node: MapNode): string =>
-  [
-    node.topic,
-    picturesToCaptions(node.note ?? ""),
-    ...(node.tags ?? []),
-    ...(node.icons ?? []),
-    node.hyperlink ?? "",
-    ...(node.hyperlinks ?? []),
-    ...(node.callouts?.map((c) => c.text) ?? []),
-    ...(node.attachments?.map((a) => a.name) ?? []),
-    ...(node.task?.resources ?? []),
-  ]
-    .join(" ")
-    .toLowerCase();
+  comparable(searchableParts(node).join(" "));
 
 const matchesQuery = (node: MapNode, q: string): boolean => searchableText(node).includes(q);
 
@@ -135,7 +144,7 @@ export function findMatches(
   query: string,
   match: (node: MapNode, q: string) => boolean = matchesQuery,
 ): string[] {
-  const q = query.trim().toLowerCase();
+  const q = comparable(query.trim());
   if (!q) return [];
   const ids: string[] = [];
   const walk = (node: MapNode) => {
@@ -161,7 +170,7 @@ const hitOf = (n: MapNode, ancestors: string[], q: string): NodeHit => ({
   nodeId: n.id,
   topic: n.topic,
   path: ancestors,
-  snippet: n.topic.toLowerCase().includes(q) ? undefined : noteSnippet(n.note, q),
+  snippet: comparable(n.topic).includes(q) ? undefined : noteSnippet(n.note, q),
 });
 
 // Walk a doc (central tree + floating topics) collecting rich hits for nodes the predicate accepts,
@@ -180,15 +189,40 @@ function plainHits(
   return hits;
 }
 
+function patternHits(doc: MindMapDoc, pattern: RegExp | null): NodeHit[] {
+  const hits: NodeHit[] = [];
+  if (!pattern) return hits;
+  const walk = (n: MapNode, ancestors: string[]) => {
+    for (const [i, part] of searchableParts(n).entries()) {
+      pattern.lastIndex = 0;
+      const found = pattern.exec(part);
+      if (!found) continue;
+      const snippet = i === NOTE_PART ? around(part, found.index, found[0].length) : undefined;
+      hits.push({ nodeId: n.id, topic: n.topic, path: ancestors, snippet });
+      break;
+    }
+    for (const c of n.children) walk(c, [...ancestors, n.topic]);
+  };
+  for (const root of roots(doc)) walk(root, []);
+  return hits;
+}
+
 // Find matches across a whole map — the central tree AND floating topics — as rich hits (topic +
 // breadcrumb + snippet). A query carrying operators (tag:/marker:/priority:/due:/has:/level:/-exclude/
 // "phrase") matches the structured, field-aware way; a plain query keeps the historical behaviour:
 // exact (substring) first, then — when long enough and empty-handed — a typo-tolerant fuzzy pass.
 // DFS order. `today` is injected so due-date scopes stay deterministic.
-export function findDocHits(doc: MindMapDoc, query: string, today = todayISO()): NodeHit[] {
-  const q = query.trim().toLowerCase();
+// With the box's `.*` or Aa on, a topic is a hit as Replace would read the query.
+export function findDocHits(
+  doc: MindMapDoc,
+  query: string,
+  today = todayISO(),
+  how: FindOptions = {},
+): NodeHit[] {
+  const q = comparable(query.trim());
   if (!q) return [];
-  const parsed = parseQuery(query);
+  if (how.regex || how.matchCase) return patternHits(doc, findPattern(query, how));
+  const parsed = parseQuery(oneSpace(query));
   if (parsed.scoped) {
     const hits: NodeHit[] = [];
     eachScopedMatch(doc, parsed, today, (n, ancestors) => hits.push(hitOf(n, ancestors, q)));
@@ -201,8 +235,13 @@ export function findDocHits(doc: MindMapDoc, query: string, today = todayISO()):
 
 // The node ids of every in-map match, in DFS order — the cycler's source of truth (the list uses the
 // richer findDocHits). Kept as a thin projection so the two surfaces can't drift in order or membership.
-export function findDocMatches(doc: MindMapDoc, query: string, today = todayISO()): string[] {
-  return findDocHits(doc, query, today).map((h) => h.nodeId);
+export function findDocMatches(
+  doc: MindMapDoc,
+  query: string,
+  today = todayISO(),
+  how: FindOptions = {},
+): string[] {
+  return findDocHits(doc, query, today, how).map((h) => h.nodeId);
 }
 
 /** A library-wide search hit: a single-node hit (topic + breadcrumb + snippet) tagged with its map. */
@@ -216,11 +255,16 @@ export interface LibraryHit extends NodeHit {
 // or fuzzy hit, or a topic-only match) — so the snippet only ever shows genuine, locatable context.
 function noteSnippet(stored: string | undefined, q: string): string | undefined {
   if (!stored) return undefined;
-  const note = picturesToCaptions(stored);
+  const note = oneSpace(picturesToCaptions(stored));
   const i = note.toLowerCase().indexOf(q);
   if (i < 0) return undefined;
+  return around(note, i, q.length);
+}
+
+/** What is in `note` from `i` on, `length` long, with a little of the text on either side. */
+function around(note: string, i: number, length: number): string {
   const start = Math.max(0, i - 30);
-  const end = Math.min(note.length, i + q.length + 30);
+  const end = Math.min(note.length, i + length + 30);
   return `${start > 0 ? "…" : ""}${note.slice(start, end).trim()}${end < note.length ? "…" : ""}`;
 }
 
@@ -229,9 +273,9 @@ function noteSnippet(stored: string | undefined, q: string): string | undefined 
 // them. Pure + unit-tested; the UI loads the library, filters with this, and jumps to the chosen
 // map/node.
 export function searchLibrary(docs: MindMapDoc[], query: string, today = todayISO()): LibraryHit[] {
-  const q = query.trim().toLowerCase();
+  const q = comparable(query.trim());
   if (!q) return [];
-  const parsed = parseQuery(query);
+  const parsed = parseQuery(oneSpace(query));
   // A library hit is a single-node hit (topic + breadcrumb + snippet) tagged with its map.
   const mk = (doc: MindMapDoc, n: MapNode, ancestors: string[]): LibraryHit => ({
     mapId: doc.id,

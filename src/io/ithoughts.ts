@@ -2,6 +2,7 @@ import { t } from "../i18n/registry";
 import "./messages";
 import { strFromU8 } from "fflate";
 import type { CrossLink, MapNode, MindMapDoc } from "../model/types";
+import { decodeBreaks } from "./markedBreaks";
 import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { unzipOrThrow } from "./zip";
@@ -51,18 +52,14 @@ function asList<T>(x: T | T[] | undefined | null): T[] {
   return Array.isArray(x) ? x : [x];
 }
 
-// iThoughts sometimes encodes literal newlines in text attributes as the two-character
-// sequence \n (backslash + n). Decode those back to real newlines.
-function decodeText(s: string): string {
-  return s.replace(/\\n/g, "\n");
-}
-
-// Pull a string attribute, decoding XML entities the parser already handles, plus our
-// custom \n encoding.
+// Pull a string attribute; the parser has decoded its XML entities.
 function strAttr(o: Xml, key: string): string {
   const v = o?.[`@_${key}`];
-  return typeof v === "string" ? decodeText(v.trim()) : "";
+  return typeof v === "string" ? v.trim() : "";
 }
+
+// iThoughts sometimes encodes a line break in a text as the two characters \n.
+const textAttr = (o: Xml, key: string): string => decodeBreaks(strAttr(o, key), "n");
 
 let itN = 0;
 
@@ -78,11 +75,11 @@ function topicToNode(o: Xml, uuidMap: Map<string, string>): MapNode {
 
   const node: MapNode = {
     id,
-    topic: strAttr(o, "text") || t("common.untitled"),
+    topic: textAttr(o, "text") || t("common.untitled"),
     children: asList(o?.topic).map((c: Xml) => topicToNode(c, uuidMap)),
   };
 
-  const note = strAttr(o, "note");
+  const note = textAttr(o, "note");
   if (note) node.note = note;
 
   const link = strAttr(o, "link");
@@ -136,7 +133,7 @@ export function fromIthoughts(bytes: Uint8Array): MindMapDoc {
     const from = uuidMap.get(strAttr(r, "end1-uuid"));
     const to = uuidMap.get(strAttr(r, "end2-uuid"));
     if (!from || !to) return; // skip if either endpoint wasn't parsed
-    const label = strAttr(r, "label");
+    const label = textAttr(r, "label");
     const link: CrossLink = { id: `it-rel-${i}`, from, to };
     if (label) link.label = label;
     links.push(link);

@@ -26,8 +26,6 @@ export const CANVAS_EN = {
   "canvas.addMarkerNamed": "Add marker {marker}",
   "canvas.removeMarkerNamed": "Remove marker {marker}",
   // Inline rich-text toolbar (shown while editing a topic)
-  "canvas.format.bold": "Bold (Ctrl/⌘+B)",
-  "canvas.format.italic": "Italic (Ctrl/⌘+I)",
   "canvas.format.underline": "Underline (Ctrl/⌘+U)",
   "canvas.format.textColour": "Text colour {colour}",
 
@@ -79,12 +77,15 @@ export const CANVAS_EN = {
 
   // Transient hints. The two "Linking —" wordings differ because one path is reachable by pointer and
   // the other only by keyboard, and each names the gestures that actually work there.
+  "canvas.hint.unsafeLink": "That address isn't safe to open, so it wasn't added.",
   "canvas.hint.rootUndeletable": "The central topic can't be deleted.",
   "canvas.hint.linkingKeyboard": "Linking — arrow to a target, Enter to link, Esc to cancel.",
   "canvas.hint.linkingPointer":
     "Linking — click or arrow to a target, Enter to link, Esc to cancel.",
   "canvas.hint.leavesBranch":
     "That would take the topic out of the branch you're looking at. Show the whole map first.",
+  "canvas.hint.topOfBranch":
+    "That topic is the top of the branch you're looking at. Show the whole map to move it.",
   "canvas.hint.outsideBranch":
     "That topic is outside the branch you're looking at. Show the whole map first.",
   "canvas.hint.filteredOut": "The filter hides that topic. Clear the filter to see it.",

@@ -14,26 +14,40 @@ const noExclude = new Set<string>(["drag"]);
 describe("resolveDropTarget", () => {
   it("nests as a child when dropped on a node's middle band", () => {
     // drag top-left so its centre (x+10,y+10) lands mid-box of "a" (200..300, 0..40).
-    const t = resolveDropTarget(nodes, "drag", noExclude, { x: 240, y: 10 }, "root");
+    const t = resolveDropTarget(nodes, "drag", noExclude, { x: 240, y: 10 }, new Set(["root"]));
     expect(t).toEqual({ id: "a", where: "child" });
   });
 
   it("reorders before / after when dropped on a node's top / bottom edge", () => {
-    const before = resolveDropTarget(nodes, "drag", noExclude, { x: 240, y: -8 }, "root");
+    const before = resolveDropTarget(
+      nodes,
+      "drag",
+      noExclude,
+      { x: 240, y: -8 },
+      new Set(["root"]),
+    );
     expect(before).toEqual({ id: "a", where: "before" }); // centre near a's top
-    const after = resolveDropTarget(nodes, "drag", noExclude, { x: 240, y: 28 }, "root");
+    const after = resolveDropTarget(nodes, "drag", noExclude, { x: 240, y: 28 }, new Set(["root"]));
     expect(after).toEqual({ id: "a", where: "after" }); // centre near a's bottom
   });
 
   it("collapses before/after to child on the root", () => {
-    const t = resolveDropTarget(nodes, "drag", noExclude, { x: 40, y: -8 }, "root");
+    const t = resolveDropTarget(nodes, "drag", noExclude, { x: 40, y: -8 }, new Set(["root"]));
     expect(t).toEqual({ id: "root", where: "child" });
   });
 
+  it("nests on every part of a floating topic, which has no parent to go beside in", () => {
+    const parentless = new Set(["root", "a"]);
+    const t = resolveDropTarget(nodes, "drag", noExclude, { x: 240, y: -8 }, parentless);
+    expect(t).toEqual({ id: "a", where: "child" });
+  });
+
   it("returns null when the drop misses every node, and never targets excluded ids", () => {
-    expect(resolveDropTarget(nodes, "drag", noExclude, { x: 900, y: 900 }, "root")).toBeNull();
+    expect(
+      resolveDropTarget(nodes, "drag", noExclude, { x: 900, y: 900 }, new Set(["root"])),
+    ).toBeNull();
     // Excluding "a" (e.g. the dragged subtree) makes a drop over it miss.
     const ex = new Set<string>(["drag", "a"]);
-    expect(resolveDropTarget(nodes, "drag", ex, { x: 240, y: 10 }, "root")).toBeNull();
+    expect(resolveDropTarget(nodes, "drag", ex, { x: 240, y: 10 }, new Set(["root"]))).toBeNull();
   });
 });

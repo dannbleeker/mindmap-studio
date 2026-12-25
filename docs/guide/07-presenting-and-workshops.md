@@ -135,7 +135,7 @@ squeezing the canvas -- so you can capture an idea or pull up a map on the move 
 laptop later. Same app, same maps, sized for the screen you're holding; paired with the offline
 caching above, it makes "the map is wherever I am" simply true.
 
-Two switches make a small screen work harder. **Full screen** (the ⛶ button in the phone's top
+Two switches make a small screen work harder. **Full screen** (the ⛶ full-screen button in the phone's top
 bar, or **View → Full screen** anywhere) hides every toolbar, tab and breadcrumb so the map gets the
 whole window; one button in the corner brings them back, and on Android and desktop the browser's
 own bars go too. And the **🔒 lock** puts the app in **read-only mode**: you can pan, zoom, fold

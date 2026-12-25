@@ -20,7 +20,7 @@ import "./messages";
 
 import { strFromU8 } from "fflate";
 import type { MapNode, MindMapDoc } from "../model/types";
-import { escapeXml, zipOoxml } from "./ooxml";
+import { escapeXml, relatedPart, zipOoxml } from "./ooxml";
 import { parseXml } from "./parseXml";
 import { singleTree } from "./singleTree";
 import { MAX_UNZIPPED_BYTES, tooLargeError, unzipOrThrow } from "./zip";
@@ -64,7 +64,7 @@ function flatten(doc: MindMapDoc): { rows: OutlineRow[]; maxDepth: number } {
       note:
         picturesToCaptions(node.note ?? "")
           .trim()
-          .replace(/[^\S\n]+/g, " ") || undefined,
+          .replace(/\t/g, "  ") || undefined,
     });
     for (const child of node.children) walk(child, depth + 1);
   };
@@ -194,7 +194,7 @@ function cellValue(c: Xml, sharedStrings: string[]): string {
   if (type && type !== "n") return v;
   // Excel stores 2.3 as 2.2999999999999998 and 0.07 as 7.0000000000000007E-2. It shows 15 digits at most.
   const long = /^-?\d*\.\d+$/.test(v) && v.replace(/^-?0*\.?0*|\./g, "").length > 15;
-  if (!long && !/^-?\d*\.?\d+e[+-]?\d+$/i.test(v)) return v;
+  if (!long && !/^-?(?:\d+(?:\.\d*)?|\.\d+)e[+-]?\d+$/i.test(v)) return v;
   const n = Number(Number(v).toPrecision(15));
   return n !== 0 && Math.abs(n) < 1e-6 ? n.toFixed(20).replace(/\.?0+$/, "") : String(n);
 }
@@ -321,15 +321,26 @@ function buildTree(rows: ParsedRow[]): MapNode {
  * nesting level; a stack-based outline builder reconstructs the tree. `warnings` gets a note when other
  * sheets have content too.
  */
+/** The part with the workbook's first sheet: mostly `sheet1.xml`, but the package decides. */
+function firstSheet(files: Record<string, Uint8Array>): string | null {
+  const workbook = files["xl/workbook.xml"];
+  if (!workbook) return null;
+  const sheets = parseXml(strFromU8(workbook))?.workbook?.sheets?.sheet;
+  const id = [sheets].flat()[0]?.["@_r:id"];
+  return id ? relatedPart(files, "xl/workbook.xml", "worksheet", String(id)) : null;
+}
+
 export function fromXlsx(bytes: Uint8Array, warnings: string[] = []): MindMapDoc {
   const files = unzipOrThrow(bytes, ".xlsx");
 
-  const sheetEntry = files["xl/worksheets/sheet1.xml"];
+  const sheet = firstSheet(files) ?? "xl/worksheets/sheet1.xml";
+  const sheetEntry = files[sheet];
   if (!sheetEntry) throw new Error(t("io.err.xlsxNoSheet"));
   // Only sheets with something in them: older Excel starts every workbook with two empty ones.
   const n = Object.keys(files).filter(
     (name) =>
-      /^xl\/worksheets\/sheet(?!1\.)\d+\.xml$/.test(name) &&
+      name !== sheet &&
+      /^xl\/worksheets\/[^/]+\.xml$/.test(name) &&
       /<(\w+:)?(v|is)[ >]/.test(strFromU8(files[name])),
   ).length;
   if (n > 0) warnings.push(t("io.warn.moreSheets", { n }));

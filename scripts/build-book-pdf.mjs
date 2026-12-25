@@ -73,16 +73,26 @@ function decodeEntities(s) {
 // outline", "🔎 All maps"); the EPUB shows the glyph, the PDF drops it and keeps
 // the words. (Box-drawing in code fences renders via codeBlock's safe path.)
 function pdfText(s) {
-  return decodeEntities(s)
-    .replace(/→/g, "->")
-    .replace(/←/g, "<-")
-    .replace(/↔/g, "<->")
-    .replace(/⇒/g, "=>")
-    .replace(
-      /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2900}-\u{29FF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}]/gu,
-      "",
-    )
-    .replace(/️/g, "");
+  return (
+    decodeEntities(s)
+      .replace(/→/g, "->")
+      .replace(/←/g, "<-")
+      .replace(/↔/g, "<->")
+      .replace(/⇒/g, "=>")
+      .replace(/−/g, "-")
+      .replace(/⌘/g, "Cmd")
+      // Buttons that have no other name in the text.
+      .replace(/✕/g, "×")
+      .replace(/ⓘ/g, "(i)")
+      .replace(/◂/g, "<")
+      .replace(/▸/g, ">")
+      .replace(/ \([◧◨]\)/g, "")
+      .replace(
+        /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2900}-\u{29FF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}]/gu,
+        "",
+      )
+      .replace(/️/g, "")
+  );
 }
 
 /** Build the PDF and return its bytes (no file write — keeps it testable). */

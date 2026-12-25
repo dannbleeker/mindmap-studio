@@ -5,26 +5,27 @@
 // so they keep passing after the panels are rebuilt on shared primitives.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AgendaPanel,
-  FilterPanel,
-  HistoryPanel,
-  InboxPanel,
   InfoPanel,
   MapsPanel,
-  MarkerTagIndex,
-  type NamedStyle,
   NoteEditorPanel,
   NotesPanel,
   OutlinePanel,
-  RelationshipsPanel,
-  SlideDeckEditorPanel,
-  StatsPanel,
   StyleBar,
-  StylesPanel,
 } from "../src/Panels";
+import { AgendaPanel } from "../src/components/AgendaPanel";
 import { WalkBar } from "../src/components/CanvasBars";
+import { FilterPanel } from "../src/components/FilterPanel";
+import { HistoryPanel } from "../src/components/HistoryPanel";
+import { InboxPanel } from "../src/components/InboxPanel";
+import { MarkerTagIndex } from "../src/components/MarkerTagIndex";
+import { RelationshipsPanel } from "../src/components/RelationshipsPanel";
+import { SlideDeckEditorPanel } from "../src/components/SlideDeckEditorPanel";
+import { StatsPanel } from "../src/components/StatsPanel";
+import { StylesPanel } from "../src/components/StylesPanel";
+import type { NamedStyle } from "../src/hooks/useNamedStyles";
 import type { SelectedNode, SelectionFields } from "../src/mindmap";
 import type { MapNode, MindMapDoc, SlideRef } from "../src/model/types";
 import type { Backlink } from "../src/outline";
@@ -61,6 +62,12 @@ beforeEach(() => {
 });
 
 describe("OutlinePanel", () => {
+  it("filters by words on either side of a line break", () => {
+    const root = { ...sampleRoot(), topic: "Launch\nplan" };
+    render(<OutlinePanel root={root} filter="launch plan" onFilterChange={noop} onPick={noop} />);
+    expect(screen.getAllByRole("treeitem")).toHaveLength(1);
+  });
+
   it("keeps the row being edited when it no longer fits the filter", () => {
     const onRename = vi.fn();
     render(
@@ -79,6 +86,28 @@ describe("OutlinePanel", () => {
     fireEvent.doubleClick(screen.getByText("Build"));
     fireEvent.keyDown(screen.getByLabelText("Rename topic"), { key: "Enter" });
     expect((screen.getByLabelText("Rename topic") as HTMLInputElement).value).toBe("");
+  });
+
+  it("keeps a correction made after Ctrl+S in a row", () => {
+    const onRename = vi.fn();
+    render(
+      <OutlinePanel
+        root={sampleRoot()}
+        filter=""
+        onFilterChange={noop}
+        onPick={noop}
+        onRename={onRename}
+        onIndent={noop}
+        onMove={noop}
+      />,
+    );
+    fireEvent.doubleClick(screen.getByText("Build"));
+    const field = screen.getByLabelText("Rename topic");
+    fireEvent.change(field, { target: { value: "Builds" } });
+    fireEvent.keyDown(field, { key: "s", ctrlKey: true });
+    fireEvent.change(field, { target: { value: "Build" } });
+    fireEvent.blur(field);
+    expect(onRename.mock.calls.map((c) => c[1])).toEqual(["Builds", "Build"]);
   });
 
   it("renders the filter box and a row for each topic", () => {
@@ -379,15 +408,36 @@ describe("StylesPanel", () => {
         rules={[]}
         markers={["⭐", "🚩"]}
         namedStyles={[]}
-        onAddRule={noop}
+        onAddRule={() => true}
         onDeleteRule={noop}
-        onSaveStyle={noop}
+        onSaveStyle={() => true}
         onApplyStyle={noop}
         onDeleteStyle={noop}
       />,
     );
     expect(screen.getByText(/Styles/)).toBeTruthy();
     expect(screen.getByText("Conditional formatting")).toBeTruthy();
+  });
+
+  it("makes a rule for the tag in use, whatever capitals are typed", () => {
+    const onAddRule = vi.fn(() => true);
+    render(
+      <StylesPanel
+        rules={[]}
+        markers={[]}
+        tags={["Urgent"]}
+        namedStyles={[]}
+        onAddRule={onAddRule}
+        onDeleteRule={noop}
+        onSaveStyle={() => true}
+        onApplyStyle={noop}
+        onDeleteStyle={noop}
+      />,
+    );
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "urgent" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /fill/i })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /add rule/i }));
+    expect(onAddRule).toHaveBeenCalledWith(expect.objectContaining({ value: "Urgent" }));
   });
 
   it("lists existing named styles by name", () => {
@@ -397,9 +447,9 @@ describe("StylesPanel", () => {
         rules={[]}
         markers={[]}
         namedStyles={named}
-        onAddRule={noop}
+        onAddRule={() => true}
         onDeleteRule={noop}
-        onSaveStyle={noop}
+        onSaveStyle={() => true}
         onApplyStyle={noop}
         onDeleteStyle={noop}
       />,
@@ -442,6 +492,28 @@ describe("SlideDeckEditorPanel", () => {
       />,
     );
     expect(screen.getByRole("button", { name: /Restore default/ })).toBeTruthy();
+  });
+
+  it("keeps the keyboard's place when a slide is removed", async () => {
+    const Deck = () => {
+      const [refs, setRefs] = useState(deck.map((d) => d.ref));
+      return (
+        <SlideDeckEditorPanel
+          deck={refs.map((ref) => ({ ref, heading: ref.nodeId }))}
+          topics={topics}
+          isCustom={true}
+          onChange={setRefs}
+          onRestoreDefault={noop}
+        />
+      );
+    };
+    render(<Deck />);
+    const panel = document.activeElement;
+    const last = [...document.querySelectorAll<HTMLElement>("[data-slide-act]")].at(-1);
+    last?.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).not.toBe(panel);
+    expect(document.activeElement?.closest("[data-slide-act]")).toBeTruthy();
   });
 
   it("commits reorder / remove / note edits and adds a slide from the picker", () => {
@@ -560,7 +632,7 @@ describe("InfoPanel", () => {
         onAddAttachment={noop}
         onRemoveAttachment={noop}
         onSetHyperlink={noop}
-        onAddHyperlink={noop}
+        onAddHyperlink={() => true}
         onRemoveHyperlink={noop}
         maps={[]}
         onLinkMap={noop}
@@ -644,12 +716,14 @@ describe("InfoPanel", () => {
 
   it("ignores a non-http(s) link URL (🔗 Link)", async () => {
     const onNoteChange = vi.fn();
-    const prompt = vi.spyOn(window, "prompt").mockReturnValue("javascript:alert(1)");
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue(null); // asked again, and given up
+    prompt.mockReturnValueOnce("javascript:alert(1)");
     renderInfo(selected, node, undefined, undefined, undefined, [], noop, undefined, undefined, {
       onNoteChange,
     });
     await userEvent.click(screen.getByRole("tab", { name: "Notes" })); // the note toolbar lives here (P3)
     await userEvent.click(screen.getByRole("button", { name: "🔗 Link" }));
+    expect(prompt).toHaveBeenCalledTimes(2);
     expect(onNoteChange).not.toHaveBeenCalled();
     prompt.mockRestore();
   });
@@ -667,6 +741,34 @@ describe("InfoPanel", () => {
     expect(screen.getByText("Shape")).toBeTruthy();
     expect(screen.getByText(/Stickers/)).toBeTruthy();
     expect(screen.queryByText("Tags")).toBeNull();
+  });
+
+  it("offers to remove the picture of a topic that has one", async () => {
+    const onRemoveImage = vi.fn();
+    const image = { url: "data:image/png;base64,AA==", width: 10, height: 10 };
+    const { unmount } = renderInfo(
+      selected,
+      node,
+      1,
+      0,
+      undefined,
+      [],
+      noop,
+      undefined,
+      undefined,
+      {
+        onRemoveImage,
+      },
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "Style" }));
+    expect(screen.queryByRole("button", { name: "Remove picture" })).toBeNull();
+    unmount();
+    renderInfo(selected, { ...node, image }, 1, 0, undefined, [], noop, undefined, undefined, {
+      onRemoveImage,
+    });
+    await userEvent.click(screen.getByRole("tab", { name: "Style" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove picture" }));
+    expect(onRemoveImage).toHaveBeenCalledOnce();
   });
 
   it("enters bulk mode for a multi-selection (banner shown, per-item editors hidden, no Notes tab)", () => {
@@ -707,6 +809,11 @@ describe("InfoPanel", () => {
     expect(screen.getByText("risk ✕")).toBeTruthy();
     await userEvent.click(screen.getByText("wip +"));
     expect(onTag).toHaveBeenCalledWith("wip");
+    // Typed in another case, they are the same tags.
+    onTag.mockClear();
+    const add = screen.getByLabelText("Add a tag to all selected");
+    await userEvent.type(add, "RISK{Enter}WIP{Enter}");
+    expect(onTag.mock.calls).toEqual([["wip"]]);
     // The partial 🚩 marker is on Details (not the Style tab); clicking it adds it to all.
     await userEvent.click(screen.getByRole("button", { name: "🚩" }));
     expect(onMarker).toHaveBeenCalledWith("🚩");
@@ -748,6 +855,8 @@ describe("InfoPanel", () => {
     renderInfo(selected, tasked, 3, undefined, {
       count: 3,
       mixed: { progress: true, priority: true, start: false, due: true },
+      bold: false,
+      boldByDefault: false,
     });
     // The due date is NOT pre-filled with the anchor's value (would silently overwrite all on edit).
     expect((screen.getByLabelText("Due date") as HTMLInputElement).value).toBe("");
@@ -789,6 +898,8 @@ describe("InfoPanel", () => {
     renderInfo(selected, tasked, 2, undefined, {
       count: 2,
       mixed: { progress: false, priority: false, start: false, due: false },
+      bold: false,
+      boldByDefault: false,
     });
     expect((screen.getByLabelText("Due date") as HTMLInputElement).value).toBe("2026-07-01");
     expect(screen.queryByText("Mixed")).toBeNull();
@@ -881,18 +992,60 @@ describe("StyleBar", () => {
     const onStyle = vi.fn();
     render(<StyleBar onStyle={onStyle} />);
     // Bold button has a "B" icon with accessible text
-    const boldButtons = screen.getAllByRole("button", { name: "B" });
+    const boldButtons = screen.getAllByRole("button", { name: "Bold" });
     expect(boldButtons.length).toBeGreaterThan(0);
   });
 
   it("fires onStyle when bold button is clicked", async () => {
     const onStyle = vi.fn();
     render(<StyleBar onStyle={onStyle} />);
-    const boldBtn = screen.getByRole("button", { name: "B" });
+    const boldBtn = screen.getByRole("button", { name: "Bold" });
     await userEvent.click(boldBtn);
     expect(onStyle).toHaveBeenCalledWith(
       expect.objectContaining({ fontWeight: expect.any(String) }),
     );
+  });
+
+  it("gives a button its normal border back when it is switched off", () => {
+    const { rerender } = render(<StyleBar onStyle={noop} style={{}} />);
+    const bold = screen.getByRole("button", { name: "Bold" });
+    const before = bold.style.border;
+    rerender(<StyleBar onStyle={noop} style={{ fontWeight: "bold" }} />);
+    expect(bold.style.border).not.toBe(before);
+    rerender(<StyleBar onStyle={noop} style={{}} />);
+    expect(bold.style.border).toBe(before);
+  });
+
+  it("turns the bold of the central topic off and on", async () => {
+    const onStyle = vi.fn();
+    const { rerender } = render(<StyleBar onStyle={onStyle} style={{}} boldByDefault />);
+    const bold = screen.getByRole("button", { name: "Bold" });
+    expect(bold.getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(bold);
+    expect(onStyle).toHaveBeenLastCalledWith({ fontWeight: "400" });
+    rerender(<StyleBar onStyle={onStyle} style={{ fontWeight: "400" }} boldByDefault />);
+    await userEvent.click(bold);
+    expect(onStyle).toHaveBeenLastCalledWith({ fontWeight: "bold" });
+  });
+
+  it("takes a numeric weight for bold, and unbolds several topics", async () => {
+    const onStyle = vi.fn();
+    const { rerender } = render(<StyleBar onStyle={onStyle} style={{ fontWeight: "700" }} />);
+    const bold = screen.getByRole("button", { name: "Bold" });
+    expect(bold.getAttribute("aria-pressed")).toBe("true");
+    rerender(<StyleBar onStyle={onStyle} allBold />);
+    await userEvent.click(bold);
+    expect(onStyle).toHaveBeenLastCalledWith({ fontWeight: "" });
+    rerender(<StyleBar onStyle={onStyle} />);
+    await userEvent.click(bold);
+    expect(onStyle).toHaveBeenLastCalledWith({ fontWeight: "bold" });
+  });
+
+  it("puts the font back to the default", () => {
+    const onStyle = vi.fn();
+    render(<StyleBar onStyle={onStyle} style={{ fontFamily: "serif" }} />);
+    fireEvent.change(screen.getByTitle("Topic font family"), { target: { value: "" } });
+    expect(onStyle).toHaveBeenCalledWith({ fontFamily: "" });
   });
 
   it("sets and clears the raised drop-shadow style (#4)", async () => {
@@ -915,7 +1068,7 @@ describe("StyleBar", () => {
     expect(screen.getByRole("button", { name: /Diamond/ }).getAttribute("aria-pressed")).toBe(
       "true",
     );
-    expect(screen.getByRole("button", { name: "B" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Bold" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "Fill #e2ecfd" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
@@ -926,7 +1079,7 @@ describe("StyleBar", () => {
   it("toggles bold off when the topic is already bold (item 21)", async () => {
     const onStyle = vi.fn();
     render(<StyleBar onStyle={onStyle} style={{ fontWeight: "bold" }} />);
-    await userEvent.click(screen.getByRole("button", { name: "B" }));
+    await userEvent.click(screen.getByRole("button", { name: "Bold" }));
     expect(onStyle).toHaveBeenCalledWith({ fontWeight: "" });
   });
 
@@ -952,6 +1105,10 @@ describe("StyleBar", () => {
     // …and the far end means None (clears the cap).
     fireEvent.change(slider, { target: { value: "320" } });
     expect(onStyle).toHaveBeenLastCalledWith({ maxWidth: "" });
+    // …and a refused one is not shown.
+    onStyle.mockReturnValue(false);
+    fireEvent.change(slider, { target: { value: "160" } });
+    expect(slider.value).toBe("220");
   });
 
   it("hides the Presets row when no named styles exist (#15)", () => {
@@ -1112,6 +1269,24 @@ describe("MarkerTagIndex (interaction)", () => {
     expect(onRenameTag).toHaveBeenCalledWith("risk", "danger");
   });
 
+  it("keeps Enter from pressing the ✎ that gets the focus back", async () => {
+    render(
+      <MarkerTagIndex root={sampleRoot()} onPick={noop} onRenameTag={noop} onDeleteTag={noop} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Rename tag risk" }));
+    const input = screen.getByRole("textbox", { name: "Rename tag risk" });
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+  });
+
+  it("gives the focus back to the tag's ✎ after Escape", async () => {
+    render(
+      <MarkerTagIndex root={sampleRoot()} onPick={noop} onRenameTag={noop} onDeleteTag={noop} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Rename tag risk" }));
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename tag risk" }));
+  });
+
   it("deletes a tag map-wide via the ✕ control", async () => {
     const onDeleteTag = vi.fn();
     render(
@@ -1189,6 +1364,47 @@ describe("NotesPanel (paste hardening, F2)", () => {
     for (const call of onChange.mock.calls) expect(String(call[0])).not.toContain("onerror");
   });
 
+  it("puts the selection back when no link is given", async () => {
+    const ask = vi.spyOn(window, "prompt").mockReturnValue(null);
+    render(
+      <NotesPanel
+        selected={{ id: "a", topic: "A", note: "brave world" }}
+        value="brave world"
+        onChange={() => {}}
+        onBlur={() => {}}
+      />,
+    );
+    const words = screen.getByText("brave world").firstChild as Text;
+    window.getSelection()?.setBaseAndExtent(words, 6, words, 11);
+    fireEvent.click(screen.getByRole("button", { name: /Link/ }));
+    window.getSelection()?.removeAllRanges(); // as the dialog does
+    await waitFor(() => expect(window.getSelection()?.toString()).toBe("world"));
+    expect(document.activeElement).toBe(screen.getByLabelText("Node note"));
+    ask.mockRestore();
+  });
+
+  it("asks again for a link that can't be used, and takes one with spaces", async () => {
+    const onChange = vi.fn();
+    const answers = ["ftp://x.dk/a", "example.com/my file.pdf"];
+    const ask = vi.spyOn(window, "prompt").mockImplementation(() => answers.shift() ?? null);
+    render(
+      <NotesPanel
+        selected={{ id: "a", topic: "A", note: "" }}
+        value=""
+        onChange={onChange}
+        onBlur={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Link/ }));
+    const link = "[https://example.com/my%20file.pdf](https://example.com/my%20file.pdf)";
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(link));
+    expect(ask.mock.calls[1]).toEqual([
+      "That address doesn't work here. Use https://… or mailto:…",
+      "ftp://x.dk/a",
+    ]);
+    ask.mockRestore();
+  });
+
   it("inserts a checklist via the Checklist button (#10)", () => {
     const onChange = vi.fn();
     render(
@@ -1241,7 +1457,8 @@ describe("NotesPanel (paste hardening, F2)", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("![](https://x.test/c.png)"));
     // a javascript: URL is rejected — no further onChange
     onChange.mockClear();
-    prompt.mockReturnValue("javascript:alert(1)");
+    prompt.mockReturnValue(null); // asked again, and given up
+    prompt.mockReturnValueOnce("javascript:alert(1)");
     fireEvent.click(screen.getByRole("button", { name: /Image/ }));
     await new Promise((r) => setTimeout(r, 0)); // flush the rejected prompt's microtask
     expect(onChange).not.toHaveBeenCalled();
@@ -1450,6 +1667,19 @@ describe("MapsPanel (#18)", () => {
     expect(screen.getByRole("button", { name: "Roadmap" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Launch plan" })).toBeNull();
   });
+});
+
+it("takes no typing in the note of a read-only map", () => {
+  const selected: SelectedNode = { id: "a", topic: "A", note: "Hi" };
+  const props = { selected, value: "Hi", onChange: vi.fn(), onBlur: vi.fn() };
+  const { rerender } = render(<NotesPanel {...props} readOnly />);
+  const editor = screen.getByRole("textbox", { name: "Node note" });
+  expect(editor.getAttribute("contenteditable")).toBe("false");
+  expect(editor.textContent).toBe("Hi");
+  expect(screen.queryByRole("toolbar")).toBeNull();
+  rerender(<NotesPanel {...props} />);
+  expect(editor.getAttribute("contenteditable")).toBe("true");
+  expect(screen.getByRole("toolbar")).toBeTruthy();
 });
 
 describe("InboxPanel (quick capture)", () => {
@@ -1688,7 +1918,7 @@ describe("InfoPanel (interaction)", () => {
         onAddAttachment={noop}
         onRemoveAttachment={noop}
         onSetHyperlink={noop}
-        onAddHyperlink={noop}
+        onAddHyperlink={() => true}
         onRemoveHyperlink={noop}
         maps={[]}
         onLinkMap={noop}
@@ -1736,7 +1966,7 @@ describe("InfoPanel (interaction)", () => {
         onAddAttachment={noop}
         onRemoveAttachment={noop}
         onSetHyperlink={onSetHyperlink}
-        onAddHyperlink={noop}
+        onAddHyperlink={() => true}
         onRemoveHyperlink={noop}
         maps={[{ id: "other", title: "Other map" }]}
         onLinkMap={noop}
@@ -1818,9 +2048,9 @@ describe("StylesPanel (interaction)", () => {
         rules={[]}
         markers={["⭐"]}
         namedStyles={[]}
-        onAddRule={noop}
+        onAddRule={() => true}
         onDeleteRule={noop}
-        onSaveStyle={noop}
+        onSaveStyle={() => true}
         onApplyStyle={noop}
         onDeleteStyle={noop}
       />,
@@ -1839,9 +2069,9 @@ describe("StylesPanel (interaction)", () => {
         rules={[]}
         markers={[]}
         namedStyles={named}
-        onAddRule={noop}
+        onAddRule={() => true}
         onDeleteRule={noop}
-        onSaveStyle={noop}
+        onSaveStyle={() => true}
         onApplyStyle={noop}
         onDeleteStyle={noop}
       />,
@@ -1858,9 +2088,9 @@ describe("StylesPanel (interaction)", () => {
         rules={[]}
         markers={[]}
         namedStyles={named}
-        onAddRule={noop}
+        onAddRule={() => true}
         onDeleteRule={noop}
-        onSaveStyle={noop}
+        onSaveStyle={() => true}
         onApplyStyle={onApplyStyle}
         onDeleteStyle={noop}
       />,

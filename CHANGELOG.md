@@ -323,6 +323,368 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Excel numbers such as 2.3 no longer import as 2.2999999999999998.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
+- Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- On a large map, a plain click after Shift+click selects only the topic clicked; multi-select could stay on.
+- MindManager import keeps which topics are folded, and italic and strikethrough of a whole topic,
+  and leaves the plain part of a bold topic plain.
+- A map or backup with a time that can't be read opens, where it could stop the app or the Start screen.
+- On a phone or tablet, Canvas → "Theme, design presets & backdrop…" opens the first time with a topic selected.
+- Editing a topic of several lines in the Outline panel shows them with spaces between, and leaving it unchanged
+  keeps the lines.
+- Going to a topic by any link, panel, search or command closes the Board that covered it. So do Find, a saved view,
+  the guided walk and playing the timeline.
+- A topic dropped on the edge of a floating topic goes under it; before, nothing happened.
+- Windows contrast themes keep the colours in the Styles panel, the style presets and the theme preview.
+- Search results, the slide deck and a presentation show "(untitled)" for a topic without text, and the quick filter for a marker
+  or tag no longer says "Filtering by" when it is switched off.
+- With "Hide non-matches" on, Ctrl/⌘+Shift+↑/↓ passes hidden topics, and branch lines no longer bend around them.
+- Typing in a new callout replaces its placeholder text. A web link refused in read-only mode leaves its field.
+- In Free layout, topics added with Quick add stay where they are when others are added, moved, indented or
+  edited, on the whole map and while showing one branch. What is folded away in one goes along when it is moved.
+- Pasted lines and `.md` lists that begin with a number that doesn't count from 1, such as "24. december", keep it.
+- Comments (`<!-- -->`) in `.md` and Markmap files no longer become topics.
+- In Free layout, a topic added while one branch is shown, or while the filter hides others, no longer lands on top of
+  one that isn't shown. In a folded branch shown alone, moving one topic leaves the others in place.
+- Long names without spaces no longer push buttons off the screen: Undo and the other message bars on a phone, dialog
+  titles, conditional styles, the docked note and tags. The link pickers in Details fit the panel.
+- The picker for a topic in a linked map shows the one that is linked, and can go back to the whole map.
+- In Free layout, a branch pasted from another map lands beside the topic it is pasted under, or where the canvas was
+  clicked, clear of other topics. Topics typed one after another in the Outline no longer overlap on the map.
+- Crafted map, Markdown, Excel and note files, and pasted tables, can no longer freeze the app for minutes.
+- On the start screen each page opens at its top, and long names stay within their rows, dialogs and folders. Search
+  results wrap long names.
+- A key pressed again after its button went away, such as Enter on a tag or on Undo, no longer adds, renames or deletes
+  a topic. Escape or a click on the map goes back to it.
+- On a phone, following a link or picking a map closes the panel over it. On a tablet the Inbox shows its Add button.
+- Presenting tells a screen reader which slide is on.
+- In Free layout, a branch pasted on a folded topic, and topics with task details, no longer cover others.
+- Choosing the priority, shape, colour or arrow that is already set adds no empty undo step and keeps Redo.
+- In Free layout, a branch with people or dates on its tasks makes room for them when it is unfolded.
+- Pasted code with very many blank lines, a Markdown list of unclosed code blocks, a crafted Workflowy file or
+  table, and topics placed absurdly far apart no longer freeze the app.
+- The question before deleting a map wraps a long map name.
+- Find follows **Aa** and **`.*`** too, so it shows what Replace all is about to change.
+- A Markdown code block left open inside a list item ends with that item. The topics after it were dropped.
+- Dropping several files on a topic adds the ones that can be read, also after one that can't.
+- A new topic that the filter hides says so when you typed its name on the canvas, too.
+- The History panel no longer says that saving a version keeps it for good.
+- Maps with very many boundaries or summaries open faster, and typing in a very long note is quicker.
+- "Grow the map" on the start screen stays on one line.
+- Taking bold, italic or another format off one word leaves it on the rest of the run, and the word selected.
+- After Enter in a panel's field, or on a chip's ✕, the focus stays in the panel. Backspace deleted the topic.
+- Word files from Word for the web, whose main part has another name, can be imported.
+- Attached files in an XMind map no longer come in as links that lead nowhere.
+- Choosing a design is one undo step, and a locked map takes none of it.
+- Quick add and Paste branch say so when the filter hides what they added.
+- An export keeps a topic's link and note icons in its box, and the outline number of a picture without text.
+- Ctrl+U in a note no longer shows an underline that isn't kept. **Reset** takes off an imported font size too.
+- Drilled into a branch, topics keep their outline number, and the styles a relationship gives them.
+- **Branch layout** is no longer offered on the topic at the top of the canvas, where it did nothing.
+- After bold goes over text that was partly bold, all of it stays selected for the next format.
+- Bold and other formats go around inline code in a note instead of putting markers into it.
+- A copied spreadsheet column with a line break in a cell pastes as one topic for each cell.
+- Freeplane clones come in with the text of their original instead of blank.
+- An Excel file whose first sheet has another file name can be imported.
+- PowerPoint files with speaker notes have the notes master that belongs with those.
+- The legend in an exported picture doesn't cover a summary's bracket, a boundary's line or a shape either.
+- Importing a MindMup map puts its branches in MindMup's order: the left side came first, and back to front.
+- Importing from iThoughts or SimpleMind leaves a Windows path such as `C:\Program Files\notes` whole.
+- A style button that is switched off loses its black outline, and a topic's font can go back to the default alone.
+- "Insert sticky note" in the command palette uses the colour picked last, as the Insert menu does.
+- The command palette offers no automatic layout in Free layout, where only the setting changed, unseen.
+- The More menu says "Copy link to this map" when no topic is selected, and the Map panel says "1 topic".
+- Choosing another theme or design changes the branch colours at once, not only at the next edit.
+- A summary's bracket goes over the title of a boundary around the same topics, in Org chart up and Fishbone.
+- Copy format on a topic without a format keeps the one copied before.
+- Importing from SimpleMind or iThoughts keeps the line break after a line such as "Option A:".
+- The Venn example has each topic in the region it names, and a boundary's outline buttons begin with a capital.
+- Printing to PDF keeps a tall map on one page; it was cut in two.
+- With "Hide non-matches" on, topics that nobody edited stay where they are.
+- The title of a boundary and the type on a relationship are dark on a light colour.
+- The task checkbox on a topic shows in a dark app with a light canvas, and the other way round.
+- Choosing a custom theme is one undo step, and its preview in the designer looks as the canvas will.
+- The Background and Accent swatches in the Map panel show the colours in use.
+- Exported pictures keep a topic's priority, progress and date on one row, as on the canvas.
+- Importing from FreeMind or Freeplane keeps emoji.
+- A pasted column of prices such as "12,50 kr." or "12,-" becomes a topic for each, not split at the comma.
+- Find and Replace, the filters, the text style rule and the search in an interactive .html reach words on either side
+  of a line break.
+- Replace in notes leaves a web address alone when it would get a space and stop being a link.
+- A long line of dates and people on a topic stays inside its box in exported pictures.
+- The hint after adding a sticky note says that it can be dragged anywhere in Free layout.
+- Pasting a list of amounts with thousands commas ("Rent $1,200.50"), or prices per a unit with a number in
+  it ("125,50 kr/m2"), no longer splits them into columns.
+- A note keeps `==`, `**` and `~~` as typed when there is a space on both sides, as in "x == 1".
+- Pinching with both fingers on topics zooms the map.
+- The arrowheads of a bent relationship point along the line, on the canvas and in exports.
+- Text on mid-tone colours is dark where white was hard to read.
+- A note can't be typed in while the map is read-only or an older version is on screen; what was typed was lost.
+- A date typed in a read-only map no longer looks as if it was set.
+- With storage full, exporting the library includes the open map as it is on screen instead of failing.
+- The app says so when the Inbox couldn't be stored, or a map couldn't be deleted.
+- The Esc shortcut is described as what it does.
+- "Balance map" explains why it is off in a free layout.
+- Importing a type of file that isn't supported says that, and so does a library backup among other files.
+- While an older version is on screen, "Duplicate map", "New map from this topic" and "Export selected branch" use
+  that version, not the current one.
+- After a button took itself away or became disabled, Tab goes on to the next control instead of adding a topic,
+  and the marker popover keeps the keyboard focus.
+- The start screen says so when renaming, deleting, moving, pinning or duplicating a map couldn't be stored.
+- Pinching zooms when one finger lands on empty canvas and the next on a topic.
+- Branch lines reach star, parallelogram and trapezoid topics, on the canvas and in exports.
+- Ctrl+Shift+Up/Down on the top topic of the branch drilled into no longer reorders the map out of sight.
+- Formatting in a note that ends in a space is kept, and more lists of amounts paste as topics ("$1,200 - $1,500").
+- Shaped topics (parallelogram, trapezoid, octagon, hexagon, callout) look the same on the canvas as in exports:
+  the sides no longer cut through the text of a wide topic, and lines reach them, in a brace map too.
+- "Insert map as branch" brings the other map's floating topics, relationships, boundaries and summaries along.
+- A picture on a topic is as large and as high up in exports as on the canvas.
+- Rows such as "SKU-1,250" or "2026-01-15,250 kr" paste as a table again.
+- The menu button of a map card stays beside a long title on a narrow screen.
+- In Free layout, a map inserted as a branch and a central topic pasted from another map go beside the topic they
+  are put under, not on top of the map.
+- A guided walk shows the whole map again when a branch was shown alone on the way.
+- The Heart sticker is even, and the Fire sticker is no longer cut off.
+- Priority, progress and date chips on small topics are in place in exports.
+- Adding a tag in the inspector no longer gives a topic the same tag twice in different case.
+- A branch pasted into a map in Free layout stays together when only some of its topics had been placed before.
+- The hint about linking goes away when the link is made or cancelled.
+- In a fishbone, lines no longer run through topic names when the line style is elbow, curved or straight.
+- Joining two checklist items in a note leaves one checkbox, and text typed before the box goes after it.
+- A map inserted or pasted from a map in Free layout finds free space when Free layout is turned on later.
+- Opening a Markdown file says that text outside headings and lists is left out.
+- The linking hint goes away when the link is made with the mouse, and the drop zone on Start uses the app's font.
+- In an interactive .html, switching to the outline or searching after moving the map shows the outline in place,
+  and dragging the map no longer selects its text.
+- When storage is full, saving a named style says so instead of losing it on the next visit, and a name typed
+  before a styled topic is selected stays.
+- .mmap import: Windows line breaks in formatted topics are one break, and yellow, black and priority icons come
+  in as markers.
+- In an exported .svg, the link and note marks stay on the title's line in topics with tags.
+- A branch set to Fishbone keeps the map's line style at its head, and the linking hint goes away however linking ends.
+- The central topic takes the Style tab's fill, gradient, picture, text colour, shape, corners and shadow. They were
+  saved but not drawn.
+- A link to a map that is in the Trash or not on this device says so, instead of selecting a topic in another map.
+- The open Version history shows the versions saved while editing.
+- With storage full, saving a theme or a filter and importing preferences say so instead of losing the change.
+- A relationship's words can be clicked, double-clicked and right-clicked as its line can.
+- Deleting several topics says how many sub-topics went with them.
+- In an interactive .html, Reset view and switching to the outline go back to the start after scrolling too.
+- Printed notes keep their heading with the first note, and the XMind and FreeMind import notes name what is left out.
+- Lines meet the drawn outline of a central topic with an angled shape, and its Bold button works.
+- In the Outline, a name corrected after Ctrl/⌘+S keeps the correction.
+- Renaming a map or folder on Start selects the old name, so typing replaces it.
+- An unsafe web link is refused with a message and leaves the topic's own link in place.
+- A topic with `<` in it comes back unchanged from a Mermaid file.
+- With Hide non-matches on, a dragged topic or a dropped file no longer lands on a hidden topic.
+- Right-angle lines, as in org charts, reach topics drawn as a star, parallelogram or trapezoid.
+- With several topics selected, Bold can be turned off, and Progress can be set whichever was clicked first.
+- The Bold button knows numeric weights, as in the OKR example, and the topic you are drilled into.
+- Slides in an exported .html deck start at their top, and ↑ / ↓ scroll a long slide while presenting.
+- A damaged theme file without colours is refused instead of crashing the editor.
+- The Reduce motion setting also stops topics sliding when a branch is folded.
+- "Add another link" says so when it refuses an unsafe address.
+- Undo, Find and the other shortcuts work right after using a slider, checkbox or dropdown in a panel.
+- "Marker … on selected topic" in the command palette marks every selected topic.
+- A floating topic takes the branch layout picked for it also when the map has the same one.
+- The legend in exported pictures has the theme's colours, as on the canvas.
+- The Bold button is on for main topics, which are drawn bold, and turns it off.
+- A conditional rule refused in view-only mode stays in the form.
+- The ⚑ rows in a topic's action bar set every selected topic, as they do in the Info panel.
+- A picture from **Fill image…** shows on a topic with a shape, cut to its outline, on the canvas and in exports.
+- A picture fill is as bright in an export as on the canvas; only the text over it gets a shadow.
+- The note editor's Link and Image say when an address can't be used, and keep it to correct. Spaces are fine.
+- The Bold button is right for a main topic that a rule or tag colour fills.
+- Rules and the Power Filter on overdue topics follow the date in an app left open past midnight.
+- In high contrast every dialog has an edge, also prompts, Paste, About and Search all maps.
+- Cancelling the note editor's Link or Image puts the caret and selection back where they were.
+- Markers kept as words, from XMind and MindManager, no longer overlap in exports and the legend.
+- Tags and chips on a picture-filled topic keep their text shadow in exports, and its previews have none.
+- The ⚑ rows in the action bar show **Mixed** for several topics, and their ✕ clears all of them.
+- Drilled in, indenting the branch's own top topic says why it can't be moved, instead of moving it unseen.
+- XMind import: "inherited" is no colour, and an opaque eight-digit colour gets readable text.
+- SimpleMind import: a line break in the map's title is a space.
+- Notes in HTML and slide exports have links to topics and maps, which only the app can follow, as plain text.
+- In high contrast the Start screen's dialogs have an edge too.
+- A branch exported to Markdown keeps the outline numbers it has on the map.
+- In the guided walk, keys such as `Alt+Shift+→` edit the topic without also walking on.
+- Word counts leave out the signs of a note's lists and tables.
+- Opening a Mermaid file that isn't a mindmap says so, instead of making topics of its lines.
+- Pasting an outline with a Markdown table in it no longer makes a topic of the line under the table's head.
+- Markers kept as words wrap inside their topic, on the canvas and in exports, and never run into each other.
+- Dragging a topic's width is one step to undo, also with pauses in it.
+- Undoing a link or tag picked while typing a topic, or leaving with `Esc`, takes the link or tag back too.
+- A style rule for a tag finds it in other capitals, and adding a tag to several topics never doubles it.
+- Callouts, boundaries and summaries of a faded branch fade with it.
+- The **Wrap** slider goes back when the map is read-only.
+- A picture pasted while a topic is being named becomes the topic's picture. It used to vanish.
+- Text typed where a coloured part of a title was deleted keeps the colour it is shown in.
+- A tag too long for a narrow topic wraps in an export as it does on the map.
+- Long names no longer widen the Theme list, the theme designer or the command palette's labels.
+- The PDF of the book names the buttons that it can't draw.
+- "New map from this topic" takes along the branch's own relationships, boundaries, summaries and the map's rules.
+- Turning on Free layout, or exporting a deck, while drilled into a branch keeps every branch on its side of the map.
+- Text still being typed in a topic, or in another field, is kept when the page is closed or reloaded.
+- Markdown headings with up to three spaces before them, in a list item, or right under another heading, are imported.
+- "Show detail level" counts from the topic at the top of the canvas when drilled into a branch.
+- Wide side panels give way in a smaller window instead of covering the whole map.
+- A shape's toolbar stays on the screen when the shape reaches past the top of it.
+- An underlined topic no longer has its tags and dates underlined, and a due date is as bold in an export as on the map.
+- Recent no longer says "2 days ago" of a map edited yesterday.
+- An edit made less than half a second before the page is reloaded is no longer lost.
+- Dates no longer show a day early after the computer moves to another time zone with the app open.
+- Pasting one table row that contains a word such as "Name" adds a topic instead of doing nothing.
+- XMind and MindManager imports give a topic each marker and tag once.
+- On a touch screen, typing in a callout or summary isn't hidden by the inspector, a pinch works on them too, and a
+  shape's toolbar keeps its size and stays on the screen.
+- With "Hide non-matches" on, a duplicate that matches the filter is selected, as it is without the filter.
+- Ctrl/⌘+C after a Shift+drag over topics copies those topics, not text of the page that got selected with them.
+- On a phone, "Edit label" of a relationship no longer opens the field behind the bottom sheet.
+- Find and "All maps" find a topic by its own text when that has a typed arrow or double dash (`->`, `--force`).
+- A long legend scrolls instead of running off the canvas, and Relationships shows short topic names in full.
+- Screen readers hear when the timer ends, and which map a card's ⋯ button and the Trash's buttons are about.
+- Dates, tags and markers of a topic share a row in an export just where they do on the map.
+- A saved view with a filter is shown on a phone, not covered by the filter's sheet.
+- A tall map in a standalone HTML export prints from the first page on.
+- Formatted topics in old FreeMind files come in as text.
+- On a phone the filter stays on when its sheet is closed, with a line over the map to clear it.
+- In a dark Windows contrast theme the map keeps its own page colour, so that its topics can be read.
+- Titles in an SVG, PNG or PDF export keep clear of the border, the markers, the chips and the tags.
+- "Link to" in the bar over a topic can be finished with the arrow keys and Enter.
+- An exported slide deck prints a page for each slide. A topic's line breaks are kept in a Word export.
+- An interactive HTML export prints whole, over as many pages as it takes, without its buttons.
+- In full screen the exit button no longer covers messages, the focus and drill bars, or "Show topic info".
+- Moving a card on the Board or renaming a tag no longer leaves a topic one tag twice in different capitals.
+- Lines of a long topic are as far apart in an SVG, PNG or PDF export as on the map.
+- All maps no longer says there are no maps when all of them are in folders.
+- Swiping in an interactive HTML export only scrolls it, and its map, search and footer fit the window.
+- A Mermaid export with an empty topic can be read by Mermaid again.
+- Fit shows the topics of a very wide map also when a long relationship bows far away from them.
+- Undo right after a link or tag was picked and dropped no longer brings it back.
+- Undoing "to map" puts the thought back in the Inbox.
+- Brace connectors fade with their topics when a filter or focus is on.
+- Full screen hides the breadcrumb, and its exit button no longer covers other buttons.
+- "List all" in Find scrolls inside its panel on a low window.
+- ↑ and ↓ scroll a long slide also after a button was clicked. Enter in a note's table goes a row down.
+- Presenting from full-screen editing goes back to full-screen editing afterwards.
+- A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
+  the command palette comes in front of Topic info.
+- The file buttons in Details, Style and the Map panel can be reached with the keyboard.
+- Screen readers hear names for the shape, fill, border and arrow buttons, those above a note, the colours of
+  conditional styles, and the layout that is on.
+- A picture address without `https://` works in a note. The "Paste an outline" box shows its example on several
+  lines, and the layout icons on the start screen can be seen in the dark theme.
+- A mouse resting over the command palette, or over the list of a topic being typed in, no longer changes which
+  item Enter takes; only moving it does.
+- Cells copied in Excel become topics, one for each row, and not a picture of the cells.
+- A branch with the Brace layout has its braces in every map, and exports draw braces behind relationships.
+- Text dropped on the canvas becomes one topic with all its lines, also when it starts with "#".
+- Moving a main branch up or down (Ctrl/⌘+Shift+↑/↓) passes the next one on its own side of the map.
+- A topic with Lock position stays where it is when it is part of a dragged selection.
+- Canvas → "Theme, design presets & backdrop…" opens the Map panel also with a topic selected.
+- The bar of a focused branch follows a new name, and a name refused in read-only mode leaves its field.
+- "Export this branch" in a Brace map draws the connectors of the canvas, and braces stay behind the topics.
+- A line break in a list item of a note, typed or pasted, makes another item, so the list stays in one piece.
+- Making a checklist a numbered list takes its boxes away at once, not when the note is next opened.
+- After a save that failed, a new, duplicated, imported or pasted map no longer takes the place of the one with
+  the unsaved edits: the save is tried again, and the map stays open if that fails too.
+- Pasted lines that end in an amount with a decimal comma ("Milk 12,50") are topics, not a table,
+  also with a sign, a currency or a blank line.
+- An empty list item in a note is left out, instead of coming back as a "-" or "2." of its own.
+- Enter in a checklist of a note starts another item to tick off; in an empty one it ends the list.
+- In a Brace map, a branch with its own layout has ordinary connectors instead of misplaced braces.
+- In free layout, moving a folded topic (drag, Ctrl+arrow, align) takes along the topics folded away in it.
+- Text that starts with "Data:" can be dropped on the canvas again.
+- The corners of a selected shape are large enough for a finger on a touch screen.
+- Word, PowerPoint, Excel and MindManager exports work in every time zone. Before, they made no file anywhere
+  west of Greenwich, the Americas included. An export that fails now says so.
+- Import: text files in UTF-16 or with another encoding in their XML declaration keep their letters.
+- Import: line breaks in SimpleMind topics, and Workflowy's formatted text without its HTML tags.
+- PowerPoint export: a topic of two lines is one bullet.
+- Dragging a marker or sticker onto the empty canvas no longer makes a topic of its picture's data.
+- Moving a swimlane or matrix also moves the topics folded away inside it.
+- Callouts: a long word or address wraps inside the bubble.
+- The arrow keys move the wrap slider off its presets.
+- Phones: picking a topic in Agenda, Relationships or Markers & tags closes the panel, so the topic shows. The
+  Notes tab no longer offers a docked editor that would open under it.
+- The Style tab shows no fill, no border and no shadow as chosen for a topic that has no style yet.
+- The topics of the Venn example no longer touch, and the book's PDF keeps the minus and the Cmd sign.
+- Replace all in notes shows in an open note. Before, typing there brought the old text back.
+- Ctrl-dragging a topic onto the selected topic copies it there. Before, the selected topic moved along.
+- Topics: editing one at the right edge moves the map, so the whole format bar can be reached, and the `/`, `[[`
+  and `#` menus open upwards or to the left where there is no room.
+- Notes: pasting over a selection that runs into a table leaves no empty bullets.
+- Theme designer: changing a later branch colour of an imported theme with few colours no longer loses the theme.
+- Interactive HTML: the view button is readable in dark mode.
+- Standalone HTML: the page title is the map's title, not its file name.
+- Paste topics: closing `#`s of a Markdown heading are left out.
+- The book's EPUB marks its chapters with drawings, as the format asks.
+- Notes: text pasted over several list items or paragraphs replaces them, as typing does. Before, it was lost
+  from the saved note, and the list with it.
+- Notes: undoing typing puts the caret back where the typing was, not at the start of the note.
+- Topics: Ctrl+Z while editing takes back bold, italic, underline and colours. Before, it deleted words instead.
+- Topics: a new colour for selected text also reaches a word in it that had its own.
+- Topics: editing one at the top of the canvas moves it down, so its format bar can be reached.
+- Clicking into the map's title and out again no longer joins the lines of a central topic that has two.
+- Copy outline uses the version on screen while a map's history plays.
+- Long numbers in notes ("2024.") are no longer cut off at the edge.
+- Interactive HTML and slide deck: pictures and code in notes stay inside the note, and tables have lines.
+- SVG, PNG and PDF: names in capitals fit their boxes, and the legend no longer covers a boundary, summary or
+  callout.
+- FreeMind and Word: the indentation of code in notes survives a round trip.
+- Notes: a line that begins with a number keeps it. Before, "24. december" became "1. december" as soon as the
+  note was edited.
+- Notes: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) also take back and redo a paste, a list, a heading, bold, a table
+  and the like, one step at a time. Before, they did nothing there or spoiled the text.
+- Notes: a list or heading takes pasted lines one by one, and the line just pasted. Before, several pasted lines
+  became one bullet, and right after a paste the button began an empty item.
+- Notes: after inserting a table or checklist you type in its first cell or item. Before, the text landed at the
+  start of the note.
+- While a map's history plays, copying it as a table and presenting it use the version on screen.
+- Excel export keeps the indentation of code in notes.
+- Printed notes: long lines of code and long addresses wrap instead of being cut off at the edge of the page.
+- The bar over a topic that is partly above the top of the canvas shows below it, where it can be reached.
+- Notes: the list, heading and code buttons keep the caret where it is. Before, they selected the line, and
+  the next key replaced it. The list buttons also start a list in an empty note.
+- Deleting a map also warns about maps that link to it from a note.
+- Imported notes keep table cells apart, and Markdown titles in front matter are read with their quotes undone.
+- Files exported while the history plays all have the version on screen.
+- The bar above a topic near the top of the canvas goes below it.
+- Topics pulled in by a roll-up no longer land on your own topics in Free layout, and stay where you put them.
+- Replace all in notes leaves the targets of links to topics and maps alone.
+- The name of a boundary goes to the right or inside when a topic is above it, instead of over that topic.
+- A tap or click on another topic while a note or an Outline name is being saved selects that topic.
+- Security: a crafted zip file could get past the limit on unpacked size.
+- A PDF or interactive HTML file made from a branch view leaves out the notes and topics of the other branches.
+- Switching Free layout on or off in a branch view keeps the branch in the window. A fit stays clear of the
+  status bar.
+- Word files saved by LibreOffice keep the levels of indented paragraphs.
+- A branch view stays with its map: opening another map shows all of it, and going back finds the branch view.
+- A slide deck exported from a branch view has the pictures of all its slides.
+- Fit map to screen, and opening a map, keep summaries, boundaries and callouts in view.
+- A boundary inside another one no longer covers the outer one's name.
+- A new sticky note in Free layout lands beside the topics instead of on one.
+- A boundary or summary around a branch follows it: new topics come in, topics moved elsewhere go out.
+- A summary inside a summarised branch no longer covers the outer one's label.
+- A change of layout always fits the map to the window, also on a slow machine.
+- A topic made narrow takes its picture along, and a topic's picture can be removed (Style tab).
+- Pasted lists numbered "a." or "1.1." become topics instead of a table, and a heading's "=====" is left out.
+- OPML files without a title are named after their only top topic.
+- Long web addresses wrap on slides. The guided walk leaves a branch view, and survives deleted topics.
+- Moving or removing a slide with the keyboard keeps your place in the Slide deck panel.
+- A summary moves to a side with room instead of lying on the topics beside its branch: in Org chart, Timeline,
+  Grid, Fishbone, Free layout and a branch with a layout of its own.
+- A border of 0 px stays invisible in exports.
+- Closing a map tab or renaming a tag with the keyboard keeps your place.
+- A relationship between close neighbours shows both its label and its type.
+- Opening someone else's map file no longer takes over their pin and folder.
+- The Board's header fits the smallest phones, and first-use hints don't hide behind a topic's action bar.
+- Dragging in any colour picker (map, relationship, boundary, tag, backdrop) is one undo step, not dozens.
+- A topic being named stays clear of the view bar, and in view as it grows.
+- A relationship's type sits on its line, and in exports no line crosses its type or label.
+- A click from a relationship's label field on a button beside it works the first time.
+- PowerPoint: a long slide title gets smaller instead of running into the text below it.
+- Buttons in dialogs, chips and field hints can be read in the dark appearance. High contrast also covers Start,
+  and Windows' own contrast themes show colours, pressed buttons and the open tab.
 - Text on a topic with a fill of its own is dark or white, whichever can be read on it, also in the Dark theme.
 - A new topic that lands outside the canvas is brought into view, so nobody types blind.
 - "Export .pdf (fit to map)" makes the page as large as the map, not twice that, and never larger than readers take.

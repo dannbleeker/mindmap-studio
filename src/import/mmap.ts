@@ -41,7 +41,7 @@ import type {
 // arrowheads), boundaries + their styling (colour/shape/dash), callouts
 // (FloatingTopics w/ CalloutFloatingTopicShape), the map background colour
 // (StyleGroup>BackgroundFill), floating topics, and each main branch's two-sided
-// side (Offset@CX sign, depth-1 only).
+// side (Offset@CX sign, depth-1 only), and which topics are folded.
 //
 // Still dropped (no model home / out of scope, by design): theme-only styling
 // (topics with no explicit attributes inherit the StyleGroup theme we don't
@@ -125,6 +125,13 @@ function extractTags(topic: Xml): string[] {
   return [...seen];
 }
 
+/** Whether a part of the topic goes without what the rest has: then the parts have it, not the topic. */
+const turnedOff = (topic: Xml, what: "Bold" | "Underline"): boolean =>
+  asList(topic?.Text?.FontRange).some((r) => {
+    const v = r?.[`${ATTR}${what}`];
+    return v !== undefined && !truthyAttr(v);
+  });
+
 /** Explicit per-topic style overrides (fill/line colour + whole-topic font). Theme-inherited styling
  *  (no explicit attributes) is intentionally left to the canvas default — we don't resolve the theme. */
 function extractStyle(topic: Xml): NodeStyle | undefined {
@@ -141,8 +148,9 @@ function extractStyle(topic: Xml): NodeStyle | undefined {
     if (typeof name === "string" && name) style.fontFamily = name;
     const size = Number(font[`${ATTR}Size`]);
     if (Number.isFinite(size) && size > 0) style.fontSize = `${size}px`;
-    if (truthyAttr(font[`${ATTR}Bold`])) style.fontWeight = "bold";
-    if (truthyAttr(font[`${ATTR}Underline`])) style.textDecoration = "underline";
+    if (truthyAttr(font[`${ATTR}Bold`]) && !turnedOff(topic, "Bold")) style.fontWeight = "bold";
+    if (truthyAttr(font[`${ATTR}Underline`]) && !turnedOff(topic, "Underline"))
+      style.textDecoration = "underline";
   }
   const shape = mapShape(topic);
   if (shape) style.shape = shape;
@@ -328,7 +336,7 @@ interface RunAttr {
 }
 
 function wrapRun(text: string, a: RunAttr): string {
-  let inner = escapeRich(text).replace(/\n/g, "<br>");
+  let inner = escapeRich(text).replace(/[\r\n]/g, "<br>");
   if (a.b) inner = `<strong>${inner}</strong>`;
   if (a.i) inner = `<em>${inner}</em>`;
   if (a.u) inner = `<u>${inner}</u>`;
@@ -345,11 +353,19 @@ function extractRich(topic: Xml, ctx: ParseContext): string | undefined {
   const plain = text.trim();
   const lead = text.indexOf(plain); // the ranges count the spaces in front as well
   const ranges = asList(topic?.Text?.FontRange);
-  if (ranges.length === 0 || plain.length === 0) return undefined;
-  ctx.formatted += ranges.length * plain.length;
+  // Bold and underline of a whole topic are in its style, which has no italic or strikethrough.
+  const font = topic?.Text?.Font;
+  const whole: RunAttr = {
+    b: truthyAttr(font?.[`${ATTR}Bold`]) && turnedOff(topic, "Bold"),
+    u: truthyAttr(font?.[`${ATTR}Underline`]) && turnedOff(topic, "Underline"),
+    i: truthyAttr(font?.[`${ATTR}Italic`]),
+    s: truthyAttr(font?.[`${ATTR}Strikethrough`]),
+  };
+  let any = Object.values(whole).some(Boolean);
+  if ((ranges.length === 0 && !any) || plain.length === 0) return undefined;
+  ctx.formatted += (ranges.length || 1) * plain.length;
   if (ctx.formatted > 5_000_000) return undefined; // made to stall the import
-  const attrs: RunAttr[] = Array.from({ length: plain.length }, () => ({}));
-  let any = false;
+  const attrs: RunAttr[] = Array.from({ length: plain.length }, () => whole);
   for (const r of ranges) {
     const from = Math.max(0, Math.trunc(Number(r?.[`${ATTR}From`]) || 0) - lead);
     const toRaw = Number(r?.[`${ATTR}To`]);
@@ -357,15 +373,15 @@ function extractRich(topic: Xml, ctx: ParseContext): string | undefined {
       ? Math.min(plain.length, Math.trunc(toRaw) - lead)
       : plain.length;
     const a: RunAttr = {};
-    if (truthyAttr(r[`${ATTR}Bold`])) a.b = true;
-    if (truthyAttr(r[`${ATTR}Italic`])) a.i = true;
-    if (truthyAttr(r[`${ATTR}Underline`])) a.u = true;
-    if (truthyAttr(r[`${ATTR}Strikethrough`])) a.s = true;
+    if (r[`${ATTR}Bold`] !== undefined) a.b = truthyAttr(r[`${ATTR}Bold`]);
+    if (r[`${ATTR}Italic`] !== undefined) a.i = truthyAttr(r[`${ATTR}Italic`]);
+    if (r[`${ATTR}Underline`] !== undefined) a.u = truthyAttr(r[`${ATTR}Underline`]);
+    if (r[`${ATTR}Strikethrough`] !== undefined) a.s = truthyAttr(r[`${ATTR}Strikethrough`]);
     const color = argbToHex(r[`${ATTR}Color`]);
     if (color) a.color = color;
-    if (!a.b && !a.i && !a.u && !a.s && !a.color) continue;
+    if (Object.keys(a).length === 0) continue;
     for (let idx = from; idx < to; idx++) attrs[idx] = { ...attrs[idx], ...a };
-    any = true;
+    any ||= !!(a.b || a.i || a.u || a.s || a.color);
   }
   if (!any) return undefined;
   const sig = (a: RunAttr) =>
@@ -374,7 +390,9 @@ function extractRich(topic: Xml, ctx: ParseContext): string | undefined {
   for (let i = 0; i < plain.length; ) {
     let j = i + 1;
     while (j < plain.length && sig(attrs[j]) === sig(attrs[i])) j++;
-    html += wrapRun(plain.slice(i, j), attrs[i]);
+    // The ranges count both halves of a CR+LF, which are one break.
+    const run = plain.slice(i, j).replace(/\r\n/g, "\n");
+    html += wrapRun(run.endsWith("\r") && plain[j] === "\n" ? run.slice(0, -1) : run, attrs[i]);
     i = j;
   }
   return html;
@@ -447,17 +465,16 @@ function extractCallouts(topic: Xml, nodeId: string, ctx: ParseContext): Callout
 }
 
 function extractIcons(topic: Xml): string[] {
-  return (
-    asList(topic?.IconsGroup?.Icons?.Icon)
-      .map((icon) => {
-        const type = icon?.[`${ATTR}IconType`];
-        // e.g. "urn:mindjet:ThumbsUp" -> "ThumbsUp"
-        return typeof type === "string" ? type.replace(/^urn:mindjet:/, "") : "";
-      })
-      .filter((name) => name.length > 0)
-      // Render as glyphs (👍) rather than literal "ThumbsUp"; unknown names kept as-is.
-      .map(mindManagerIconToEmoji)
-  );
+  const glyphs = asList(topic?.IconsGroup?.Icons?.Icon)
+    .map((icon) => {
+      const type = icon?.[`${ATTR}IconType`];
+      // e.g. "urn:mindjet:ThumbsUp" -> "ThumbsUp"
+      return typeof type === "string" ? type.replace(/^urn:mindjet:/, "") : "";
+    })
+    .filter((name) => name.length > 0)
+    // Render as glyphs (👍) rather than literal "ThumbsUp"; unknown names kept as-is.
+    .map(mindManagerIconToEmoji);
+  return [...new Set(glyphs)]; // flags of several colours are one glyph
 }
 
 function subtreeIds(node: MapNode): NodeId[] {
@@ -481,7 +498,7 @@ function makeId(): string {
 function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   const node: MapNode = {
     id: String(topic?.[`${ATTR}OId`] ?? makeId()),
-    topic: extractText(topic).trim(),
+    topic: extractText(topic).trim().replace(/\r\n?/g, "\n"),
     children: [],
   };
 
@@ -528,6 +545,10 @@ function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   node.children = asList(topic?.SubTopics?.Topic).map((child) =>
     topicToNode(child, ctx, depth + 1),
   );
+
+  const view = asList(topic?.TopicViewGroup)[0];
+  if (node.children.length > 0 && truthyAttr(view?.Collapsed?.[`${ATTR}Collapsed`]))
+    node.collapsed = true;
 
   // A boundary drawn on this topic encloses its subtree; carry its explicit styling when present.
   if (topic?.OneBoundary) {

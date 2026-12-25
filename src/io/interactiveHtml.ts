@@ -10,7 +10,7 @@
 //   • Topic text lands in element content AND in the embedded JSON data; both go
 //     through escapeHtml (which also escapes quotes and "/", so a "</script>"
 //     in a topic can't break out of the data <script>). Notes render through the
-//     repo's renderNote (HTML-escaped Markdown subset). No raw user data reaches
+//     repo's exportNote (HTML-escaped Markdown subset). No raw user data reaches
 //     the document, so map content has no scripting surface.
 //   • The runtime <script> and <style> are static string constants — no map
 //     content is interpolated into them.
@@ -18,7 +18,7 @@
 import { getLocale, t } from "../i18n/registry";
 import "./messages";
 import type { MapNode, MindMapDoc } from "../model/types";
-import { renderNote } from "../noteFormat";
+import { exportNote } from "./exportNote";
 // Quote- and slash-safe: escaping `"`/`'` keeps text safe in attributes, and escaping `/` means a
 // topic containing "</script>" survives as text rather than closing the embedded data block.
 import { escapeHtmlScriptSafe as escapeHtml } from "./htmlEscape";
@@ -35,12 +35,12 @@ function nodeHtml(node: MapNode): string {
   const toggle = hasKids
     ? `<button type="button" class="toggle" aria-label="${escapeHtml(t("io.html.toggleChildren"))}">▾</button>`
     : `<span class="bullet" aria-hidden="true">•</span>`;
-  // Only http(s)/mailto links are emitted; renderNote/escapeHtml neutralise the rest.
+  // Only http(s)/mailto links are emitted; exportNote/escapeHtml neutralise the rest.
   const url = withScheme(node.hyperlink?.trim() ?? "");
   const link = /^(?:https?:|mailto:)/i.test(url)
     ? ` <a class="link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">↗</a>`
     : "";
-  const note = node.note?.trim() ? `<div class="note">${renderNote(node.note)}</div>` : "";
+  const note = node.note?.trim() ? `<div class="note">${exportNote(node.note)}</div>` : "";
   const children = hasKids
     ? `<ul class="children">${node.children.map(nodeHtml).join("")}</ul>`
     : "";
@@ -76,9 +76,9 @@ const CSS = `
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--fg);
+  body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--fg);
     font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
-  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center;
+  header { flex: none; display: flex; gap: 12px; align-items: center;
     flex-wrap: wrap; padding: 12px 18px; background: var(--bg); border-bottom: 1px solid var(--line); }
   header h1 { font-size: 17px; margin: 0; font-weight: 650; }
   .spacer { flex: 1; }
@@ -88,7 +88,7 @@ const CSS = `
   button.ctl { font: 600 12px/1 inherit; color: var(--fg); background: var(--card);
     border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; cursor: pointer; }
   button.ctl:hover { border-color: var(--accent); }
-  #scroll { height: calc(100vh - 56px); overflow: auto; }
+  #scroll { flex: 1; min-height: 0; overflow: auto; }
   #pan { transform-origin: 0 0; padding: 20px 24px 80px; will-change: transform; }
   ul { list-style: none; margin: 0; padding: 0; }
   ul.children { margin-left: 18px; padding-left: 14px; border-left: 1px dashed var(--line); }
@@ -106,23 +106,39 @@ const CSS = `
   .note p { margin: 0 0 .4em; } .note p:last-child { margin: 0; }
   .note ul, .note ol { margin: 0 0 0 18px; padding: 0; }
   .note ul { list-style: disc; } .note ol { list-style: decimal; }
+  .note ol[start] { margin-left: 0; list-style-position: inside; }
+  .note img { max-width: 100%; height: auto; }
+  .note pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note table { border-collapse: collapse; }
+  .note th, .note td { border: 1px solid var(--line); padding: 2px 6px; }
   .note del { text-decoration: line-through; }
   .note h1, .note h2, .note h3 { font-size: 13px; margin: 0 0 .3em; color: var(--fg); }
   mark { background: var(--hit); color: inherit; border-radius: 3px; padding: 0 1px; }
   li.dim > .row .topic { opacity: .35; }
   li.hidden { display: none; }
-  footer { padding: 8px 18px; font-size: 11px; color: var(--muted);
+  footer { flex: none; padding: 8px 18px; font-size: 11px; color: var(--muted);
     border-top: 1px solid var(--line); }
   /* Visual map layer (C1): the faithful SVG render, shown/hidden by the body mode class. The outline
      (#tree) is the other mode; only one shows at a time inside the shared pan/zoom #pan. */
-  #visual { display: none; }
+  #visual { display: none; -webkit-user-select: none; user-select: none; }
   #visual svg { display: block; max-width: none; height: auto; }
   .mode-visual #visual { display: block; }
   .mode-visual #tree { display: none; }
   /* Expand/collapse only act on the outline — hide them in visual mode. Search stays (it switches
      to the outline so hits are visible). */
   .mode-visual #expand, .mode-visual #collapse { display: none; }
-  button.ctl[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  /* On paper: all of it, over as many pages as it takes, without the controls. */
+  @media print {
+    html, body { height: auto; }
+    body { display: block; }
+    #scroll { overflow: visible; }
+    #pan { transform: none !important; padding-bottom: 0; }
+    /* From the top of the first page: a tall map that starts lower moves on to the next one whole. */
+    .mode-visual header { display: none; }
+    .mode-visual #pan { padding: 0; }
+    #visual svg { max-width: 100%; }
+    header .ctl, #q, #count, footer { display: none; }
+  }
 `;
 
 // Static runtime — no map content is interpolated here, so there is no XSS surface.
@@ -143,11 +159,12 @@ const SCRIPT = `
   var body = document.body;
   var modeBtn = document.getElementById('mode');
   function setMode(visual) {
+    // The two share the pan and zoom, and one's would leave the other off-screen.
+    if (visual !== body.classList.contains('mode-visual')) resetView();
     body.classList.toggle('mode-visual', visual);
     body.classList.toggle('mode-outline', !visual);
     if (modeBtn) {
       modeBtn.textContent = visual ? 'Outline view' : 'Visual map';
-      modeBtn.setAttribute('aria-pressed', visual ? 'false' : 'true');
     }
   }
   if (modeBtn) modeBtn.addEventListener('click', function () {
@@ -181,31 +198,30 @@ const SCRIPT = `
     }
     el.normalize();
   }
-  // Lower case that keeps every place: a letter such as the dotted capital I can become two.
-  function fold(s) { var low = s.toLowerCase(); return low.length === s.length ? low : s.replace(/[A-Z]/g, function (c) { return c.toLowerCase(); }); }
+  // Between two words any white space will do, such as a line break in a topic.
+  function pattern(words) { return new RegExp(words.replace(/[.*+?^$\{}()|[\\]\\\\]/g, '\\\\$&').replace(/\\s+/g, '\\\\s+'), 'gi'); }
   function mark(el, needle) {
-    var text = el.textContent, low = fold(text), idx = low.indexOf(needle), last = 0, html = '';
-    while (idx !== -1) {
-      html += esc(text.slice(last, idx)) + '<mark>' + esc(text.slice(idx, idx + needle.length)) + '</mark>';
-      last = idx + needle.length; idx = low.indexOf(needle, last);
-    }
+    var text = el.textContent, last = 0, html = '';
+    text.replace(needle, function (hit, at) {
+      html += esc(text.slice(last, at)) + '<mark>' + esc(hit) + '</mark>'; last = at + hit.length;
+    });
     html += esc(text.slice(last)); el.innerHTML = html;
   }
   function esc(s) { return s.replace(/[&<>]/g, function (c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'; }); }
 
   function runSearch() {
-    var needle = q.value.trim().toLowerCase();
+    var words = q.value.trim(), needle = pattern(words);
     // Search operates on the outline; if we're on the visual map, switch so the hits are visible (C1).
-    if (needle && body.classList.contains('mode-visual')) setMode(false);
+    if (words && body.classList.contains('mode-visual')) setMode(false);
     nodes.forEach(function (li) {
       li.classList.remove('hidden', 'dim');
       clearMarks(li.querySelector(':scope > .row > .topic'));
     });
-    if (!needle) { count.textContent = ''; return; }
+    if (!words) { count.textContent = ''; return; }
     var hits = 0;
     nodes.forEach(function (li) {
-      var topic = (li.getAttribute('data-topic') || '').toLowerCase();
-      var self = topic.indexOf(needle) !== -1;
+      var topic = li.getAttribute('data-topic') || '';
+      var self = topic.search(needle) !== -1;
       if (self) { hits++; mark(li.querySelector(':scope > .row > .topic'), needle); }
       li._match = self;
     });
@@ -230,6 +246,7 @@ const SCRIPT = `
   var pan = document.getElementById('pan'), scroll = document.getElementById('scroll');
   var scale = 1, tx = 0, ty = 0, dragging = false, sx = 0, sy = 0;
   function apply() { pan.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')'; }
+  function resetView() { scale = 1; tx = 0; ty = 0; apply(); scroll.scrollTop = 0; scroll.scrollLeft = 0; }
   scroll.addEventListener('wheel', function (e) {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
@@ -237,13 +254,14 @@ const SCRIPT = `
     scale = Math.min(3, Math.max(0.3, scale * d)); apply();
   }, { passive: false });
   scroll.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'touch') return; // scrolls already
     if (e.target.closest('a, button, .topic, .note, #q')) return;
     dragging = true; sx = e.clientX - tx; sy = e.clientY - ty; scroll.setPointerCapture(e.pointerId);
   });
   scroll.addEventListener('pointermove', function (e) { if (dragging) { tx = e.clientX - sx; ty = e.clientY - sy; apply(); } });
   scroll.addEventListener('pointerup', function () { dragging = false; });
   scroll.addEventListener('pointercancel', function () { dragging = false; });
-  document.getElementById('reset').addEventListener('click', function () { scale = 1; tx = 0; ty = 0; apply(); });
+  document.getElementById('reset').addEventListener('click', resetView);
 })();
 `;
 
@@ -262,7 +280,7 @@ export function buildInteractiveHtml(doc: MindMapDoc, svg?: string): string {
   // native <text> (no scripts / handlers / foreignObject), so it carries no scripting surface.
   const visual = hasVisual ? `<div id="visual">${svg}</div>` : "";
   const modeToggle = hasVisual
-    ? `<button type="button" class="ctl" id="mode" aria-pressed="false" title="${escapeHtml(t("io.html.modeToggleTitle"))}">${escapeHtml(t("io.html.outlineView"))}</button>`
+    ? `<button type="button" class="ctl" id="mode" title="${escapeHtml(t("io.html.modeToggleTitle"))}">${escapeHtml(t("io.html.outlineView"))}</button>`
     : "";
   return `<!doctype html>
 <html lang="${getLocale()}">

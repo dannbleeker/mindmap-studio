@@ -38,6 +38,9 @@ const HAS_FIELDS = new Set<HasField>(["note", "attachment", "link", "task", "ima
 // "quoted phrase" or a run of non-space, non-quote characters.
 const TOKEN_RE = /(-)?(?:([a-zA-Z]+):)?(?:"([^"]*)"|([^\s"]+))/g;
 
+/** After a "-": the rest of an arrow or a dash that was typed (`->`, `--force`), nothing to exclude. */
+const TYPED_DASH = /^([->].*|[!-/:-@[-`{-~]+)$/;
+
 /** Apply a `level:` expression (`N`, `>=N`, `<=N`, `>N`, `<N`) to the parsed bounds. Returns false
  *  when the value isn't a recognised level expression (so the caller can treat it as literal text). */
 function applyLevel(out: ParsedQuery, value: string): boolean {
@@ -72,6 +75,10 @@ export function parseQuery(query: string): ParsedQuery {
     if (raw === undefined) continue; // matched nothing usable
     const value = raw.trim();
     if (quoted?.trim()) out.scoped = true; // an explicit phrase is itself an operator
+    if (neg && !rawKey && quoted === undefined && TYPED_DASH.test(value)) {
+      out.include.push(literal.toLowerCase());
+      continue;
+    }
     if (neg) {
       out.scoped = true;
       // Operators can't be negated: `-tag:foo` excludes that text as typed, not every mention of "foo".

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { t } from "../i18n";
+import { pointerMoved } from "../pointerMoved";
 import "./CommandPalette.css";
 
 // A generic ⌘K command palette: fuzzy (subsequence) search over a list of commands, arrow-key nav,
@@ -206,7 +207,7 @@ export function CommandPalette({
     fontWeight: 700,
     letterSpacing: "0.6px",
     textTransform: "uppercase",
-    opacity: 0.5,
+    opacity: 0.75,
   } as const;
   // Visually-hidden live region so screen-reader users hear the result count change as they type.
   const srOnly = {
@@ -293,7 +294,7 @@ export function CommandPalette({
                   tabIndex={-1}
                   aria-selected={i === active}
                   data-active={i === active}
-                  onMouseEnter={() => setActive(i)}
+                  onMouseMove={(e) => pointerMoved(e) && setActive(i)}
                   onClick={() => run(c)}
                 >
                   <span>{c.label}</span>

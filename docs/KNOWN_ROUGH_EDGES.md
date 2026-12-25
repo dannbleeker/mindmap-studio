@@ -32,6 +32,9 @@ object canvas.
 - Freeform **group** drags skip alignment guides and snapping.
 - The relate grip is hidden on touch (the "Link to…" menu is the fallback).
 - Floating topics auto-stack below the map in tree layouts; free placement needs freeform mode.
+- In Free layout every topic keeps the place it was given, so one that grows (a picture, a long name) can cover
+  the topic below it, and moving a topic does not move what hangs under it unless that is folded away.
+- In a star, a title of more than a word or two runs past the waist of the shape, onto the page.
 
 ## Rich-text editing
 

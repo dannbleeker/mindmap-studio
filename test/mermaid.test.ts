@@ -69,6 +69,16 @@ describe("Mermaid mindmap round-trip", () => {
     expect(out).toContain('root(("Root"))');
   });
 
+  it("never writes an empty label, which Mermaid refuses", () => {
+    const empty = {
+      ...doc,
+      root: { ...doc.root, topic: "", children: [{ id: "e", topic: "", children: [] }] },
+    };
+    const out = toMermaid(empty);
+    expect(out).toContain('root((" "))');
+    expect(out).toContain('[" "]');
+  });
+
   it("preserves the topic tree, including parens in a topic", () => {
     const back = fromMermaid(toMermaid(doc));
     expect(topics(back.root)).toEqual(topics(doc.root));
@@ -171,8 +181,37 @@ describe("Mermaid's own label syntax", () => {
     expect(root.children.map((c) => c.topic)).toEqual(['"Hi" ♥']);
   });
 
+  it("keeps angle brackets, and reads them from other makers' files", () => {
+    const topics = ["a <br> b", "&lt;p&gt;", "x < 5 && y > 3"];
+    const children = topics.map((topic, i) => ({ id: `n${i}`, topic, children: [] }));
+    const doc = {
+      schemaVersion: 1 as const,
+      id: "d",
+      title: "R",
+      root: { id: "r", topic: "R", children },
+    };
+    expect(fromMermaid(toMermaid(doc)).root.children.map((c) => c.topic)).toEqual(topics);
+    const { root } = fromMermaid('mindmap\n  A["x &lt; 5<br>y"]');
+    expect(root.topic).toBe("x < 5\ny");
+  });
+
   it("leaves a string that never ends as it is", () => {
     const { root } = fromMermaid('mindmap\n  a["`open\n    b');
     expect(root.children.map((n) => n.topic)).toEqual(["b"]);
   });
+});
+
+it("refuses other diagrams, but not topics that are called like one", () => {
+  const other = "```mermaid\n---\ntitle: x\n---\n%% c\nflowchart TD\n  A[Start] --> B{OK?}\n```";
+  expect(() => fromMermaid(other)).toThrow();
+  for (const text of [
+    "%%{init: {\n  'theme': 'base'\n}}%%\nflowchart LR\n  A --> B",
+    "graph LR; A-->B",
+    "gitGraph LR:\n  commit",
+    "sequenceDiagram %% x\n  A->>B: hi",
+  ])
+    expect(() => fromMermaid(text), text).toThrow();
+  expect(() => fromMermaid("sequenceDiagram\n  A->>B: hi")).toThrow();
+  expect(fromMermaid("Plan\n  timeline\n  gantt").root.children).toHaveLength(2);
+  expect(fromMermaid("mindmap\n  gantt").root.topic).toBe("gantt");
 });

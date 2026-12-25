@@ -104,7 +104,7 @@
   border-radius: 999px;
   margin-top: 4px;
   background: var(--ed-accent);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -336,11 +336,11 @@
 }
 .mm-tbtn-primary {
   background: var(--ed-accent);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
 }
 .mm-tbtn-primary:hover {
   background: var(--ed-accent-hover);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
 }
 /* Accent trigger — a subtle emerald-tinted button for the core "Insert" action so it reads as the
    primary creative control without shouting like the solid primary button. Fills on hover. */
@@ -351,7 +351,7 @@
 }
 .mm-tbtn-accent:hover {
   background: var(--ed-accent);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
 }
 
 .mm-vdiv {
@@ -538,7 +538,7 @@
   z-index: 100;
   padding: 8px 14px;
   background: var(--ed-accent);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
   border-radius: 0 0 8px 0;
   font-size: 13px;
   font-weight: 600;
@@ -609,6 +609,14 @@
   flex-direction: column;
   overflow: hidden;
   position: relative;
+}
+/* As wide as they were dragged, but in a smaller window the canvas keeps some room. */
+@media (min-width: 641px) {
+  .mm-dock,
+  .mm-inspector,
+  .mm-inspector-slot {
+    max-width: 35vw;
+  }
 }
 /* Drag gutter on the inspector's left (canvas-facing) edge to resize it. */
 /* Holds the panel's place while its file loads. A sheet over the canvas takes none. */
@@ -800,6 +808,7 @@
   flex-shrink: 0;
 }
 .mm-map-control {
+  min-width: 0;
   border: 1px solid var(--ed-border);
   background: var(--ed-page);
   color: var(--ed-ink);
@@ -841,7 +850,7 @@
 }
 .mm-inspector .mm-prim-btn:not(.mm-keep-color)[aria-pressed="true"] {
   background: var(--ed-accent) !important;
-  color: #fff !important;
+  color: var(--ed-on-accent, #fff) !important;
   border-color: var(--ed-accent) !important;
 }
 .mm-inspector .mm-prim-input,
@@ -868,7 +877,7 @@
 }
 .mm-inspector .mm-prim-chip[aria-pressed="true"] {
   background: var(--ed-accent) !important;
-  color: #fff !important;
+  color: var(--ed-on-accent, #fff) !important;
   border-color: var(--ed-accent) !important;
 }
 
@@ -885,6 +894,11 @@
 .mm-note-editor ol {
   margin: 0 0 6px;
   padding-left: 20px;
+}
+/* A number typed by hand can be too long for the margin ("2024."), which would cut it off. */
+.mm-note-editor ol[start] {
+  padding-left: 0;
+  list-style-position: inside;
 }
 .mm-note-editor h1,
 .mm-note-editor h2,
@@ -1082,7 +1096,7 @@
   font-size: 11px;
   border-radius: 6px;
   background: var(--ed-accent, #1b8a5e);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
   box-shadow: var(--ed-shadow-pop, 0 8px 22px rgba(0, 0, 0, 0.18));
   pointer-events: none;
   z-index: 3;
@@ -1098,7 +1112,7 @@
   padding: 4px 10px;
   border-radius: 7px;
   background: var(--ed-accent, #1b8a5e);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -1208,7 +1222,8 @@
   cursor: pointer;
   font-size: 14px;
   line-height: 1;
-  color: var(--ed-ink, #23211c);
+  /* The canvas's ink, not the chrome's: a light canvas can stand in a dark app, and the other way round. */
+  color: var(--mm-color, #23211c);
   opacity: 0;
   transition: opacity var(--ed-dur-fast) var(--ed-ease);
   /* Above the topic's label, which follows it in the DOM and otherwise swallowed the tap: on touch a
@@ -1327,7 +1342,7 @@
 .mm-menu-chip[data-on] {
   background: var(--ed-accent, #1b8a5e);
   border-color: var(--ed-accent, #1b8a5e);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
 }
 .mm-menu-chip:focus-visible {
   outline: 2px solid var(--ed-accent, #1b8a5e);
@@ -1482,7 +1497,10 @@
   top: 12px;
   right: 12px;
   z-index: 11;
-  width: 260px;
+  box-sizing: border-box;
+  width: 286px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
   padding: 10px 12px 12px;
   border-radius: 10px;
   background: var(--ed-card, #fff);
@@ -1611,7 +1629,12 @@
   outline: 3px solid var(--ed-accent-ring);
   outline-offset: 2px;
 }
-.high-contrast .mm-editor a {
+.high-contrast .start :focus-visible {
+  outline: 3px solid var(--st-accent-ring);
+  outline-offset: 2px;
+}
+.high-contrast .mm-editor a,
+.high-contrast .start a {
   text-decoration: underline;
 }
 
@@ -1619,14 +1642,66 @@
    the canvas mind map exact — its per-topic fills/markers carry meaning — while letting the chrome
    adopt system colours as intended. Focus uses the system Highlight so it tracks the active scheme. */
 @media (forced-colors: active) {
+  #mm-canvas /* the page's colour */,
   .react-flow__renderer,
   .react-flow__viewport {
     forced-color-adjust: none;
   }
-  .mm-editor :focus-visible {
+  .mm-editor :focus-visible,
+  .start :focus-visible {
     outline: 3px solid Highlight;
     outline-offset: 2px;
   }
+  /* The browser drops our fills, so a pressed control needs a system one; without its own backing behind the
+     text, which would cover it. The class is repeated to win over the controls' own rules. A colour swatch
+     opts out in its style and keeps its colour. */
+  .mm-editor.mm-editor.mm-editor
+    :is([aria-pressed="true"], [aria-selected="true"], [role="radio"][aria-checked="true"]):not(
+      [style*="forced-color-adjust"]
+    ),
+  .start.start.start
+    :is([aria-pressed="true"], [aria-selected="true"], [role="radio"][aria-checked="true"]):not(
+      [style*="forced-color-adjust"]
+    ) {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .mm-editor.mm-editor.mm-editor
+    :is([aria-pressed="true"], [aria-selected="true"], [role="radio"][aria-checked="true"]):not(
+      [style*="forced-color-adjust"]
+    )
+    *,
+  .start.start.start
+    :is([aria-pressed="true"], [aria-selected="true"], [role="radio"][aria-checked="true"]):not(
+      [style*="forced-color-adjust"]
+    )
+    * {
+    color: inherit !important;
+    background: transparent !important;
+  }
+  /* The page behind a dialog isn't dimmed here, so the dialog needs an edge. */
+  dialog {
+    border: 1px solid CanvasText !important;
+  }
+  /* A transparent border gets the text colour here, which marked every open map as the current one and every
+     Outline row as a place to drop. */
+  .mm-editor {
+    --mm-idle-edge: Canvas;
+  }
+  .mm-doctab:not([data-active]) {
+    border-bottom-color: Canvas;
+  }
+}
+
+/* The browser's own placeholder grey is too pale on a dark card. */
+.mm-editor ::placeholder {
+  color: var(--ed-muted);
+  opacity: 1;
+}
+.start ::placeholder {
+  color: var(--st-muted);
+  opacity: 1;
 }
 
 /* --- document tabs (open maps) --- */
@@ -1737,9 +1812,27 @@
   }
 }
 
+.mm-breadcrumb {
+  display: flex;
+}
+.mm-board-head {
+  padding: 8px 14px;
+}
+
 /* Full-screen editing (useFullscreen): the canvas takes the window; one floating button leaves. */
 .mm-editor[data-fullscreen] :is(.mm-rail, .mm-topbar, .mm-doctabs, .mm-breadcrumb) {
   display: none;
+}
+/* Room for that button beside the ones in the same corner. The bars are padded inline. */
+.mm-editor[data-fullscreen] :is(.mm-bar, .mm-inspector-head, .mm-board-head) {
+  padding-right: 60px !important;
+}
+.mm-editor[data-fullscreen] .mm-inspector-rail {
+  padding-top: 60px;
+}
+.mm-editor[data-fullscreen] .mm-find-overlay {
+  top: 60px;
+  max-height: calc(100% - 72px);
 }
 .mm-fs-exit {
   position: fixed;

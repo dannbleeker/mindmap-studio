@@ -16,17 +16,21 @@ function escapeMermaid(t: string): string {
   // The ampersand of an existing entity is escaped too, or a topic reading `&quot;` comes back as `"`.
   return t
     .replace(/\r\n?|\n/g, " ")
-    .replace(/&(?=(?:amp|quot|#\d+);)/g, "&amp;")
+    .replace(/&(?=(?:amp|quot|lt|gt|nbsp|#\d+);)/g, "&amp;")
+    .replace(/</g, "&lt;") // or `<br>` in a topic comes back as a line break
     .replace(/#(?=(?:quot|\d+);)/g, "#35;")
     .replace(/"/g, "&quot;")
     .replace(/^`/, "#96;"); // or the label opens a Markdown string
 }
 
+// Mermaid refuses the whole diagram over one label without text.
+const label = (topic: string) => escapeMermaid(topic) || " ";
+
 export function toMermaid(doc: MindMapDoc): string {
-  const lines = ["mindmap", `  root(("${escapeMermaid(doc.root.topic)}"))`];
+  const lines = ["mindmap", `  root(("${label(doc.root.topic)}"))`];
   const walk = (node: MapNode, depth: number) => {
     for (const child of node.children) {
-      lines.push(`${"  ".repeat(depth)}["${escapeMermaid(child.topic)}"]`);
+      lines.push(`${"  ".repeat(depth)}["${label(child.topic)}"]`);
       walk(child, depth + 1);
     }
   };
@@ -67,6 +71,8 @@ function withoutComment(text: string): string {
   return text;
 }
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", nbsp: " " };
+
 function parseNodeText(line: string): string {
   const t = line.trim();
   const shape = matchShape(withoutComment(t)) ?? matchShape(t);
@@ -77,10 +83,29 @@ function parseNodeText(line: string): string {
   if (markdown) inner = markdown[1].replace(/(\*\*|__|\*|\b_)(?=\S)([^*_]*[^*_\s])\1/g, "$2");
   return inner
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/&amp;|[&#]quot;|&?#(\d{1,6});/g, (entity, code?: string) =>
-      code ? String.fromCodePoint(Number(code)) : entity === "&amp;" ? "&" : '"',
+    .replace(/&(amp|lt|gt|nbsp);|[&#]quot;|&?#(\d{1,6});/g, (_, name?: string, code?: string) =>
+      code ? String.fromCodePoint(Number(code)) : name ? ENTITIES[name] : '"',
     )
     .trim();
+}
+
+const OTHER_DIAGRAM =
+  /^\s*(?:(?:graph|flowchart(?:-elk)?)\s+(?:TB|TD|BT|RL|LR)\b.*|(?:sequence|class|state|er|requirement)Diagram(?:-v2)?|gantt|pie(?:\s+(?:showData|title\b.*))?|journey|gitGraph(?:\s+(?:LR|TB|BT))?\s*:?|timeline|quadrantChart|(?:xychart|sankey|block|packet|architecture)(?:-beta)?(?:\s+horizontal)?|(?:treemap|radar)-beta|zenuml|C4\w+|kanban)\s*;?\s*(?:%%.*)?$/;
+
+/** The first line that isn't blank, a comment, the front matter or the code fence it was copied with. */
+function firstLine(lines: string[]): string {
+  let frontMatter = false;
+  let directive = false; // %%{init: …}%% can go on over several lines
+  for (const line of lines) {
+    if (/^\s*%%\{/.test(line)) directive = true;
+    if (directive) {
+      directive = !line.includes("}%%");
+      continue;
+    }
+    if (/^\s*---\s*$/.test(line)) frontMatter = !frontMatter;
+    else if (!frontMatter && line.trim() && !/^\s*(?:%%|```)/.test(line)) return line;
+  }
+  return "";
 }
 
 let mmId = 0;
@@ -95,6 +120,8 @@ export function fromMermaid(text: string): MindMapDoc {
       break;
     }
   }
+  // Any other diagram has nothing to make topics of. Lines without a header are taken for a mindmap's.
+  if (start === 0 && OTHER_DIAGRAM.test(firstLine(lines))) throw new Error(t("io.err.notMermaid"));
   const stack: { indent: number; node: MapNode }[] = [];
   let root: MapNode | null = null;
   let unclosed = false;

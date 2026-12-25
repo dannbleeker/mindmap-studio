@@ -53,6 +53,7 @@ export function editorThemeVars(dark: boolean, highContrast = false): CSSPropert
       "--ed-faint": dark ? "#cfcfcf" : "#2c2c2c",
       "--ed-accent": dark ? "#5fd39a" : "#0a6b40",
       "--ed-accent-ink": dark ? "#5fd39a" : "#0a6b40",
+      "--ed-on-accent": dark ? "#0e0e14" : "#ffffff",
       "--ed-accent-hover": dark ? "#7ee0af" : "#085432",
       "--ed-accent-tint": dark ? "rgba(95,211,154,0.26)" : "rgba(10,107,64,0.16)",
       "--ed-accent-ring": dark ? "rgba(120,224,175,0.85)" : "rgba(10,107,64,0.85)",
@@ -93,6 +94,8 @@ export function editorThemeVars(dark: boolean, highContrast = false): CSSPropert
     "--ed-accent": EDITOR_ACCENT,
     // The accent as text: the emerald itself is too dark to read on the dark card, and a little pale on white.
     "--ed-accent-ink": dark ? "#4fbf8b" : "#187750",
+    // Text on an accent fill. Not the card colour, which turns dark with the chrome.
+    "--ed-on-accent": "#ffffff",
     "--ed-accent-hover": EDITOR_ACCENT_HOVER,
     "--ed-accent-tint": dark ? "rgba(27,138,94,0.18)" : "rgba(27,138,94,0.10)",
     "--ed-accent-ring": "rgba(27,138,94,0.30)",
@@ -148,6 +151,8 @@ export const colors = {
   surface: "var(--ed-card, #ffffff)",
   /** Marker/Style bar background (a faint warm strip inside the Info panel). */
   surfaceBar: "var(--ed-sidebar, #f4f2ec)",
+  /** Text on an accent fill. */
+  onAccent: "var(--ed-on-accent, #fff)",
   /** Plain surface (inputs, swatch buttons, the "off" chip) — the adaptive card surface. */
   white: "var(--ed-card, #fff)",
 

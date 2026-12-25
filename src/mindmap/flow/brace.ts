@@ -1,4 +1,6 @@
-import type { MapNode, MindMapDoc } from "../../model/types";
+import type { MapNode, MindMapDoc, NodeShape } from "../../model/types";
+import type { LayoutKind } from "../contract";
+import { drawnSides } from "./floating";
 import { type Rect, r2 } from "./geometry";
 import { BRACE_GAP } from "./style";
 
@@ -22,23 +24,28 @@ export interface BraceGeometry {
   stubs: { y: number; fromX: number; toX: number }[];
 }
 
+/** A topic's box, and the outline it is drawn as, if any. */
+export type BraceRect = Rect & { outline?: NodeShape };
+
 /** Resolve a parent + its children rects into the fork's line coordinates (flow space). */
-export function braceGeometry(parent: Rect, children: Rect[]): BraceGeometry {
+export function braceGeometry(parent: BraceRect, children: BraceRect[]): BraceGeometry {
+  const drawn = ({ x, y, w, h, outline }: BraceRect) =>
+    drawnSides({ cx: x + w / 2, cy: y + h / 2, w, h, outline });
   const centerY = (c: Rect) => c.y + c.h / 2;
   const ys = children.map(centerY);
-  const spineTop = Math.min(...ys);
-  const spineBottom = Math.max(...ys);
+  // The spine reaches the parent's centre, also where a child's own layout pushed the children past it.
+  const parentTeeY = parent.y + parent.h / 2;
+  const spineTop = Math.min(parentTeeY, ...ys);
+  const spineBottom = Math.max(parentTeeY, ...ys);
   const childrenLeft = Math.min(...children.map((c) => c.x));
   const spineX = childrenLeft - BRACE_GAP;
-  // The parent tee joins the spine at the parent's centre, clamped into the spine's span.
-  const parentTeeY = Math.min(spineBottom, Math.max(spineTop, parent.y + parent.h / 2));
   return {
     spineX,
     spineTop,
     spineBottom,
-    parentRightX: parent.x + parent.w,
+    parentRightX: drawn(parent).right,
     parentTeeY,
-    stubs: children.map((c) => ({ y: centerY(c), fromX: spineX, toX: c.x })),
+    stubs: children.map((c) => ({ y: centerY(c), fromX: spineX, toX: drawn(c).left })),
   };
 }
 
@@ -52,16 +59,19 @@ export function bracePath(g: BraceGeometry): string {
   return segs.join(" ");
 }
 
-/** Walk the doc for every visible parent→children grouping (the brace-map forks). */
-export function computeBraces(doc: MindMapDoc): BraceGroup[] {
+/** Walk the doc for every visible parent→children grouping (the brace-map forks). A branch with a layout of
+ *  its own has the ribbons of that one instead, and one laid out as a brace map has forks in any other. */
+export function computeBraces(doc: MindMapDoc, kind: LayoutKind): BraceGroup[] {
+  if (kind === "freeform") return []; // draws its own connectors
   const out: BraceGroup[] = [];
-  const walk = (n: MapNode): void => {
-    if (!n.collapsed && n.children.length > 0) {
-      out.push({ parentId: n.id, childIds: n.children.map((c) => c.id) });
-      for (const c of n.children) walk(c);
-    }
+  const walk = (n: MapNode, outer: boolean): void => {
+    if (n.collapsed || n.children.length === 0) return;
+    // The central topic's is the map's, whatever it holds itself.
+    const brace = n.layout && n !== doc.root ? n.layout === "brace" : outer;
+    if (brace) out.push({ parentId: n.id, childIds: n.children.map((c) => c.id) });
+    for (const c of n.children) walk(c, brace);
   };
-  walk(doc.root);
-  for (const f of doc.floatingTopics ?? []) walk(f);
+  walk(doc.root, kind === "brace");
+  for (const f of doc.floatingTopics ?? []) walk(f, kind === "brace");
   return out;
 }

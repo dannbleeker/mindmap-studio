@@ -16,6 +16,15 @@ describe("parseOutline", () => {
     ]);
   });
 
+  it("leaves out the closing marks of a heading", () => {
+    const [top] = parseOutline("# Top ##\n## C# ##\n- a #");
+    expect([top.topic, top.children[0].topic, top.children[0].children[0].topic]).toEqual([
+      "Top",
+      "C#",
+      "a #",
+    ]);
+  });
+
   it("uses heading levels for depth", () => {
     expect(shape(parseOutline("# A\n## B\n## C\n### D"))).toEqual([
       { topic: "A", children: [leaf("B"), { topic: "C", children: [leaf("D")] }] },
@@ -27,6 +36,18 @@ describe("parseOutline", () => {
       { topic: "A", children: [leaf("B")] },
       leaf("C"),
     ]);
+  });
+
+  it("keeps a number that is no list marker", () => {
+    const topics = (text: string) => parseOutline(text).map((n) => n.topic);
+    expect(topics("24. december: Juleaften\n31. december: Nytår")).toEqual([
+      "24. december: Juleaften",
+      "31. december: Nytår",
+    ]);
+    expect(topics("1. One\n2. Two\n3) Three")).toEqual(["One", "Two", "Three"]);
+    expect(topics("1. A\n2. B\n4. D\n5. E")).toEqual(["A", "B", "D", "E"]); // one was taken out
+    expect(topics("1. A\n2. B\n2. C\n3. D")).toEqual(["A", "B", "C", "D"]);
+    expect(topics("1. One\n1. Two\n1. Three")).toEqual(["One", "Two", "Three"]);
   });
 
   it("nests bullets under the nearest heading and ignores blank lines", () => {
@@ -126,6 +147,19 @@ describe("parseOutline: lines that aren't topics", () => {
 
   it("skips empty bullets, empty checkboxes and horizontal rules", () => {
     expect(topics("- one\n- \n- [ ]\n[x]\n---\n* * *\n- two")).toEqual(["one", "two"]);
+  });
+
+  it("skips the line under the head of a table", () => {
+    const table = "| Plan | Price |\n| --- | :-: |\n| Basic | 10 |\na | b\n--|--";
+    expect(parseOutline(table).map((n) => n.topic)).toEqual([
+      "| Plan | Price |",
+      "| Basic | 10 |",
+      "a | b",
+    ]);
+  });
+
+  it("skips the line under a heading", () => {
+    expect(topics("Plan\n=====\n- one")).toEqual(["Plan", "one"]);
   });
 
   it("drops italics inside bold", () => {

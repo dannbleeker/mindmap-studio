@@ -43,6 +43,21 @@ function asList<T>(x: T | T[] | undefined | null): T[] {
   return Array.isArray(x) ? x : [x];
 }
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
+
+/** Text with Workflowy's formatting tags taken out. A link's address follows its text. */
+function plainText(html: string): string {
+  const plain = html
+    .replace(/<a\b([^<>]*)>([^<>]*)<\/a>/gi, (link, attributes: string, text: string) => {
+      const url = /\shref="([^"]*)"/i.exec(attributes)?.[1];
+      if (url === undefined) return link;
+      return text.trim() === url ? url : `${text} (${url})`;
+    })
+    .replace(/<\/?(b|i|u|s|a|code|span|mention|time)(\s[^<>]*)?>/gi, "");
+  if (plain === html) return html;
+  return plain.replace(/&(amp|lt|gt|quot|nbsp);/g, (_, name: string) => ENTITIES[name]);
+}
+
 let opmlId = 0;
 
 export function fromOpml(text: string): MindMapDoc {
@@ -54,23 +69,29 @@ export function fromOpml(text: string): MindMapDoc {
   const rawTitle = opml.head?.title;
   // A tag with attributes comes back as an object.
   const titleText = typeof rawTitle === "object" ? rawTitle?.["#text"] : rawTitle;
-  const title = String(titleText || t("io.title.importedOutline"));
+  const title = titleText ? String(titleText) : "";
+  // Workflowy, which names the owner, writes formatted text as HTML. In any other file a tag is just text.
+  const isWorkflowy = opml.head?.ownerEmail !== undefined;
+  const read = (value: Xml) => (isWorkflowy ? plainText(String(value)) : String(value));
+
   const toNode = (o: Xml): MapNode => {
     opmlId += 1;
     const node: MapNode = {
       id: `op${opmlId}`,
-      topic: String(o?.["@_text"] ?? o?.["@_title"] ?? "").trim(),
+      topic: read(o?.["@_text"] ?? o?.["@_title"] ?? "").trim(),
       children: asList(o?.outline).map(toNode),
     };
     const note = o?.["@__note"];
-    if (note !== undefined && note !== "") node.note = String(note);
+    if (note !== undefined && note !== "") node.note = read(note);
     return node;
   };
 
   const tops = asList(opml.body.outline);
   // One top-level outline becomes the root; several get wrapped under a title root.
   const root =
-    tops.length === 1 ? toNode(tops[0]) : { id: "root", topic: title, children: tops.map(toNode) };
+    tops.length === 1
+      ? toNode(tops[0])
+      : { id: "root", topic: title || t("io.title.importedOutline"), children: tops.map(toNode) };
 
   return {
     schemaVersion: 1,

@@ -112,6 +112,8 @@ export function project(
   numbered = false,
   kind: LayoutKind = "side",
   rollupTitles?: ReadonlyMap<string, string>,
+  // The map `doc` is a branch of, when that is shown alone: numbers and relationships count from there.
+  whole: MindMapDoc = doc,
 ): ProjectResult {
   const pal = palette.length > 0 ? palette : FALLBACK_PALETTE;
   const connectorStyle = doc.meta?.connectorStyle;
@@ -124,7 +126,7 @@ export function project(
   const edges: FlowEdge[] = [];
   // Auto-numbering is a view concern: numbers are computed from the tree and shown as a prefix,
   // never written into the model's `topic` (so exports/search/outline stay clean).
-  const numbers = numbered ? outlineNumbers(doc.root, doc.meta?.numberStyle) : undefined;
+  const numbers = numbered ? outlineNumbers(whole.root, whole.meta?.numberStyle) : undefined;
   // Task progress rolls up per subtree; compute once for the central tree + each floating root.
   const progress = new Map<string, ProgressInfo>(progressMap(doc.root));
   for (const f of doc.floatingTopics ?? []) for (const [k, v] of progressMap(f)) progress.set(k, v);
@@ -136,7 +138,7 @@ export function project(
   const relTypes = rules.some(
     (r) => r.kind === "relationshipType" || r.also?.some((c) => c.kind === "relationshipType"),
   )
-    ? relationshipTypeIndex(doc.links)
+    ? relationshipTypeIndex(whole.links)
     : undefined;
 
   const emit = (
@@ -154,6 +156,8 @@ export function project(
     // How many children the parent has (the fan size of the edge INTO this node) — thins the trunk for
     // dense fans so the shared origin doesn't blob.
     parentFan = 0,
+    // Whether the edge INTO this node is a bone of a fishbone, below those at its head.
+    bone = false,
   ): void => {
     // Conditional-formatting *actions* (view-only, like condStyle): rule-applied markers + branch
     // colour. Merged into the projected `icons` / `branchColor` here, so TopicNode AND the SVG export
@@ -246,7 +250,8 @@ export function project(
           branchColor: nodeColor,
           crosslink: false,
           elbow: isOrg(edgeLayout),
-          connectorStyle,
+          // The bones of a fishbone are stepped: only the ribbon finds its way around the names between.
+          connectorStyle: bone ? undefined : connectorStyle,
           branchGrowth,
           fanCount: parentFan,
           dash: node.lineDash,
@@ -260,7 +265,19 @@ export function project(
     // The fan size carried on each child's edge = how many children share this node's origin.
     const fan = node.children.length;
     for (const child of node.children) {
-      emit(child, node.id, depth + 1, side, nodeColor, floating, false, true, childLayout, fan);
+      emit(
+        child,
+        node.id,
+        depth + 1,
+        side,
+        nodeColor,
+        floating,
+        false,
+        true,
+        childLayout,
+        fan,
+        childLayout === "fishbone" && edgeLayout === "fishbone",
+      );
     }
   };
 

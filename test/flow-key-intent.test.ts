@@ -27,6 +27,20 @@ const st = (over: Partial<KeyState> = {}): KeyState => ({
 });
 
 describe("keyIntent", () => {
+  it("undoes from a slider, a checkbox or a list, but leaves them their own keys", () => {
+    for (const target of [
+      { tagName: "INPUT", type: "range" },
+      { tagName: "INPUT", type: "checkbox" },
+      { tagName: "SELECT", type: "select-one" },
+    ]) {
+      expect(keyIntent(ev({ key: "z", ctrlKey: true, target }), st())).toEqual({ kind: "undo" });
+      expect(keyIntent(ev({ key: "ArrowRight", target }), st())).toBeNull();
+      expect(keyIntent(ev({ key: "Delete", target }), st())).toBeNull();
+    }
+    const target = { tagName: "INPUT", type: "text" };
+    expect(keyIntent(ev({ key: "z", ctrlKey: true, target }), st())).toBeNull();
+  });
+
   it("Escape cancels linking first, else clears the drag indicator — even while editing", () => {
     expect(keyIntent(ev({ key: "Escape" }), st({ linking: true }))).toEqual({
       kind: "clearLinking",

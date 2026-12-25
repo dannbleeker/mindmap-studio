@@ -215,6 +215,13 @@ describe("XMind round-trip closes (item 34)", () => {
     expect(contentOf(toXmind(odd)).rootTopic.markers).toEqual([{ markerId: "task-done" }]);
   });
 
+  it("gives a topic each marker and label once", () => {
+    const markers = [{ markerId: "task-done" }, { markerId: "symbol-right" }];
+    const rootTopic = { id: "r", title: "R", markers, labels: ["v1", "v1"] };
+    const { root } = fromXmind(makeXmind([{ title: "S", rootTopic }]));
+    expect([root.icons, root.tags]).toEqual([["✅"], ["v1"]]);
+  });
+
   it("keeps an unknown incoming marker id as a visible glyph", () => {
     const exotic = makeXmind([
       { title: "S", rootTopic: { id: "r", title: "R", markers: [{ markerId: "custom-thing" }] } },
@@ -255,6 +262,17 @@ describe("XMind round-trip closes (item 34)", () => {
     expect(back?.fontSize).toBe("24px"); // 18pt back to 24px
     expect(back?.fontWeight).toBe("bold");
     expect(back?.border).toBe("2px solid #00ff00");
+  });
+
+  it("reads an opaque eight-digit colour as the plain one, and nothing from inherited", () => {
+    const read = (fill: string) => {
+      const styled = structuredClone(doc);
+      styled.root.style = { background: fill };
+      return fromXmind(toXmind(styled)).root.style;
+    };
+    expect(read("#1F2766FF")).toEqual({ background: "#1F2766" });
+    expect(read("#1F276680")).toEqual({ background: "#1F276680" });
+    expect(read("inherited")).toBeUndefined();
   });
 
   it("leaves an unstyled, unmarked topic clean", () => {
@@ -363,4 +381,35 @@ describe("summary topics", () => {
     const doc = fromXmind(zipSync({ "content.xml": strToU8(xml) }));
     expect(doc.root.children.map((c) => c.topic)).toEqual(["So"]);
   });
+});
+
+it("writes a crafted border without going over it again and again", () => {
+  const border = `1px solid a${" ".repeat(100_000)}b\nc`;
+  const start = performance.now();
+  toXmind({
+    schemaVersion: 1,
+    id: "d",
+    title: "R",
+    root: { id: "r", topic: "R", style: { border }, children: [] },
+  });
+  expect(performance.now() - start).toBeLessThan(1500); // took 4 s
+});
+
+it("leaves out XMind's links to files attached in the map", () => {
+  const href = "xap:resources/abc.pdf";
+  const sheet = {
+    rootTopic: { title: "R", children: { attached: [{ title: "report.pdf", href }] } },
+  };
+  const json = fromXmind(zipSync({ "content.json": strToU8(JSON.stringify([sheet])) }));
+  const xml = fromXmind(
+    zipSync({
+      "content.xml": strToU8(
+        `<xmap-content><sheet><topic><title>R</title><children><topics type="attached"><topic xlink:href="${href}"><title>report.pdf</title></topic></topics></children></topic></sheet></xmap-content>`,
+      ),
+    }),
+  );
+  for (const doc of [json, xml]) {
+    expect(doc.root.children[0].topic).toBe("report.pdf");
+    expect(doc.root.children[0].hyperlink).toBeUndefined();
+  }
 });

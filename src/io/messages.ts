@@ -29,14 +29,14 @@ export const IO_EN = {
   // which is why they live here and not in the eager catalogue: importDispatch is reached from the
   // eager graph, so a static import of this file would put all of it in the entry chunk.
   "io.warn.fromMarkdown":
-    "Imported from Markdown — visual styling and layout aren’t part of the format.",
+    "Imported from Markdown — headings and lists become topics; other text is left out.",
   "io.warn.fromMermaid": "Imported from Mermaid — only the diagram structure is converted.",
   "io.warn.fromOpml":
     "Imported from OPML — an outline format; styling, markers and images aren’t included.",
   "io.warn.fromFreemind":
-    "Imported from FreeMind/Freeplane — some styling and icons may not map exactly.",
+    "Imported from FreeMind/Freeplane — icons, arrows, attributes and most styling aren't included.",
   "io.warn.fromXmind":
-    "Imported from XMind — styling, summary topics and some markers may not be fully preserved.",
+    "Imported from XMind — pictures and styling aren't included, and some markers may differ.",
   "io.warn.fromSimpleMind":
     "Imported from SimpleMind — styling and some elements may not be fully preserved.",
   "io.warn.fromWord":
@@ -49,7 +49,7 @@ export const IO_EN = {
   "io.warn.fromMindmup":
     "Imported from MindMup — styling and some elements may not be fully preserved.",
   "io.warn.fromTextBundle":
-    "Imported from TextBundle — a Markdown outline; visual styling isn’t part of the format.",
+    "Imported from TextBundle — headings and lists become topics; other text is left out.",
   // --- import failures -----------------------------------------------------------------------
   "io.err.notFreeMind": "Not a FreeMind/Freeplane .mm file",
   "io.err.notOpml": "Not an OPML file",
@@ -85,6 +85,9 @@ export const IO_EN = {
     "Not a valid .mup file (missing title, ideas, and formatVersion fields)",
 
   "io.err.smmxNoTopics": "SimpleMind file has no topics",
+
+  "io.err.unknownType": "This type of file can't be imported.",
+  "io.err.backupNotAlone": "This is a library backup. Import it on its own.",
 
   "io.err.mmapNoDocument":
     "Not a MindManager .mmap: Document.xml not found. Archive entries: {entries}",

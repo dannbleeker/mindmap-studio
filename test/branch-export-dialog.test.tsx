@@ -23,11 +23,14 @@ const doc: MindMapDoc = {
 };
 
 let created: string[];
+let files: Blob[];
 beforeEach(() => {
   created = [];
+  files = [];
   // downloadBlob() creates an object URL + clicks an <a download>; stub the URL bits jsdom lacks.
   vi.stubGlobal("URL", {
-    createObjectURL: vi.fn(() => {
+    createObjectURL: vi.fn((blob: Blob) => {
+      files.push(blob);
       created.push("blob");
       return "blob:x";
     }),
@@ -39,7 +42,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(onClose = vi.fn()) {
+function setup(onClose = vi.fn(), numbered = false) {
   const mapRef = createRef<MindMapHandle | null>() as RefObject<MindMapHandle | null>;
   mapRef.current = { exportSvg: vi.fn(() => null) } as unknown as MindMapHandle;
   render(
@@ -47,7 +50,7 @@ function setup(onClose = vi.fn()) {
       nodeId="a"
       mapRef={mapRef}
       getDoc={() => doc}
-      numbered={() => false}
+      numbered={() => numbered}
       showHint={vi.fn()}
       onClose={onClose}
     />,
@@ -56,6 +59,17 @@ function setup(onClose = vi.fn()) {
 }
 
 describe("BranchExportDialog (B4)", () => {
+  it("numbers the topics of a branch as on the map", async () => {
+    setup(undefined, true);
+    await userEvent.click(screen.getByRole("button", { name: /Markdown/ }));
+    const text = await new Promise((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result);
+      reader.readAsText(files[0]);
+    });
+    expect(text).toBe("# 1 Alpha\n- 1.1 A1\n");
+  });
+
   it("titles the dialog with the branch and lists every format", () => {
     setup();
     expect(screen.getByText(/Export branch: Alpha/)).toBeTruthy();

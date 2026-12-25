@@ -1,5 +1,6 @@
 import type { MindMapDoc } from "../../model/types";
 import type { LayoutKind } from "../contract";
+import { computeBraces } from "./brace";
 import {
   type Box,
   attachSideFor,
@@ -44,6 +45,8 @@ export interface BuildFlowStateArgs {
   hideUnmatched?: boolean;
   /** Find-result set: these nodes get a highlight ring. null = no active search. */
   highlightIds?: ReadonlySet<string> | null;
+  /** The map `doc` is a branch of, when that is shown alone. */
+  whole?: MindMapDoc;
   /** Library map titles by id, for the label on a roll-up topic. */
   rollupTitles?: ReadonlyMap<string, string>;
 }
@@ -62,7 +65,7 @@ export function buildFlowState(args: BuildFlowStateArgs): {
     hideUnmatched && args.litIds && args.editingId
       ? new Set([...args.litIds, args.editingId])
       : args.litIds;
-  const proj = project(doc, palette, numbered, kind, args.rollupTitles);
+  const proj = project(doc, palette, numbered, kind, args.rollupTitles, args.whole);
   const est = estimateSizeOf(proj.nodes);
   // Index the live nodes by id ONCE; sizeOf is called a multiple of N times per layout pass.
   const measuredById = new Map(measured.map((n) => [n.id, n]));
@@ -82,7 +85,10 @@ export function buildFlowState(args: BuildFlowStateArgs): {
       : null),
     position: pos.get(n.id) ?? { x: 0, y: 0 },
     selected: selectedIds.has(n.id),
-    ...(hideUnmatched && litIds && !litIds.has(n.id) ? { hidden: true } : {}),
+    // A hidden node isn't measured again: without the size it had, the next layout would go by an estimate.
+    ...(hideUnmatched && litIds && !litIds.has(n.id)
+      ? { hidden: true, measured: measuredById.get(n.id)?.measured ?? undefined }
+      : {}),
     data:
       litIds || highlightIds
         ? {
@@ -93,13 +99,13 @@ export function buildFlowState(args: BuildFlowStateArgs): {
         : n.data,
   }));
 
-  // Brace map hides the tapered branch ribbons (the "{" forks replace them); cross-links stay.
-  const brace = kind === "brace";
+  // The "{" forks of a brace map replace the tapered branch ribbons; cross-links stay.
+  const forked = new Set(computeBraces(doc, kind).map((b) => b.parentId));
   // Each node's box, computed ONCE per pass and reused for the attach-side fan + obstacle bow.
   const boxById = new Map<string, Box>();
   for (const n of proj.nodes) {
     const p = pos.get(n.id);
-    if (!p) continue;
+    if (!p || (hideUnmatched && litIds && !litIds.has(n.id))) continue; // hidden: nothing to go around
     const z = sizeOf(n.id);
     const at = { cx: p.x + z.width / 2, cy: p.y + z.height / 2, w: z.width, h: z.height };
     boxById.set(n.id, { ...at, outline: outlineOf(n.data) });
@@ -128,9 +134,9 @@ export function buildFlowState(args: BuildFlowStateArgs): {
     if (e.data?.crosslink && doc.meta?.accentColor) {
       data = { ...(data as EdgeData), accent: doc.meta.accentColor };
     }
-    // Hide an edge when the brace map hides ribbons OR (in hide-filter mode) either endpoint is unlit.
+    // Hide an edge when a fork stands for its ribbon OR (in hide-filter mode) either endpoint is unlit.
     const hidden =
-      (brace && !e.data?.crosslink) ||
+      (!e.data?.crosslink && forked.has(e.source)) ||
       (hideUnmatched && litIds ? !(litIds.has(e.source) && litIds.has(e.target)) : false);
     return {
       ...e,

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseImport } from "../src/io/importDispatch";
+import { serializeLibrary } from "../src/io/library";
 import type { MindMapDoc } from "../src/model/types";
 
 // parseImport routes a file to the right parser by extension. Pure (file in, {doc, warnings} out), so
@@ -107,5 +108,41 @@ describe("parseImport — extension routing", () => {
     const imp = stubMmap(nativeDoc("Y"));
     await parseImport(file("mystery.weird", "x"), imp);
     expect(imp).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("files that aren't maps", () => {
+  it("names the problem", async () => {
+    const notMmap = async () => ({
+      parseMmap: () => {
+        throw new Error("could not unzip");
+      },
+    });
+    await expect(parseImport(file("a.png", "x"), notMmap)).rejects.toThrow("This type of file");
+    await expect(parseImport(file("a.mmap", "x"), notMmap)).rejects.toThrow("could not unzip");
+    const backup = serializeLibrary([nativeDoc("x")], []);
+    await expect(parseImport(file("lib.json", backup), notMmap)).rejects.toThrow("on its own");
+  });
+});
+
+describe("text in other encodings", () => {
+  const imported = async (name: string, bytes: Uint8Array) =>
+    (await parseImport(new File([bytes as BlobPart], name), stubMmap(nativeDoc("x")))).doc;
+  const latin1 = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  const utf16 = (s: string) => new Uint8Array(Uint16Array.from(s, (c) => c.charCodeAt(0)).buffer);
+  const opml = (encoding: string) =>
+    `<?xml version="1.0" encoding="${encoding}"?><opml version="2.0"><body><outline text="Smørrebrød"/></body></opml>`;
+
+  it("reads them as the file says", async () => {
+    expect((await imported("a.opml", latin1(opml("ISO-8859-1")))).root.topic).toBe("Smørrebrød");
+    expect((await imported("a.opml", utf16(`\ufeff${opml("utf-16")}`))).root.topic).toBe(
+      "Smørrebrød",
+    );
+    expect((await imported("a.md", utf16("\ufeff# Møde\n- a"))).root.topic).toBe("Møde");
+  });
+
+  it("falls back to UTF-8", async () => {
+    const bytes = new TextEncoder().encode(opml("no-such-thing"));
+    expect((await imported("a.opml", bytes)).root.topic).toBe("Smørrebrød");
   });
 });

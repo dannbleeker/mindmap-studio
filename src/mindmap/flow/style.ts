@@ -50,33 +50,15 @@ export function resolveLinkStyle(
   };
 }
 
-/** Level-based topic classification (MindManager reads hierarchy from shape alone): a depth-1 main is
- *  FILLED with the branch colour, depth-2 keeps the bordered card, and a depth-3+ leaf drops the box
- *  for a short branch-colour underline. A manual background/border always wins (the node reverts to a
- *  normal card). Single source for the live node (TopicNode) AND the SVG exporter so the two can never
- *  classify the same node differently — the canvas==export invariant; each maps these flags to its own
- *  CSS / SVG tokens. Pure. */
-export function resolveLevelBox(p: {
-  isRoot: boolean;
-  geom: boolean;
-  depth: number;
-  style?: { background?: string; border?: string; fill?: string; fillImage?: string };
-}): { filledMain: boolean; underlineLeaf: boolean } {
-  const styled = !p.isRoot && !p.geom;
-  // A branch-derived fill (tint/gradient) or an image fill renders the node as a normal card, like a
-  // manual background.
-  const filled = !!p.style?.background || !!p.style?.fill || !!p.style?.fillImage;
-  return {
-    filledMain: styled && p.depth === 1 && !filled,
-    underlineLeaf: styled && p.depth >= 3 && !filled && !p.style?.border,
-  };
-}
-
 // Optional raised-topic drop shadow (#4) — the same look on the live canvas (CSS box-shadow) and in
 // the SVG export (a shared <filter> referenced by shadowed node fills), so canvas == export holds.
 export const TOPIC_SHADOW_CSS = "0 2px 6px rgba(40,30,16,0.30)";
 export const TOPIC_SHADOW_SVG_DEF =
   '<defs><filter id="mm-topic-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#281e10" flood-opacity="0.3"/></filter></defs>';
+
+/** The canvas's text shadow over a picture (`0 1px 3px`), for an export. */
+export const PICTURE_TEXT_SVG_DEF =
+  '<defs><filter id="mm-picture-text" x="-20%" y="-50%" width="140%" height="200%"><feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#000" flood-opacity="0.85"/></filter></defs>';
 
 // Boundary enclosure box.
 export const BOUNDARY_PAD = 16;
@@ -90,9 +72,6 @@ export const BOUNDARY_LABEL_COLOR = "#26215c";
 
 // Summary bracket (a labelled bracket beside a node's subtree). Green, to distinguish from the
 // purple boundary box. Drawn to one side of the range, spanning its height + a small overhang.
-export const SUMMARY_GAP = 22; // gap between the range edge and the bracket spine
-export const SUMMARY_BRACKET_W = 10; // how far the bracket caps reach toward the nodes
-export const SUMMARY_PAD = 10; // vertical overhang past the range's top/bottom
 export const SUMMARY_STROKE = "#27852f";
 export const SUMMARY_LABEL_BG = "#e2fbe8";
 export const SUMMARY_LABEL_BORDER = "#9fd9ab";
@@ -133,9 +112,10 @@ export function boundaryLabel(label: string | undefined): string {
 
 const clampByte = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 const parseHex = (hex: string): [number, number, number] | null => {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
   if (!m) return null;
-  const n = Number.parseInt(m[1], 16);
+  const six = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]; // #eef is #eeeeff
+  const n = Number.parseInt(six, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 const toHex = (r: number, g: number, b: number) =>
@@ -176,12 +156,12 @@ export function fontScaleFactor(scale: FontScale | undefined): number {
   return 1; // comfortable / unset
 }
 
-/** Black or white text that stays readable on a filled `hex` background (WCAG relative luminance).
+/** Black or white text that stays readable on a filled `hex` background: white down to a contrast of 3:1.
  *  Used for the level-1 "main topic" pill, whose body is the branch colour rather than white. Non-hex
  *  input → dark text. Shared by the canvas node + the exporter so a filled topic reads the same. */
 export function readableTextOn(hex: string): string {
   const lum = luminance(hex);
-  return lum === null || lum > 0.5 ? "#1a1a1a" : "#ffffff";
+  return lum === null || lum > 0.3 ? "#1a1a1a" : "#ffffff";
 }
 
 /** The ink for text that sits on the page itself (a topic without a box): the theme's, unless the page
@@ -249,6 +229,22 @@ export function resolveTopicFill(p: {
     solid: base,
     gradient: { top, bottom },
     text: readableTextOn(base),
+  };
+}
+
+/** The central topic's tint / gradient when it has no colour of its own: made from the theme's, which the
+ *  canvas knows only as a CSS variable (the export passes the colour to `resolveTopicFill`). */
+export function rootFill(mode: TopicFillMode): { css: string; solid: string; text: string } {
+  const own = "var(--mm-root-bg, #1b8a5e)";
+  const mixed = (share: number, other: string) => `color-mix(in srgb, ${own} ${share}%, ${other})`;
+  if (mode === "tint") {
+    const solid = mixed(20, "#ffffff");
+    return { css: solid, solid, text: readableTextOn("#ffffff") };
+  }
+  return {
+    css: `linear-gradient(180deg, ${mixed(76, "#ffffff")} 0%, ${mixed(92, "#000000")} 100%)`,
+    solid: own,
+    text: "var(--mm-root-color, #ffffff)",
   };
 }
 

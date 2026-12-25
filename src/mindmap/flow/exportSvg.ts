@@ -1,13 +1,14 @@
 import { markerImage } from "../../icons";
 import { dropIllegalXml } from "../../io/xml";
 import { buildLegend } from "../../legend";
-import type { Boundary, MapNode, MindMapDoc } from "../../model/types";
+import type { MapNode, MindMapDoc } from "../../model/types";
 import { priorityColor, priorityLabel } from "../../priority";
 import { checkPath, piePath } from "../../progress";
 import { formatDateShort, isOverdue, taskInfoLine } from "../../taskDate";
 import type { LayoutKind } from "../contract";
 import { arrowHeadPath } from "./arrowhead";
 import { backdropGeometry } from "./backdrop";
+import { type BoundaryBox, boundaryBoxes } from "./boundaryGeometry";
 import { type BraceGroup, braceGeometry, bracePath } from "./brace";
 import { canvasShapeGeometry } from "./canvasShapes";
 import {
@@ -22,33 +23,43 @@ import {
   crosslinkBezier,
   floatingPoints,
   isTaperBranch,
+  linkLabelWidth,
+  linkPillWidth,
   outlineOf,
+  pillSpot,
 } from "./floating";
-import { type Rect, boundaryPath, dashArray, matchBorderColor, r2, svgId } from "./geometry";
+import {
+  type Rect,
+  borderWidth,
+  boundaryPath,
+  dashArray,
+  matchBorderColor,
+  r2,
+  svgId,
+} from "./geometry";
+import { INFO_FONT } from "./layout";
+import { resolveLevelBox } from "./levelBox";
 import { type HopSegment, hopPath } from "./lineJumps";
+import { MARKER_ROW, markerRows } from "./markerRows";
 import { project } from "./project";
 import { isGeometric, shapeInset, shapeOverlayPath, shapePath } from "./shapes";
 import {
-  BOUNDARY_PAD,
   BRACE_STROKE,
-  SUMMARY_BRACKET_W,
-  SUMMARY_GAP,
-  SUMMARY_PAD,
+  PICTURE_TEXT_SVG_DEF,
   TOPIC_SHADOW_SVG_DEF,
-  boundaryLabel,
   fillInk,
   levelFontSize,
   pageInk,
   readableTextOn,
   resolveBoundaryStyle,
   resolveCalloutStyle,
-  resolveLevelBox,
   resolveLinkStyle,
   resolveSummaryStyle,
   resolveTopicFill,
   summaryLabel,
 } from "./style";
-import { estimateTextWidth, widthUnits, wrapText } from "./text";
+import { placeSummaries } from "./summaryGeometry";
+import { estimateLabelWidth, estimateTextWidth, labelUnits, widthUnits, wrapText } from "./text";
 import type { FlowEdge, TopicNode } from "./types";
 
 // Author a clean, standalone SVG of the map directly from the canonical model + the live
@@ -59,15 +70,28 @@ import type { FlowEdge, TopicNode } from "./types";
 // export matches the screen, and it carries arrow + boundary *labels* (which a foreignObject-
 // based export drops).
 
-/** A node's on-screen box, the lines its label was drawn in and the widths of its tags, the export's input. */
-export type NodeRect = Rect & { labelLines?: string[]; tagWidths?: number[] };
+/** A node's on-screen box, the lines its label and task info were drawn in and the widths of its tags and task chips, the export's input. */
+export type NodeRect = Rect & {
+  labelLines?: string[];
+  tagWidths?: number[];
+  /** The lines of each tag: one too long for a narrow topic wraps within its chip. */
+  tagLines?: (string[] | undefined)[];
+  chipWidths?: number[];
+  markerWidths?: number[];
+  /** The width that the rows of these have there. */
+  rowWidth?: number;
+  infoLines?: string[];
+};
 
 // Exporter-specific spacing: text/image insets inside a node box, and the viewBox margin.
 const PAD = 12;
+/** The height one line of a topic's task info takes. */
+const INFO_LINE = 15;
 const ROOT_PAD = 18;
-/** The height one row of tag chips takes. */
-const TAG_ROW = 18;
-const CHIP_ROW = 20;
+/** The height of one line in a tag chip, and the gap between their rows. */
+const TAG_LINE = 15;
+const TAG_GAP = 4;
+const CHIP_ROW = 22;
 const LEGEND_INSET = 12;
 const LEGEND_ROW = 17;
 /** Padding around the map bounds in the export viewBox; shared with the on-canvas background-image
@@ -114,10 +138,13 @@ function boxOf(rect: NodeRect): Box {
 /** Parse a CSS border shorthand ("2px solid #e23") into width + colour. */
 function parseBorder(border: string | undefined): { width: number; color: string } | null {
   if (!border) return null;
-  const width = Number.parseFloat(border) || 2;
+  const width = borderWidth(border);
   const color = matchBorderColor(border);
   return color ? { width, color } : null;
 }
+
+const weightAttr = (weight?: string) =>
+  weight && weight !== "400" && weight !== "normal" ? ` font-weight="${esc(weight)}"` : "";
 
 /** A multi-line <text> centred vertically between top..bottom; left-aligned at x, or centred on x
  *  when `anchor` is "middle" (used for the root topic, whose label is horizontally centred). */
@@ -133,26 +160,37 @@ function textBlock(
   anchor: "start" | "middle" = "start",
   dimPrefix?: string,
   decoration?: string,
+  tail = "",
 ): string {
   if (lines.length === 0) return "";
-  const lineHeight = fontSize * 1.2;
+  // As on the canvas, but closer where the export needed a line more than the box was made for.
+  const room = (bottom - top) / lines.length;
+  const lineHeight = Math.max(fontSize * 1.2, Math.min(fontSize * 1.35, room));
   const centre = (top + bottom) / 2 + fontSize * 0.34;
   const firstBaseline = centre - ((lines.length - 1) * lineHeight) / 2;
-  const w =
-    weight && weight !== "400" && weight !== "normal" ? ` font-weight="${esc(weight)}"` : "";
   const anchorAttr = anchor === "middle" ? ` text-anchor="middle"` : "";
-  const attrs = `x="${r2(x)}"${anchorAttr} font-family="${esc(fontFamily || "sans-serif")}" font-size="${fontSize}" fill="${esc(color)}"${w}${decoration ? ` text-decoration="${esc(decoration)}"` : ""}`;
+  const attrs = `x="${r2(x)}"${anchorAttr} font-family="${esc(fontFamily || "sans-serif")}" font-size="${fontSize}" fill="${esc(color)}"${weightAttr(weight)}`;
   // A leading outline number is de-emphasised (matches the canvas span at opacity 0.55).
   const lead = dimPrefix ? `<tspan opacity="0.55">${esc(dimPrefix)} </tspan>` : "";
+  // A line under or through the title leaves out that number, and the icons after the title (`tail`).
+  const drawn = (line: string, i: number) => {
+    const icons = i < lines.length - 1 ? "" : line === tail.trim() ? line : tail;
+    const own = line.slice(0, line.length - icons.length);
+    const title =
+      decoration && own
+        ? `<tspan text-decoration="${esc(decoration)}">${esc(own)}</tspan>`
+        : esc(own);
+    return `${i === 0 ? lead : ""}${title}${icons}`;
+  };
   if (lines.length === 1) {
-    return `<text ${attrs} y="${r2(firstBaseline)}">${lead}${esc(lines[0])}</text>`;
+    return `<text ${attrs} y="${r2(firstBaseline)}">${drawn(lines[0], 0)}</text>`;
   }
   let down = 0; // since the last line that was drawn: an empty tspan's dy isn't kept everywhere
   let tspans = "";
   lines.forEach((line, i) => {
     if (i > 0) down += lineHeight;
     if (!line) return;
-    tspans += `<tspan x="${r2(x)}"${i > 0 ? ` dy="${r2(down)}"` : ""}>${i === 0 ? lead : ""}${esc(line)}</tspan>`;
+    tspans += `<tspan x="${r2(x)}"${i > 0 ? ` dy="${r2(down)}"` : ""}>${drawn(line, i)}</tspan>`;
     down = 0;
   });
   return `<text ${attrs} y="${r2(firstBaseline)}">${tspans}</text>`;
@@ -182,8 +220,8 @@ function collectCallouts(doc: MindMapDoc, rects: Map<string, NodeRect>): Callout
         const text = c.text || "…";
         // Wrap like the canvas bubble (max-width 180, padding 8, font 12) and grow the bubble height
         // to the wrapped line count — so a multi-line callout isn't clipped to one strip in the export.
-        const lines = wrapText(text, 164, 12);
-        const longest = Math.max(1, ...lines.map((l) => widthUnits(l)));
+        const lines = wrapText(text, (164 * widthUnits(text)) / labelUnits(text), 12);
+        const longest = Math.max(1, ...lines.map(labelUnits));
         out.push({
           ax: r.x + r.w,
           ay: r.y + r.h / 2,
@@ -201,46 +239,6 @@ function collectCallouts(doc: MindMapDoc, rects: Map<string, NodeRect>): Callout
   };
   walk(doc.root);
   for (const f of doc.floatingTopics ?? []) walk(f);
-  return out;
-}
-
-interface BoundaryBox extends Rect {
-  boundary: Boundary;
-  /** The title on its tab, above the box, and the tab's width. */
-  label: string;
-  tabW: number;
-}
-
-/** Where each boundary goes: around those of its topics that are drawn. */
-function boundaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>): BoundaryBox[] {
-  const out: BoundaryBox[] = [];
-  for (const b of doc.boundaries ?? []) {
-    let bx = Number.POSITIVE_INFINITY;
-    let by = Number.POSITIVE_INFINITY;
-    let bX = Number.NEGATIVE_INFINITY;
-    let bY = Number.NEGATIVE_INFINITY;
-    let found = 0;
-    for (const id of b.nodeIds) {
-      const r = rects.get(id);
-      if (!r) continue;
-      bx = Math.min(bx, r.x);
-      by = Math.min(by, r.y);
-      bX = Math.max(bX, r.x + r.w);
-      bY = Math.max(bY, r.y + r.h);
-      found += 1;
-    }
-    if (found === 0) continue;
-    const label = boundaryLabel(b.label);
-    out.push({
-      boundary: b,
-      x: bx - BOUNDARY_PAD,
-      y: by - BOUNDARY_PAD,
-      w: bX - bx + 2 * BOUNDARY_PAD,
-      h: bY - by + 2 * BOUNDARY_PAD,
-      label,
-      tabW: label ? widthUnits(label) * 6.6 + 14 : 0,
-    });
-  }
   return out;
 }
 
@@ -263,68 +261,44 @@ function emitBoundaries(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
 
 /** The boundaries' title-tabs, which lie in front of the topics as on the canvas. */
 function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
-  return boxes
-    .filter((box) => box.label)
-    .flatMap(({ boundary, x, y, label, tabW }) => [
-      `<rect x="${r2(x + 14)}" y="${r2(y - 19)}" width="${r2(tabW)}" height="19" rx="6" fill="${esc(resolveBoundaryStyle(boundary.color, doc.meta?.accentColor).stroke)}"/>`,
-      `<text x="${r2(x + 20)}" y="${r2(y - 5.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
-    ]);
+  return boxes.flatMap(({ boundary, label, tab }) => {
+    if (!tab) return [];
+    const { stroke } = resolveBoundaryStyle(boundary.color, doc.meta?.accentColor);
+    return [
+      `<rect x="${r2(tab.x)}" y="${r2(tab.y)}" width="${r2(tab.w)}" height="${tab.h}" rx="6" fill="${esc(stroke)}"/>`,
+      `<text x="${r2(tab.x + 6)}" y="${r2(tab.y + 13.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="${readableTextOn(stroke)}">${esc(label)}</text>`,
+    ];
+  });
 }
 
-interface SummaryBox {
-  color?: string;
-  label: string;
-  onLeft: boolean;
-  spineX: number;
-  y0: number;
-  y1: number;
-  /** The label's box: its left edge and width. */
-  lx: number;
-  lw: number;
-}
-
-/** Where each summary's bracket and label go: right of its topics, or left when they are left of the root. */
-function summaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>): SummaryBox[] {
-  const out: SummaryBox[] = [];
-  const rootRect = rects.get(doc.root.id);
-  const rootCenterX = rootRect ? rootRect.x + rootRect.w / 2 : 0;
-  for (const s of doc.summaries ?? []) {
-    const covered = s.nodeIds.map((id) => rects.get(id)).filter((r): r is NodeRect => !!r);
-    if (covered.length === 0) continue;
-    const sx = Math.min(...covered.map((r) => r.x));
-    const sX = Math.max(...covered.map((r) => r.x + r.w));
-    const onLeft = (sx + sX) / 2 < rootCenterX;
-    const spineX = onLeft ? sx - SUMMARY_GAP : sX + SUMMARY_GAP;
-    const label = summaryLabel(s.label);
-    const lw = widthUnits(label) * 7 + 12;
-    out.push({
-      color: s.color,
-      label,
-      onLeft,
-      spineX,
-      y0: Math.min(...covered.map((r) => r.y)) - SUMMARY_PAD,
-      y1: Math.max(...covered.map((r) => r.y + r.h)) + SUMMARY_PAD,
-      lx: onLeft ? spineX - 6 - lw : spineX + 6,
-      lw,
-    });
-  }
-  return out;
+/** Where each summary's bracket and label go: the place the canvas has them. */
+function summaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>, kind: LayoutKind) {
+  const summaries = doc.summaries ?? [];
+  return placeSummaries(summaries, rects, doc.root.id, kind, doc.boundaries).flatMap((place, i) =>
+    place ? [{ ...place, text: summaryLabel(summaries[i].label), color: summaries[i].color }] : [],
+  );
 }
 
 /** SVG for every summary bracket (a "[" / "]" spine + label beside a node subtree), sized to its
- *  members' rects and sided relative to the root — the same resolver the canvas uses (canvas == export). */
-function emitSummaries(summaries: SummaryBox[]): string[] {
+ *  members' rects — the same resolver the canvas uses (canvas == export). */
+function emitSummaries(summaries: ReturnType<typeof summaryBoxes>): string[] {
   const out: string[] = [];
-  for (const { color, label, onLeft, spineX, y0, y1, lx, lw } of summaries) {
-    const capX = onLeft ? spineX + SUMMARY_BRACKET_W : spineX - SUMMARY_BRACKET_W;
+  for (const { color, text, side, bracket, label } of summaries) {
+    const { x, y, w, h } = bracket;
+    // The three sides of the bracket's box that aren't towards the topics.
+    const corners = [
+      [x, y],
+      [x + w, y],
+      [x + w, y + h],
+      [x, y + h],
+    ];
+    const first = { right: 0, bottom: 1, left: 2, top: 3 }[side];
+    const d = [0, 1, 2, 3].map((i) => corners[(first + i) % 4].map(r2).join(" ")).join(" L ");
     const ss = resolveSummaryStyle(color);
+    out.push(`<path d="M ${d}" fill="none" stroke="${esc(ss.stroke)}" stroke-width="2"/>`);
     out.push(
-      `<path d="M ${r2(capX)} ${r2(y0)} L ${r2(spineX)} ${r2(y0)} L ${r2(spineX)} ${r2(y1)} L ${r2(capX)} ${r2(y1)}" fill="none" stroke="${esc(ss.stroke)}" stroke-width="2"/>`,
-    );
-    const midY = (y0 + y1) / 2;
-    out.push(
-      `<rect x="${r2(lx)}" y="${r2(midY - 10)}" width="${r2(lw)}" height="20" rx="8" fill="${esc(ss.labelBg)}" stroke="${esc(ss.labelBorder)}"/>`,
-      `<text x="${r2(lx + 6)}" y="${r2(midY + 4)}" font-family="sans-serif" font-size="12" font-weight="600" fill="${esc(ss.labelColor)}">${esc(label)}</text>`,
+      `<rect x="${r2(label.x)}" y="${r2(label.y + 1)}" width="${r2(label.w)}" height="20" rx="8" fill="${esc(ss.labelBg)}" stroke="${esc(ss.labelBorder)}"/>`,
+      `<text x="${r2(label.x + 6)}" y="${r2(label.y + 15)}" font-family="sans-serif" font-size="12" font-weight="600" fill="${esc(ss.labelColor)}">${esc(text)}</text>`,
     );
   }
   return out;
@@ -388,12 +362,29 @@ function emitCallouts(callouts: CalloutBox[]): string[] {
   return out;
 }
 
+/** The box of every topic that is drawn, by id. */
+export function drawnRects(
+  nodes: readonly {
+    id: string;
+    position: { x: number; y: number };
+    hidden?: boolean;
+    measured?: { width?: number; height?: number };
+  }[],
+): Map<string, NodeRect> {
+  const rects = new Map<string, NodeRect>();
+  for (const n of nodes)
+    if (!n.hidden && n.measured?.width)
+      rects.set(n.id, { ...n.position, w: n.measured.width, h: n.measured.height ?? 0 });
+  return rects;
+}
+
 /** The box around everything drawn for the map: topics, boundaries, callouts, summaries, relationships,
  *  backdrop and shapes. Without the margin. */
 export function mapBounds(
   doc: MindMapDoc,
   rects: Map<string, NodeRect>,
   edges: FlowEdge[],
+  kind: LayoutKind,
 ): { x: number; y: number; w: number; h: number } {
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
   let minX = Number.POSITIVE_INFINITY;
@@ -406,10 +397,10 @@ export function mapBounds(
     maxX = Math.max(maxX, r.x + r.w);
     maxY = Math.max(maxY, r.y + r.h);
   }
-  for (const b of boundaryBoxes(doc, rects)) {
+  for (const b of boundaryBoxes(doc.boundaries ?? [], rects)) {
     minX = Math.min(minX, b.x);
-    minY = Math.min(minY, b.label ? b.y - 19 : b.y);
-    maxX = Math.max(maxX, b.x + b.w, b.x + 14 + b.tabW);
+    minY = Math.min(minY, b.tab?.y ?? b.y, b.y);
+    maxX = Math.max(maxX, b.x + b.w, b.tab ? b.tab.x + b.tab.w : b.x);
     maxY = Math.max(maxY, b.y + b.h);
   }
   for (const c of collectCallouts(doc, rects)) {
@@ -418,11 +409,11 @@ export function mapBounds(
     maxX = Math.max(maxX, c.x + c.w);
     maxY = Math.max(maxY, c.y + c.h);
   }
-  for (const s of summaryBoxes(doc, rects)) {
-    minX = Math.min(minX, s.lx);
-    minY = Math.min(minY, s.y0);
-    maxX = Math.max(maxX, s.lx + s.lw);
-    maxY = Math.max(maxY, s.y1);
+  for (const { bracket: b, label: l } of summaryBoxes(doc, rects, kind)) {
+    minX = Math.min(minX, b.x, l.x);
+    minY = Math.min(minY, b.y, l.y);
+    maxX = Math.max(maxX, b.x + b.w, l.x + l.w);
+    maxY = Math.max(maxY, b.y + b.h, l.y + l.h);
   }
   // A relationship can bow well clear of the topics: its label sits at the furthest point.
   for (const e of edges) {
@@ -475,9 +466,6 @@ export function mapBounds(
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
-/** The width of a relationship label's backing. */
-const linkLabelWidth = (label: string) => widthUnits(label) * 6.6 + 8;
-
 export function buildFlowSvg(
   doc: MindMapDoc,
   rects: Map<string, NodeRect>,
@@ -491,11 +479,13 @@ export function buildFlowSvg(
   // The map `doc` is a part of, when only a branch is exported. Colours, numbers and level styling depend
   // on a topic's place in the whole map; what isn't in `rects` isn't drawn.
   whole: MindMapDoc = doc,
+  // The map that `whole` is itself a branch of, when that is shown alone on the canvas.
+  map: MindMapDoc = whole,
 ): string {
-  const { nodes, edges: projected } = project(whole, palette, numbered, kind);
-  const boundaries = boundaryBoxes(doc, rects);
+  const { nodes, edges: projected } = project(whole, palette, numbered, kind, undefined, map);
+  const boundaries = boundaryBoxes(doc.boundaries ?? [], rects);
   const callouts = collectCallouts(doc, rects);
-  const summaries = summaryBoxes(doc, rects);
+  const summaries = summaryBoxes(doc, rects, kind);
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
   const nodeBg = cssVar["--bgcolor"] ?? "#ffffff";
   const color = cssVar["--color"] ?? "#2c2c2a";
@@ -521,11 +511,12 @@ export function buildFlowSvg(
   const boxes = new Map(
     [...rects].map(([id, r]) => [id, { ...boxOf(r), outline: outlines.get(id) }] as const),
   );
+  const forked = new Set(braces?.map((b) => b.parentId));
   const edges = projected.map((e): FlowEdge => {
     const parent = boxes.get(e.source);
     const child = boxes.get(e.target);
     // Brace map replaces the tapered ribbons with "{" forks, so they need no way around anything.
-    if (!e.data || e.data.crosslink || !parent || !child || braces) return e;
+    if (!e.data || e.data.crosslink || !parent || !child || forked.has(e.source)) return e;
     const attachSide = attachSideFor(parent, child, axisByParent.get(e.source) ?? "h");
     // Only the tapered ribbon honours the bow, so skip it for the other styles (as sync does).
     const attachBow = isTaperBranch(e.data)
@@ -534,17 +525,24 @@ export function buildFlowSvg(
     return { ...e, data: { ...e.data, attachSide, attachBow } };
   });
 
-  const bounds = mapBounds(doc, rects, edges);
+  const bounds = mapBounds(doc, rects, edges, kind);
   let minX = bounds.x;
   const minY = bounds.y;
   const maxX = bounds.x + bounds.w;
   const maxY = bounds.y + bounds.h;
-  // The legend sits in the top-left corner: all of it must fit, and none of it may cover a topic.
+  // The legend sits in the top-left corner: all of it must fit, and none of it may cover the map.
   const legendRows = doc.meta?.legend ? buildLegend(doc) : [];
   const legendBox = legendSize(legendRows);
   const legendRight = minX - EXPORT_MARGIN + LEGEND_INSET + legendBox.w;
   const legendBottom = minY - EXPORT_MARGIN + LEGEND_INSET + legendBox.h;
-  if ([...rects.values()].some((r) => r.x < legendRight && r.y < legendBottom) && legendRows.length)
+  const drawn = [
+    ...rects.values(),
+    ...boundaries.flatMap((b) => (b.tab ? [b, b.tab] : [b])),
+    ...summaries.flatMap((s) => [s.bracket, s.label]),
+    ...callouts,
+    ...(doc.shapes ?? []).map((s) => s.pos),
+  ];
+  if (drawn.some((r) => r.x < legendRight && r.y < legendBottom) && legendRows.length)
     minX = Math.min(minX, minX - (legendBox.w + 2 * LEGEND_INSET - EXPORT_MARGIN));
   const vbX = minX - EXPORT_MARGIN;
   const vbY = minY - EXPORT_MARGIN;
@@ -558,6 +556,22 @@ export function buildFlowSvg(
 
   // Free background shapes + smart containers, above the backdrop but behind boundaries + topics.
   parts.push(...emitShapes(doc));
+
+  // Brace-map fork connectors (one per parent), behind boundaries and lines, from the shared geometry — canvas == export.
+  if (braces) {
+    for (const b of braces) {
+      const rectOf = (id: string) => {
+        const rect = rects.get(id);
+        return rect && { ...rect, outline: outlines.get(id) };
+      };
+      const parent = rectOf(b.parentId);
+      const kids = b.childIds.map(rectOf).filter((rr) => rr !== undefined);
+      if (!parent || kids.length === 0) continue;
+      parts.push(
+        `<path d="${bracePath(braceGeometry(parent, kids))}" fill="none" stroke="${BRACE_STROKE}" stroke-width="2"/>`,
+      );
+    }
+  }
 
   // Boundaries (behind everything) — an extracted emitter; the same geometry + resolvers the canvas
   // overlays use, so the bytes are identical (canvas == export).
@@ -590,7 +604,8 @@ export function buildFlowSvg(
     }
   }
 
-  // Edges.
+  // Edges. The relationships' pills and labels are HTML over every line on the canvas, so they go last here.
+  const overLines: string[] = [];
   for (const e of edges) {
     const sr = rects.get(e.source);
     const tr = rects.get(e.target);
@@ -615,6 +630,11 @@ export function buildFlowSvg(
         path: bezier,
         labelX,
         labelY,
+        c1x,
+        c1y,
+        c2x,
+        c2y,
+        ...pill
       } = crosslinkBezier(sx, sy, tx, ty, lineJumps ? 0 : e.data?.curve);
       const linePath = self ? hopPath(self, hopSegments) : bezier;
       const dashAttr = dasharray ? ` stroke-dasharray="${dasharray}"` : "";
@@ -625,30 +645,33 @@ export function buildFlowSvg(
       // Arrowhead scales with the line weight (a thick relationship gets a proportionally larger head).
       const headSize = 6 + clWidth * 2;
       if (arrowAtTarget)
-        parts.push(`<path d="${arrowHeadPath(tx, ty, sx, sy, headSize)}" fill="${esc(clColor)}"/>`);
-      if (arrowAtSource)
-        parts.push(`<path d="${arrowHeadPath(sx, sy, tx, ty, headSize)}" fill="${esc(clColor)}"/>`);
-      const { linkType, showLinkTypes } = e.data;
-      if (showLinkTypes && linkType && linkType !== "relates-to") {
-        // The type pill, where the canvas has it: 72% along the chord, clear of the label.
-        const px = sx + (tx - sx) * 0.72;
-        const py = sy + (ty - sy) * 0.72;
-        const w = estimateTextWidth(linkType, 10) + 12;
         parts.push(
-          `<rect x="${r2(px - w / 2)}" y="${r2(py - 7.5)}" width="${r2(w)}" height="15" rx="7.5" fill="${esc(clColor)}"/>`,
-          `<text x="${r2(px)}" y="${r2(py + 3.5)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="600" fill="#ffffff">${esc(linkType)}</text>`,
+          `<path d="${arrowHeadPath(tx, ty, c2x, c2y, headSize)}" fill="${esc(clColor)}"/>`,
+        );
+      if (arrowAtSource)
+        parts.push(
+          `<path d="${arrowHeadPath(sx, sy, c1x, c1y, headSize)}" fill="${esc(clColor)}"/>`,
+        );
+      const { linkType, showLinkTypes } = e.data;
+      const label = typeof e.label === "string" ? e.label : "";
+      if (showLinkTypes && linkType && linkType !== "relates-to") {
+        // The type pill, where the canvas has it: further along the curve, clear of the label.
+        const { pillX, pillY } = pillSpot({ labelX, labelY, ...pill }, label, linkType);
+        const w = linkPillWidth(linkType);
+        overLines.push(
+          `<rect x="${r2(pillX - w / 2)}" y="${r2(pillY - 7.5)}" width="${r2(w)}" height="15" rx="7.5" fill="${esc(clColor)}"/>`,
+          `<text x="${r2(pillX)}" y="${r2(pillY + 3.5)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="600" fill="${readableTextOn(clColor)}">${esc(linkType)}</text>`,
         );
       }
-      const label = typeof e.label === "string" ? e.label : "";
       if (label) {
         // Centred on the curve, on the same backing as the canvas edge's label.
         const w = linkLabelWidth(label);
-        parts.push(
+        overLines.push(
           `<rect x="${r2(labelX - w / 2)}" y="${r2(labelY - 9)}" width="${r2(w)}" height="18" rx="4" fill="${esc(nodeBg)}"/>`,
           `<text x="${r2(labelX)}" y="${r2(labelY + 4)}" text-anchor="middle" font-family="sans-serif" font-size="12" fill="${esc(clColor)}">${esc(label)}</text>`,
         );
       }
-    } else if (!braces) {
+    } else if (!forked.has(e.source)) {
       // Brace map replaces the tapered ribbons with "{" forks (drawn below), so skip them here.
       const side: AttachSide = e.data?.attachSide ?? "right";
       // A filled ribbon for the organic taper; a uniform stroke for elbow/curved/straight/dashed.
@@ -664,17 +687,7 @@ export function buildFlowSvg(
     }
   }
 
-  // Brace-map fork connectors (one per parent), from the shared geometry — canvas == export.
-  if (braces) {
-    for (const b of braces) {
-      const parent = rects.get(b.parentId);
-      const kids = b.childIds.map((id) => rects.get(id)).filter((rr): rr is NodeRect => !!rr);
-      if (!parent || kids.length === 0) continue;
-      parts.push(
-        `<path d="${bracePath(braceGeometry(parent, kids))}" fill="none" stroke="${BRACE_STROKE}" stroke-width="2"/>`,
-      );
-    }
-  }
+  parts.push(...overLines);
 
   // Each node's SVG, emitted into `parts`: the level-styled box / fill / underline, an image, the
   // marker row, the wrapped title, the task chips + info line, and the collapsed-count glyph. Pulled
@@ -688,7 +701,7 @@ export function buildFlowSvg(
     // Geometric shapes (diamond/ellipse/…) paint an SVG path — the same builder the canvas
     // uses — so the export matches the screen; the rest stay rounded rects. Insets keep text
     // inside a narrowing outline.
-    const shape = d.isRoot ? undefined : st?.shape;
+    const shape = st?.shape;
     const geom = isGeometric(shape);
     // Level-based styling — mirrors the canvas TopicNode (canvas == export): depth-1 mains are FILLED
     // with the branch colour; depth-3+ leaves drop the box for a branch-colour underline. Manual style
@@ -701,13 +714,11 @@ export function buildFlowSvg(
     });
     // Branch-derived fill (tint/gradient); a gradient emits a per-node <linearGradient> def, the
     // canvas paints the same stops via a CSS linear-gradient (canvas == export).
-    const tf = d.isRoot
-      ? null
-      : resolveTopicFill({
-          mode: st?.fill,
-          background: st?.background,
-          branchColor: d.branchColor,
-        });
+    const tf = resolveTopicFill({
+      mode: st?.fill,
+      background: st?.background,
+      branchColor: d.isRoot ? rootBg : d.branchColor,
+    });
     // A geometric outline is filled with the plain colour, as on the canvas.
     const gradId = tf?.gradient && !geom ? svgId("nfill", n.id) : null;
     if (tf?.gradient && gradId) {
@@ -715,41 +726,37 @@ export function buildFlowSvg(
         `<defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${esc(tf.gradient.top)}"/><stop offset="1" stop-color="${esc(tf.gradient.bottom)}"/></linearGradient></defs>`,
       );
     }
-    const fill = d.isRoot
-      ? rootBg
-      : tf
-        ? gradId
-          ? `url(#${gradId})`
-          : tf.solid
-        : filledMain
-          ? d.branchColor
+    const fill = tf
+      ? gradId
+        ? `url(#${gradId})`
+        : tf.solid
+      : filledMain
+        ? d.branchColor
+        : underlineLeaf
+          ? "none"
+          : (st?.background ?? (d.isRoot ? rootBg : nodeBg));
+    // Image fill: a picture covers the whole card, cut to its outline.
+    const imageFill = underlineLeaf ? undefined : inlineImage(st?.fillImage);
+    const textColor = imageFill
+      ? (st?.color ?? "#ffffff")
+      : (st?.color ??
+        // On the theme's own colour the central topic keeps the theme's text, shaded or not.
+        (d.isRoot && !st?.background && st?.fill !== "tint" ? rootColor : tf?.text) ??
+        (filledMain
+          ? readableTextOn(d.branchColor)
           : underlineLeaf
-            ? "none"
-            : (st?.background ?? nodeBg);
-    // Image fill: a picture covers the whole card (rounded-clipped), with a scrim so the title reads.
-    const imageFill =
-      !d.isRoot && !isGeometric(shape) && !underlineLeaf ? inlineImage(st?.fillImage) : undefined;
-    const textColor = d.isRoot
-      ? rootColor
-      : imageFill
-        ? (st?.color ?? "#ffffff")
-        : (st?.color ??
-          tf?.text ??
-          (filledMain
-            ? readableTextOn(d.branchColor)
-            : underlineLeaf
-              ? pageInk(color, pageBg)
-              : (fillInk(st?.background) ?? color)));
+            ? pageInk(color, pageBg)
+            : (fillInk(st?.background) ?? (d.isRoot ? rootColor : color))));
     // Never past a half circle, as CSS has it: SVG would turn a pill into an ellipse.
     const radius = Math.min(
-      d.isRoot ? 16 : underlineLeaf ? 0 : cornerRadius(st?.borderRadius),
+      underlineLeaf ? 0 : d.isRoot && !st?.borderRadius ? 16 : cornerRadius(st?.borderRadius),
       r.w / 2,
       r.h / 2,
     );
     const border = st?.border
       ? (parseBorder(st.border) ??
-        (geom ? { width: Number.parseFloat(st.border) || 2, color: d.branchColor } : null))
-      : d.isRoot || filledMain || underlineLeaf
+        (geom ? { width: borderWidth(st.border), color: d.branchColor } : null))
+      : (d.isRoot && !geom) || filledMain || underlineLeaf
         ? null
         : { width: 1.5, color: d.branchColor };
     if (geom && border) border.width = st?.border ? border.width : 2; // an outline is drawn heavier
@@ -759,10 +766,18 @@ export function buildFlowSvg(
     const ins = isGeometric(shape) ? shapeInset(shape) : { left: 0, right: 0, top: 0, bottom: 0 };
     // Raised topic (#4): reference the shared drop-shadow filter on the card fill (canvas == export).
     const shadowAttr = st?.shadow ? ' filter="url(#mm-topic-shadow)"' : "";
+    const overPicture = (svg: string): string =>
+      imageFill ? `<g filter="url(#mm-picture-text)">${svg}</g>` : svg;
+    const picture = (outline: string): string => {
+      const clip = svgId("nclip", n.id);
+      return `<defs><clipPath id="${clip}">${outline}</clipPath></defs><image x="${r2(r.x)}" y="${r2(r.y)}" width="${r2(r.w)}" height="${r2(r.h)}" href="${esc(imageFill ?? "")}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clip})"/>`;
+    };
     if (isGeometric(shape)) {
-      parts.push(
-        `<path d="${shapePath(shape, r.x, r.y, r.w, r.h)}" fill="${esc(fill)}"${strokeAttr}${shadowAttr}/>`,
-      );
+      const outline = `<path d="${shapePath(shape, r.x, r.y, r.w, r.h)}"`;
+      if (imageFill) {
+        const cut = `${picture(`${outline}/>`)}${outline} fill="none"${strokeAttr}/>`;
+        parts.push(shadowAttr ? `<g${shadowAttr}>${cut}</g>` : cut);
+      } else parts.push(`${outline} fill="${esc(fill)}"${strokeAttr}${shadowAttr}/>`);
       const ov = shapeOverlayPath(shape, r.x, r.y, r.w, r.h);
       if (ov) parts.push(`<path d="${ov}" fill="none"${strokeAttr}/>`);
     } else if (underlineLeaf) {
@@ -771,16 +786,12 @@ export function buildFlowSvg(
         `<line x1="${r2(r.x + 2)}" y1="${r2(r.y + r.h - 1)}" x2="${r2(r.x + r.w - 2)}" y2="${r2(r.y + r.h - 1)}" stroke="${esc(d.branchColor)}" stroke-width="2"/>`,
       );
     } else if (imageFill) {
-      // Backing card + a rounded-clipped cover image + a dark scrim (matches the canvas textShadow),
-      // then the border on top so it isn't hidden by the picture.
-      const clip = svgId("nclip", n.id);
+      // Backing card + a rounded-clipped cover image, then the border on top so it isn't hidden by it.
       const rect = `x="${r2(r.x)}" y="${r2(r.y)}" width="${r2(r.w)}" height="${r2(r.h)}" rx="${radius}"`;
       parts.push(
-        `<defs><clipPath id="${clip}"><rect ${rect}/></clipPath></defs>`,
         `<rect ${rect} fill="${esc(nodeBg)}"${shadowAttr}/>`,
-        `<image x="${r2(r.x)}" y="${r2(r.y)}" width="${r2(r.w)}" height="${r2(r.h)}" href="${esc(imageFill)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clip})"/>`,
-        `<rect ${rect} fill="rgba(0,0,0,0.32)" clip-path="url(#${clip})"/>`,
-        `<rect ${rect} fill="none"${strokeAttr || ` stroke="${esc(d.branchColor)}" stroke-width="1.5"`}/>`,
+        picture(`<rect ${rect}/>`),
+        `<rect ${rect} fill="none"${strokeAttr || (d.isRoot ? "" : ` stroke="${esc(d.branchColor)}" stroke-width="1.5"`)}/>`,
       );
     } else {
       parts.push(
@@ -788,42 +799,59 @@ export function buildFlowSvg(
       );
     }
 
-    let textTop = r.y + ins.top;
+    // The canvas box's padding, above and below.
+    const [padTop, padBottom] = d.isRoot ? [9, 9] : underlineLeaf ? [3, 4] : [6, 6];
+    let textTop = r.y + ins.top + padTop;
     const imageUrl = inlineImage(d.image?.url);
     if (d.image && imageUrl) {
       // Clamp to the same caps the canvas uses (max 200×140, and never wider than the box) so the
       // image renders at the same size on screen and in the export (canvas == export).
-      const iw = Math.min(d.image.width ?? 120, 200, r.w - 2 * pad - ins.left - ins.right);
-      const ih = Math.min(d.image.height ?? 120, 140);
+      const full = Math.min(d.image.width ?? 120, 200);
+      const side = underlineLeaf ? 8 : pad;
+      const top = textTop;
+      const iw = Math.min(full, r.w - 2 * side - ins.left - ins.right);
+      const ih = (Math.min(d.image.height ?? 120, 140) * iw) / full;
       parts.push(
-        `<image x="${r2(r.x + pad + ins.left)}" y="${r2(r.y + pad + ins.top)}" width="${r2(iw)}" height="${r2(ih)}" href="${esc(imageUrl)}" preserveAspectRatio="xMidYMid meet"/>`,
+        `<image x="${r2(r.x + side + ins.left)}" y="${r2(top)}" width="${r2(iw)}" height="${r2(ih)}" href="${esc(imageUrl)}" preserveAspectRatio="xMidYMid meet"/>`,
       );
-      textTop = r.y + pad + ins.top + ih;
+      textTop = top + ih + 4;
     }
 
-    // Markers as fixed-size tiles in a centred row above the title (matches the canvas marker row →
+    const hpad = underlineLeaf ? 8 : pad;
+    const contentW = Math.max(16, r.w - 2 * hpad - ins.left - ins.right);
+    const weight = st?.fontWeight ?? (d.isRoot ? "700" : filledMain ? "600" : undefined);
+    const family = st?.fontFamily ?? d.fontFamily;
+    // The tags, dates and task info are in the topic's font there, as its title is.
+    const familyAttr = `font-family="${esc(family || "sans-serif")}"`;
+    const font = `${familyAttr}${weightAttr(weight)}`;
+    // What the canvas puts side by side has to fit within the border too. A guessed width is on the wide
+    // side, so there a row may reach into the padding rather than start one that the box has no room for.
+    const rowW = r.rowWidth ?? contentW - (geom ? 0 : 2 * (border?.width ?? 0));
+    const fits = (x: number, w: number, measured: boolean) =>
+      x + w <= rowW + (!measured ? hpad : r.rowWidth ? 0.1 : 1);
+    // Markers as fixed-size tiles in centred rows above the title (matches the canvas marker row →
     // canvas == export): vector markers draw as <image>, an emoji / unknown marker draws as its glyph
     // in the SAME row (it used to fall into the title text — a placement + sizing mismatch).
-    const markers = d.icons ?? [];
+    const markers = markerRows(d.icons ?? [], rowW, r.markerWidths);
     if (markers.length) {
-      const stride = 16;
-      const rowW = markers.length * stride - 2;
-      const top = d.image && imageUrl ? textTop : textTop + (underlineLeaf ? 3 : 6); // the box's padding
-      let mx = r.x + r.w / 2 - rowW / 2;
-      for (const ic of markers) {
+      const top = textTop;
+      for (const { icon: ic, row, x, w } of markers) {
+        const mx = r.x + r.w / 2 + x;
+        const my = top + row * MARKER_ROW;
         const url = markerImage(ic);
         if (url) {
           parts.push(
-            `<image x="${r2(mx)}" y="${r2(top)}" width="14" height="14" href="${esc(url)}"/>`,
+            `<image x="${r2(mx)}" y="${r2(my)}" width="14" height="14" href="${esc(url)}"/>`,
           );
         } else {
           parts.push(
-            `<text x="${r2(mx + 7)}" y="${r2(top + 12)}" font-family="sans-serif" font-size="13" text-anchor="middle">${esc(ic)}</text>`,
+            overPicture(
+              `<text x="${r2(mx + w / 2)}" y="${r2(my + 12)}" ${font} font-size="13" text-anchor="middle" fill="${esc(textColor)}">${esc(w < rowW - 4 ? ic : fitLabel(ic, w, 13, estimateLabelWidth))}</text>`,
+            ),
           );
         }
-        mx += stride;
       }
-      textTop += 18;
+      textTop += (markers[markers.length - 1].row + 1) * MARKER_ROW + 2;
     }
 
     // Under the title, as on the canvas: a strip with the priority/progress/due chips, then the inline
@@ -838,47 +866,58 @@ export function buildFlowSvg(
       Number.parseFloat(st?.fontSize ?? "") || levelFontSize(d.depth) * (d.fontScale ?? 1);
     // Wrap to the box's content width — the SAME wrap the canvas gets from CSS max-width — so a long
     // label stays inside its box in the export instead of overflowing (canvas == export).
-    // Underline leaves use a tighter 8px horizontal padding on the canvas (vs PAD=12); match it so the
-    // wrap width is the same and a leaf label doesn't break a line earlier in the export.
-    const hpad = underlineLeaf ? 8 : pad;
-    const contentW = Math.max(16, r.w - 2 * hpad - ins.left - ins.right);
+    // Underline leaves use a tighter 8px horizontal padding on the canvas (vs PAD=12), as `hpad` does, so
+    // the wrap width is the same and a leaf label doesn't break a line earlier in the export.
     // The tag chips wrap along the bottom edge, under everything else.
     const tagLeft = r.x + hpad + ins.left;
-    const tags: { tag: string; x: number; w: number; row: number }[] = [];
+    const tags: { lines: string[]; x: number; w: number; row: number }[] = [];
+    const tagRows: number[] = []; // the height of each
     let tagX = 0;
-    let tagRow = 0;
     const guessed = (d.tags ?? []).map((tag) => widthUnits(tag) * 5.5 + 12);
-    const tagWidths = r.tagWidths?.length === guessed.length ? r.tagWidths : guessed;
+    const drawnTags = r.tagWidths?.length === guessed.length ? r.tagWidths : null;
     for (const [i, tag] of (d.tags ?? []).entries()) {
-      const w = Math.min(contentW, tagWidths[i]);
-      // The browser gives whole pixels, so a few of them mustn't start a row the canvas lacks.
-      if (tagX > 0 && tagX + w > contentW + (r.tagWidths ? 4 : 0)) {
-        tagX = 0;
-        tagRow += 1;
-      }
-      tags.push({ tag, x: tagLeft + tagX, w, row: tagRow });
+      const w = Math.min(contentW, (drawnTags ?? guessed)[i]);
+      if (tagX > 0 && !fits(tagX, w, !!drawnTags)) tagX = 0;
+      if (tagX === 0) tagRows.push(0);
+      const lines = r.tagLines?.[i] ?? (w >= contentW - 1 ? wrapText(tag, w - 12, 11) : [tag]);
+      const row = tagRows.length - 1;
+      tagRows[row] = Math.max(tagRows[row], lines.length * TAG_LINE);
+      tags.push({ lines, x: tagLeft + tagX, w, row });
       tagX += w + 4;
     }
     // So do the task chips, on rows of their own above the tags.
     const chips: { x: number; row: number; draw: (x: number, y: number) => string[] }[] = [];
     let chipX = 0;
     let chipRows = 0;
-    const addChip = (w: number, draw: (x: number, y: number) => string[]) => {
-      // A box is often just as wide as its chips: a few px of doubt mustn't start a row the canvas lacks.
-      if (chipX > 0 && chipX + w > contentW + 4) chipX = 0;
+    const chipCount = [d.priority, d.progress, d.due, d.attachmentCount].filter(Boolean).length;
+    const drawnChips = r.chipWidths?.length === chipCount ? r.chipWidths : null;
+    const addChip = (guess: number, draw: (x: number, y: number, w: number) => string[]) => {
+      const w = drawnChips?.[chips.length] ?? guess;
+      if (chipX > 0 && !fits(chipX, w, !!drawnChips)) chipX = 0;
       if (chipX === 0) chipRows += 1;
-      chips.push({ x: chipX, row: chipRows - 1, draw });
+      chips.push({ x: chipX, row: chipRows - 1, draw: (x, y) => draw(x, y, w) });
       chipX += w + 6;
     };
-    const chipSvg = (w: number, bg: string, ink: string, label: string, inset = 5, bold = "") =>
-      addChip(w, (x, y) => [
+    const chipSvg = (
+      guess: number,
+      bg: string,
+      ink: string,
+      label: string,
+      { inset = 5, look = font, shadow = overPicture } = {},
+    ) =>
+      addChip(guess, (x, y, w) => [
         `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="16" rx="5" fill="${bg}"/>`,
-        `<text x="${r2(x + inset)}" y="${r2(y + 12)}" font-family="sans-serif" font-size="10.5"${bold} fill="${ink}">${esc(label)}</text>`,
+        shadow(
+          `<text x="${r2(x + inset)}" y="${r2(y + 12)}" ${look} font-size="10.5" fill="${ink}">${esc(label)}</text>`,
+        ),
       ]);
     if (d.priority) {
       const label = priorityLabel(d.priority);
       const w = widthUnits(label) * 6.4 + 8;
-      chipSvg(w, priorityColor(d.priority), "#ffffff", label, 4, ' font-weight="600"');
+      // A button there, which has neither the topic's font nor a shadow.
+      const look = `font-family="sans-serif"${weightAttr("600")}`;
+      const shadow = (svg: string) => svg;
+      chipSvg(w, priorityColor(d.priority), "#ffffff", label, { inset: 4, look, shadow });
     }
     const { progress } = d;
     if (progress) addChip(16, (x, y) => [pieSvg(x + 8, y + 8, 8, progress.progress)]);
@@ -886,21 +925,32 @@ export function buildFlowSvg(
       const over = isOverdue(d.due, d.progress?.progress ?? 0, today);
       const label = `📅 ${formatDateShort(d.due)}`; // match the canvas DateChip (Badge.tsx) — keep the glyph
       const w = widthUnits(label) * 5.6 + 10;
-      if (over) chipSvg(w, "#fde2e2", "#b42318", label);
-      else chipSvg(w, "rgba(0,0,0,0.06)", esc(textColor), label);
+      const look = `${familyAttr}${weightAttr(over ? "600" : "400")}`; // whatever the topic's weight
+      if (over) chipSvg(w, "#fde2e2", "#b42318", label, { look });
+      else chipSvg(w, "rgba(0,0,0,0.06)", esc(textColor), label, { look });
     }
     if (d.attachmentCount) {
       const label = `📎 ${d.attachmentCount}`;
       chipSvg(widthUnits(label) * 5.2 + 8, "rgba(0,0,0,0.06)", esc(textColor), label);
     }
-    const chipRow = chipRows * CHIP_ROW;
-    const tagTop = r.y + r.h - ins.bottom - (tags.length ? (tagRow + 1) * TAG_ROW : 0);
-    const bottom = tagTop - (taskInfo ? 15 : 0); // of the chips
-    for (const { tag, x, w, row } of tags) {
-      const y = tagTop + row * TAG_ROW - 2;
+    // From the bottom up, each with the canvas's gap above it: tags, task info, chips. Then the title.
+    const floor = r.y + r.h - ins.bottom - padBottom;
+    const tagTop = floor - tagRows.reduce((sum, h) => sum + h + TAG_GAP, -TAG_GAP);
+    const infoLines = taskInfo ? (r.infoLines ?? wrapText(taskInfo, contentW, INFO_FONT)) : [];
+    const infoTop = (tags.length ? tagTop - 4 : floor) - infoLines.length * INFO_LINE;
+    const chipBottom = infoLines.length ? infoTop - 3 : infoTop;
+    const chipTop = chipBottom - chipRows * CHIP_ROW + 6;
+    const bottom = chipRows ? chipTop - 4 : chipBottom;
+    for (const { lines, x, w, row } of tags) {
+      const y = tagTop + tagRows.slice(0, row).reduce((sum, h) => sum + h + TAG_GAP, 0);
+      const [at, anchor] = lines.length > 1 ? [x + w / 2, ' text-anchor="middle"'] : [x + 6, ""];
       parts.push(
-        `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="15" rx="6" fill="rgba(0,0,0,0.06)"/>`,
-        `<text x="${r2(x + 6)}" y="${r2(y + 11)}" font-family="sans-serif" font-size="11" fill="${esc(textColor)}">${esc(tag)}</text>`,
+        `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${tagRows[row]}" rx="6" fill="rgba(0,0,0,0.06)"/>`,
+        ...lines.map((line, i) =>
+          overPicture(
+            `<text x="${r2(at)}" y="${r2(y + 11 + i * TAG_LINE)}"${anchor} ${font} font-size="11" fill="${esc(textColor)}">${esc(line)}</text>`,
+          ),
+        ),
       );
     }
     // The outline number prefixes the title, drawn de-emphasised via textBlock (markers — incl. emoji
@@ -909,13 +959,14 @@ export function buildFlowSvg(
     // A label breaks where the canvas broke it (#187), even when the glyph estimate says a line is a hair
     // too wide, as long as the estimate still fits inside the box (padding included), so a rasterizer's
     // wider fallback font can't push it past the box edge. When it doesn't, the label is wrapped anew, unless
-    // that takes more lines than the box has room for.
+    // that takes more lines than the box has room for, or gives one of capitals that is wider than the box.
     const drawn = r.labelLines;
     const wrapped = wrapText(d.topic, contentW, fontSize);
     const asDrawn =
       drawn &&
       drawn.join("").replace(/\s+/g, "") === d.topic.replace(/\s+/g, "") &&
-      (wrapped.length * fontSize * 1.2 > bottom - chipRow - textTop ||
+      (wrapped.length * fontSize * 1.2 > bottom - textTop ||
+        wrapped.some((line) => estimateLabelWidth(line, fontSize) > contentW + 2 * hpad) ||
         drawn.every((line, i) => {
           const text = numberPrefix && i === 0 ? `${numberPrefix} ${line}` : line;
           return estimateTextWidth(text, fontSize) <= contentW + 2 * hpad;
@@ -928,33 +979,44 @@ export function buildFlowSvg(
     // "has a note / link" cue it used to drop.
     const ind = `${d.hyperlink ? " 🔗" : ""}${d.note?.trim() ? " 📝" : ""}`;
     if (ind) {
-      if (text.length > 0) text[text.length - 1] += ind;
-      else text.push(ind.trim());
+      // As on the canvas, on a line of their own where the last one is full.
+      const last = text.length > 0 ? text[text.length - 1] : null;
+      const room = (text.length + 1) * fontSize * 1.35 <= bottom - textTop + 2; // the canvas's line height
+      if (last === null || (room && estimateTextWidth(last + ind, fontSize) > contentW))
+        text.push(ind.trim());
+      else text[text.length - 1] += ind;
     }
+    if (numberPrefix && text.length === 0) text.push("");
     if (text.length > 0) {
       parts.push(
-        textBlock(
-          text,
-          r.x + r.w / 2,
-          textTop,
-          bottom - chipRow,
-          fontSize,
-          textColor,
-          d.isRoot ? "700" : (st?.fontWeight ?? (filledMain ? "600" : undefined)),
-          st?.fontFamily ?? d.fontFamily,
-          "middle",
-          numberPrefix,
-          st?.textDecoration,
+        overPicture(
+          textBlock(
+            text,
+            r.x + r.w / 2,
+            textTop,
+            bottom,
+            fontSize,
+            textColor,
+            weight,
+            family,
+            "middle",
+            numberPrefix,
+            st?.textDecoration,
+            ind,
+          ),
         ),
       );
     }
     for (const { x, row, draw } of chips)
-      parts.push(...draw(r.x + pad + ins.left + x, bottom - chipRow + row * CHIP_ROW));
-    // Inline task-info line (start ▸ duration ▸ resources), just below the chip strip — mirrors the
+      parts.push(...draw(r.x + hpad + ins.left + x, chipTop + row * CHIP_ROW));
+    // Inline task info (start ▸ duration ▸ resources), just below the chip strip — mirrors the
     // canvas TopicNode line (canvas == export).
-    if (taskInfo) {
+    for (const [i, line] of infoLines.entries()) {
+      const y = infoTop + 11 + i * INFO_LINE;
       parts.push(
-        `<text x="${r2(r.x + r.w / 2)}" y="${r2(tagTop - 5)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="${esc(textColor)}" opacity="0.65">${esc(taskInfo)}</text>`,
+        overPicture(
+          `<text x="${r2(r.x + r.w / 2)}" y="${r2(y)}" text-anchor="middle" ${font} font-size="${INFO_FONT}" fill="${esc(textColor)}" opacity="0.65">${esc(line)}</text>`,
+        ),
       );
     }
     // Collapsed-branch indicator: a small circle showing the hidden-subtopic count at the box's
@@ -992,15 +1054,18 @@ export function buildFlowSvg(
 
   // Map legend (top-left), drawn on top of everything when meta.legend is on — the same rows the
   // on-canvas LegendPanel shows (shared buildLegend), so the legend reads the same on screen + export.
-  const legend = emitLegend(legendRows, vbX, vbY);
+  const legend = emitLegend(legendRows, vbX, vbY, nodeBg, color);
 
   // Inject the drop-shadow filter def once, only when a topic actually uses it (#4) — keeps the export
   // byte-stable + minimal for maps with no raised topics.
   const shadowDef = parts.some((p) => p.includes("url(#mm-topic-shadow)"))
     ? TOPIC_SHADOW_SVG_DEF
     : "";
+  const textDef = parts.some((p) => p.includes("url(#mm-picture-text)"))
+    ? PICTURE_TEXT_SVG_DEF
+    : "";
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(vbX)} ${r2(vbY)} ${r2(vbW)} ${r2(vbH)}" width="${r2(vbW)}" height="${r2(vbH)}"><rect x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" fill="${transparent ? "none" : esc(pageBg)}"/>${shadowDef}${transparent ? "" : bgImage}${parts.join("")}${legend}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(vbX)} ${r2(vbY)} ${r2(vbW)} ${r2(vbH)}" width="${r2(vbW)}" height="${r2(vbH)}"><rect x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" fill="${transparent ? "none" : esc(pageBg)}"/>${shadowDef}${textDef}${transparent ? "" : bgImage}${parts.join("")}${legend}</svg>`;
 }
 
 type LegendRows = ReturnType<typeof buildLegend>;
@@ -1012,11 +1077,11 @@ function legendSize(entries: LegendRows): { w: number; h: number } {
 }
 
 /** The label, cut short with an ellipsis when it is wider than the legend has room for. */
-function fitLabel(label: string, room: number): string {
-  if (estimateTextWidth(label, 11) <= room) return label;
+function fitLabel(label: string, room: number, fontSize = 11, widthOf = estimateTextWidth): string {
+  if (widthOf(label, fontSize) <= room) return label;
   let out = "";
   for (const ch of label) {
-    if (estimateTextWidth(`${out}${ch}…`, 11) > room) break;
+    if (widthOf(`${out}${ch}…`, fontSize) > room) break;
     out += ch;
   }
   return `${out.trimEnd()}…`;
@@ -1024,14 +1089,20 @@ function fitLabel(label: string, room: number): string {
 
 /** SVG for the map legend box anchored at the viewBox's top-left — one row per marker / tag / rule
  *  (the shared buildLegend rows). Markers draw their vector tile; tags/rules a coloured swatch. */
-function emitLegend(entries: LegendRows, vbX: number, vbY: number): string {
+function emitLegend(
+  entries: LegendRows,
+  vbX: number,
+  vbY: number,
+  back: string,
+  ink: string,
+): string {
   if (entries.length === 0) return "";
   const x = vbX + LEGEND_INSET;
   const y = vbY + LEGEND_INSET;
   const { w, h } = legendSize(entries);
   const out: string[] = [
-    `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" rx="6" fill="#ffffff" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>`,
-    `<text x="${r2(x + 9)}" y="${r2(y + 15)}" font-family="sans-serif" font-size="11" font-weight="600" fill="#6b6b6b">Legend</text>`,
+    `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" rx="6" fill="${esc(back)}" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>`,
+    `<text x="${r2(x + 9)}" y="${r2(y + 15)}" font-family="sans-serif" font-size="11" font-weight="600" fill="${esc(ink)}" opacity="0.7">Legend</text>`,
   ];
   entries.forEach((e, i) => {
     const ry = y + 24 + i * LEGEND_ROW;
@@ -1042,7 +1113,7 @@ function emitLegend(entries: LegendRows, vbX: number, vbY: number): string {
       out.push(
         `<text x="${r2(x + 9)}" y="${r2(ry + 10)}" font-family="sans-serif" font-size="11">${esc(e.icon)}</text>`,
       );
-    } else {
+    } else if (e.kind !== "marker") {
       const fill = e.color ?? "#1b8a5e";
       const rx = e.kind === "tag" ? 5 : 2;
       out.push(
@@ -1050,7 +1121,7 @@ function emitLegend(entries: LegendRows, vbX: number, vbY: number): string {
       );
     }
     out.push(
-      `<text x="${r2(x + 25)}" y="${r2(ry + 10)}" font-family="sans-serif" font-size="11" fill="#23211c">${esc(fitLabel(e.label, w - 34))}</text>`,
+      `<text x="${r2(x + 25)}" y="${r2(ry + 10)}" font-family="sans-serif" font-size="11" fill="${esc(ink)}">${esc(fitLabel(e.label, w - 34))}</text>`,
     );
   });
   return out.join("");

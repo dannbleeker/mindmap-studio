@@ -3,6 +3,8 @@ import "./messages";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import { relinkTopics } from "../model/topicLinks";
 import type { CrossLink, MapNode, MindMapDoc } from "../model/types";
+import { oneLine } from "./lines";
+import { decodeBreaks } from "./markedBreaks";
 import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { escapeXmlAttr as escapeXml } from "./xml";
@@ -39,6 +41,12 @@ function guid(): string {
 
 // --- import ----------------------------------------------------------------
 
+/** A topic's or label's text, where \N is a line break. */
+function textOf(value: Xml): string {
+  const text = typeof value === "object" ? "" : String(value ?? "").trim();
+  return decodeBreaks(text, "N");
+}
+
 function noteOf(t: Xml): string {
   const n = asList(t?.note)[0];
   if (typeof n === "string") return n.trim();
@@ -68,7 +76,7 @@ export function fromSmmx(bytes: Uint8Array): MindMapDoc {
   for (const t of topics) {
     const id = String(t["@_id"] ?? "");
     if (!id) continue;
-    const node: MapNode = { id: `sm-${id}`, topic: String(t["@_text"] ?? "").trim(), children: [] };
+    const node: MapNode = { id: `sm-${id}`, topic: textOf(t["@_text"]), children: [] };
     const note = noteOf(t);
     if (note) node.note = note;
     const url = linkOf(t);
@@ -97,7 +105,7 @@ export function fromSmmx(bytes: Uint8Array): MindMapDoc {
     const from = String(r?.["@_source"] ?? "");
     const to = String(r?.["@_target"] ?? "");
     if (!byId.has(from) || !byId.has(to)) return;
-    const label = String(r?.["@_label"] ?? r?.label?.["#text"] ?? r?.label ?? "").trim();
+    const label = textOf(r?.["@_label"] ?? r?.label?.["@_text"] ?? r?.label?.["#text"] ?? r?.label);
     links.push({
       id: `sm-rel-${i}`,
       from: `sm-${from}`,
@@ -106,8 +114,8 @@ export function fromSmmx(bytes: Uint8Array): MindMapDoc {
     });
   });
 
-  const title = String(
-    mindmap?.meta?.title?.["@_text"] ?? root.topic ?? t("io.title.importedSimpleMind"),
+  const title = oneLine(
+    textOf(mindmap?.meta?.title?.["@_text"]) || root.topic || t("io.title.importedSimpleMind"),
   );
   return {
     schemaVersion: 1,

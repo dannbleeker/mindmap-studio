@@ -3,6 +3,7 @@ import "./themeDesignerMessages";
 import { useRef, useState } from "react";
 import { Button, Input } from "../design/primitives";
 import { downloadBlob } from "../io/download";
+import { readableTextOn } from "../mindmap/flow/style";
 import type { BranchGrowth } from "../model/types";
 import {
   type CustomTheme,
@@ -50,6 +51,9 @@ const FONTS: { value: string; label: string }[] = [
   },
 ];
 
+/** Shown for a branch colour the theme does not have. */
+const NO_COLOUR = "#888888";
+
 export function ThemeDesignerDialog({
   onClose,
   onChange,
@@ -61,18 +65,24 @@ export function ThemeDesignerDialog({
   const [themes, setThemes] = useState<CustomTheme[]>(() => getCustomThemes());
   const [draft, setDraft] = useState<CustomTheme>(() => newCustomTheme(t("theme.myTheme")));
   const fileRef = useRef<HTMLInputElement>(null);
-  const [notATheme, setNotATheme] = useState(false);
+  const [problem, setProblem] = useState("");
 
   const set = (patch: Partial<CustomTheme>) => setDraft((d) => ({ ...d, ...patch }));
   const setPalette = (i: number, color: string) =>
     setDraft((d) => {
-      const palette = [...d.palette];
+      // An imported theme can have fewer colours than there are swatches: those between get the one shown.
+      const palette = Array.from(
+        { length: Math.max(d.palette.length, i + 1) },
+        (_, k) => d.palette[k] ?? NO_COLOUR,
+      );
       palette[i] = color;
       return { ...d, palette };
     });
 
   const persist = (list: CustomTheme[], saved?: CustomTheme) => {
-    saveCustomThemes(list);
+    const stored = saveCustomThemes(list);
+    setProblem(stored ? "" : t("hint.notStored"));
+    if (!stored) return;
     setThemes(list);
     onChange(saved);
   };
@@ -83,7 +93,6 @@ export function ThemeDesignerDialog({
       : [...themes, clean];
     persist(list, clean);
     setDraft(clean);
-    setNotATheme(false);
   };
   const remove = () => {
     persist(themes.filter((t) => t.id !== draft.id));
@@ -109,7 +118,7 @@ export function ThemeDesignerDialog({
       // Give the imported theme a fresh id so it doesn't clobber an existing one.
       theme = parseCustomTheme({ ...blank, ...parsed, id: blank.id });
     }
-    setNotATheme(!theme);
+    setProblem(theme ? "" : t("theme.notATheme"));
     if (theme) setDraft(theme);
   };
 
@@ -129,7 +138,7 @@ export function ThemeDesignerDialog({
       open
       onClose={onClose}
       title={t("theme.themeDesigner")}
-      style={{ width: "min(94vw, 540px)", padding: 20, boxShadow: "var(--ed-shadow-pop)" }}
+      style={{ width: "min(94vw, 540px)", padding: 20 }}
     >
       {themes.length > 0 ? (
         <div style={{ marginBottom: 12 }}>
@@ -142,7 +151,11 @@ export function ThemeDesignerDialog({
                 key={t.id}
                 onClick={() => setDraft(t)}
                 aria-pressed={t.id === draft.id}
-                style={{ border: t.id === draft.id ? "1px solid var(--ed-accent)" : undefined }}
+                style={{
+                  maxWidth: "100%",
+                  overflowWrap: "anywhere",
+                  ...(t.id === draft.id ? { border: "1px solid var(--ed-accent)" } : null),
+                }}
               >
                 {t.name}
               </Button>
@@ -155,7 +168,11 @@ export function ThemeDesignerDialog({
       ) : null}
 
       <div
-        style={{ display: "grid", gap: 10, gridTemplateColumns: isMobile ? "1fr" : "1fr 180px" }}
+        style={{
+          display: "grid",
+          gap: 10,
+          gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(0, 1fr) 180px",
+        }}
       >
         {/* Controls */}
         <div style={{ display: "grid", gap: 8 }}>
@@ -170,13 +187,13 @@ export function ThemeDesignerDialog({
           </div>
           <div style={field}>
             <span style={{ width: 74 }}>{t("theme.palette")}</span>
-            <div style={{ display: "flex", gap: 4 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", flex: 1, gap: 4 }}>
               {Array.from({ length: 6 }, (_, i) => (
                 <input
                   // biome-ignore lint/suspicious/noArrayIndexKey: the six palette slots are positional + fixed.
                   key={i}
                   type="color"
-                  value={draft.palette[i] ?? "#888888"}
+                  value={draft.palette[i] ?? NO_COLOUR}
                   onChange={(e) => setPalette(i, e.target.value)}
                   aria-label={t("theme.branchColourN", { n: i + 1 })}
                   style={swatch}
@@ -234,10 +251,12 @@ export function ThemeDesignerDialog({
           </label>
         </div>
 
-        {/* Live preview: the background with a root node + branch chips in the palette colours. */}
+        {/* Live preview: the background with a root node, branch chips in the palette colours and, below
+            them, a topic in the node fill. */}
         <div
           aria-label={t("theme.themePreview")}
           style={{
+            forcedColorAdjust: "none",
             background: draft.background,
             borderRadius: 10,
             border: "1px solid var(--ed-border)",
@@ -253,11 +272,13 @@ export function ThemeDesignerDialog({
         >
           <div
             style={{
-              background: draft.nodeFill,
-              color: inkFor(draft.nodeFill),
-              border: `2px solid ${draft.palette[0] ?? "#888"}`,
+              background: draft.palette[0],
+              color: inkFor(draft.palette[0]),
               borderRadius: 12,
               padding: "6px 14px",
+              boxSizing: "border-box",
+              maxWidth: "100%",
+              overflowWrap: "anywhere",
               fontWeight: 700,
               fontSize: 13,
             }}
@@ -271,7 +292,7 @@ export function ThemeDesignerDialog({
                 key={i}
                 style={{
                   background: c,
-                  color: "#fff",
+                  color: readableTextOn(c),
                   fontSize: 11,
                   borderRadius: 8,
                   padding: "2px 8px",
@@ -281,6 +302,18 @@ export function ThemeDesignerDialog({
               </span>
             ))}
           </div>
+          <span
+            style={{
+              background: draft.nodeFill,
+              color: inkFor(draft.nodeFill),
+              border: `1.5px solid ${draft.palette[0]}`,
+              fontSize: 11,
+              borderRadius: 8,
+              padding: "2px 8px",
+            }}
+          >
+            {t("theme.topic")}
+          </span>
         </div>
       </div>
 
@@ -306,9 +339,9 @@ export function ThemeDesignerDialog({
           style={{ display: "none" }}
         />
       </div>
-      {notATheme ? (
+      {problem ? (
         <p role="alert" style={{ margin: "8px 0 0", fontSize: 13, color: "var(--ed-danger)" }}>
-          {t("theme.notATheme")}
+          {problem}
         </p>
       ) : null}
     </Dialog>

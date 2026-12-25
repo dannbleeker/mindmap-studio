@@ -8,6 +8,7 @@ import type { MindMapDoc } from "../src/model/types";
 
 vi.mock("../src/store/mapStore", () => ({
   saveMap: vi.fn(async () => {}),
+  saveMapLeaving: vi.fn(async () => {}),
   setLastOpened: vi.fn(async () => {}),
 }));
 
@@ -127,12 +128,12 @@ describe("useIdbAutosave — scheduleSave + lifecycle", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await act(async () => {}); // let the flushed promise settle
-    expect(mocked.saveMap).toHaveBeenCalledTimes(1); // flushed immediately, not after 500ms
+    expect(mocked.saveMapLeaving).toHaveBeenCalledTimes(1); // flushed immediately, not after 500ms
     // the debounce was cancelled, so advancing time does NOT fire a second save
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
     });
-    expect(mocked.saveMap).toHaveBeenCalledTimes(1);
+    expect(mocked.saveMap).not.toHaveBeenCalled();
   });
 
   it("does nothing on hide when no save is pending", async () => {
@@ -145,7 +146,7 @@ describe("useIdbAutosave — scheduleSave + lifecycle", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await act(async () => {});
-    expect(mocked.saveMap).not.toHaveBeenCalled();
+    expect(mocked.saveMapLeaving).not.toHaveBeenCalled();
   });
 });
 
@@ -195,7 +196,7 @@ describe("useIdbAutosave — leaving the page", () => {
     await act(async () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    expect(mocked.saveMap).toHaveBeenCalledWith(typed);
+    expect(mocked.saveMapLeaving).toHaveBeenCalledWith(typed);
     vi.restoreAllMocks();
   });
 });
@@ -212,5 +213,39 @@ describe("useIdbAutosave — saving on the way out", () => {
     await expect(result.current.saveLiveDoc()).rejects.toThrow("full");
     await result.current.saveLiveDoc();
     expect(mocked.saveMap).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useIdbAutosave — after a failed save", () => {
+  it("knows of the edits, and tries again when the map is left", async () => {
+    vi.useFakeTimers();
+    const { result } = setup();
+    expect(result.current.hasUnsavedEdits()).toBe(false);
+    mocked.saveMap.mockRejectedValueOnce(new Error("full"));
+    await act(async () => {
+      result.current.scheduleSave();
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(result.current.saveState).toBe("error");
+    expect(result.current.hasUnsavedEdits()).toBe(true);
+    await act(async () => result.current.flushPendingSave());
+    expect(mocked.saveMap).toHaveBeenCalledTimes(2);
+    expect(result.current.saveState).toBe("saved");
+    expect(result.current.hasUnsavedEdits()).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("doesn't write a map that is being deleted", async () => {
+    vi.useFakeTimers();
+    const { result } = setup();
+    mocked.saveMap.mockRejectedValueOnce(new Error("full"));
+    await act(async () => {
+      result.current.scheduleSave();
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    act(() => result.current.cancelPendingSave());
+    act(() => result.current.flushPendingSave());
+    expect(mocked.saveMap).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

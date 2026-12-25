@@ -7,6 +7,7 @@ import {
   computeAxisByParent,
 } from "../src/mindmap/flow/floating";
 import { estimateSizeOf } from "../src/mindmap/flow/layout";
+import { viewDoc } from "../src/mindmap/flow/ops";
 import { project } from "../src/mindmap/flow/project";
 import type { MindMapDoc } from "../src/model/types";
 
@@ -108,6 +109,12 @@ describe("buildFlowState", () => {
     expect(dim.nodes.every((n) => !n.hidden)).toBe(true);
   });
 
+  it("keeps the size of a topic it hides, for the layouts after this one", () => {
+    const measured: MeasuredNode[] = [{ id: "b", measured: { width: 77, height: 33 } }];
+    const { nodes } = build({ litIds: new Set(["r", "a"]), hideUnmatched: true, measured });
+    expect(nodes.find((n) => n.id === "b")?.measured).toEqual({ width: 77, height: 33 });
+  });
+
   it("flags Find results with `matched`; no matched key when there's no active search", () => {
     const found = build({ highlightIds: new Set(["a", "a1"]) });
     const byId = new Map(found.nodes.map((n) => [n.id, n]));
@@ -168,4 +175,40 @@ describe("buildFlowState", () => {
     const { nodes } = build({ doc: d, rollupTitles: new Map([["src", "Source map"]]) });
     expect(nodes.find((n) => n.id === "a")?.data.rollupTitle).toBe("Source map");
   });
+});
+
+it("numbers a branch shown alone as on the whole map, and styles it by its relationships", () => {
+  const whole: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "R",
+    root: {
+      id: "r",
+      topic: "R",
+      children: [
+        { id: "b", topic: "B", children: [] },
+        {
+          id: "a",
+          topic: "A",
+          children: [
+            { id: "a1", topic: "A1", children: [] },
+            { id: "a2", topic: "A2", children: [] },
+          ],
+        },
+      ],
+    },
+    links: [{ id: "l", from: "a1", to: "a2", type: "blocks" }],
+    rules: [
+      {
+        id: "x",
+        kind: "relationshipType",
+        value: "blocks",
+        style: { background: "#fde2e2" },
+      },
+    ],
+  };
+  const { nodes } = project(viewDoc(whole, "a"), [], true, "side", undefined, whole);
+  const a1 = nodes.find((n) => n.id === "a1")?.data;
+  expect(a1?.number).toBe("2.1");
+  expect(a1?.condStyle?.background).toBe("#fde2e2");
 });

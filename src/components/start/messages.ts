@@ -18,6 +18,7 @@ import { type Catalogue, registerMessages } from "../../i18n/registry";
 export const START_EN = {
   "start.heroSub":
     "Capture a thought, paste an outline, or open a blank canvas — it all becomes a map you own.",
+  "start.notStored": "That couldn't be stored. The browser's storage may be full.",
   "start.moveMapToTrashConfirm":
     "Move “{name}” to the Trash? You can restore it from Trash until you empty it.",
   // Straight ampersand, not the HTML entity: t() returns a plain string React ESCAPES rather than
@@ -61,7 +62,7 @@ export const START_EN = {
   "start.organizeMyResearch": "Organize my research",
   "start.mapTheNewOnboarding": "Map the new onboarding",
   "start.pasteAnOutlineIndentationOr":
-    "Paste an outline — indentation or # levels set the hierarchy:\\n\\n# Launch\\n  Product\\n    Beta\\n  Marketing",
+    "Paste an outline — indentation or # levels set the hierarchy:\n\n# Launch\n  Product\n    Beta\n  Marketing",
   "start.twoSided": "Two-sided",
   "start.orgChart": "Org chart",
   "start.typeATopic": "Type a topic",
@@ -82,6 +83,7 @@ export const START_EN = {
   "start.learnMindMapping": "Learn mind mapping",
   "start.pinned": "Pinned",
   "start.mapActions": "Map actions",
+  "start.mapActionsNamed": "Map actions: {name}",
   "start.pinToTop": "Pin to top",
   "start.open": "Open",
   "start.duplicate": "Duplicate",
@@ -183,6 +185,8 @@ export const START_EN = {
   "start.yourMapsNewestFirst": "Your maps, newest first.",
   "start.searchTemplates": "Search templates…",
   "start.deleteForever": "Delete forever",
+  "start.deleteForeverNamed": "Delete forever: {name}",
+  "start.restoreNamed": "Restore: {name}",
   "start.deleteForeverConfirm":
     "Delete “{name}” and its version history for good? This can't be undone.",
   "start.emptyTrash": "Empty Trash",

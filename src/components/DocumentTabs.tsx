@@ -41,6 +41,15 @@ export function DocumentTabs({
   useEffect(() => {
     activeRef.current?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   }, [activeId]);
+  // Closing a tab from the keyboard takes the focused button away: go on from the tab that is active now.
+  const refocus = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the closed tab is gone once these change
+  useEffect(() => {
+    if (!refocus.current || !activeRef.current) return;
+    refocus.current = false;
+    if (document.activeElement === document.body)
+      activeRef.current.querySelector<HTMLElement>("[role=tab]")?.focus();
+  }, [activeId, docs.length]);
   return (
     <div className="mm-doctabs" role="tablist" aria-label="Open documents">
       <div className="mm-doctabs-scroll">
@@ -102,7 +111,10 @@ export function DocumentTabs({
                 type="button"
                 className="mm-doctab-x"
                 aria-label={`Close ${label}`}
-                onClick={() => onClose(d.id)}
+                onClick={(e) => {
+                  refocus.current = e.detail === 0; // pressed with a key
+                  onClose(d.id);
+                }}
               >
                 <span aria-hidden="true">×</span>
               </button>

@@ -85,6 +85,12 @@ function plainList<T extends object>(list: T[] | undefined): T[] | undefined {
   return list?.some((x) => plainPaints(x) !== x) ? list.map(plainPaints) : list;
 }
 
+/** A moment that a date can be made of, or none: showing any other would throw. */
+function cleanTime(at: unknown): number | undefined {
+  const ms = new Date(at as number).getTime();
+  return Number.isNaN(ms) ? undefined : typeof at === "number" ? at : ms;
+}
+
 /** Wrong-typed nested fields: everything downstream reads through these without re-checking. */
 function normalizeNested(node: MapNode): void {
   if (node.topicRich !== undefined && typeof node.topicRich !== "string")
@@ -104,6 +110,8 @@ function normalizeNested(node: MapNode): void {
       ),
       "callout",
     );
+  for (const key of ["createdAt", "modifiedAt"] as const)
+    if (node[key] !== undefined) node[key] = cleanTime(node[key]);
   if (node.pos !== undefined && !(isObject(node.pos) && isPoint(node.pos))) node.pos = undefined;
   if (node.task !== undefined) {
     if (!isObject(node.task)) node.task = undefined;
@@ -133,8 +141,9 @@ function normalizeNested(node: MapNode): void {
   }
 }
 
+/** A place on the canvas. Far beyond any map, numbers get too coarse to put things side by side. */
 const isPoint = (p: Record<string, unknown>): boolean =>
-  Number.isFinite(p.x) && Number.isFinite(p.y);
+  [p.x, p.y].every((v) => typeof v === "number" && Math.abs(v) <= 1e7);
 
 /** Coerce any value into a structurally-valid MapNode (recursively). Non-object children are dropped,
  *  and an id already in `seen` is replaced: ids key the canvas, so a duplicate would hide a topic and
@@ -235,7 +244,10 @@ const hasNodeIds = (x: Record<string, unknown>): boolean =>
 
 function normalizeMeta(raw: MindMapDoc["meta"]): MindMapDoc["meta"] {
   if (!isObject(raw)) return undefined;
-  const meta = plainPaints(raw);
+  let meta = plainPaints(raw);
+  for (const key of ["updatedAt", "trashedAt"] as const)
+    if (meta[key] !== undefined && cleanTime(meta[key]) !== meta[key])
+      meta = { ...meta, [key]: cleanTime(meta[key]) };
   const { savedViews, slides } = meta;
   const views = cleanList(savedViews, (v) => isObject(v.viewport) && isPoint(v.viewport))?.map(
     (v) =>

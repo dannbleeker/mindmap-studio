@@ -37,3 +37,22 @@ describe("estimateSizeOf — per-topic wrap width", () => {
     expect(sizeOfA({ maxWidth: "" }).width).toBe(sizeOfA().width);
   });
 });
+
+it("makes room for the people and dates on a topic's task", () => {
+  const sizeWith = (resources: string[]) => {
+    const doc = docWith();
+    doc.root.children[0] = {
+      id: "a",
+      topic: "Bone",
+      task: { start: "2026-12-01", durationDays: 5, resources },
+      children: [],
+    };
+    return estimateSizeOf(project(doc, PALETTE, false, "right").nodes)("a");
+  };
+  const short = sizeWith(["Anna", "Bo"]); // 181 wide in the browser
+  expect(short.width).toBeGreaterThanOrEqual(175);
+  expect(short.width).toBeLessThan(215);
+  const long = sizeWith(Array.from({ length: 12 }, (_, i) => `Person ${i}`));
+  expect(long.width).toBe(320);
+  expect(long.height).toBeGreaterThan(short.height);
+});

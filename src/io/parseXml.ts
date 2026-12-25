@@ -17,6 +17,19 @@ const TEXT_PRESERVING: X2jOptions = {
   maxNestedTags: 1000,
 };
 
+/** An emoji written as two references, one for each half, as Java programs (FreeMind) write it: the library
+ *  drops them. */
+const HALVES =
+  /&#(?:x0*(d[89ab][\da-f]{2})|(55(?:29[6-9]|[3-9]\d\d)|56(?:[0-2]\d\d|31\d)));&#(?:x0*(d[c-f][\da-f]{2})|(56(?:3[2-9]\d|[4-9]\d\d)|57(?:[0-2]\d\d|3[0-3]\d|34[0-3])));/gi;
+
+const joinHalves = (xml: string): string =>
+  xml.replace(HALVES, (_, hiHex?: string, hi?: string, loHex?: string, lo?: string) =>
+    String.fromCharCode(
+      hiHex ? Number.parseInt(hiHex, 16) : Number(hi),
+      loHex ? Number.parseInt(loHex, 16) : Number(lo),
+    ),
+  );
+
 /** Parse an XML document into fast-xml-parser's object shape; attributes are keyed `@_name`. */
 export function parseXml(xml: string, options: X2jOptions = {}): Xml {
   return new XMLParser({
@@ -24,7 +37,7 @@ export function parseXml(xml: string, options: X2jOptions = {}): Xml {
     ignoreAttributes: false,
     attributeNamePrefix: "@_",
     ...options,
-  }).parse(xml);
+  }).parse(joinHalves(xml));
 }
 
 /** One entry of an ordered parse: `{ "#text": "…" }`, or `{ tagName: OrderedXml[] }`. */
@@ -38,7 +51,7 @@ export function parseXmlOrdered(fragment: string, options: X2jOptions = {}): Ord
     preserveOrder: true,
     trimValues: false,
     ...options,
-  }).parse(fragment);
+  }).parse(joinHalves(fragment));
 }
 
 /** Depth-first walk of an ordered parse. `visit` gets each text run (tag "#text") and each element on
@@ -95,11 +108,15 @@ export function xhtmlToText(fragment: string): string {
   let out = "";
   walkOrdered(parseXmlOrdered(dropNonText(fragment)), (tag, text) => {
     if (tag === "#text") out += text.replace(/[ \t\r\n]+/g, " ");
+    else if (/^(.*:)?t[dh]$/i.test(tag))
+      out += "\t"; // table cells
     else if (BLOCK_TAG.test(tag.replace(/^.*:/, ""))) out += "\n";
   });
   return out
-    .replace(/\u00a0/g, " ")
+    .replace(/[ \t]+/g, (gap) => (gap.includes("\t") ? " " : gap))
     .replace(/[ \n]+/g, (gap) => (gap.includes("\n") ? gap.replaceAll(" ", "") : gap))
+    .replace(/\u00a0/g, " ") // these are meant to stay
+    .replace(/^ +$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

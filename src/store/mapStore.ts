@@ -97,16 +97,59 @@ function sameContent(a: MindMapDoc, b: MindMapDoc): boolean {
   }
 }
 
+type Write = { store: "maps" | "meta"; value: MindMapDoc | string; key: string };
+let batch: { writes: Write[]; done: Promise<void> } | null = null;
+
+/** A write that is committed at once, in one transaction with the others of the same moment. A page that closes
+ *  or reloads doesn't wait for a transaction to commit by itself, nor for one that reads first, and one left
+ *  open holds up those after it. */
+function putNow(store: Write["store"], value: Write["value"], key: string): Promise<void> {
+  if (!batch) {
+    const writes: Write[] = [];
+    batch = { writes, done: writeAll(writes) };
+  }
+  batch.writes.push({ store, value, key });
+  return batch.done;
+}
+
+async function writeAll(writes: Write[]): Promise<void> {
+  const database = await db().finally(() => {
+    batch = null; // what comes now goes in the next one
+  });
+  const tx = database.transaction([...new Set(writes.map((w) => w.store))], "readwrite");
+  const puts = writes.map((w) => tx.objectStore(w.store).put(w.value, w.key));
+  tx.commit();
+  await Promise.all([...puts, tx.done]);
+}
+
+/** The latest save of each map, by number: one that is overtaken while it reads must not write after it. */
+const saves = new Map<string, number>();
+let saveCount = 0;
+function begin(id: string): number {
+  saveCount += 1;
+  saves.set(id, saveCount);
+  return saveCount;
+}
+
 /** Save a map, stamped (on a copy) with when it was last edited, which Recent groups by and a backup is
  *  judged against: now, or what it was when nothing changed, as when a map is only opened. A map restored
  *  from a backup brings its own `updatedAt`. */
 export async function saveMap(doc: MindMapDoc, updatedAt?: number): Promise<void> {
-  const tx = (await db()).transaction("maps", "readwrite");
-  const have: MindMapDoc | undefined = await tx.store.get(doc.id);
+  const mine = begin(doc.id);
+  const reading = (await db()).transaction("maps");
+  const stored = reading.store.get(doc.id);
+  reading.commit();
+  const have: MindMapDoc | undefined = await stored;
+  if (saves.get(doc.id) !== mine) return; // a newer one is on its way
   const same = have?.meta?.updatedAt !== undefined && sameContent(have, doc);
   const stamp = updatedAt ?? (same ? have.meta?.updatedAt : Date.now());
-  await tx.store.put({ ...doc, meta: { ...doc.meta, updatedAt: stamp } }, doc.id);
-  await tx.done;
+  await putNow("maps", { ...doc, meta: { ...doc.meta, updatedAt: stamp } }, doc.id);
+}
+
+/** saveMap for an edited map as the page goes away, when there is no time to read the stored one first. */
+export async function saveMapLeaving(doc: MindMapDoc): Promise<void> {
+  begin(doc.id);
+  await putNow("maps", { ...doc, meta: { ...doc.meta, updatedAt: Date.now() } }, doc.id);
 }
 
 export async function loadMap(id: string): Promise<MindMapDoc | null> {
@@ -177,6 +220,7 @@ export async function loadMapHandle(id: string): Promise<FileSystemFileHandle | 
 export async function deleteMapHandle(id: string): Promise<void> {
   await (await db()).delete("handles", id);
   await (await db()).delete("meta", fileStateKey(id));
+  await (await db()).delete("meta", behindKey(id));
 }
 
 /** The map whose disk file `isThis` says it is, if one is bound to it. */
@@ -199,21 +243,23 @@ export interface FileState {
   behind?: boolean;
 }
 
+// Each has its own key, so that neither has to be read to write the other. (Until 2026-12 both were in the first.)
 const fileStateKey = (id: string): string => `file:${id}`;
+const behindKey = (id: string): string => `behind:${id}`;
 
 export async function loadFileState(id: string): Promise<FileState> {
   const raw = await (await db()).get("meta", fileStateKey(id));
-  return raw ? (JSON.parse(raw) as FileState) : {};
+  const behind = await (await db()).get("meta", behindKey(id));
+  return {
+    ...(raw ? (JSON.parse(raw) as FileState) : {}),
+    ...(behind ? { behind: behind === "true" } : {}),
+  };
 }
 
 export async function saveFileState(id: string, patch: FileState): Promise<void> {
-  const tx = (await db()).transaction("meta", "readwrite");
-  const raw = await tx.store.get(fileStateKey(id));
-  await tx.store.put(
-    JSON.stringify({ ...(raw ? JSON.parse(raw) : {}), ...patch }),
-    fileStateKey(id),
-  );
-  await tx.done;
+  const { mtime, behind } = patch;
+  if (behind !== undefined) await putNow("meta", String(behind), behindKey(id));
+  if (mtime !== undefined) await putNow("meta", JSON.stringify({ mtime }), fileStateKey(id));
 }
 
 /** A map was changed outside the editor: its disk file, if it has one, is now behind. */
@@ -279,7 +325,11 @@ export async function findMapReferences(targetId: string): Promise<MapSummary[]>
   };
   const refsTarget = (n: MapNode): boolean =>
     n.rollup === targetId ||
-    [n.hyperlink ?? "", ...(n.hyperlinks ?? [])].some(linksToTarget) ||
+    [
+      n.hyperlink ?? "",
+      ...(n.hyperlinks ?? []),
+      ...[...(n.note ?? "").matchAll(/\]\((#map=[^)\s]+)/g)].map((m) => m[1]),
+    ].some(linksToTarget) ||
     n.children.some(refsTarget);
   const docs = await getLibraryMaps();
   return docs

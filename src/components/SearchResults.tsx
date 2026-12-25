@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+
 /** One row of a search-result list. `payload` is handed back verbatim to `onPick` so the caller acts
  *  on its own object (a LibraryHit, a node id, …) without re-deriving it from the row. `mapTitle` is
  *  shown ("— Roadmap") only when present — the across-maps search sets it; in-map Find omits it. */
@@ -55,6 +57,7 @@ export function SearchResults<T>({
               display: "block",
               width: "100%",
               textAlign: "left",
+              overflowWrap: "anywhere",
               border: "none",
               borderRadius: 6,
               background:
@@ -64,7 +67,7 @@ export function SearchResults<T>({
               font: "inherit",
             }}
           >
-            <span>{r.topic}</span>
+            <span>{r.topic || t("common.untitled")}</span>
             {r.mapTitle && (
               <>
                 {" "}

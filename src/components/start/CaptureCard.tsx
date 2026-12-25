@@ -174,7 +174,7 @@ export function CaptureCard({
                 className="st-layout-chip"
                 onClick={() => onBlank(l.kind)}
               >
-                <span aria-hidden="true" style={{ fontSize: 18, color: "#26215c" }}>
+                <span aria-hidden="true" style={{ fontSize: 18, color: "var(--st-accent-ink)" }}>
                   ❖
                 </span>
                 {l.label}

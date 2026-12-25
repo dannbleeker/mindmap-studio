@@ -52,6 +52,9 @@ export interface SelectionFields {
   count: number;
   /** True when the selected nodes hold more than one distinct value for that field. */
   mixed: { progress: boolean; priority: boolean; start: boolean; due: boolean };
+  /** Whether all of them are bold, and whether one is bold by default, as the central and main topics are. */
+  bold: boolean;
+  boldByDefault: boolean;
 }
 
 /** A relationship (cross-link) edge surfaced to the app's inspector when one is selected. Resolved —
@@ -96,9 +99,12 @@ export interface SelectedOverlay {
 export interface MindMapHandle {
   /** Render the map to a portable SVG. With `rootId` set, scope the render to that node's subtree
    *  ("Export this branch", B4) — the branch framed to its own bounds at its live canvas positions. Null
-   *  when it isn't on the canvas (folded away, or outside the branch drilled into). */
-  exportSvg: (rootId?: string, transparent?: boolean) => Blob | null;
+   *  when it isn't on the canvas (folded away, or outside the branch drilled into). `wholeMap`: as if
+   *  not drilled in, for a slide deck, which has slides from all over the map. */
+  exportSvg: (rootId?: string, transparent?: boolean, wholeMap?: boolean) => Blob | null;
   focusNode: (id: string) => void;
+  /** Select nothing, as a click on the empty canvas does. */
+  clearSelection: () => void;
   /** Animate the camera to frame a node's whole subtree (zoom + pan) — the cinematic walk's framing. */
   frameBranch: (id: string, opts?: { duration?: number; padding?: number }) => void;
   fit: () => void;
@@ -110,8 +116,8 @@ export interface MindMapHandle {
   getViewport: () => { x: number; y: number; zoom: number };
   /** Restore a viewport (pan/zoom), animated — the Saved Views "jump to" action. */
   setViewport: (viewport: { x: number; y: number; zoom: number }) => void;
-  /** Apply an image to the currently-selected node; false if nothing is selected. */
-  setSelectedImage: (image: MapImage) => boolean;
+  /** Apply an image to the currently-selected node, or take its image away; false if nothing changed. */
+  setSelectedImage: (image: MapImage | undefined) => boolean;
   /** Apply an image to a specific node by id (the drag-a-file-onto-a-topic path); false if not found. */
   setNodeImage: (id: string, image: MapImage) => boolean;
   /** Attach a file to a specific node by id (the drag-a-file-onto-a-topic path); false if not found. */
@@ -234,6 +240,13 @@ export interface MindMapHandle {
   setConnectorStyle: (style: "organic" | "curved" | "elbow" | "straight") => void;
   /** Set the map's branch growth weight (fine / regular / bold); regular clears the override. */
   setBranchGrowth: (growth: BranchGrowth) => void;
+  /** Set several parts of the map's look in one undo step; false when the map is locked. */
+  setDesign: (look: {
+    accentColor?: string;
+    connectorStyle?: "organic" | "curved" | "elbow" | "straight";
+    branchGrowth?: BranchGrowth;
+    fontFamily?: string;
+  }) => boolean;
   /** Set the outline-numbering scheme (decimal / outline); decimal clears the override. */
   setNumberStyle: (style: NumberStyle) => void;
   /** Set the map-wide base font family ("" clears it back to the canvas default). */
@@ -242,8 +255,9 @@ export interface MindMapHandle {
   setFontScale: (scale: FontScale) => void;
   /** Toggle the map legend (markers / tags / rules) on the canvas + in exports. */
   setLegend: (on: boolean) => void;
-  /** Replace the map's conditional-formatting rules (empty array clears them). */
-  setRules: (rules: ConditionalRule[]) => void;
+  /** Replace the map's conditional-formatting rules (empty array clears them). `coalesceKey` as in
+   *  `setSlides`: dragging in a tag's colour picker is one undo step. */
+  setRules: (rules: ConditionalRule[], coalesceKey?: string) => boolean;
   /** Replace the custom presentation deck (`meta.slides`); empty array clears it back to the auto deck.
    *  `coalesceKey` folds a run of same-key calls (typing a speaker note) into one undo step. */
   setSlides: (slides: SlideRef[], coalesceKey?: string) => void;
@@ -286,8 +300,11 @@ export interface MindMapHandle {
   /** Remove the attachment at `index` from the selected node; false if nothing is selected. */
   removeSelectedAttachment: (index: number) => boolean;
   /** Graft a forest of nodes (e.g. parsed from pasted text) under the selected node; false if none, or if
-   *  the map is read-only. */
-  addSubtreeToSelected: (nodes: MapNode[]) => boolean;
+   *  the map is read-only. `drawn`: the relationships, boundaries and summaries between them. */
+  addSubtreeToSelected: (
+    nodes: MapNode[],
+    drawn?: Pick<MindMapDoc, "links" | "boundaries" | "summaries">,
+  ) => boolean;
   /** Add a sticky note — a free-floating topic styled as an amber note card. */
   /** Add a sticky note (default amber, or a named colour from the sticky palette). */
   addStickyNote: (color?: StickyNoteColor) => void;
@@ -298,8 +315,8 @@ export interface MindMapHandle {
   quickAdd: (text: string) => boolean;
   /** Add a detached floating topic carrying `text` (the quick-capture inbox's "file onto the map"):
    *  it lands unattached on the canvas for the user to position + selected, in one undo step. Blank
-   *  is ignored. False if nothing was added. */
-  addFloatingTopic: (text: string) => boolean;
+   *  is ignored. The new topic's id, or false if nothing was added. */
+  addFloatingTopic: (text: string) => string | false;
   /** Add an empty child to the selected node and drop straight into editing it (the ⌘K / command
    *  path for "add child"); false if nothing is selected. */
   addChildToSelected: () => boolean;
@@ -464,10 +481,10 @@ export interface MindMapProps {
   /** Fires whenever the undo/redo stack depth changes, so the chrome can live-enable/disable the
    *  Row-1 undo + redo buttons (the depths aren't otherwise observable from outside the canvas). */
   onHistory?: (canUndo: boolean, canRedo: boolean) => void;
-  /** Fires right after a node is deleted (keyboard / menu / popover), with the deleted topic + the
+  /** Fires right after a node is deleted (keyboard / menu / popover), with the deleted topic in quotes (or "2 topics") + the
    *  number of sub-topics that went with it, so the app can show a "… deleted — Undo" toast. The
    *  delete is already done + reversible via undo(); this never blocks. */
-  onDelete?: (topic: string, descendants: number) => void;
+  onDelete?: (what: string, descendants: number) => void;
   /** A transient one-line hint from the canvas (e.g. "The central topic can't be deleted") — the app
    *  surfaces it as a toast. For feedback on a refused/no-op action, where `onDelete` wouldn't fire. */
   onHint?: (message: string) => void;

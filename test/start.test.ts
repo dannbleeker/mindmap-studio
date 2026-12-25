@@ -131,6 +131,17 @@ describe("startThemeVars", () => {
     }
   });
 
+  it("draws hard borders in high contrast", () => {
+    for (const [dark, border] of [
+      [false, "#000000"],
+      [true, "#ffffff"],
+    ] as const) {
+      const vars = startThemeVars(dark, true) as Record<string, string>;
+      expect(vars["--st-border"]).toBe(border);
+      expect(vars["--st-page"]).toBe((startThemeVars(dark) as Record<string, string>)["--st-page"]);
+    }
+  });
+
   it("keeps the emerald accent fixed across appearances", () => {
     for (const dark of [false, true]) {
       expect((startThemeVars(dark) as Record<string, string>)["--st-accent"]).toBe(ACCENT);

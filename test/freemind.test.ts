@@ -84,6 +84,13 @@ describe("FreeMind text fidelity", () => {
     expect(doc.root.children[0].topic).toBe("Long formatted topic");
   });
 
+  it("reads the HTML that FreeMind 0.8 kept in TEXT, closed or not", () => {
+    const topic = (html: string) =>
+      fromFreemind(`<map><node TEXT="${html.replace(/</g, "&lt;")}"/></map>`).root.topic;
+    expect(topic("<html><body><p>Hi <b>you</b></p></body></html>")).toBe("Hi you");
+    expect(topic("<html><b>Hello</b> world")).toBe("Hello world");
+  });
+
   it("keeps a note's inline formatting in reading order and its numbers as typed", () => {
     const doc = fromFreemind(
       '<map><node TEXT="R"><richcontent TYPE="NOTE"><html><body>\n  <p>007</p>\n  <p>one <b>two</b> three</p></body></html></richcontent></node></map>',
@@ -131,4 +138,29 @@ describe("Freeplane's own rich content", () => {
     );
     expect(root.note).toBe("Approved\n\n- one\n- two\n\npara & x");
   });
+});
+
+describe("code in a note", () => {
+  it("keeps its indentation there and back", () => {
+    const note = "```\nif (a) {\n    go();  // now\n}\n```\n\nlast";
+    const root = { id: "r", topic: "R", note, children: [] };
+    const doc: MindMapDoc = { schemaVersion: 1, id: "d", title: "R", root };
+    expect(fromFreemind(toFreemind(doc)).root.note).toBe(note);
+  });
+});
+
+it("gives a Freeplane clone what its original says", () => {
+  const { root } = fromFreemind(
+    '<map><node TEXT="R"><node TEXT="Costs" ID="ID_2" LINK="https://example.com"><node TEXT="Rent" ID="ID_3"/></node><node TEXT="Q1" ID="ID_4"><node TREE_ID="ID_2"><node TREE_ID="ID_3"/></node><node CONTENT_ID="ID_2"/></node></node></map>',
+  );
+  expect(topics(root)).toEqual(["R", ["Costs", ["Rent"]], ["Q1", ["Costs", ["Rent"]], ["Costs"]]]);
+  expect(root.children[1].children[0].hyperlink).toBe("https://example.com");
+});
+
+it("reads an emoji written in two halves, as FreeMind does", () => {
+  const xml =
+    '<map><node TEXT="Hi &#xd83d;&#xde00; K&#xf8;b &#55357;&#56832;"><richcontent TYPE="NOTE"><html><body><p>A&#xD83D;&#xDE00;</p></body></html></richcontent></node></map>';
+  const { root } = fromFreemind(xml);
+  expect(root.topic).toBe("Hi 😀 Køb 😀");
+  expect(root.note).toBe("A😀");
 });

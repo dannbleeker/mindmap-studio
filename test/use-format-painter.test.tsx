@@ -32,12 +32,19 @@ describe("useFormatPainter", () => {
     expect(showHint).toHaveBeenCalledWith("Format copied — select topic(s) and Paste format.");
   });
 
-  it("copyFormat with an empty style says there's nothing to copy", () => {
-    const { hook, showHint } = setup({ copySelectedStyle: () => ({}) });
+  it("copyFormat with an empty style says so and keeps what was copied before", () => {
+    let style: NodeStyle = {};
+    const setSelectedStyle = vi.fn(() => true);
+    const { hook, showHint } = setup({ copySelectedStyle: () => style, setSelectedStyle });
     act(() => hook.result.current.copyFormat());
     expect(showHint).toHaveBeenCalledWith("That topic has no custom format to copy.");
-    // an empty {} is still "copied" (non-null) so paste is enabled
-    expect(hook.result.current.canPasteFormat).toBe(true);
+    expect(hook.result.current.canPasteFormat).toBe(false);
+    style = { color: "#f00" };
+    act(() => hook.result.current.copyFormat());
+    style = {};
+    act(() => hook.result.current.copyFormat());
+    act(() => hook.result.current.pasteFormat());
+    expect(setSelectedStyle).toHaveBeenCalledWith({ color: "#f00" });
   });
 
   it("pasteFormat is a no-op before anything is copied", () => {

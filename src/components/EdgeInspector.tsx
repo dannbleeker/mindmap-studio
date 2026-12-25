@@ -1,3 +1,4 @@
+import { keepFocus } from "../design/keepFocus";
 import { t } from "../i18n";
 import type { SelectedEdge } from "../mindmap";
 import type { RelationshipType } from "../model/types";
@@ -153,6 +154,7 @@ export function EdgeInspector({
     <aside
       className="mm-inspector"
       aria-label={t("panel.relationshipInfo")}
+      onKeyDownCapture={keepFocus}
       style={width ? { width } : undefined}
     >
       {width && onResize ? <InspectorResizer width={width} onResize={onResize} /> : null}
@@ -178,15 +180,14 @@ export function EdgeInspector({
             {fromTopic || t("common.untitled")} <span style={{ color: "var(--ed-faint)" }}>→</span>{" "}
             {toTopic || t("common.untitled")}
           </div>
-          {/* Faint context line under the title, mirroring the node inspector's breadcrumb (P5). */}
-          {edge.label ? (
-            <div
-              className="mm-inspector-path"
-              title={t("panel.relationshipNamed", { label: edge.label })}
-            >
-              {t("panel.relationshipNamed", { label: edge.label })}
-            </div>
-          ) : null}
+          {/* Faint context line under the title, mirroring the node inspector's breadcrumb (P5). It keeps its
+              place without a label, or the controls would move from under a click that leaves the label field. */}
+          <div
+            className="mm-inspector-path"
+            title={edge.label ? t("panel.relationshipNamed", { label: edge.label }) : undefined}
+          >
+            {edge.label ? t("panel.relationshipNamed", { label: edge.label }) : "\u00a0"}
+          </div>
         </div>
         {onMinimize && (
           <button
@@ -229,6 +230,7 @@ export function EdgeInspector({
           onBlur={(e) => {
             const v = e.target.value.trim();
             if (v !== edge.label) onSetLabel(v);
+            e.target.value = edge.label; // for when it was refused: a new label comes with a new field
           }}
           placeholder={t("panel.relationshipLabel")}
           aria-label={t("panel.relationshipLabel")}
@@ -252,6 +254,7 @@ export function EdgeInspector({
               key={a}
               type="button"
               title={title}
+              aria-label={title}
               aria-pressed={edge.arrow === a}
               onClick={() => onSetArrow(a)}
               style={{ ...seg(edge.arrow === a), minWidth: 34, textAlign: "center" }}
@@ -314,6 +317,7 @@ export function EdgeInspector({
                 height: 22,
                 borderRadius: 6,
                 background: c,
+                forcedColorAdjust: "none",
                 cursor: "pointer",
                 border:
                   edge.color.toLowerCase() === c.toLowerCase()

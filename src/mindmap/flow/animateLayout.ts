@@ -1,7 +1,7 @@
 // Layout-transition animation (#16): when expand/collapse or a layout-kind change reshuffles the
 // tree, tween node positions from where they were to where they land instead of snapping. The math
-// here is pure + unit-tested; FlowMindMap drives the requestAnimationFrame loop with it. Honours the
-// OS "reduce motion" setting (and any environment without matchMedia) by skipping the tween.
+// here is pure + unit-tested; FlowMindMap drives the requestAnimationFrame loop with it. The
+// caller skips it for reduced motion.
 
 /** Smooth ease-in-out (cubic). t is clamped to [0,1]; eased(0)=0, eased(1)=1, eased(0.5)=0.5. Pure. */
 export function easeInOutCubic(t: number): number {
@@ -14,12 +14,9 @@ export function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-/** True when the user has asked the OS to reduce motion (so the caller skips the tween). Defensive:
- *  returns false — i.e. allow animation — only when matchMedia exists AND doesn't match reduce. Any
- *  environment without matchMedia (SSR/tests) reports `true` so it never tries to animate there. */
-export function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Whether this is a browser at all: tests and server code, without matchMedia, never animate. */
+export function canAnimate(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function";
 }
 
 /** The animation duration (ms) for a layout transition. */

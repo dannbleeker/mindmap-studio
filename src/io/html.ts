@@ -21,6 +21,8 @@ export function wrapSvgHtml(svg: string, title: string): string {
   body { margin: 0; background: #faf9f5; font-family: ui-sans-serif, system-ui, sans-serif; }
   main { display: flex; justify-content: center; padding: 24px; }
   svg { max-width: 100%; height: auto; }
+  /* A tall map that doesn't start at the top of the first page moves on to the next one whole. */
+  @media print { main { padding: 0; } }
 </style>
 </head>
 <body>
@@ -47,11 +49,12 @@ export function buildPrintDoc(svg: string, title: string, appendixHtml = ""): st
   @page { size: landscape; margin: 10mm; }
   html, body { margin: 0; padding: 0; background: #fff; }
   main { display: flex; justify-content: center; }
-  svg { max-width: 100%; height: auto; }
-  .mm-notes-appendix { break-before: page; page-break-before: always; padding: 12mm; font-family: ui-sans-serif, system-ui, sans-serif; color: #23211c; }
-  .mm-notes-appendix h2 { font-size: 18px; margin: 0 0 12px; }
+  svg { max-width: 100%; max-height: 99vh; height: auto; }
+  .mm-notes-appendix { break-before: page; page-break-before: always; padding: 12mm; font-family: ui-sans-serif, system-ui, sans-serif; color: #23211c; overflow-wrap: anywhere; }
+  .mm-notes-appendix pre { white-space: pre-wrap; }
+  .mm-notes-appendix h2 { font-size: 18px; margin: 0 0 12px; break-after: avoid; page-break-after: avoid; }
   .mm-notes-appendix article { break-inside: avoid; page-break-inside: avoid; margin: 0 0 12px; }
-  .mm-notes-appendix h3 { font-size: 13px; margin: 0 0 4px; }
+  .mm-notes-appendix h3 { font-size: 13px; margin: 0 0 4px; break-after: avoid; page-break-after: avoid; }
   .mm-notes-appendix img { max-width: 100%; height: auto; }
   .mm-notes-appendix table { border-collapse: collapse; }
   .mm-notes-appendix th, .mm-notes-appendix td { border: 1px solid #ccc; padding: 2px 6px; }

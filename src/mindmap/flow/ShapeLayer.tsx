@@ -1,8 +1,10 @@
 import { t } from "../../i18n/registry";
 import "./messages";
-import { ViewportPortal, useReactFlow } from "@xyflow/react";
+import { ViewportPortal, useReactFlow, useStore } from "@xyflow/react";
 import {
+  type CSSProperties,
   type ReactElement,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   memo,
   useCallback,
@@ -188,6 +190,49 @@ interface Props {
 
 type Corner = "nw" | "ne" | "sw" | "se";
 
+/** Room for a finger on a grip, whatever the zoom, though no more than leaves the shape a middle to drag. */
+function FingerArea({ cx, cy, most }: { cx: number; cy: number; most: number }) {
+  const zoom = useStore((s) => s.transform[2]);
+  const size = Math.max(12, Math.min(36 / zoom, most * 0.6));
+  return <rect x={cx - size / 2} y={cy - size / 2} width={size} height={size} fill="transparent" />;
+}
+
+/** Holds the toolbar above a shape: the same size at any zoom, and inside the canvas, over the shape where there is no room above it. */
+function ToolbarBox({
+  at,
+  style,
+  children,
+}: { at: Box; style: CSSProperties; children: ReactNode }) {
+  const [panX, panY, zoom] = useStore((s) => s.transform);
+  const canvas = useStore((s) => s.width);
+  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
+  const measure = useCallback((el: HTMLDivElement | null) => {
+    if (el) setSize({ width: el.offsetWidth, height: el.offsetHeight });
+  }, []);
+  const x = at.x * zoom + panX;
+  const inside = Math.max(8, Math.min(x, canvas - width - 8));
+  const above = at.y * zoom + panY - height - 8;
+  return (
+    <div
+      ref={measure}
+      style={{
+        ...style,
+        position: "absolute",
+        left: at.x + (inside - x) / zoom,
+        top: (Math.max(8, above) - panY) / zoom,
+        width: "max-content",
+        maxWidth: canvas - 16,
+        flexWrap: "wrap",
+        transform: `scale(${1 / zoom})`,
+        transformOrigin: "0 0",
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </div>
+  );
+}
+
 function ShapeLayer({
   shapes,
   selectedId,
@@ -256,7 +301,9 @@ function ShapeLayer({
 
   // A finger moves only the selected shape. On another one it pans, pinches and presses as on the canvas,
   // or a shape that fills a phone's screen would take every gesture; a tap selects it.
-  const [byTouch, setByTouch] = useState(false);
+  const [byTouch, setByTouch] = useState(
+    () => window.matchMedia?.("(pointer: coarse)").matches ?? false,
+  );
   const inert = (shape: CanvasShape) => readOnly || (byTouch && shape.id !== selectedId);
 
   const beginDrag = useCallback(
@@ -313,20 +360,24 @@ function ShapeLayer({
   };
   const selBounds = selected ? geometryOf(selected).bbox : null;
   const grip = (shape: CanvasShape, corner: Corner, cx: number, cy: number) => (
-    <rect
+    <g
       key={corner}
-      x={cx - 6}
-      y={cy - 6}
-      width={12}
-      height={12}
-      rx={2}
-      fill="#fff"
-      stroke="var(--ed-accent, #4f46e5)"
-      strokeWidth={2}
       className="nodrag nopan"
       style={{ cursor: `${corner}-resize`, pointerEvents: "all", touchAction: "none" }}
       onPointerDown={(e) => beginDrag(e, shape, corner)}
-    />
+    >
+      <rect
+        x={cx - 6}
+        y={cy - 6}
+        width={12}
+        height={12}
+        rx={2}
+        fill="#fff"
+        stroke="var(--ed-accent, #4f46e5)"
+        strokeWidth={2}
+      />
+      {byTouch ? <FingerArea cx={cx} cy={cy} most={Math.min(shape.size.w, shape.size.h)} /> : null}
+    </g>
   );
 
   return (
@@ -413,11 +464,9 @@ function ShapeLayer({
       {/* Inline toolbar for the selected shape (recolour / change kind / delete), pinned above it in
           flow space so it rides the pan/zoom. */}
       {selected && selBox && !readOnly ? (
-        <div
+        <ToolbarBox
+          at={selBox}
           style={{
-            position: "absolute",
-            left: selBox.x,
-            top: selBox.y - 42,
             display: "flex",
             alignItems: "center",
             gap: 4,
@@ -429,7 +478,6 @@ function ShapeLayer({
             pointerEvents: "all",
             whiteSpace: "nowrap",
           }}
-          onPointerDown={(e) => e.stopPropagation()}
         >
           {COLORS.map((c) => (
             <button
@@ -437,7 +485,7 @@ function ShapeLayer({
               type="button"
               title={t("common.colourNamed", { colour: c })}
               aria-label={t("canvas.shapeColour", { colour: c })}
-              onClick={() => onColor(selected.id, c)}
+              onClick={() => onColor(selected.id, c === COLORS[0] ? "" : c)} // the first is the default
               style={{
                 width: 16,
                 height: 16,
@@ -499,7 +547,7 @@ function ShapeLayer({
           >
             ✕
           </button>
-        </div>
+        </ToolbarBox>
       ) : null}
     </ViewportPortal>
   );

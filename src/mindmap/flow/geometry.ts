@@ -46,7 +46,7 @@ export function boundaryPath(
   }
   if (shape === "cloud") {
     const bump = 12;
-    const n = (len: number): number => Math.max(2, Math.round(len / 38));
+    const n = (len: number): number => Math.min(500, Math.max(2, Math.round(len / 38)));
     const parts: string[] = [`M ${r2(x)} ${r2(y)}`];
     const nT = n(w);
     const sT = w / nT;
@@ -88,7 +88,13 @@ export function boundaryPath(
  *  Shared by the live node's geometric-shape stroke (TopicNode) + the SVG exporter's parseBorder, so
  *  the same border colour resolves identically on canvas and in export. */
 export function matchBorderColor(border: string | undefined): string | null {
-  return border?.match(/#[0-9a-f]{3,8}|rgba?\([^)]+\)/i)?.[0] ?? null;
+  return border?.match(/#[0-9a-f]{3,8}|rgba?\([^()]+\)/i)?.[0] ?? null;
+}
+
+/** The width in a CSS border shorthand; 2 when it names none. */
+export function borderWidth(border: string): number {
+  const width = Number.parseFloat(border);
+  return Number.isFinite(width) ? width : 2;
 }
 
 /** Dash array for a boundary/line dash style ("" = solid). */

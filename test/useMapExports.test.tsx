@@ -142,6 +142,11 @@ describe("useMapExports — SVG-backed formats", () => {
     expect(await downloads[0].blob.text()).toContain("<svg");
   });
 
+  it("titles the HTML page as the map, whatever its file is called", async () => {
+    await useMapExports(handleRef(SVG), () => docOf("Q1/Q2: next?")).exportHtml();
+    expect(await downloads[0].blob.text()).toContain("<title>Q1/Q2: next?</title>");
+  });
+
   // cleanSvg() returns null when there is no live map — the SVG-backed exporters must no-op rather
   // than write an empty/broken file. This is the guard that in-browser testing skips.
   it.each(["exportSvg", "exportHtml", "exportPng", "exportPdf"] as const)(
@@ -401,4 +406,15 @@ describe("useMapExports — copy image to clipboard", () => {
     expect(write).not.toHaveBeenCalled();
     expect(onHint).toHaveBeenCalledWith(expect.stringMatching(/canvas/i));
   });
+});
+
+it("says so when an export fails", async () => {
+  const hint = vi.fn();
+  const broken = {
+    exportSvg: () => {
+      throw new Error("no room");
+    },
+  } as unknown as MindMapHandle;
+  await useMapExports({ current: broken }, () => docOf("M"), undefined, hint).exportSvg();
+  expect(hint).toHaveBeenCalledWith("Export failed: no room");
 });

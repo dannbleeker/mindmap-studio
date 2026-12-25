@@ -56,6 +56,23 @@ describe("parseQuery", () => {
     expect(p.tags).toEqual(["red team"]);
   });
 
+  it("reads a typed arrow or dash as text, not as an exclusion", () => {
+    for (const text of [
+      "plan -> do",
+      "budget -- draft",
+      "a --> b",
+      "x -= 1",
+      "git --force",
+      "in ->out",
+    ])
+      expect(parseQuery(text)).toMatchObject({
+        include: text.split(" "),
+        exclude: [],
+        scoped: false,
+      });
+    expect(parseQuery("-✅ -c++").exclude).toEqual(["✅", "c++"]);
+  });
+
   it("excludes a negated operator as typed, not every mention of its value", () => {
     expect(parseQuery("-has:note")).toMatchObject({ exclude: ["has:note"], has: [] });
     expect(parseQuery('-"two words" -plain')).toMatchObject({ exclude: ["two words", "plain"] });

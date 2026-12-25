@@ -5,9 +5,10 @@ import type { LayoutKind } from "../mindmap";
 import { type SortKey, findAnyNode } from "../mindmap/flow/ops";
 import type { MapNode } from "../model/types";
 import { PRIORITY_LEVELS, priorityLabel } from "../priority";
-import { SHORTCUT_BINDINGS } from "../shortcuts";
+import { SHORTCUT_BINDINGS } from "../shortcutBindings";
 import type { Command } from "./CommandPalette";
 import type { ToolbarProps } from "./Toolbar";
+import { loadStickyColor } from "./stickyColor";
 
 /** Walk every topic in the doc (central tree + floating subtrees) for the jump-to-topic palette. */
 function* walkTopics(node: MapNode): Generator<MapNode> {
@@ -254,7 +255,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
   add("drill-in", t("cmd.drill-in"), "view", () => canvas.drillIn(), !!sel);
   // Export the selected branch (B4) — only for a non-leaf, non-root topic (a lone topic has nothing
   // to scope; the whole-map export already covers it).
-  const selNode = sel ? findAnyNode(map.liveDoc, sel.id) : null;
+  const selNode = sel ? findAnyNode(map.shownDoc, sel.id) : null;
   add(
     "export-branch",
     t("cmd.export-branch"),
@@ -262,7 +263,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
     () => {
       if (sel) canvas.exportBranch(sel.id);
     },
-    !!selNode && selNode.id !== map.liveDoc.root.id && selNode.children.length > 0,
+    !!selNode && selNode.id !== map.shownDoc.root.id && selNode.children.length > 0,
   );
   // Arrange (free-canvas only) — needs 2+ selected to align, 3+ to distribute.
   const canAlign = canvas.freeform && canvas.selectedCount >= 2;
@@ -325,7 +326,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
 
   // Insert
   add("insert-sticky", t("cmd.insert-sticky"), "insert", () => {
-    m()?.addStickyNote();
+    m()?.addStickyNote(loadStickyColor());
     showHint(t("hint.stickyAdded"));
   });
   add(
@@ -372,7 +373,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
       `node-marker:${marker}`,
       t("cmd.marker", { marker }),
       "marker",
-      () => m()?.toggleSelectedIcon(marker),
+      () => m()?.bulkToggleSelectedIcon(marker),
       !!sel,
     );
   for (const p of PRIORITY_LEVELS)
@@ -408,13 +409,17 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
       !!sel,
     );
 
+  const showTopic = (id: string) => {
+    panels.setBoardOpen(() => false); // it covers the map
+    m()?.focusNode(id);
+  };
   // Jump to any topic — fuzzy over the topic text AND its note (keywords), then select + centre it.
   for (const n of walkTopics(map.liveDoc.root))
     add(
       `jump:${n.id}`,
       t("cmd.goTo", { topic: topicLabel(n.topic) }),
       "topic",
-      () => m()?.focusNode(n.id),
+      () => showTopic(n.id),
       true,
       {
         keywords: `${n.topic} ${n.note ?? ""}`,
@@ -426,7 +431,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
         `jump:${n.id}`,
         t("cmd.goTo", { topic: topicLabel(n.topic) }),
         "topic",
-        () => m()?.focusNode(n.id),
+        () => showTopic(n.id),
         true,
         { keywords: `${n.topic} ${n.note ?? ""}` },
       );
@@ -476,8 +481,12 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
 
   // Layout
   for (const l of LAYOUTS)
-    add(`layout:${l.id}`, t("cmd.layout", { name: l.label }), "layout", () =>
-      canvas.changeLayout(l.id),
+    add(
+      `layout:${l.id}`,
+      t("cmd.layout", { name: l.label }),
+      "layout",
+      () => canvas.changeLayout(l.id),
+      !map.liveDoc.meta?.freeform, // no automatic layout there
     );
 
   // Export

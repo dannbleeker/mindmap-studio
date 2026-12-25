@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { resolveLevelBox, resolveTopicFill } from "../src/mindmap/flow/style";
+import { resolveLevelBox } from "../src/mindmap/flow/levelBox";
+import { resolveTopicFill } from "../src/mindmap/flow/style";
 
 // resolveTopicFill turns a topic's fill mode (tint / gradient) + its branch colour into the concrete
 // values the canvas node and the SVG exporter both render — so a filled topic looks identical in both.

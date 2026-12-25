@@ -3,10 +3,17 @@
 // inject markup. Pure + deterministic (unit-tested); the Notes panel feeds the
 // result to dangerouslySetInnerHTML.
 
+import { withoutLastBreaks } from "./io/lines";
+
+/** The words of a text: what stands between spaces, but not the signs of a list or a table. Pure. */
+export function countWords(text: string): number {
+  return text.split(/\s+/).filter((w) => /[\p{L}\p{N}\p{M}]/u.test(w) && !/^\[x\]$/i.test(w))
+    .length;
+}
+
 /** Word + character counts for a note string — the inspector's per-node facts line. Pure. */
 export function noteCounts(text: string): { words: number; chars: number } {
-  const trimmed = text.trim();
-  return { words: trimmed ? trimmed.split(/\s+/).length : 0, chars: text.length };
+  return { words: countWords(text), chars: text.length };
 }
 
 function escapeHtml(s: string): string {
@@ -59,6 +66,7 @@ const TOKEN = new RegExp(
 // and turn the rest of its URL into live attributes), and would mangle `*` / `==` in URLs and code.
 function inlineHtml(s: string, inLink = false): string {
   const slots: string[] = [];
+  const open = new Map<string, boolean>(); // whether the sign that opened stands inside a word
   const keep = (html: string) => `${SLOT_OPEN}${slots.push(html) - 1}${SLOT_CLOSE}`;
   return s
     .replace(TOKEN, (_match, code, alt, src, label, href) => {
@@ -84,6 +92,15 @@ function inlineHtml(s: string, inLink = false): string {
       return keep(`<a href="${href}" ${attrs}>${inlineHtml(label, true)}</a>`);
     })
     .replace(/(\s)\*(?=\s)/g, `$1${LONE_STAR}`)
+    .replace(/\*\*|~~|==/g, (sign, at: number, all: string) => {
+      // "x == 1" starts no highlight. It can end one: "==Due: == Friday".
+      const spaced = /\s/.test(all[at - 1] ?? "") && /\s/.test(all[at + 2] ?? "");
+      const inWord = open.get(sign);
+      if (spaced && inWord !== false) return keep(sign);
+      if (inWord === undefined) open.set(sign, /[\p{L}\p{N}]/u.test(all[at - 1] ?? ""));
+      else open.delete(sign);
+      return sign;
+    })
     .replace(/\*\*((?:[^*]|\*[^*]+\*)+)\*\*/g, "<strong>$1</strong>")
     .replace(/~~((?:[^~]|~(?!~))+)~~/g, "<del>$1</del>")
     .replace(/==((?:[^=]|=(?!=))+)==/g, "<mark>$1</mark>")
@@ -125,12 +142,23 @@ export function renderNote(md: string): string {
       listType = null;
     }
   };
-  const openList = (type: "ul" | "ol") => {
+  let expected = 1; // the number of the next item
+  let written = 1; // the number written at the last one
+  const openList = (type: "ul" | "ol", number = 1) => {
+    // A number out of turn keeps its value ("24. december", then "31. december"): it starts a list of its
+    // own, marked as following the last one without an empty line. Markdown's "1. 1. 1." counts up.
+    const follows = listType === type;
+    if (type === "ol" && follows && number !== expected && !(number === 1 && written === 1))
+      closeList();
     if (listType !== type) {
       closeList();
-      out.push(`<${type}>`);
+      const start = number === 1 ? "" : ` start="${number}"`;
+      out.push(`<${type}${start}${follows ? " data-tight" : ""}>`);
       listType = type;
+      expected = number;
     }
+    expected++;
+    written = number;
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trimEnd();
@@ -176,7 +204,7 @@ export function renderNote(md: string): string {
     // checkbox marker isn't swallowed into the item text.
     const task = line.match(/^[-*]\s+\[([ xX])\]\s+([\s\S]*)$/);
     const bullet = line.match(/^[-*]\s+([\s\S]*)$/);
-    const numbered = line.match(/^\d+\.\s+([\s\S]*)$/);
+    const numbered = line.match(/^(0|[1-9]\d{0,8})\.\s+([\s\S]*)$/);
     if (heading) {
       closeList();
       const level = heading[1].length;
@@ -191,8 +219,8 @@ export function renderNote(md: string): string {
       openList("ul");
       out.push(`<li>${inline(bullet[1])}</li>`);
     } else if (numbered) {
-      openList("ol");
-      out.push(`<li>${inline(numbered[1])}</li>`);
+      openList("ol", Number(numbered[1]));
+      out.push(`<li>${inline(numbered[2])}</li>`);
     } else if (line.trim() === "") {
       closeList();
     } else {
@@ -212,11 +240,21 @@ const BLOCK_TAG = /^(?:P|DIV|H[1-6]|UL|OL|PRE|TABLE|BLOCKQUOTE)$/;
 
 function serializeChildren(node: Node): string {
   let s = "";
+  let last = ""; // its last character: looking that up in a long text, at every block, is slow
   for (const child of node.childNodes) {
     const part = serializeNode(child);
+    if (
+      last === "\n" &&
+      part &&
+      child.nodeName === "OL" &&
+      (child as Element).hasAttribute("data-tight")
+    )
+      s = `${withoutLastBreaks(s)}\n`;
     // The browser leaves the first line typed into an empty note bare, with the next one in a block.
-    if (part && s && !/[\n\uE003]$/.test(s) && BLOCK_TAG.test(child.nodeName)) s += "\n\n";
+    if (part && s && last !== "\n" && last !== "\uE003" && BLOCK_TAG.test(child.nodeName))
+      s += "\n\n";
     s += part;
+    last = part.at(-1) ?? last;
   }
   return s;
 }
@@ -229,8 +267,13 @@ function perLine(inner: string, wrap: (line: string) => string): string {
     .join("\n");
 }
 
+// Spaces at the ends stay outside the markers: "** Friday**" would be plain text.
 const markLines = (inner: string, marker: string) =>
-  perLine(inner, (line) => `${marker}${line}${marker}`);
+  perLine(inner, (line) => {
+    const text = line.trim();
+    const [before, after] = line.split(text);
+    return `${before}${marker}${text}${marker}${after}`;
+  });
 
 /** A URL that can stand inside `(…)`: parentheses that don't pair up are percent-encoded. */
 export function linkUrl(url: string): string {
@@ -251,7 +294,7 @@ function imageMarkdown(alt: string | null, src: string | null): string {
 
 function serializeList(listEl: Element, ordered: boolean): string {
   let s = "";
-  let i = 0;
+  let i = Number(listEl.getAttribute("start") ?? 1);
   for (const li of listEl.childNodes) {
     if (li.nodeType === 1 && (li as Element).tagName.toLowerCase() === "li") {
       // A checklist item carries a checkbox — emit "- [ ]" / "- [x]" and drop the input from the text
@@ -259,14 +302,15 @@ function serializeList(listEl: Element, ordered: boolean): string {
       const checkbox = !ordered
         ? ((li as Element).querySelector('input[type="checkbox"]') as HTMLInputElement | null)
         : null;
-      let marker: string;
-      if (checkbox) {
-        marker = checkbox.checked ? "- [x] " : "- [ ] ";
-        checkbox.remove();
-      } else {
-        marker = ordered ? `${++i}. ` : "- ";
+      checkbox?.remove();
+      const text = serializeChildren(li).trim();
+      if (!text) continue; // a marker alone would come back as text
+      const bullet = checkbox ? `- [${checkbox.checked ? "x" : " "}]` : "-";
+      // An item is one line: the others become items too, unless they are (a list or table inside it).
+      for (const line of text.split("\n").filter((l) => l.trim())) {
+        const whole = s && line !== text && /^(?:[-*]|\d+\.|\|)\s/.test(line);
+        s += `${whole ? "" : `${ordered ? `${i++}.` : bullet} `}${line}\n`;
       }
-      s += `${marker}${serializeChildren(li).trim()}\n`;
     }
   }
   return s;
@@ -309,11 +353,11 @@ function serializeNode(node: Node): string {
   // A code block: take the raw text (don't recurse — the inner <code> would become inline `code`).
   if (el.tagName.toLowerCase() === "pre") {
     for (const br of Array.from(el.querySelectorAll("br"))) br.replaceWith("\n"); // textContent skips them
-    const text = (el.textContent ?? "").replace(/\n+$/, "");
+    const text = withoutLastBreaks(el.textContent ?? "");
     if (!text.trim()) return "";
     const lang = el.querySelector("code")?.className.match(/^language-(\S+)/)?.[1] ?? "";
     // Longer than any fence in the code itself, which would otherwise end the block early.
-    const longest = Math.max(2, ...[...text.matchAll(/^\s*(`+)/gm)].map((m) => m[1].length));
+    const longest = Math.max(2, ...[...text.matchAll(/^[ \t]*(`+)/gm)].map((m) => m[1].length));
     const fence = "`".repeat(longest + 1);
     return `${`${fence}${lang}\n${text}\n${fence}`.replaceAll("\n", CODE_BREAK)}\n\n`;
   }
@@ -332,7 +376,11 @@ function serializeNode(node: Node): string {
     case "mark":
       return markLines(inner, "==");
     case "code":
-      return markLines(inner, "`");
+      // Code shows what is in it as it is: a marker for bold would become part of the text.
+      return markLines(
+        el.querySelector("b,strong,i,em,s,del,strike,mark,a") ? (el.textContent ?? "") : inner,
+        "`",
+      );
     case "a": {
       const url = linkUrl(el.getAttribute("href") ?? "");
       return perLine(inner, (line) => `[${pairedBrackets(line)}](${url})`);

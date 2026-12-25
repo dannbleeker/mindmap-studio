@@ -160,6 +160,9 @@ export function emojiToXmindMarker(emoji: string): string | null {
 // biome-ignore lint/suspicious/noExplicitAny: tolerant shape from arbitrary XMind JSON / XML
 type Json = any;
 
+/** Several markers have the same emoji here, and a topic has each once. */
+const once = (list: string[]) => [...new Set(list)];
+
 function asList<T>(x: T | T[] | undefined | null): T[] {
   if (x === undefined || x === null) return [];
   return Array.isArray(x) ? x : [x];
@@ -189,8 +192,17 @@ function pxToPt(v: string): string {
   return `${Number.isFinite(n) ? trim((n * 3) / 4) : 12}pt`;
 }
 
-function styleFromProps(props: Json): NodeStyle | undefined {
-  if (!props || typeof props !== "object") return undefined;
+function styleFromProps(from: Json): NodeStyle | undefined {
+  if (!from || typeof from !== "object") return undefined;
+  // "inherited" says nothing here, and an opaque #rrggbbff is the #rrggbb that contrast is worked out from.
+  const props = Object.fromEntries(
+    Object.entries(from).map(([key, v]) => [
+      key,
+      typeof v !== "string" || /^inherit(ed)?$/i.test(v)
+        ? undefined
+        : v.replace(/^(#[0-9a-f]{6})ff$/i, "$1"),
+    ]),
+  );
   const s: NodeStyle = {};
   const fill = props["svg:fill"];
   if (typeof fill === "string" && fill) s.background = fill;
@@ -227,7 +239,7 @@ function propsFromStyle(style: NodeStyle | undefined): Json | undefined {
   if (style.fontSize) p["fo:font-size"] = pxToPt(style.fontSize);
   if (style.fontWeight) p["fo:font-weight"] = style.fontWeight;
   if (style.border) {
-    const m = /^\s*([\d.]+)px\s+\w+\s+(.+?)\s*$/.exec(style.border);
+    const m = /^([\d.]+)px\s+\w+\s+(\S.*)$/.exec(style.border.trim());
     if (m) {
       p["border-line-width"] = pxToPt(m[1]);
       p["border-line-color"] = m[2];
@@ -261,11 +273,11 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   if (typeof note === "string" && note.trim()) node.note = note.trim();
   const href = t?.href;
   if (typeof href === "string") node.hyperlink = linkFrom(href);
-  if (Array.isArray(t?.labels) && t.labels.length > 0) node.tags = t.labels.map(String);
+  if (Array.isArray(t?.labels) && t.labels.length > 0) node.tags = once(t.labels.map(String));
   const markers = asList(t?.markers)
     .map((m: Json) => (typeof m?.markerId === "string" ? xmindMarkerToEmoji(m.markerId) : ""))
     .filter(Boolean);
-  if (markers.length > 0) node.icons = markers;
+  if (markers.length > 0) node.icons = once(markers);
   const style = styleFromProps(t?.style?.properties);
   if (style) node.style = style;
   const callouts = asList<Json>(t?.children?.callout).map((c) => String(c?.title ?? "").trim());
@@ -277,7 +289,7 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
  *  XMind's other own links (attachments) lead nowhere here. Dangerous schemes are dropped as elsewhere. */
 function linkFrom(href: string): string | undefined {
   if (href.startsWith(TOPIC_HREF)) return `#node=${href.slice(TOPIC_HREF.length)}`;
-  return href && !href.startsWith("xmind:") && !isDangerousUrl(href) ? href : undefined;
+  return href && !/^(?:xmind|xap):/i.test(href) && !isDangerousUrl(href) ? href : undefined;
 }
 
 /** Sheet `relationships[]` -> our cross-links, with both endpoints resolved through `idMap`. A
@@ -341,7 +353,7 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
 
   // Labels/tags: <labels><label>text</label></labels>
   const labelItems = asList(t?.labels?.label);
-  if (labelItems.length > 0) node.tags = labelItems.map(String);
+  if (labelItems.length > 0) node.tags = once(labelItems.map(String));
 
   // Markers: <marker-refs><marker-ref marker-id="priority-1"/></marker-refs>
   const markerRefs = asList(t?.["marker-refs"]?.["marker-ref"])
@@ -350,7 +362,7 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
       return typeof id === "string" && id ? xmindMarkerToEmoji(id) : "";
     })
     .filter(Boolean);
-  if (markerRefs.length > 0) node.icons = markerRefs;
+  if (markerRefs.length > 0) node.icons = once(markerRefs);
 
   node.callouts = calloutsFrom(node.id, below("callout").map(xmlTitle));
 

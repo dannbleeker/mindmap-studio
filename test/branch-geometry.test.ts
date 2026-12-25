@@ -37,6 +37,16 @@ describe("branch geometry", () => {
     expect(attachSideFor(p, box(10, -200), "v")).toBe("top");
   });
 
+  it("attachSideFor takes the other axis for a child level with its parent", () => {
+    const p = box(0, 0);
+    // Radial: the parent's children are mostly above and below it, this one is right beside it.
+    expect(attachSideFor(p, box(300, 5), "v")).toBe("right");
+    expect(attachSideFor(p, box(-300, 5), "v")).toBe("left");
+    expect(attachSideFor(p, box(5, 300), "h")).toBe("bottom");
+    // Far off along the parent's axis: with its siblings, however far across.
+    expect(attachSideFor(p, box(900, 160), "v")).toBe("bottom");
+  });
+
   it("axisForLayoutKind pins the fan axis to the layout orientation", () => {
     expect(axisForLayoutKind("side")).toBe("h");
     expect(axisForLayoutKind("left")).toBe("h");
@@ -202,6 +212,13 @@ describe("branch geometry", () => {
     expect(dashed.dash).toBe("6 4");
   });
 
+  it("crosslinkBezier: gives the ends' directions, for arrowheads that follow a bent line", () => {
+    const bent = crosslinkBezier(0, 0, 200, 0, 80);
+    expect(bent.path).toBe("M 0 0 C 66.67 80 133.33 80 200 0");
+    expect([bent.c1x, bent.c1y].map(Math.round)).toEqual([67, 80]);
+    expect(Math.abs(bent.c2y)).toBeGreaterThan(20);
+  });
+
   it("crosslinkBezier: bows perpendicular to the chord; `curve` overrides it (0 = straight)", () => {
     // Horizontal chord (0,0)→(200,0): the perpendicular is vertical, so the bow shows up in labelY.
     expect(crosslinkBezier(0, 0, 200, 0).labelY).not.toBe(0); // a gentle auto-bow by default
@@ -235,6 +252,24 @@ describe("branch geometry", () => {
     const d = elbowPath(parent, child, "right");
     expect(d).not.toContain("Q"); // no rounded quad — just L segments
     expect(d.startsWith("M 50 0")).toBe(true);
+  });
+
+  it("ends lines where a slanted or star-shaped topic is drawn, not at its box", () => {
+    const parent: Box = { ...box(0, 0, 200, 40), outline: "parallelogram" };
+    const child: Box = { ...box(400, 0, 200, 40), outline: "star" };
+    const flat = sideEndpoints(box(0, 0, 200, 40), box(400, 0, 200, 40), "right");
+    const shaped = sideEndpoints(parent, child, "right");
+    expect(shaped.sx).toBeLessThan(flat.sx - 5);
+    expect(shaped.tx).toBeGreaterThan(flat.tx + 5);
+    expect(
+      elbowPath(parent, child, "right").startsWith(`M ${Math.round(shaped.sx * 100) / 100} 0`),
+    ).toBe(true);
+    expect(branchEndpoints(parent, child, "right")).toEqual({
+      sx: shaped.sx - 7,
+      sy: 0,
+      tx: shaped.tx + 7,
+      ty: 0,
+    });
   });
 
   it("sideEndpoints: near-edge centres on the parent's attach side", () => {

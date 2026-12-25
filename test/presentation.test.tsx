@@ -71,6 +71,16 @@ describe("Presentation overlay", () => {
     fireEvent.keyDown(document, { key: "ArrowLeft" });
     expect(heading()).toBe("First branch");
 
+    // The arrows down and up scroll the slide, which has no focus of its own.
+    const scrolled = vi.fn();
+    Element.prototype.scrollBy = scrolled;
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    expect(scrolled).toHaveBeenCalledWith({ top: 60 });
+    screen.getByRole("button", { name: /next/i }).focus();
+    fireEvent.keyDown(document, { key: "ArrowUp" });
+    expect(scrolled).toHaveBeenLastCalledWith({ top: -60 });
+    expect(heading()).toBe("First branch");
+
     // Home jumps back to the first slide (the overview) (I10).
     fireEvent.keyDown(document, { key: "ArrowRight" });
     fireEvent.keyDown(document, { key: "Home" });

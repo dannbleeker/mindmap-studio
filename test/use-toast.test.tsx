@@ -35,10 +35,23 @@ describe("useToast", () => {
     expect(result.current.toast).toBeNull();
   });
 
+  it("a message that yields leaves the one that is up", () => {
+    const { result } = renderHook(() => useToast());
+    const offline = () => result.current.showToast("success", "Offline", { yields: true });
+    act(() => result.current.showHint("first"));
+    act(offline);
+    expect(result.current.toast?.message).toBe("first");
+    act(() => vi.advanceTimersByTime(4000));
+    act(offline);
+    expect(result.current.toast?.message).toBe("Offline");
+  });
+
   it("a new toast resets the pending auto-dismiss timer", () => {
     const { result } = renderHook(() => useToast());
     act(() => result.current.showHint("first"));
     act(() => vi.advanceTimersByTime(3000));
+    act(() => result.current.showHint("")); // takes it away
+    expect(result.current.toast).toBeNull();
     act(() => result.current.showHint("second")); // resets the 4s clock
     act(() => vi.advanceTimersByTime(3000));
     expect(result.current.toast).toMatchObject({ message: "second" }); // not dismissed yet

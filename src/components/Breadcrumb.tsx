@@ -15,7 +15,6 @@ export function Breadcrumb({ crumbs, onPick }: { crumbs: Crumb[]; onPick: (id: s
       className="mm-breadcrumb"
       aria-label="Topic path"
       style={{
-        display: "flex",
         alignItems: "center",
         flexShrink: 0,
         height: 25,

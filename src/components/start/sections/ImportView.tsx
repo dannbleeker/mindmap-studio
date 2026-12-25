@@ -45,6 +45,8 @@ export function ImportView({ ctx }: { ctx: StartContext }) {
         className="st-card"
         style={{
           padding: 36,
+          font: "inherit",
+          color: "var(--st-ink)",
           textAlign: "center",
           borderStyle: "dashed",
           borderColor: over ? "var(--st-accent)" : undefined,

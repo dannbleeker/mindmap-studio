@@ -48,6 +48,11 @@ describe("opml I/O", () => {
     expect(result.root.children.map((c) => c.topic)).toEqual(["One", "Two"]);
   });
 
+  it("names a file without a title after its only top topic", () => {
+    const result = fromOpml('<opml version="2.0"><body><outline text="Trip"/></body></opml>');
+    expect(result.title).toBe("Trip");
+  });
+
   it("rejects non-OPML input", () => {
     expect(() => fromOpml("<html><body>nope</body></html>")).toThrow(/Not an OPML/);
   });
@@ -95,4 +100,25 @@ describe("OPML titles", () => {
     );
     expect(doc.title).toBe("Imported outline");
   });
+});
+
+describe("Workflowy's formatted text", () => {
+  const text =
+    "&lt;b&gt;Bold&lt;/b&gt; &lt;a href=&quot;https://x.dk&quot;&gt;link&lt;/a&gt; Q&amp;amp;A";
+  const topic = (head: string) =>
+    fromOpml(`<opml><head>${head}</head><body><outline text="${text}"/></body></opml>`).root.topic;
+
+  it("comes in without its tags, and stays as it is from anywhere else", () => {
+    expect(topic("<ownerEmail>a@example.com</ownerEmail>")).toBe("Bold link (https://x.dk) Q&A");
+    expect(topic("")).toBe('<b>Bold</b> <a href="https://x.dk">link</a> Q&amp;A');
+  });
+});
+
+it("reads a crafted Workflowy link without going over it again and again", () => {
+  const text = `&lt;a${" href=&quot;x&quot;".repeat(40_000)}`;
+  const start = performance.now();
+  fromOpml(
+    `<opml><head><ownerEmail>a@example.com</ownerEmail></head><body><outline text="${text}"/></body></opml>`,
+  );
+  expect(performance.now() - start).toBeLessThan(1500); // took 6 s
 });

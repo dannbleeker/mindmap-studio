@@ -129,6 +129,27 @@ describe("markdown io", () => {
 });
 
 describe("fromMarkdown headings of the other kind", () => {
+  it("keeps a heading within a list item there, and goes on with the list after it", () => {
+    const { root } = fromMarkdown(
+      "# Setup\n\n1. Install\n\n   ### Windows\n\n   - run it\n\n   ### Mac\n   - drag it\n\n2. Configure\n",
+    );
+    expect(root.children.map((c) => c.topic)).toEqual(["Install", "Configure"]);
+    expect(root.children[0].children).toMatchObject([
+      { topic: "Windows", children: [{ topic: "run it" }] },
+      { topic: "Mac", children: [{ topic: "drag it" }] },
+    ]);
+  });
+
+  it("reads headings behind up to three spaces, and ones right under another heading", () => {
+    const flat = (n: MapNode): string =>
+      n.topic + (n.children.length ? `(${n.children.map(flat).join(",")})` : "");
+    const read = (md: string) => flat(fromMarkdown(md).root);
+    expect(read(" # Title\n\n  ## Sec\n - a\n   - b\n")).toBe("Title(Sec(a(b)))");
+    expect(read("# T\n## A\n- x\n ## B\n- y\n")).toBe("T(A(x),B(y))");
+    expect(read("# T\nA\n---\nB\n---\n- x\n")).toBe("T(A,B(x))");
+    expect(read("# T\n---\n---\n- x\n")).toBe("T(x)");
+  });
+
   it("reads an underlined heading and drops closing marks", () => {
     const { root } = fromMarkdown("Title\n=====\n\nSec\n---\n- a\n\n## H ##\n- C#\n");
     expect(root.topic).toBe("Title");
@@ -143,7 +164,64 @@ describe("fromMarkdown headings of the other kind", () => {
   });
 });
 
+describe("fromMarkdown comments", () => {
+  const topics = (md: string) => fromMarkdown(md).root.children.map((n) => n.topic);
+
+  it("leaves comments out, over several lines too", () => {
+    expect(topics("# T\n<!--\n# old\n- hidden\n-->\n- a <!-- markmap: fold -->\n- b")).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(topics("# T\n## S <!-- fold -->")).toEqual(["S"]);
+    expect(topics("# T\n- a\n- <!-- hidden\n  - child -->\n- b").filter(Boolean)).toEqual([
+      "a",
+      "b",
+    ]);
+  });
+
+  it("keeps one that is not closed, or stands in code", () => {
+    expect(topics("- a <!-- b\n- c")).toEqual(["a <!-- b", "c"]);
+    expect(topics("- use ``<!-- x -->`` here")).toEqual(["use ``<!-- x -->`` here"]);
+    expect(topics("- `<!-- x -->`")).toEqual(["`<!-- x -->`"]);
+  });
+
+  it("leaves out only what one that begins inside a topic's paragraph closes", () => {
+    const md =
+      "- Write <!-- to start\n- Two\n\n```mermaid\nA --> B\n```\n- a <!-- x\n  y --> b\n<!-- p\n- q\n\n--><!--\n-->\n- c";
+    expect(topics(md)).toEqual(["Write <!-- to start", "Two", "a  b", "c"]);
+  });
+
+  it.each([
+    ["never close", "- <!--\n".repeat(40_000)],
+    ["close on the same line", `- ${"a<!---->".repeat(100_000)}`],
+    ["stand after a backtick", `- \`${"<!--".repeat(100_000)}-->`],
+    ["run on from line to line", `- a ${"<!--\n-->".repeat(40_000)}`],
+    ["close only after the paragraph", `${"a <!--\n".repeat(40_000)}\n-->`],
+    ["are open many times over on one line", `- ${"<!--".repeat(100_000)}\n\n-->`],
+  ])("is quick about a file full of comments that %s", (_, md) => {
+    const start = performance.now();
+    fromMarkdown(md);
+    expect(performance.now() - start).toBeLessThan(1500); // these took 1.5 to 15 s
+  });
+
+  it("keeps a topic that looks like one through an export", () => {
+    const doc = fromMarkdown("# T\n- x");
+    doc.root.children[0].topic = "<!-- note -->";
+    expect(topics(toMarkdown(doc))).toEqual(["<!-- note -->"]);
+  });
+});
+
 describe("fromMarkdown list dialects", () => {
+  it("keeps a number that is no list marker", () => {
+    const { root } = fromMarkdown("# T\n24. december\n31. december\n\n1. One\n2. Two");
+    expect(root.children.map((n) => n.topic)).toEqual([
+      "24. december",
+      "31. december",
+      "One",
+      "Two",
+    ]);
+  });
+
   const outline = (n: MapNode): unknown[] => [n.topic, ...n.children.map(outline)];
 
   it("nests by relative indent, so 3- and 4-space lists keep their depth", () => {
@@ -232,5 +310,34 @@ describe("a bullet broken over several lines", () => {
   it("ends at a blank line, a rule, a heading, a table or a fence", () => {
     for (const rest of ["\ntext", "---\ntext", "## H\ntext", "| a | b |", "```\nx\n```\ntext"])
       expect(topics(`# T\n- a\n${rest}`)[0]).toBe("a");
+  });
+});
+
+it("reads nested bullets that open a code block which never closes without going over them again", () => {
+  const nested = Array.from({ length: 1000 }, (_, i) => `${" ".repeat(i)}- \`\`\`a`).join("\n");
+  const start = performance.now();
+  const doc = fromMarkdown(`# r\n${nested}${"\n".repeat(200_000)}- z\n`);
+  expect(performance.now() - start).toBeLessThan(1500); // took 7 s
+  expect(doc.root.children.map((n) => n.topic)).toEqual(["```a", "z"]);
+});
+
+describe("a code block left open inside a list item", () => {
+  const top = (md: string) => fromMarkdown(md).root.children.map((n) => n.topic);
+
+  it("ends with that item, so the topics after it stay", () => {
+    expect(top("# r\n- a\n  ```js\n  x\n- b\n- c")).toEqual(["a", "b", "c"]);
+    expect(top("# r\n- a\n  ```\n  x\n# H\n- c").slice(0, 2)).toEqual(["a", "H"]);
+    expect(top("# r\n- <!-- c --> ```js\n  - code\n  ```\n- b\n- c").slice(-2)).toEqual(["b", "c"]);
+  });
+
+  it("is still one when it closes, and one that isn't indented goes on to the end", () => {
+    expect(top("# r\n- a\n  ```\n  - x\nless\n  ```\n- b")).toEqual(["a", "b"]);
+    expect(top("# r\n- a\n```\n- b\n- c")).toEqual(["a"]);
+  });
+
+  it("reads a very long line of dashes at once", () => {
+    const start = performance.now();
+    top(`- \\${"-".repeat(100_000)}x`);
+    expect(performance.now() - start).toBeLessThan(1000); // took 7 s
   });
 });

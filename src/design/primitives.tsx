@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, ChangeEvent, ReactNode, Ref } from "react";
 import {
   createContext,
   useCallback,
@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { keepFocus } from "./keepFocus";
 import { colors, fontSize, fontWeight, radius, space } from "./tokens";
 
 // Reusable chrome primitives, built from the design tokens. Each one's *default* rendered output is
@@ -120,6 +121,8 @@ const CHIP_BASE: CSSProperties = {
   fontSize: fontSize.md,
   lineHeight: 1.4,
   padding: `${space.xxs}px ${space.md + 1}px`,
+  maxWidth: "100%",
+  overflowWrap: "anywhere",
 };
 
 type ChipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "color"> & {
@@ -127,7 +130,7 @@ type ChipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "color"> & {
   selected?: boolean;
 };
 
-/** A selectable toggle chip (Filter panel). Selected = accent fill + white text + accent border;
+/** A selectable toggle chip (Filter panel). Selected = accent fill + its text colour + accent border;
  *  unselected = white fill, control border, ink text. */
 export function Chip({ selected, style, type, className, children, ...rest }: ChipProps) {
   return (
@@ -139,7 +142,7 @@ export function Chip({ selected, style, type, className, children, ...rest }: Ch
         ...CHIP_BASE,
         border: `1px solid ${selected ? colors.accent : colors.controlBorder}`,
         background: selected ? colors.accent : colors.white,
-        color: selected ? colors.white : colors.text,
+        color: selected ? colors.onAccent : colors.text,
         ...style,
       }}
       {...rest}
@@ -162,6 +165,7 @@ export function Panel({
 }) {
   return (
     <aside
+      onKeyDownCapture={keepFocus}
       style={{
         width,
         flexShrink: 0,
@@ -303,6 +307,24 @@ export function Tabs({
         );
       })}
     </div>
+  );
+}
+
+/** Opens the file picker. A label around a hidden input would leave the keyboard nothing to land on. */
+export function FileButton({
+  accept,
+  onChange,
+  ...rest
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onChange"> & {
+  accept?: string;
+  onChange: (e: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button type="button" onClick={() => input.current?.click()} {...rest} />
+      <input ref={input} type="file" accept={accept} onChange={onChange} hidden />
+    </>
   );
 }
 

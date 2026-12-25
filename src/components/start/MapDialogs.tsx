@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { colors, typeScale } from "../../design/tokens";
 import { createFolder, moveMapToFolder, softDeleteMap } from "../../store/mapStore";
 import { Dialog } from "../Dialog";
-import { renameMapTitle } from "./mapActions";
+import { change, renameMapTitle } from "./mapActions";
 import { useFolders } from "./useLibrary";
 
 // The themed rename + delete-confirm dialogs for a library map — replacing the jarring native
@@ -32,13 +32,17 @@ export function MapDialogs({
   pending,
   onClose,
   onDone,
+  showHint,
 }: {
   pending: PendingMapAction;
   /** Close the dialog (clear the pending action). */
   onClose: () => void;
   /** A store op completed (rename/delete) — refresh the library. */
   onDone: () => void;
+  /** Shows a message, for when the change couldn't be stored. */
+  showHint?: (text: string) => void;
 }) {
+  const ctx = { showHint, onLibraryChange: onDone };
   const [name, setName] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const renaming = pending?.kind === "rename";
@@ -47,23 +51,20 @@ export function MapDialogs({
   const confirmRename = async () => {
     const next = name.trim();
     if (pending?.kind === "rename" && next) {
-      await renameMapTitle(pending.id, next);
-      onDone();
+      await change(ctx, renameMapTitle(pending.id, next));
     }
     onClose();
   };
   const confirmDelete = async () => {
     if (pending?.kind === "delete") {
-      await softDeleteMap(pending.id); // to the Trash (recoverable), not destroyed
-      onDone();
+      await change(ctx, softDeleteMap(pending.id)); // to the Trash (recoverable), not destroyed
     }
     onClose();
   };
 
   const confirmMove = async (folderId: string | null) => {
     if (pending?.kind === "move") {
-      await moveMapToFolder(pending.id, folderId);
-      onDone();
+      await change(ctx, moveMapToFolder(pending.id, folderId));
     }
     onClose();
   };
@@ -80,6 +81,7 @@ export function MapDialogs({
           onOpen={() => {
             setName(pending?.kind === "rename" ? pending.title : "");
             inputRef.current?.focus();
+            requestAnimationFrame(() => inputRef.current?.select()); // once the name is in
           }}
           style={SURFACE}
         >
@@ -124,7 +126,22 @@ export function MapDialogs({
       ) : null}
 
       {pending?.kind === "move" ? (
-        <MoveDialog title={pending.title} onClose={onClose} onMove={confirmMove} />
+        <MoveDialog
+          title={pending.title}
+          onClose={onClose}
+          onMove={confirmMove}
+          onNew={async (name) => {
+            let folder: string | undefined;
+            await change(
+              ctx,
+              createFolder(name).then((f) => {
+                folder = f?.id;
+              }),
+            );
+            if (folder) await confirmMove(folder);
+            else onClose();
+          }}
+        />
       ) : null}
     </>
   );
@@ -173,13 +190,21 @@ function MoveDialog({
   title,
   onClose,
   onMove,
+  onNew,
 }: {
   title: string;
   onClose: () => void;
   onMove: (folderId: string | null) => void;
+  /** Move it into a new folder with this name. */
+  onNew: (name: string) => void;
 }) {
   const folders = useFolders(0); // read anew each time it opens
-  const wide = { justifyContent: "flex-start", width: "100%" } as const;
+  const wide = {
+    justifyContent: "flex-start",
+    width: "100%",
+    textAlign: "left",
+    overflowWrap: "anywhere",
+  } as const;
   const heading = t("start.moveNamedTo", { name: title || t("common.untitled") });
   return (
     <Dialog open onClose={onClose} ariaLabel={heading} style={SURFACE}>
@@ -203,11 +228,10 @@ function MoveDialog({
           type="button"
           className="st-btn"
           style={{ ...wide, opacity: 0.85 }}
-          onClick={async () => {
+          onClick={() => {
             let n = 1;
             while (folders.some((folder) => folder.name === `Folder ${n}`)) n++;
-            const f = await createFolder(`Folder ${n}`);
-            if (f) onMove(f.id);
+            onNew(`Folder ${n}`);
           }}
         >
           {t("start.newFolderMoveHere")}

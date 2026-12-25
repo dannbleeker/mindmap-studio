@@ -1,11 +1,13 @@
 import type { ChangeEvent } from "react";
 import { CollapsibleSection } from "../Panels";
-import { Menu, MenuItem, MenuLabel } from "../design/primitives";
+import { FileButton, Menu, MenuItem, MenuLabel } from "../design/primitives";
 import { designPreviewModel } from "../designPreview";
 import { DESIGNS } from "../designs";
 import { t } from "../i18n";
+import { oneLine } from "../io/lines";
 import { LAYOUT_PREVIEW_NODE_R, LAYOUT_PREVIEW_ROOT_R, layoutPreviewModel } from "../layoutPreview";
 import type { LayoutKind } from "../mindmap";
+import { CROSSLINK_COLOR } from "../mindmap/flow/style";
 import { type CanvasTheme, canvasThemes } from "../mindmap/theme";
 import type { BackdropKind, BranchGrowth, MapNode, MindMapDoc } from "../model/types";
 import type { CustomTheme } from "../store/customThemes";
@@ -246,6 +248,7 @@ export function MapPanel({
   onSetConnectorStyle,
   onSetBranchGrowth,
   onSetFontFamily,
+  onSetThemeLook,
   onSetFontScale,
   onSetBackdrop,
   onRenameMap,
@@ -283,6 +286,8 @@ export function MapPanel({
   onSetConnectorStyle: (style: ConnectorStyle) => void;
   onSetBranchGrowth: (weight: BranchGrowth) => void;
   onSetFontFamily: (family: string) => void;
+  /** What a custom theme sets besides its colours, in one undo step. */
+  onSetThemeLook: (look: { fontFamily: string; branchGrowth: BranchGrowth }) => void;
   onSetFontScale: (scale: FontScale) => void;
   /** Create a diagram backdrop (ring/colour controls below appear once one exists). */
   onSetBackdrop?: (kind: BackdropKind) => void;
@@ -304,11 +309,11 @@ export function MapPanel({
   for (const tree of [doc.root, ...(doc.floatingTopics ?? [])]) tally(tree, counts);
   const branches = doc.root.children.length;
   const pct = counts.withProgress > 0 ? Math.round((counts.done / counts.withProgress) * 100) : 0;
+  const title = oneLine(doc.title); // as the field is
   const commitTitle = (input: HTMLInputElement) => {
     const v = input.value.trim();
-    if (!v)
-      input.value = doc.title; // a map keeps a title
-    else if (v !== doc.title) onRenameMap(v);
+    if (v && v !== title.trim()) onRenameMap(v);
+    input.value = title; // a map keeps a title, and a new one comes with a new field
   };
   return (
     <aside
@@ -329,7 +334,7 @@ export function MapPanel({
               along when it is the title). Keyed on the doc + title so it follows a map switch or an undo. */}
           <input
             key={`${doc.id}:${doc.title}`}
-            defaultValue={doc.title || ""}
+            defaultValue={title}
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             }}
@@ -405,10 +410,8 @@ export function MapPanel({
                 setThemeId(v);
                 // A custom theme also carries a font + branch weight — apply them like a Design (C3).
                 const ct = customThemes.find((c) => c.id === v);
-                if (ct) {
-                  onSetFontFamily(ct.fontFamily);
-                  onSetBranchGrowth(ct.branchGrowth);
-                }
+                if (ct)
+                  onSetThemeLook({ fontFamily: ct.fontFamily, branchGrowth: ct.branchGrowth });
               }}
               aria-label={t("panel.canvasTheme")}
             >
@@ -444,7 +447,7 @@ export function MapPanel({
                 </>
               }
               triggerClassName="mm-map-control mm-layout-trigger"
-              triggerAriaLabel={t("toolbar.layout")}
+              triggerAriaLabel={`${t("toolbar.layout")}: ${layoutName(layout)}`}
               disabled={!!freeform}
               triggerTitle={freeform ? t("toolbar.layoutPaused") : t("toolbar.layout")}
               menuAriaLabel={t("panel.chooseALayout")}
@@ -470,7 +473,7 @@ export function MapPanel({
               <input
                 type="color"
                 className="mm-map-control"
-                value={background || "#ffffff"}
+                value={background || theme.theme.cssVar["--main-bgcolor"] || "#ffffff"}
                 onChange={(e) => onSetBackground(e.target.value)}
                 aria-label={t("panel.backgroundColour")}
                 style={{ padding: 1, width: 34, height: 24 }}
@@ -496,7 +499,7 @@ export function MapPanel({
               <input
                 type="color"
                 className="mm-map-control"
-                value={accentColor || "#1b8a5e"}
+                value={accentColor || CROSSLINK_COLOR}
                 onChange={(e) => onSetAccentColor(e.target.value)}
                 aria-label={t("panel.accentColour")}
                 style={{ padding: 1, width: 34, height: 24 }}
@@ -522,15 +525,14 @@ export function MapPanel({
             <div className="mm-map-field">
               <span>{t("toolbar.exportGroup.image")}</span>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <label className="mm-map-control" style={{ cursor: "pointer" }}>
+                <FileButton
+                  className="mm-map-control"
+                  accept="image/*"
+                  onChange={handleBackgroundImage}
+                  style={{ cursor: "pointer" }}
+                >
                   {doc.meta?.backgroundImage ? "Replace…" : "Add…"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleBackgroundImage}
-                    style={{ display: "none" }}
-                  />
-                </label>
+                </FileButton>
                 {doc.meta?.backgroundImage ? (
                   <button
                     type="button"
@@ -723,7 +725,9 @@ export function MapPanel({
               {filteredCount != null ? `${filteredCount}/${counts.total}` : counts.total}
             </div>
             {/* A Power Filter narrows the canvas; say so instead of silently showing whole-map totals. */}
-            <div className="mm-stat-label">{filteredCount != null ? "topics match" : "topics"}</div>
+            <div className="mm-stat-label">
+              {filteredCount != null ? "topics match" : counts.total === 1 ? "topic" : "topics"}
+            </div>
           </div>
           <div className="mm-stat">
             <div className="mm-stat-num">{branches}</div>

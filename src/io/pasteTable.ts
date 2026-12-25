@@ -44,13 +44,13 @@ function splitRows(text: string, delim: string): string[][] {
   }
 }
 
-const LIST_TAB = /^[^\S\n]*(?:[-*+•‣◦·▪§o]|\d+[.)])\t+/gm;
+const LIST_TAB = /^[^\S\n]*(?:[-*+•‣◦·▪§o]|(?:\d+(?:\.\d+)*|[a-z]|[ivx]+)[.)])\t+/gim;
 
 /** Rows × cells from a pasted table block, or null when it doesn't look tabular. Prefers TAB (how
  *  spreadsheets copy). Commas are also how prose is written, so they count only over several unindented,
  *  unbulleted lines that all have the same ≥2 columns. */
 export function parseTable(text: string): string[][] | null {
-  const block = text.replace(/\r\n?/g, "\n");
+  const block = text.replace(/\r\n?/g, "\n").replace(/[\u2028\u2029]/g, " ");
   // Word and others put a tab after a list's bullet or number: that one separates no columns.
   const unlisted = block.replace(LIST_TAB, "");
   if (unlisted !== block && !/\S\t/.test(unlisted)) return null;
@@ -59,7 +59,30 @@ export function parseTable(text: string): string[][] | null {
     const rows = splitRows(block, "\t");
     return rows.some((r) => r.length > 1) ? rows : null;
   }
+  // One column, or one cell, with a line break in it: spreadsheets put that in quotes.
+  // But not a quotation that runs on in an outline.
+  const unquoted = block.replace(/^"[^"]*(?:""[^"]*)*"[^\S\n]*$/gm, "");
+  if (unquoted !== block && !/^[ \t]+\S|^[-*+•]\s|^\d+[.)]\s|^#{1,6}\s/m.test(unquoted)) {
+    const rows = splitRows(block, "\t");
+    if (rows.some(([cell]) => cell.includes("\n"))) return rows;
+  }
   if (/^[ \t]+\S|^[-*+•]\s|^\d+[.)]\s/m.test(block)) return null;
+  // "Milk 12,50" or a column of prices: a list of amounts, where the comma is a decimal one, or parts thousands
+  // as in "Rent $1,200.50". Without a word before it, it takes a unit ("3,5 %"), a currency or two decimals to
+  // tell one from two columns of numbers. "12,-" is a price too, and a quantity can follow in brackets.
+  const amount =
+    /^[^,]*\s[-+−]?\p{Sc}?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d[\d.]*,(?:\d+|[-–]))(?:(?:[^,\d(.]|\.(?!\d))[^,(]*)?(?:\([^,)]*\))?$/u;
+  const bare = /^[-+−]?\p{Sc}?\s?\d[\d.]*,(?:\d\d|[-–][^\d,]*|\d+\s*[^\d\s,][^\d,]*)$/u;
+  // "MacBook ($1,999)", "$1,200 - $1,500", "1,200 m2": every comma in the line parts thousands,
+  // and not the number of "SKU-1" or a date from the next column.
+  const allThousands = (line: string) =>
+    /[\p{L}\p{Sc}]|\.\d/u.test(line) &&
+    !line
+      .replace(/(\d,\d{3})[-/](?=\d)/g, "$1 ") // a range
+      .replace(/(^[-+]?|\s[-+]|[^\p{L}\d,._#/:+-]|[^\d]:)\d{1,3}(?:,\d{3})+(?![\d,])/gu, "$1")
+      .includes(",");
+  const isAmount = (line: string) => amount.test(line) || bare.test(line) || allThousands(line);
+  if (block.split("\n").every((line) => !line.trim() || isAmount(line.trim()))) return null;
   const rows = splitRows(block, ",");
   const cols = rows[0]?.length ?? 0;
   return rows.length > 1 && cols > 1 && rows.every((r) => r.length === cols) ? rows : null;
@@ -73,7 +96,8 @@ const HEADER_RE = /^(topic|name|title|note|notes|tag|tags)$/i;
 export function tableToForest(rows: string[][]): MapNode[] {
   pid = 0;
   if (rows.length === 0) return [];
-  const headerish = rows[0].some((c) => HEADER_RE.test(c));
+  // A row by itself is a topic, whatever it says.
+  const headerish = rows.length > 1 && rows[0].some((c) => HEADER_RE.test(c));
   const headers = headerish ? rows[0] : null;
   const data = headerish ? rows.slice(1) : rows;
   const topicCol = headers

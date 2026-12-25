@@ -9,13 +9,13 @@
 // built against `America/New_York`. (An earlier version used top-level await plus an `export {}` to
 // satisfy tsc's "must be a module" rule — which biome rejects with "Do not export from a test file".)
 //
-// Why it matters, and why the obvious fixes don't work — all three verified in `America/New_York`:
+// Why it matters, and why the obvious fixes don't work by themselves — all three verified in `America/New_York`:
 //   `new Date("2026-06-20")`            → UTC midnight  → formats as "Jun 19"   ✗
 //   `new Date(Date.UTC(2026, 5, 20))`   → UTC midnight  → formats as "Jun 19"   ✗
 //   `new Date(2026, 5, 20)`             → local midnight → "Jun 20"             ✓
 //
 // The second is the trap: building a UTC instant looks like the fix, but `Intl.DateTimeFormat` formats
-// in the LOCAL zone unless given `timeZone`, so it only moves the bug. An earlier draft shipped exactly
+// in the LOCAL zone unless given `timeZone` (as it is now), so it only moves the bug. An earlier draft shipped exactly
 // that with a comment claiming it was safe; the claim was caught only by checking whether this test
 // could fail at all, on a UTC+1 machine where it could not.
 import { describe, expect, it } from "vitest";
@@ -29,5 +29,7 @@ describe("formatDateShort in a negative-offset timezone", () => {
     expect(formatDateShort("2026-06-20")).toBe("Jun 20");
     expect(formatDateShort("2026-01-01")).toBe("Jan 1");
     expect(formatDateShort("2026-12-31")).toBe("Dec 31");
+    process.env.TZ = "Europe/Copenhagen"; // the computer travels with the app open
+    expect(formatDateShort("2026-12-26")).toBe("Dec 26");
   });
 });

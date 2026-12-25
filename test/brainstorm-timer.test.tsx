@@ -61,7 +61,8 @@ describe("BrainstormTimer", () => {
     act(() => vi.advanceTimersByTime(5000)); // paused → no further countdown
     expect(screen.getByRole("button", { name: /4:58/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /reset/i }));
-    expect(screen.getByRole("button", { name: /timer/i })).toBeTruthy();
+    // Reset is gone with the time it reset; the keyboard stays with the timer.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /timer/i }));
   });
 
   it("closes its menu on Escape and on a press elsewhere", () => {

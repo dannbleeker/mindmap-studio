@@ -312,10 +312,12 @@ export function LegendPanel({ doc }: { doc: MindMapDoc }) {
   const entries = buildLegend(doc);
   if (entries.length === 0) return null;
   return (
-    <Panel position="top-left">
+    // A long one scrolls: it ends above the status bar.
+    <Panel position="top-left" style={{ display: "flex", maxHeight: "calc(100% - 64px)" }}>
       <div
-        className="nodrag nopan"
+        className="nodrag nopan nowheel"
         style={{
+          overflowY: "auto",
           font: "11px system-ui, sans-serif",
           padding: "6px 9px",
           borderRadius: 6,
@@ -332,8 +334,8 @@ export function LegendPanel({ doc }: { doc: MindMapDoc }) {
             key={`${e.kind}:${e.label}:${i}`}
             style={{ display: "flex", alignItems: "center", gap: 6, padding: "1px 0" }}
           >
-            {e.kind === "marker" && e.icon ? (
-              markerImage(e.icon) ? (
+            {e.kind === "marker" ? (
+              e.icon && markerImage(e.icon) ? (
                 <img
                   src={markerImage(e.icon) as string}
                   alt=""
@@ -342,7 +344,7 @@ export function LegendPanel({ doc }: { doc: MindMapDoc }) {
                   draggable={false}
                 />
               ) : (
-                <span style={{ width: 13, textAlign: "center" }}>{e.icon}</span>
+                <span style={{ width: 13, textAlign: "center", flexShrink: 0 }}>{e.icon}</span>
               )
             ) : (
               <span

@@ -38,7 +38,8 @@ export interface UsePasteOutline {
 }
 
 export function usePasteOutline(opts: {
-  load: (doc: MindMapDoc) => void;
+  /** Open a new map. False when the one in the editor has to stay. */
+  load: (doc: MindMapDoc) => Promise<boolean>;
   mapRef: RefObject<MindMapHandle | null>;
   showHint: (message: string) => void;
 }): UsePasteOutline {
@@ -66,13 +67,14 @@ export function usePasteOutline(opts: {
     }
     const root: MapNode =
       forest.length === 1 ? forest[0] : { id: "root", topic: "Pasted map", children: forest };
-    load({
+    const opened = await load({
       schemaVersion: 1,
       id: crypto.randomUUID(),
       title: root.topic,
       root,
       meta: { source: "paste" },
     });
+    if (!opened) return; // the text stays for another try
     setOpen(false);
     setText("");
     showHint(t("app.createdAMapFromThe"));

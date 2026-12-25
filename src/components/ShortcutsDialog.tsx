@@ -13,7 +13,6 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
       title="Keyboard shortcuts"
       ariaLabel="Keyboard shortcuts"
       style={{
-        boxShadow: "var(--ed-shadow-pop, 0 20px 60px rgba(0,0,0,0.28))",
         padding: "20px 22px",
         maxWidth: 520,
         width: "calc(100% - 32px)",

@@ -1,4 +1,5 @@
 import { type FormEvent, type RefObject, useEffect, useMemo, useState } from "react";
+import { findPattern } from "./findPattern";
 import type { MindMapHandle } from "./mindmap";
 import type { MindMapDoc } from "./model/types";
 import { findDocHits } from "./search";
@@ -22,15 +23,18 @@ export function useFind(mapRef: RefObject<MindMapHandle | null>, getDoc: () => M
   // the next/prev cycler AND the overlay's "all matches" list, so the two can't disagree on order.
   // The live doc is a new object after every edit and map switch, so the list never points at old topics.
   const doc = getDoc();
-  const matches = useMemo(() => findDocHits(doc, query), [doc, query]);
+  const matches = useMemo(
+    () => findDocHits(doc, query, undefined, { regex: useRegex, matchCase }),
+    [doc, query, useRegex, matchCase],
+  );
 
-  // A new query or map starts the cycle fresh: drop the old highlight (its node may not even be a match
+  // A new query, way of reading it, or map starts the cycle fresh: drop the old highlight (its node may not even be a match
   // now) and its "3/12", so the next/prev step begins at the first/last hit rather than mid-list.
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional reset; the body reads nothing.
   useEffect(() => {
     setActiveId(null);
     setMatchInfo("");
-  }, [query, doc.id]);
+  }, [query, useRegex, matchCase, doc.id]);
 
   // Focus a match by index, updating the cursor + counter + active highlight. Shared by the cycler
   // (step) and a direct list pick (goTo).
@@ -45,7 +49,8 @@ export function useFind(mapRef: RefObject<MindMapHandle | null>, getDoc: () => M
   // changes. Shared by Enter (next), the on-screen Next/Prev buttons, and Shift+Enter (prev).
   function step(dir: 1 | -1) {
     if (matches.length === 0) {
-      setMatchInfo(query.trim() ? "no matches" : "");
+      const malformed = useRegex && !findPattern(query, { regex: true });
+      setMatchInfo(!query.trim() ? "" : malformed ? "invalid regex" : "no matches");
       setActiveId(null);
       return;
     }

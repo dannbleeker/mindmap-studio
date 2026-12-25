@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { keepFocus } from "../design/keepFocus";
 import { t } from "../i18n";
 import type { SelectedOverlay } from "../mindmap";
 import { InspectorResizer } from "./InspectorResizer";
@@ -21,6 +22,12 @@ function overlayContext(kind: SelectedOverlay["kind"], caption: string): string 
   if (kind === "callout") return caption ? t("panel.calloutOn", { caption }) : "Callout";
   return `${KIND_LABEL[kind]} around ${caption || "0 topics"}`;
 }
+
+const DASH_LABEL = {
+  solid: () => t("panel.solid"),
+  dashed: () => t("panel.dashed"),
+  dotted: () => t("panel.dotted"),
+};
 
 const controlStyle: CSSProperties = {
   width: "100%",
@@ -72,6 +79,7 @@ export function OverlayInspector({
     <aside
       className="mm-inspector"
       aria-label={t("panel.overlayInfo")}
+      onKeyDownCapture={keepFocus}
       style={width ? { width } : undefined}
     >
       {width && onResize ? <InspectorResizer width={width} onResize={onResize} /> : null}
@@ -122,6 +130,7 @@ export function OverlayInspector({
             rows={3}
             onBlur={(e) => {
               if (e.target.value !== overlay.label) onSetLabel(e.target.value);
+              e.target.value = overlay.label; // for when it was refused: a new label comes with a new field
             }}
             placeholder={t("panel.calloutText")}
             aria-label={t("panel.calloutText")}
@@ -136,6 +145,7 @@ export function OverlayInspector({
             }}
             onBlur={(e) => {
               if (e.target.value.trim() !== overlay.label) onSetLabel(e.target.value.trim());
+              e.target.value = overlay.label;
             }}
             placeholder={
               overlay.kind === "boundary" ? t("panel.boundaryLabel") : t("panel.summaryLabel")
@@ -163,6 +173,7 @@ export function OverlayInspector({
                   height: 22,
                   borderRadius: 6,
                   background: c,
+                  forcedColorAdjust: "none",
                   cursor: "pointer",
                   border: active ? "2px solid var(--ed-ink)" : "1px solid var(--ed-border)",
                   padding: 0,
@@ -239,7 +250,7 @@ export function OverlayInspector({
                     onClick={() => onSetDash?.(d)}
                     style={seg(active)}
                   >
-                    {d}
+                    {DASH_LABEL[d]()}
                   </button>
                 );
               })}

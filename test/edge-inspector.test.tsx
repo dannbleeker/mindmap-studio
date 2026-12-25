@@ -95,6 +95,11 @@ describe("EdgeInspector", () => {
     );
   });
 
+  it("keeps the line under the title without a label, so the controls stay put", () => {
+    setup({ label: "" });
+    expect(document.querySelector(".mm-inspector-path")?.textContent).toBe("\u00a0");
+  });
+
   it("fires onDelete from the danger button", async () => {
     const { onDelete } = setup();
     await userEvent.click(screen.getByRole("button", { name: /Delete relationship/ }));

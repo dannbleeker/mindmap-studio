@@ -27,6 +27,7 @@ const BUBBLE_BASE: CSSProperties = {
   lineHeight: 1.3,
   boxShadow: "0 1px 3px rgba(0,0,0,0.15)",
   whiteSpace: "pre-wrap",
+  overflowWrap: "anywhere",
 };
 
 /** A callout resolved to its anchored position in flow space. */
@@ -35,6 +36,7 @@ interface PlacedCallout {
   callout: Callout;
   left: number;
   top: number;
+  dimmed: boolean;
 }
 
 /** The inline editor for a callout bubble. Split out so a mount-time `useEffect` can focus the
@@ -52,6 +54,7 @@ function CalloutEditor({
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     ref.current?.focus();
+    ref.current?.select();
   }, []);
   return (
     <textarea
@@ -86,6 +89,7 @@ function Callouts({
   onCommit,
   onDelete,
   allowEdit,
+  onEdit,
   selectedId,
   onSelect,
   onContextMenu,
@@ -95,6 +99,8 @@ function Callouts({
   onDelete: (nodeId: string, calloutId: string) => void;
   /** False when the map can't be edited right now (it tells the user why). */
   allowEdit: () => boolean;
+  /** The text is about to be typed on the canvas. */
+  onEdit?: () => void;
   selectedId?: string | null;
   onSelect?: (nodeId: string, calloutId: string) => void;
   /** Right-click a callout → open its context menu (recolour / delete). */
@@ -119,6 +125,7 @@ function Callouts({
         callout,
         left: n.position.x + w + callout.dx,
         top: n.position.y + h / 2 + callout.dy,
+        dimmed: !!n.data.dimmed,
       });
     }
     return out;
@@ -128,7 +135,7 @@ function Callouts({
 
   return (
     <ViewportPortal>
-      {placed.map(({ nodeId, callout, left, top }) => {
+      {placed.map(({ nodeId, callout, left, top, dimmed }) => {
         const editing = editingId === callout.id;
         const selected = callout.id === selectedId;
         const style = resolveCalloutStyle(callout.color);
@@ -136,7 +143,7 @@ function Callouts({
           <div
             key={callout.id}
             className="nodrag nopan"
-            style={{ position: "absolute", left, top }}
+            style={{ position: "absolute", left, top, opacity: dimmed ? 0.22 : undefined }}
           >
             {/* dashed connector from the node's right-centre to the bubble */}
             {/* biome-ignore lint/a11y/noSvgWithoutTitle: purely decorative connector (aria-hidden) */}
@@ -204,7 +211,13 @@ function Callouts({
                   >
                     ×
                   </button>
-                  <span onDoubleClick={() => allowEdit() && setEditingId(callout.id)}>
+                  <span
+                    onDoubleClick={() => {
+                      if (!allowEdit()) return;
+                      onEdit?.();
+                      setEditingId(callout.id);
+                    }}
+                  >
                     {callout.text || "…"}
                   </span>
                 </>

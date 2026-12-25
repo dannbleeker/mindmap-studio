@@ -7,18 +7,17 @@ import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
 import { ProgressPie } from "./ProgressPie";
-import { type AgendaItem, agendaBuckets, agendaIsEmpty } from "./agenda";
 import { CategoryPicker } from "./components/CategoryPicker";
 import { InspectorResizer } from "./components/InspectorResizer";
 import { editorPrompt } from "./components/editorDialogs";
+import { keepFocus } from "./design/keepFocus";
 import {
   Button,
-  Chip,
+  FileButton,
   Input,
   Panel,
   PanelSection,
@@ -29,17 +28,12 @@ import {
   tabPanelId,
 } from "./design/primitives";
 import { colors, fontSize, fontWeight, radius, space } from "./design/tokens";
-import {
-  type CompletionMode,
-  type DueMode,
-  type FilterCriteria,
-  type RelDir,
-  type SavedFilter,
-  describeCriteria,
-} from "./filter";
+import { edit as editAs, startHistory } from "./editHistory";
+import type { NamedStyle } from "./hooks/useNamedStyles";
 import { t } from "./i18n";
 import { markerGroupOf, markerImage, searchMarkers } from "./icons";
 import { formatBytes } from "./io/attachment";
+import { oneLine } from "./io/lines";
 import { withScheme } from "./io/urlSafety";
 import { suggestNewMarkers } from "./markerSuggest";
 import {
@@ -50,47 +44,36 @@ import {
   buildMapLink,
 } from "./mindmap";
 import { isSaveKey } from "./mindmap/flow/editorKeys";
+import { isBoldTopic } from "./mindmap/flow/levelBox";
 import { shapeOverlayPath, shapePath } from "./mindmap/flow/shapes";
-import type {
-  ConditionalRule,
-  MapNode,
-  MindMapDoc,
-  NodeShape,
-  NodeStyle,
-  NumberStyle,
-  RuleCondition,
-  RuleConditionKind,
-  SlideRef,
-} from "./model/types";
+import type { MapNode, NodeShape, NodeStyle, NumberStyle } from "./model/types";
 import { htmlToNote, linkUrl, pairedBrackets, renderNote } from "./noteFormat";
 import {
   type Backlink,
   type CrossMapBacklink,
-  type IndexEntry,
-  type IndexHit,
-  type MapLink,
   type OutgoingLink,
-  mapLinks,
   mapOutlineRows,
-  markerTagIndex,
   outlineDropWhere,
   outlineNumbers,
 } from "./outline";
-import { addSlide, removeSlide, reorderSlides, setSlideNote } from "./present/deckEdit";
-import { OVERVIEW_SLIDE_ID } from "./present/slides";
-import { PRIORITY_LEVELS, nodePriority, priorityHasName, priorityLabel } from "./priority";
+import { nodePriority } from "./priority";
 import { hasTaskDescendants, nodeProgress, toPercent } from "./progress";
 import {
   type InlineTag,
+  cellAtCaret,
   createLink,
   formatBlock,
-  insertText as insertPlainText,
+  insertText,
+  isTask,
+  itemAtCaret,
   rangeWithin,
+  splitItem,
+  tidyChecklist,
+  toCellBelow,
   toggleInline,
   toggleList,
 } from "./richTextCommands";
-import { describeRule, describeRuleActions } from "./rules";
-import { mapStats } from "./stats";
+import { comparable } from "./search";
 import {
   type Sticker,
   searchStickers,
@@ -98,13 +81,13 @@ import {
   stickerCategoryLabel,
   stickerDataUrl,
 } from "./stickers";
-import { MAX_VERSIONS, type VersionMeta } from "./store/mapStore";
-import { formatDateShort, parseNaturalDate, todayISO } from "./taskDate";
-import { controlStyle, inputStyle, timeAgo } from "./ui";
+import { parseNaturalDate, todayISO } from "./taskDate";
+import { controlStyle, inputStyle } from "./ui";
 import {
   WRAP_MAX,
   WRAP_MIN,
   WRAP_PRESETS,
+  nudgeWrapWidth,
   snapWrapWidth,
   styleToWrapWidth,
   wrapWidthLabel,
@@ -112,13 +95,17 @@ import {
 } from "./wrapWidth";
 
 // The per-topic fill/border swatch palettes live in the design tokens now (shared with the rest of
-// the chrome). Aliased here so the StyleBar + StylesPanel call-sites read unchanged.
+// the chrome). Aliased here so the StyleBar reads unchanged.
+/** A row's edge while nothing is dragged over it: holds the drop marker's place. A contrast theme colours a
+ *  plain transparent border (see editor.css). */
+const IDLE_EDGE = "2px solid var(--mm-idle-edge, transparent)";
+
 const FILL_SWATCHES = colors.fillSwatches;
 const BORDER_SWATCHES = colors.borderSwatches;
 
 // Small icon-button look for the StyleBar shape/font controls (a compact white control). One-off to
 // this bar, but its values come from the tokens so it stays in step with the rest of the chrome.
-const styleBtn = {
+export const styleBtn = {
   border: "1px solid var(--ed-border)",
   background: "var(--ed-card)",
   borderRadius: radius.md,
@@ -128,6 +115,9 @@ const styleBtn = {
   padding: `${space.xxs}px ${space.md}px`,
   color: "var(--ed-ink)",
 } as const;
+
+/** No wider than the panel, however long the names in it are. */
+const LINK_PICKER = { width: "auto", maxWidth: "calc(100% - 20px)", margin: "0 10px 4px" } as const;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -172,7 +162,7 @@ export function NaturalDateInput({
       return;
     }
     setErr(false);
-    setText(iso);
+    setText(shown); // the new date comes back as `value`; a read-only map turns it down
     onSet(iso);
   };
 
@@ -228,7 +218,7 @@ export function NaturalDateInput({
         type="date"
         value={ISO_DATE.test(text) ? text : ""}
         onChange={(e) => {
-          setText(e.target.value);
+          setText(shown);
           setErr(false);
           onSet(e.target.value);
         }}
@@ -243,7 +233,7 @@ export function NaturalDateInput({
 // A clickable list row inside the rail panels (outline rows, index jump targets, saved-filter +
 // named-style rows): a full-width, left-aligned, single-line-ellipsised transparent button. Callers
 // add their own padding (depth indent / variant). One object so the rows stay visually identical.
-const listRow: CSSProperties = {
+export const listRow: CSSProperties = {
   display: "block",
   width: "100%",
   textAlign: "left",
@@ -271,7 +261,7 @@ const barRow: CSSProperties = {
 
 // The bold ink title at the top of a rail panel (Markers & tags / Power Filter / Styles). The
 // History + Info panels use a flex variant of this (title + a Close button) inline.
-const panelTitle: CSSProperties = {
+export const panelTitle: CSSProperties = {
   padding: `${space.lg}px ${space.xl}px ${space.sm}px`,
   fontSize: fontSize.md,
   fontWeight: fontWeight.semibold,
@@ -351,7 +341,7 @@ export function CollapsibleSection({
           {open ? "▾" : "▸"}
         </span>
         {label}
-        {count > 0 ? <span style={{ opacity: 0.6 }}>({count})</span> : null}
+        {count > 0 ? <span>({count})</span> : null}
       </button>
       {open ? children : null}
     </>
@@ -373,8 +363,11 @@ export function StyleBar({
   fillColor,
   branchColor,
   style,
+  boldByDefault = false,
+  allBold = false,
 }: {
-  onStyle: (patch: Partial<NodeStyle>) => void;
+  /** False when it was refused (view-only mode). */
+  onStyle: (patch: Partial<NodeStyle>) => unknown;
   /** Set the per-node branch/connector colour (separate from NodeStyle); enables the Branch picker. */
   onBranchColor?: (color: string) => void;
   /** Saved presets surfaced as a quick-apply swatch gallery (#15); empty = no Presets row. */
@@ -389,11 +382,20 @@ export function StyleBar({
    *  so it reflects current values (MindManager's context toolbar) instead of being write-only. Undefined
    *  in bulk mode (a mixed selection has no single "active" state to show). */
   style?: NodeStyle;
+  /** The central and main topics are bold unless their style says otherwise. */
+  boldByDefault?: boolean;
+  /** In bulk mode: whether all the selected topics are bold. */
+  allBold?: boolean;
 }) {
   // The Wrap slider is the one StyleBar control that reflects current state (the rest are write-only); seed
   // it from the selection and re-seed when the selected node changes.
   const [wrapPx, setWrapPx] = useState(() => styleToWrapWidth(wrapWidth));
   useEffect(() => setWrapPx(styleToWrapWidth(wrapWidth)), [wrapWidth]);
+  const setWrap = (px: number) => {
+    setWrapPx(px);
+    if (onStyle({ maxWidth: wrapWidthToStyle(px) }) === false)
+      setWrapPx(styleToWrapWidth(wrapWidth));
+  };
   // Coarse pointers (touch) get larger tap targets than the 18px desktop icons.
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const swSize = coarse ? 26 : 18;
@@ -405,7 +407,8 @@ export function StyleBar({
   const ACTIVE: CSSProperties = {
     background: "var(--ed-ink)",
     color: "var(--ed-page)",
-    borderColor: "var(--ed-ink)",
+    // Not `borderColor`: taking that away again would leave the border without the colour of `styleBtn`.
+    border: "1px solid var(--ed-ink)",
   };
   const btn = (active: boolean): CSSProperties => ({
     ...styleBtn,
@@ -427,6 +430,7 @@ export function StyleBar({
         borderRadius: radius.xs,
         border: `1px solid ${colors.controlBorder}`,
         background: color,
+        forcedColorAdjust: "none",
         cursor: "pointer",
         padding: 0,
         ...(active ? { outline: "2px solid var(--ed-ink)", outlineOffset: 1 } : null),
@@ -513,7 +517,7 @@ export function StyleBar({
   const isTint = reflect && s?.fill === "tint";
   const isGradient = reflect && s?.fill === "gradient";
   const noBorder = reflect && !s?.border;
-  const isBold = reflect && s?.fontWeight === "bold";
+  const isBold = reflect ? isBoldTopic(s?.fontWeight, boldByDefault) : allBold;
   const isRaised = reflect && s?.shadow === true;
   const isFlat = reflect && !s?.shadow;
   const fillEq = (c: string) => reflect && (s?.background ?? "").toLowerCase() === c.toLowerCase();
@@ -526,6 +530,7 @@ export function StyleBar({
         style={btn(isBox)}
         aria-pressed={isBox}
         title={t("panel.box")}
+        aria-label={t("panel.box")}
         onClick={() => onStyle({ borderRadius: "4px", shape: undefined })}
       >
         ▭
@@ -535,6 +540,7 @@ export function StyleBar({
         style={btn(isRounded)}
         aria-pressed={isRounded}
         title={t("panel.rounded")}
+        aria-label={t("panel.rounded")}
         onClick={() => onStyle({ borderRadius: "14px", shape: undefined })}
       >
         ▢
@@ -544,6 +550,7 @@ export function StyleBar({
         style={btn(isPill)}
         aria-pressed={isPill}
         title={t("panel.pill")}
+        aria-label={t("panel.pill")}
         onClick={() => onStyle({ borderRadius: "999px", shape: undefined })}
       >
         ⬭
@@ -555,6 +562,7 @@ export function StyleBar({
           style={{ ...btn(reflect && s?.shape === shape), padding: coarse ? "5px 7px" : "3px 5px" }}
           aria-pressed={reflect && s?.shape === shape}
           title={title}
+          aria-label={title}
           onClick={() => onStyle({ shape })}
         >
           {shapeIcon(shape)}
@@ -570,6 +578,7 @@ export function StyleBar({
         style={btn(noFill)}
         aria-pressed={noFill}
         title={t("panel.noFill")}
+        aria-label={t("panel.noFill")}
         onClick={() => onStyle({ background: "", fill: undefined })}
       >
         ✕
@@ -579,6 +588,7 @@ export function StyleBar({
         style={btn(isTint)}
         aria-pressed={isTint}
         title={t("panel.branchColourTint")}
+        aria-label={t("panel.branchColourTint")}
         onClick={() => onStyle({ fill: "tint" })}
       >
         ◧
@@ -588,6 +598,7 @@ export function StyleBar({
         style={btn(isGradient)}
         aria-pressed={isGradient}
         title={t("panel.gradientFill")}
+        aria-label={t("panel.gradientFill")}
         onClick={() => onStyle({ fill: "gradient" })}
       >
         ◨
@@ -602,6 +613,7 @@ export function StyleBar({
         style={btn(noBorder)}
         aria-pressed={noBorder}
         title={t("panel.noBorder")}
+        aria-label={t("panel.noBorder")}
         onClick={() => onStyle({ border: "" })}
       >
         ✕
@@ -636,7 +648,8 @@ export function StyleBar({
         style={btn(isBold)}
         aria-pressed={isBold}
         title={t("panel.bold")}
-        onClick={() => onStyle({ fontWeight: isBold ? "" : "bold" })}
+        aria-label={t("panel.bold")}
+        onClick={() => onStyle({ fontWeight: !isBold ? "bold" : boldByDefault ? "400" : "" })}
       >
         <b>B</b>
       </button>
@@ -645,6 +658,7 @@ export function StyleBar({
         style={btn(isRaised)}
         aria-pressed={isRaised}
         title={t("panel.raisedDropShadow")}
+        aria-label={t("panel.raisedDropShadow")}
         onClick={() => onStyle({ shadow: true })}
       >
         ◰
@@ -654,6 +668,7 @@ export function StyleBar({
         style={btn(isFlat)}
         aria-pressed={isFlat}
         title={t("panel.flatNoShadow")}
+        aria-label={t("panel.flatNoShadow")}
         onClick={() => onStyle({ shadow: undefined })}
       >
         ◳
@@ -662,9 +677,7 @@ export function StyleBar({
       {label("Font")}
       <select
         value={s?.fontFamily ?? ""}
-        onChange={(e) => {
-          if (e.target.value) onStyle({ fontFamily: e.target.value });
-        }}
+        onChange={(e) => onStyle({ fontFamily: e.target.value })}
         title={t("panel.topicFontFamily")}
         style={{ ...btn(false), padding: coarse ? "4px 6px" : "2px 4px", fontSize: 12 }}
       >
@@ -687,9 +700,14 @@ export function StyleBar({
         aria-label={t("panel.topicWrapWidth")}
         title={t("panel.dragToSet")}
         onChange={(e) => {
-          const px = snapWrapWidth(Number(e.target.value));
-          setWrapPx(px);
-          onStyle({ maxWidth: wrapWidthToStyle(px) });
+          setWrap(snapWrapWidth(Number(e.target.value)));
+        }}
+        // A step of its own is small enough to snap back to the preset it leaves.
+        onKeyDown={(e) => {
+          const px = nudgeWrapWidth(wrapPx, e.key);
+          if (px === null) return;
+          e.preventDefault();
+          setWrap(px);
         }}
         style={{ width: 92, verticalAlign: "middle", cursor: "ew-resize" }}
       />
@@ -725,6 +743,7 @@ export function StyleBar({
                 borderRadius: radius.xs,
                 border: s.style.border ?? `1px solid ${colors.controlBorder}`,
                 background: s.style.background ?? colors.white,
+                forcedColorAdjust: "none",
                 cursor: "pointer",
                 padding: 0,
               }}
@@ -746,6 +765,7 @@ export function StyleBar({
             color: "",
             fontWeight: "",
             fontFamily: "",
+            fontSize: "",
             textDecoration: "",
             fillImage: "",
             maxWidth: "",
@@ -801,11 +821,11 @@ export function OutlinePanel({
   selectedId?: string | null;
 }) {
   const editable = !!(onRename && onIndent && onMove);
-  const q = filter.trim().toLowerCase();
+  const q = comparable(filter.trim());
   const [editId, setEditId] = useState<string | null>(null);
   // The row being edited stays, whatever it says by now: its editor would go with it.
   const rows = mapOutlineRows({ root, floatingTopics }).filter(
-    (row) => !q || row.id === editId || row.topic.toLowerCase().includes(q),
+    (row) => !q || row.id === editId || comparable(row.topic).includes(q),
   );
   const numbers = numbered ? outlineNumbers(root, numberStyle) : undefined;
   const [draft, setDraft] = useState("");
@@ -893,12 +913,20 @@ export function OutlinePanel({
     cancelTouchDrag();
   };
 
+  // The field holds one line. A topic of several keeps them until it is given another name.
+  const shownName = useRef("");
   const startEdit = (id: string, topic: string) => {
     setEditId(id);
-    setDraft(topic);
+    shownName.current = oneLine(topic);
+    setDraft(shownName.current);
+  };
+  const rename = (id: string) => {
+    if (draft === shownName.current) return;
+    onRename?.(id, draft.trim());
+    shownName.current = draft; // the editor can stay open (Ctrl/⌘+S), and the old name come back
   };
   const commitEdit = () => {
-    if (editId && onRename) onRename(editId, draft.trim());
+    if (editId) rename(editId);
     setEditId(null);
   };
   // Rapid keyboard entry while editing a row: commit the rename, then add a sibling/child (Enter/Tab)
@@ -907,7 +935,7 @@ export function OutlinePanel({
   const commitThen = (action: "sibling" | "child" | "outdent") => {
     const id = editId;
     if (!id) return;
-    if (onRename) onRename(id, draft.trim());
+    rename(id);
     if (action === "outdent") {
       onIndent?.(id, "out"); // the node keeps its id — stay in its editor
       return;
@@ -1085,10 +1113,8 @@ export function OutlinePanel({
                   alignItems: "center",
                   paddingLeft: row.depth * 14,
                   background: dropHere === "child" ? "var(--ed-accent-tint)" : undefined,
-                  borderTop:
-                    dropHere === "before" ? "2px solid var(--ed-accent)" : "2px solid transparent",
-                  borderBottom:
-                    dropHere === "after" ? "2px solid var(--ed-accent)" : "2px solid transparent",
+                  borderTop: dropHere === "before" ? "2px solid var(--ed-accent)" : IDLE_EDGE,
+                  borderBottom: dropHere === "after" ? "2px solid var(--ed-accent)" : IDLE_EDGE,
                 }}
                 draggable={canDrag && !isEditing}
                 // Touch drag-reorder (A6) — long-press to pick up, slide, lift to drop (mouse ignores these
@@ -1132,7 +1158,7 @@ export function OutlinePanel({
                     onChange={(e) => setDraft(e.target.value)}
                     onBlur={commitEdit}
                     onKeyDown={(e) => {
-                      if (isSaveKey(e)) onRename?.(row.id, draft.trim());
+                      if (isSaveKey(e)) rename(row.id);
                       else if (e.key === "Enter") {
                         e.preventDefault();
                         if (rapid) commitThen("sibling");
@@ -1206,381 +1232,6 @@ export function OutlinePanel({
   );
 }
 
-// A map-wide index of every marker + tag and the nodes carrying it — click a node to jump there.
-// Read-only navigation aid (a companion to the per-node Markers palette); reads the live doc.
-// Collection lives in the pure markerTagIndex() so it's unit-tested alongside outlineRows.
-export function MarkerTagIndex({
-  root,
-  floatingTopics,
-  onPick,
-  onRenameTag,
-  onDeleteTag,
-  tagColorOf,
-  onSetTagColor,
-  onFilterBy,
-}: {
-  root: MapNode;
-  floatingTopics?: MapNode[];
-  onPick: (id: string) => void;
-  /** Quick Filter (item 12): show/hide all topics carrying this marker/tag, from the index row. When
-   *  omitted, the index stays a pure navigation aid (no filter buttons). */
-  onFilterBy?: (kind: "marker" | "tag", key: string) => void;
-  /** Tag manager: rename a tag map-wide (rename to an existing name MERGES). When omitted, the Tags
-   *  section stays read-only navigation. */
-  onRenameTag?: (from: string, to: string) => void;
-  /** Tag manager: delete a tag from every node. */
-  onDeleteTag?: (tag: string) => void;
-  /** The colour currently mapped to a tag (undefined = none). */
-  tagColorOf?: (tag: string) => string | undefined;
-  /** Tag manager: map a tag to a colour ("" / undefined clears it). Tints every topic carrying it. */
-  onSetTagColor?: (tag: string, color: string | undefined) => void;
-}) {
-  const { markers, tags } = markerTagIndex(root, floatingTopics);
-  const manageTags = !!(onRenameTag && onDeleteTag);
-  const [editTag, setEditTag] = useState<string | null>(null);
-  const [tagDraft, setTagDraft] = useState("");
-
-  const jump = (hit: IndexHit, key: string) => (
-    <button
-      key={`${key}:${hit.id}`}
-      type="button"
-      onClick={() => onPick(hit.id)}
-      title={hit.topic}
-      style={{ ...listRow, padding: "2px 10px 2px 24px" }}
-    >
-      {hit.topic || t("common.untitled")}
-    </button>
-  );
-
-  const commitTagRename = () => {
-    if (editTag && onRenameTag) onRenameTag(editTag, tagDraft.trim());
-    setEditTag(null);
-  };
-
-  const group = (label: string, entries: IndexEntry[], kind: "marker" | "tag", manage = false) => {
-    if (entries.length === 0) return null;
-    return (
-      <div key={label}>
-        <PanelSection>{label}</PanelSection>
-        {entries.map(({ key, hits }) => (
-          <div key={key}>
-            {manage && editTag === key ? (
-              <input
-                // biome-ignore lint/a11y/noAutofocus: an inline editor opened by an explicit gesture.
-                autoFocus
-                value={tagDraft}
-                onChange={(e) => setTagDraft(e.target.value)}
-                onBlur={commitTagRename}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") commitTagRename();
-                  else if (e.key === "Escape") setEditTag(null);
-                }}
-                aria-label={t("panel.renameTagNamed", { tag: key })}
-                style={{ ...inputStyle, margin: "1px 10px", padding: "2px 6px", width: "auto" }}
-              />
-            ) : (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 4,
-                  padding: "2px 10px",
-                  fontSize: fontSize.md,
-                  fontWeight: fontWeight.semibold,
-                  color: colors.text,
-                }}
-              >
-                <span style={{ flex: 1 }}>
-                  {key}{" "}
-                  <span style={{ color: colors.faint, fontWeight: fontWeight.normal }}>
-                    ({hits.length})
-                  </span>
-                </span>
-                {onFilterBy ? (
-                  <button
-                    type="button"
-                    onClick={() => onFilterBy(kind, key)}
-                    title={
-                      kind === "marker"
-                        ? t("panel.filterToMarker", { key })
-                        : t("panel.filterToTag", { key })
-                    }
-                    aria-label={t("panel.filterByKindKey", { kind, key })}
-                    style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                  >
-                    ⧩
-                  </button>
-                ) : null}
-                {manage ? (
-                  <>
-                    {onSetTagColor ? (
-                      <input
-                        type="color"
-                        value={tagColorOf?.(key) ?? "#3b82f6"}
-                        onChange={(e) => onSetTagColor(key, e.target.value)}
-                        title={t("panel.tagColourTitle", { tag: key })}
-                        aria-label={t("panel.tagColourLabel", { tag: key })}
-                        style={{
-                          width: 18,
-                          height: 18,
-                          padding: 0,
-                          border: `1px solid ${colors.border}`,
-                          borderRadius: 4,
-                          background: "none",
-                          cursor: "pointer",
-                        }}
-                      />
-                    ) : null}
-                    {onSetTagColor && tagColorOf?.(key) ? (
-                      <button
-                        type="button"
-                        onClick={() => onSetTagColor(key, undefined)}
-                        title={t("panel.clearTagColourTitle", { tag: key })}
-                        aria-label={t("panel.clearTagColourLabel", { tag: key })}
-                        style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                      >
-                        ⊘
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditTag(key);
-                        setTagDraft(key);
-                      }}
-                      title={t("panel.renameMergeTag", { tag: key })}
-                      aria-label={t("panel.renameTagNamed", { tag: key })}
-                      style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                    >
-                      ✎
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteTag?.(key)}
-                      title={t("panel.deleteTagTitle", { tag: key })}
-                      aria-label={t("panel.deleteTagLabel", { tag: key })}
-                      style={{ ...styleBtn, fontSize: 11, padding: "1px 5px" }}
-                    >
-                      ✕
-                    </button>
-                  </>
-                ) : null}
-              </div>
-            )}
-            {hits.map((hit) => jump(hit, key))}
-          </div>
-        ))}
-      </div>
-    );
-  };
-
-  const empty = markers.length === 0 && tags.length === 0;
-  return (
-    <Panel>
-      <div style={panelTitle}>{t("panel.markersTags")}</div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        {empty ? (
-          <div style={{ padding: "4px 10px", fontSize: fontSize.md, color: colors.faint }}>
-            {t("panel.noMarkersOr")}
-          </div>
-        ) : null}
-        {group(t("common.markers"), markers, "marker")}
-        {group(t("common.tags"), tags, "tag", manageTags)}
-      </div>
-    </Panel>
-  );
-}
-
-// Map statistics: a read-only at-a-glance summary of the whole map (topics, depth, task health,
-// content tallies). Numbers come from the pure mapStats() so they're unit-tested independently.
-// The map-wide link layer as a dockable index: every relationship arrow + in-map topic hyperlink,
-// each end click-to-jump. The map-level complement to the inspector's per-node "Linked from / Links to".
-export function RelationshipsPanel({
-  doc,
-  onPick,
-}: {
-  doc: MindMapDoc;
-  onPick: (id: string) => void;
-}) {
-  const links: MapLink[] = useMemo(() => mapLinks(doc), [doc]);
-  const linkBtn: CSSProperties = {
-    border: "none",
-    background: "transparent",
-    cursor: "pointer",
-    color: colors.text,
-    fontSize: fontSize.sm,
-    padding: "1px 2px",
-    borderRadius: radius.sm,
-    maxWidth: 140,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  };
-  return (
-    <Panel>
-      <div style={panelTitle}>🔗 {t("app.relationships")}</div>
-      {links.length === 0 ? (
-        <div style={{ padding: "8px 12px", color: colors.muted, fontSize: fontSize.sm }}>
-          {t("panel.noRelationshipsOr")}
-        </div>
-      ) : (
-        <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-          {links.map((l, i) => (
-            <div
-              key={`${l.kind}:${l.fromId}:${l.toId}:${i}`}
-              style={{
-                display: "flex",
-                alignItems: "baseline",
-                gap: 4,
-                padding: "2px 10px",
-                fontSize: fontSize.sm,
-              }}
-            >
-              <span
-                style={{ color: colors.muted }}
-                title={l.kind === "relationship" ? t("panel.relationship") : t("panel.topicLink")}
-              >
-                {l.kind === "relationship" ? "↬" : "↪"}
-              </span>
-              <button type="button" onClick={() => onPick(l.fromId)} style={linkBtn}>
-                {l.fromTopic || t("common.untitled")}
-              </button>
-              <span style={{ color: colors.muted }}>→</span>
-              <button type="button" onClick={() => onPick(l.toId)} style={linkBtn}>
-                {l.toTopic || t("common.untitled")}
-              </button>
-              {l.label ? (
-                <span
-                  title={l.label}
-                  style={{
-                    color: colors.muted,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    flexShrink: 99, // before the topics do
-                  }}
-                >
-                  · {l.label}
-                </span>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-export function StatsPanel({ doc }: { doc: MindMapDoc }) {
-  const s = mapStats(doc);
-  const pct = Math.round(s.completion * 100);
-  const row = (label: string, value: string | number, accent?: string) => (
-    <div
-      key={label}
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "baseline",
-        gap: 8,
-        padding: "3px 12px",
-        fontSize: fontSize.md,
-      }}
-    >
-      <span style={{ color: colors.muted }}>{label}</span>
-      <span style={{ fontWeight: fontWeight.semibold, color: accent ?? colors.text }}>{value}</span>
-    </div>
-  );
-  return (
-    <Panel>
-      <div style={panelTitle}>📊 {t("app.mapStatistics")}</div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        <PanelSection>{t("toolbar.structure")}</PanelSection>
-        {row("Topics", s.topics)}
-        {row("Leaves", s.leaves)}
-        {row(t("panel.maxDepth"), s.maxDepth)}
-        {s.floating > 0 ? row(t("panel.floatingTopics"), s.floating) : null}
-        <PanelSection>{t("panel.tasks")}</PanelSection>
-        {row("Tasks", s.tasks)}
-        {row("Completed", `${s.completed} / ${s.tasks} (${pct}%)`)}
-        {row("Overdue", s.overdue, s.overdue > 0 ? colors.danger : undefined)}
-        <PanelSection>{t("panel.content")}</PanelSection>
-        {row("Words", s.words)}
-        {row(t("panel.readingTime"), s.readingMinutes <= 1 ? "~1 min" : `~${s.readingMinutes} min`)}
-        {row("Notes", s.notes)}
-        {row("Attachments", s.attachments)}
-        {row(t("panel.distinctTags"), s.tags)}
-        {row(t("panel.distinctMarkers"), s.markers)}
-        {row("Relationships", s.links)}
-        {row("Boundaries", s.boundaries)}
-      </div>
-    </Panel>
-  );
-}
-
-// Read-only agenda: every dated, unfinished task bucketed into overdue / today / this week (#9).
-// Click a row to jump to that topic. Buckets come from the pure agendaBuckets() so they're unit-
-// tested independently; `today` is injected so the panel renders deterministically in tests.
-export function AgendaPanel({
-  doc,
-  today,
-  onPick,
-}: {
-  doc: MindMapDoc;
-  /** Injected ISO "YYYY-MM-DD" (the app passes todayISO()) so the buckets stay deterministic. */
-  today: string;
-  onPick: (id: string) => void;
-}) {
-  const buckets = agendaBuckets(doc, today);
-  const group = (label: string, items: AgendaItem[], accent?: string) => {
-    if (items.length === 0) return null;
-    return (
-      <div key={label}>
-        <PanelSection>
-          {label} ({items.length})
-        </PanelSection>
-        {items.map((it) => (
-          <button
-            key={it.id}
-            type="button"
-            onClick={() => onPick(it.id)}
-            title={t("panel.dueOn", { topic: it.topic || t("common.untitled"), due: it.due })}
-            style={{
-              ...listRow,
-              display: "flex",
-              gap: 8,
-              alignItems: "baseline",
-              padding: "2px 10px",
-            }}
-          >
-            <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
-              {it.topic || t("common.untitled")}
-            </span>
-            <span style={{ flexShrink: 0, fontSize: fontSize.sm, color: accent ?? colors.faint }}>
-              {formatDateShort(it.due)}
-            </span>
-          </button>
-        ))}
-      </div>
-    );
-  };
-  return (
-    <Panel>
-      <div style={panelTitle}>🗓 {t("app.agenda")}</div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        {agendaIsEmpty(buckets) ? (
-          <div style={{ padding: "4px 10px", fontSize: fontSize.md, color: colors.faint }}>
-            {t("panel.noOverdueOr")}
-          </div>
-        ) : null}
-        {group("Overdue", buckets.overdue, colors.danger)}
-        {group("Today", buckets.today, colors.text)}
-        {group(t("panel.thisWeek"), buckets.thisWeek)}
-        {group("Later", buckets.later)}
-      </div>
-    </Panel>
-  );
-}
-
 // In-editor maps index (#18): a dockable, filterable list of every saved map to switch between
 // without leaving the canvas (the top tab strip only shows OPEN maps). Click a row to open it.
 export function MapsPanel({
@@ -1634,1041 +1285,6 @@ export function MapsPanel({
             );
           })
         )}
-      </div>
-    </Panel>
-  );
-}
-
-// Quick-capture inbox: a map-independent "Unfiled" bucket. Jot a thought (Enter to capture), then
-// file it onto the current map as a floating topic — or discard it. Captures survive across maps and
-// reloads (persisted in IndexedDB via useInbox). The list is newest-first.
-export function InboxPanel({
-  items,
-  onCapture,
-  onFile,
-  onDiscard,
-  canFile,
-}: {
-  items: readonly { id: string; text: string; ts: number }[];
-  /** Capture a new snippet (already trimmed by the hook; blank is ignored). */
-  onCapture: (text: string) => void;
-  /** File a snippet onto the current map (adds it as a floating topic, then removes it here). */
-  onFile: (id: string, text: string) => void;
-  /** Drop a snippet without filing it. */
-  onDiscard: (id: string) => void;
-  /** Whether a map is open to file onto (the "→ map" button is disabled otherwise). */
-  canFile: boolean;
-}) {
-  const [draft, setDraft] = useState("");
-  const capture = () => {
-    if (!draft.trim()) return;
-    onCapture(draft);
-    setDraft("");
-  };
-  return (
-    <Panel>
-      <div style={panelTitle}>📥 {t("app.inbox")}</div>
-      <div style={{ padding: "0 10px 6px", display: "flex", gap: 6 }}>
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              capture();
-            }
-          }}
-          placeholder={t("panel.inboxPlaceholder")}
-          aria-label={t("panel.captureToInbox")}
-          style={{ width: "auto", flex: 1 }}
-        />
-        <Button onClick={capture} disabled={!draft.trim()} style={{ padding: "2px 8px" }}>
-          {t("common.add")}
-        </Button>
-      </div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        {items.length === 0 ? (
-          <div style={{ padding: "4px 10px", fontSize: fontSize.md, color: colors.faint }}>
-            {t("panel.inboxEmpty")}
-          </div>
-        ) : (
-          items.map((it) => (
-            <div
-              key={it.id}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "3px 10px",
-              }}
-            >
-              <span
-                title={it.text}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  fontSize: fontSize.md,
-                }}
-              >
-                {it.text}
-              </span>
-              <Button
-                onClick={() => onFile(it.id, it.text)}
-                disabled={!canFile}
-                title={canFile ? t("panel.fileOntoThe") : t("panel.openAMap")}
-                aria-label={t("panel.fileOntoMap", { text: it.text })}
-                style={{ padding: "2px 6px", fontSize: fontSize.sm }}
-              >
-                {t("panel.toMap")}
-              </Button>
-              <Button
-                onClick={() => onDiscard(it.id)}
-                title={t("panel.discard")}
-                aria-label={t("panel.discardNamed", { text: it.text })}
-                style={{ padding: "2px 6px", fontSize: fontSize.sm }}
-              >
-                ×
-              </Button>
-            </div>
-          ))
-        )}
-      </div>
-    </Panel>
-  );
-}
-
-// Custom slide-deck editor (#3): reorder / add / remove the presentation slides and give each a
-// speaker note, overriding the auto walk-through. The deck is seeded from the resolved slides (so it
-// starts as today's auto deck), and every edit commits the full explicit deck via onChange — turning
-// the map "custom". "Restore default" clears it back to the auto deck. Pure list ops live in deckEdit.
-export function SlideDeckEditorPanel({
-  deck,
-  topics,
-  isCustom,
-  onChange,
-  onRestoreDefault,
-}: {
-  /** The current deck rows (each ref + a resolved display heading). */
-  deck: { ref: SlideRef; heading: string }[];
-  /** Every topic in the map, for the "add slide" picker. */
-  topics: { id: string; topic: string; depth: number }[];
-  /** Whether a custom deck is in effect (enables "Restore default"). */
-  isCustom: boolean;
-  /** Commit the edited deck (the full explicit slide list). */
-  onChange: (slides: SlideRef[], coalesceKey?: string) => void;
-  /** Clear the custom deck back to the auto walk-through. */
-  onRestoreDefault: () => void;
-}) {
-  const [addId, setAddId] = useState("");
-  const refs = deck.map((d) => d.ref);
-  return (
-    <Panel>
-      <div style={panelTitle}>🎞 {t("panel.slideDeck")}</div>
-      <div style={{ padding: "0 10px 4px", fontSize: fontSize.sm, color: colors.faint }}>
-        {t("panel.deckExplain")}
-      </div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        {deck.map((row, i) => (
-          <div
-            key={`${row.ref.nodeId}:${i}`}
-            style={{ padding: "4px 10px", borderTop: `1px solid ${colors.border}` }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              <span
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  overflowWrap: "anywhere",
-                  fontSize: fontSize.sm,
-                  color: colors.text,
-                }}
-              >
-                {i + 1}. {row.heading}
-                {row.ref.nodeId === OVERVIEW_SLIDE_ID ? " (overview)" : ""}
-              </span>
-              <Button
-                onClick={() => onChange(reorderSlides(refs, i, i - 1))}
-                disabled={i === 0}
-                title={t("panel.moveUp")}
-                aria-label={t("panel.moveSlideUp", { name: row.heading })}
-                style={{ padding: "0 6px", fontSize: fontSize.sm }}
-              >
-                ↑
-              </Button>
-              <Button
-                onClick={() => onChange(reorderSlides(refs, i, i + 1))}
-                disabled={i === deck.length - 1}
-                title={t("panel.moveDown")}
-                aria-label={t("panel.moveSlideDown", { name: row.heading })}
-                style={{ padding: "0 6px", fontSize: fontSize.sm }}
-              >
-                ↓
-              </Button>
-              <Button
-                onClick={() => onChange(removeSlide(refs, i))}
-                title={t("panel.removeSlide")}
-                aria-label={t("panel.removeNamed", { name: row.heading })}
-                style={{ padding: "0 6px", fontSize: fontSize.sm }}
-              >
-                ✕
-              </Button>
-            </div>
-            <textarea
-              value={row.ref.note ?? ""}
-              onChange={(e) => onChange(setSlideNote(refs, i, e.target.value), `slideNote:${i}`)}
-              placeholder={t("panel.speakerNotePlaceholder")}
-              aria-label={t("panel.speakerNoteFor", { name: row.heading })}
-              rows={2}
-              style={{ ...inputStyle, width: "100%", marginTop: 3, resize: "vertical" }}
-            />
-          </div>
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: 4, padding: "6px 10px", alignItems: "center" }}>
-        <Select
-          value={addId}
-          onChange={(e) => setAddId(e.target.value)}
-          aria-label={t("panel.addASlide")}
-          style={{ width: "auto", flex: 1, minWidth: 0 }}
-        >
-          <option value="">{t("panel.addASlide2")}</option>
-          {topics.map((t) => (
-            <option key={t.id} value={t.id}>
-              {`${"  ".repeat(t.depth)}${t.topic}`}
-            </option>
-          ))}
-        </Select>
-        <Button
-          onClick={() => {
-            // The topic picked may have been deleted since.
-            if (topics.some((topic) => topic.id === addId)) onChange(addSlide(refs, addId));
-            setAddId("");
-          }}
-          style={{ fontSize: fontSize.sm }}
-        >
-          {t("panel.addRow")}
-        </Button>
-      </div>
-      {isCustom ? (
-        <Button onClick={onRestoreDefault} style={{ margin: "0 10px 8px", fontSize: fontSize.sm }}>
-          {t("panel.restoreDefaultDeck")}
-        </Button>
-      ) : null}
-    </Panel>
-  );
-}
-
-// Read-only Power Filter: a free-text box plus toggle chips for every marker/tag in the map.
-// Matching topics (and the paths to them) stay lit on the canvas; everything else dims. Nothing
-// is deleted — closing the panel (or Clear) restores the full map.
-export function FilterPanel({
-  root,
-  floatingTopics,
-  text,
-  markers,
-  tags,
-  due,
-  priority,
-  completion,
-  relDir,
-  relType,
-  matchCount,
-  savedFilters,
-  onText,
-  onToggleMarker,
-  onToggleTag,
-  onDue,
-  onPriority,
-  onCompletion,
-  onRelDir,
-  onRelType,
-  hide = false,
-  onHide,
-  onExtract,
-  onClear,
-  onSaveFilter,
-  onApplyFilter,
-  onDeleteFilter,
-}: {
-  root: MapNode;
-  floatingTopics?: MapNode[];
-  text: string;
-  markers: string[];
-  tags: string[];
-  due: DueMode;
-  priority: number;
-  completion: CompletionMode;
-  relDir: RelDir | "";
-  relType: string;
-  matchCount: number;
-  savedFilters: SavedFilter[];
-  onText: (value: string) => void;
-  onToggleMarker: (marker: string) => void;
-  onToggleTag: (tag: string) => void;
-  onDue: (mode: DueMode) => void;
-  onPriority: (priority: number) => void;
-  onCompletion: (mode: CompletionMode) => void;
-  onRelDir: (dir: RelDir | "") => void;
-  onRelType: (type: string) => void;
-  /** "Hide non-matches" mode (vs the default fade). */
-  hide?: boolean;
-  onHide?: (on: boolean) => void;
-  /** Extract the current matches (+ their ancestors) into a new library map. */
-  onExtract?: () => void;
-  onClear: () => void;
-  onSaveFilter: (name: string) => void;
-  onApplyFilter: (criteria: FilterCriteria) => void;
-  onDeleteFilter: (id: string) => void;
-}) {
-  const { markers: markerEntries, tags: tagEntries } = markerTagIndex(root, floatingTopics);
-  const active =
-    text.trim().length > 0 ||
-    markers.length > 0 ||
-    tags.length > 0 ||
-    due !== "" ||
-    priority > 0 ||
-    completion !== "" ||
-    relDir !== "";
-  const [saveName, setSaveName] = useState("");
-  const chip = (key: string, selected: boolean, onClick: () => void) => (
-    <Chip key={key} selected={selected} onClick={onClick}>
-      {key}
-    </Chip>
-  );
-  return (
-    <Panel>
-      <div style={panelTitle}>🎚 {t("app.powerFilter")}</div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        <Input
-          value={text}
-          onChange={(e) => onText(e.target.value)}
-          placeholder={t("panel.filterByTextPlaceholder")}
-          aria-label={t("panel.filterByText")}
-          style={{ width: "auto", margin: "4px 10px" }}
-        />
-        <PanelSection>{t("panel.dueDate")}</PanelSection>
-        <Select
-          value={due}
-          onChange={(e) => onDue(e.target.value as DueMode)}
-          aria-label={t("panel.filterByDue")}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        >
-          <option value="">{t("panel.any")}</option>
-          <option value="dated">{t("panel.hasADate")}</option>
-          <option value="overdue">{t("panel.overdue")}</option>
-          <option value="soon">{t("panel.due7Days")}</option>
-        </Select>
-        <PanelSection>{t("common.priority")}</PanelSection>
-        <Select
-          value={priority}
-          onChange={(e) => onPriority(Number(e.target.value))}
-          aria-label={t("panel.filterByPriority")}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        >
-          <option value={0}>{t("panel.any")}</option>
-          {PRIORITY_LEVELS.map((p) => (
-            <option key={p} value={p}>
-              {priorityHasName(p)
-                ? t("panel.priorityNumbered", { n: p, label: priorityLabel(p) })
-                : String(p)}
-            </option>
-          ))}
-        </Select>
-        <PanelSection>{t("panel.completion")}</PanelSection>
-        <Select
-          value={completion}
-          onChange={(e) => onCompletion(e.target.value as CompletionMode)}
-          aria-label={t("panel.filterByCompletion")}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        >
-          <option value="">{t("panel.any")}</option>
-          <option value="complete">{t("panel.done")}</option>
-          <option value="in-progress">{t("panel.inProgress")}</option>
-          <option value="incomplete">{t("panel.notDone")}</option>
-        </Select>
-        <PanelSection>{t("panel.hasRelationship")}</PanelSection>
-        <div style={{ display: "flex", gap: 4, padding: "0 10px 4px" }}>
-          <Select
-            value={relDir}
-            onChange={(e) => onRelDir(e.target.value as RelDir | "")}
-            aria-label={t("panel.filterByRelationship")}
-            style={{ width: "auto", flex: 1 }}
-          >
-            <option value="">{t("panel.anyOff")}</option>
-            <option value="out">{t("panel.outgoing")}</option>
-            <option value="in">{t("panel.incoming")}</option>
-            <option value="either">{t("panel.either")}</option>
-          </Select>
-          <Select
-            value={relType}
-            onChange={(e) => onRelType(e.target.value)}
-            aria-label={t("panel.filterByRelationshipType")}
-            disabled={relDir === ""}
-            style={{ width: "auto", flex: 1 }}
-          >
-            <option value="">{t("panel.anyType")}</option>
-            <option value="relates-to">{t("panel.relates")}</option>
-            <option value="depends-on">{t("panel.depends")}</option>
-            <option value="causes">{t("panel.causes")}</option>
-            <option value="supports">{t("panel.supports")}</option>
-            <option value="blocks">{t("panel.blocks")}</option>
-          </Select>
-        </div>
-        {markerEntries.length > 0 ? (
-          <>
-            <PanelSection>{t("common.markers")}</PanelSection>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4, padding: "0 10px" }}>
-              {markerEntries.map((e) =>
-                chip(e.key, markers.includes(e.key), () => onToggleMarker(e.key)),
-              )}
-            </div>
-          </>
-        ) : null}
-        {tagEntries.length > 0 ? (
-          <>
-            <PanelSection>{t("common.tags")}</PanelSection>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4, padding: "0 10px" }}>
-              {tagEntries.map((e) => chip(e.key, tags.includes(e.key), () => onToggleTag(e.key)))}
-            </div>
-          </>
-        ) : null}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 6,
-            padding: "10px 10px 2px",
-            fontSize: fontSize.sm,
-            color: colors.muted,
-          }}
-        >
-          <span>
-            {active ? `${matchCount} match${matchCount === 1 ? "" : "es"}` : t("panel.showingAll")}
-          </span>
-          {active ? (
-            <Button onClick={onClear} style={{ padding: "2px 8px" }}>
-              {t("common.clear")}
-            </Button>
-          ) : null}
-        </div>
-        <label
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "2px 10px",
-            fontSize: fontSize.sm,
-            color: colors.text,
-            cursor: "pointer",
-          }}
-        >
-          <input type="checkbox" checked={hide} onChange={(e) => onHide?.(e.target.checked)} />
-          {t("panel.hideNonMatches")}
-        </label>
-        {active && onExtract ? (
-          <div style={{ padding: "2px 10px 4px" }}>
-            <Button onClick={onExtract} style={{ padding: "2px 8px", fontSize: fontSize.sm }}>
-              {t("panel.extractMatchesTo")}
-            </Button>
-          </div>
-        ) : null}
-        <div style={{ padding: "6px 10px", fontSize: fontSize.xs, color: colors.faint }}>
-          {hide ? t("panel.readOnlyHidden") : t("panel.readOnlyDimmed")}
-        </div>
-
-        <PanelSection>{t("panel.savedFilters")}</PanelSection>
-        {savedFilters.length === 0 ? (
-          <div style={{ padding: "0 10px 4px", fontSize: fontSize.sm, color: colors.faint }}>
-            {t("panel.saveAFilter")}
-          </div>
-        ) : (
-          savedFilters.map((f) => (
-            <div
-              key={f.id}
-              style={{ display: "flex", alignItems: "center", gap: 4, padding: "1px 10px" }}
-            >
-              <button
-                type="button"
-                onClick={() => onApplyFilter(f.criteria)}
-                title={describeCriteria(f.criteria)}
-                style={{
-                  flex: 1,
-                  textAlign: "left",
-                  border: "none",
-                  background: "transparent",
-                  cursor: "pointer",
-                  fontSize: fontSize.md,
-                  color: colors.text,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  padding: "2px 0",
-                }}
-              >
-                {f.name}
-              </button>
-              <button
-                type="button"
-                onClick={() => onDeleteFilter(f.id)}
-                title={t("panel.deleteNamed", { name: f.name })}
-                aria-label={t("panel.deleteNamed", { name: f.name })}
-                style={{
-                  border: "none",
-                  background: "transparent",
-                  cursor: "pointer",
-                  color: colors.faint,
-                  fontSize: fontSize.sm,
-                }}
-              >
-                ✕
-              </button>
-            </div>
-          ))
-        )}
-        {active ? (
-          <div style={{ display: "flex", gap: 4, padding: "4px 10px 8px" }}>
-            <Input
-              value={saveName}
-              onChange={(e) => setSaveName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && saveName.trim()) {
-                  onSaveFilter(saveName.trim());
-                  setSaveName("");
-                }
-              }}
-              placeholder={t("panel.nameFilterPlaceholder")}
-              aria-label={t("panel.saveFilterName")}
-              style={{ width: "auto", flex: 1 }}
-            />
-            <Button
-              disabled={!saveName.trim()}
-              onClick={() => {
-                onSaveFilter(saveName.trim());
-                setSaveName("");
-              }}
-              style={{ padding: "2px 8px", fontSize: fontSize.sm }}
-            >
-              {t("common.save")}
-            </Button>
-          </div>
-        ) : null}
-      </div>
-    </Panel>
-  );
-}
-
-// Per-map version history: a list of past snapshots (newest first) with a one-click restore, plus
-// an on-demand "Save version now". Snapshots are captured automatically while editing (throttled)
-// and on demand; restoring loads a snapshot back in place (the current state is checkpointed first).
-export function HistoryPanel({
-  versions,
-  onSaveNow,
-  onPlay,
-  onRestore,
-  onClose,
-}: {
-  versions: VersionMeta[];
-  onSaveNow: () => void;
-  onPlay: () => void;
-  onRestore: (id: string) => void;
-  onClose: () => void;
-}) {
-  return (
-    <Panel>
-      <div
-        style={{
-          ...panelTitle,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <span>🕔 {t("app.history")}</span>
-        <Button onClick={onClose} style={{ padding: "2px 8px", fontSize: fontSize.sm }}>
-          {t("common.close")}
-        </Button>
-      </div>
-      <Button
-        onClick={onSaveNow}
-        style={{ margin: "0 10px 6px", padding: "4px 8px", fontSize: fontSize.sm }}
-      >
-        {t("panel.saveVersionNow")}
-      </Button>
-      <Button
-        onClick={onPlay}
-        disabled={versions.length < 2}
-        title={versions.length < 2 ? t("panel.saveAtLeast") : t("panel.playTheMap")}
-        style={{ margin: "0 10px 8px", padding: "4px 8px", fontSize: fontSize.sm }}
-      >
-        {t("panel.playTimeline")}
-      </Button>
-      {/* Be honest that auto-history is finite + throttled, so a user doesn't expect to roll back to
-          an arbitrary point on a busy map (snapshots coalesce to ~3 min; the last MAX_VERSIONS kept). */}
-      <div style={{ padding: "0 10px 8px", fontSize: fontSize.xs, color: colors.faint }}>
-        {t("panel.autoSaveNote", { n: MAX_VERSIONS })}
-      </div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        {versions.length === 0 ? (
-          <div style={{ padding: "4px 10px", fontSize: fontSize.md, color: colors.faint }}>
-            {t("panel.noSavedVersions")}
-          </div>
-        ) : (
-          versions.map((v) => (
-            <div
-              key={v.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 6,
-                padding: "3px 10px",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: fontSize.md,
-                  color: colors.text,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-                title={new Date(v.ts).toLocaleString()}
-              >
-                {timeAgo(v.ts)}{" "}
-                <span style={{ color: colors.faint }}>
-                  · {t("count.topics", { n: v.nodeCount })}
-                </span>
-              </span>
-              <Button
-                onClick={() => onRestore(v.id)}
-                style={{ padding: "1px 8px", fontSize: fontSize.sm }}
-              >
-                {t("common.restore")}
-              </Button>
-            </div>
-          ))
-        )}
-      </div>
-    </Panel>
-  );
-}
-
-// Conditional formatting + a styles organizer. Map-wide rules style topics by tag/marker/completion
-// (view-only; matching in src/rules.ts, applied in projection); named styles capture a node's look
-// to reuse across nodes + maps. Both live in this one left-rail panel.
-/** A reusable, named per-node style (the "styles organizer"); persisted app-wide. */
-export interface NamedStyle {
-  id: string;
-  name: string;
-  style: NodeStyle;
-}
-
-export function StylesPanel({
-  rules,
-  markers,
-  namedStyles,
-  onAddRule,
-  onDeleteRule,
-  onSaveStyle,
-  onApplyStyle,
-  onDeleteStyle,
-}: {
-  rules: ConditionalRule[];
-  markers: readonly string[];
-  namedStyles: NamedStyle[];
-  onAddRule: (rule: ConditionalRule) => void;
-  onDeleteRule: (id: string) => void;
-  onSaveStyle: (name: string) => void;
-  onApplyStyle: (style: NodeStyle) => void;
-  onDeleteStyle: (id: string) => void;
-}) {
-  const [styleName, setStyleName] = useState("");
-  const saveStyle = () => {
-    if (!styleName.trim()) return;
-    onSaveStyle(styleName.trim());
-    setStyleName("");
-  };
-  const [kind, setKind] = useState<RuleConditionKind>("tag");
-  const [value, setValue] = useState("");
-  const [negate, setNegate] = useState(false);
-  // Extra AND-ed clauses (each independently negatable); "+ AND condition" appends a blank row. Each
-  // carries a client-only `_key` (stripped before onAddRule) so React keys survive reordering/removal
-  // without relying on the array index.
-  const [also, setAlso] = useState<(RuleCondition & { _key: string })[]>([]);
-  const [fill, setFill] = useState("");
-  const [border, setBorder] = useState("");
-  // Actions (in addition to a style): a marker to auto-apply + a branch colour for the subtree.
-  const [actionIcon, setActionIcon] = useState("");
-  const [actionColor, setActionColor] = useState("");
-  // tag / marker / priority / textContains carry a value; completed / overdue / dueSoon / hasAttachment don't.
-  const conditionNeedsValue = (k: RuleConditionKind) =>
-    k === "tag" || k === "marker" || k === "priority" || k === "textContains";
-  // relationshipType's value is optional: blank means any relationship.
-  const conditionValue = (k: RuleConditionKind, v: string | undefined) =>
-    conditionNeedsValue(k) || k === "relationshipType" ? v?.trim() || undefined : undefined;
-  const needsValue = conditionNeedsValue(kind);
-  const add = () => {
-    if (needsValue && !value.trim()) return;
-    if (also.some((c) => conditionNeedsValue(c.kind) && !c.value?.trim())) return;
-    // A rule needs at least one effect — a style swatch OR an action (marker / branch colour).
-    if (!fill && !border && !actionIcon && !actionColor) return;
-    const style: NodeStyle = {};
-    if (fill) style.background = fill;
-    if (border) style.border = `2px solid ${border}`;
-    onAddRule({
-      id: crypto.randomUUID(),
-      kind,
-      value: conditionValue(kind, value),
-      negate: negate || undefined,
-      also: also.length
-        ? also.map((c) => ({
-            kind: c.kind,
-            value: conditionValue(c.kind, c.value),
-            negate: c.negate || undefined,
-          }))
-        : undefined,
-      style,
-      icons: actionIcon ? [actionIcon] : undefined,
-      branchColor: actionColor || undefined,
-    });
-    setValue("");
-    setNegate(false);
-    setAlso([]);
-    setFill("");
-    setBorder("");
-    setActionIcon("");
-    setActionColor("");
-  };
-  const updateAlso = (i: number, patch: Partial<RuleCondition>) =>
-    setAlso((rows) => rows.map((r, ri) => (ri === i ? { ...r, ...patch } : r)));
-  // One condition's kind-dependent value input, reused for the primary condition and every AND row.
-  const conditionValueField = (
-    k: RuleConditionKind,
-    v: string,
-    onChange: (v: string) => void,
-    label: string,
-  ) => {
-    if (k === "tag")
-      return (
-        <Input
-          value={v}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={t("panel.tagName")}
-          aria-label={label}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        />
-      );
-    if (k === "marker")
-      return (
-        <Select
-          value={v}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        >
-          <option value="">{t("panel.pickAMarker")}</option>
-          {markers.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </Select>
-      );
-    if (k === "priority")
-      return (
-        <Select
-          value={v}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        >
-          <option value="">{t("panel.pickAPriority")}</option>
-          {PRIORITY_LEVELS.map((p) => (
-            <option key={p} value={p}>
-              {priorityHasName(p)
-                ? t("panel.priorityNumberedUp", { n: p, label: priorityLabel(p) })
-                : t("panel.priorityAndUp", { n: p })}
-            </option>
-          ))}
-        </Select>
-      );
-    if (k === "textContains")
-      return (
-        <Input
-          value={v}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={t("panel.topicContains")}
-          aria-label={label}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        />
-      );
-    if (k === "relationshipType")
-      return (
-        <Select
-          value={v}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
-          style={{ width: "auto", margin: "0 10px 4px" }}
-        >
-          <option value="">{t("panel.anyRelationship")}</option>
-          <option value="relates-to">{t("panel.relates")}</option>
-          <option value="depends-on">{t("panel.depends")}</option>
-          <option value="causes">{t("panel.causes")}</option>
-          <option value="supports">{t("panel.supports")}</option>
-          <option value="blocks">{t("panel.blocks")}</option>
-        </Select>
-      );
-    return null; // completed / overdue / dueSoon / hasAttachment need no value
-  };
-  const conditionKindOptions = (
-    <>
-      <option value="tag">{t("panel.conditionHasTag")}</option>
-      <option value="marker">{t("panel.conditionHasMarker")}</option>
-      <option value="completed">{t("panel.conditionIsCompleted")}</option>
-      <option value="overdue">{t("panel.conditionIsOverdue")}</option>
-      <option value="dueSoon">{t("panel.conditionIsDueSoon")}</option>
-      <option value="priority">{t("panel.conditionPriorityLte")}</option>
-      <option value="textContains">{t("panel.conditionTextContains")}</option>
-      <option value="hasAttachment">{t("panel.conditionHasAttachment")}</option>
-      <option value="relationshipType">{t("panel.conditionHasRelationship")}</option>
-    </>
-  );
-  const swatchRow = (
-    swatches: readonly string[],
-    selected: string,
-    onPick: (c: string) => void,
-    label: string,
-  ) => (
-    <div style={{ display: "flex", alignItems: "center", gap: 3, padding: "0 10px 4px" }}>
-      <span style={{ fontSize: fontSize.sm, color: colors.muted, width: 44 }}>{label}</span>
-      {swatches.map((c) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onPick(selected === c ? "" : c)}
-          title={c}
-          style={{
-            width: 18,
-            height: 18,
-            borderRadius: radius.xs,
-            border:
-              selected === c ? `2px solid ${colors.text}` : `1px solid ${colors.controlBorder}`,
-            background: c,
-            cursor: "pointer",
-            padding: 0,
-          }}
-        />
-      ))}
-    </div>
-  );
-  // The small colour preview shown beside each rule / named style (the fill+border chip).
-  const previewSwatch = (style: NodeStyle): CSSProperties => ({
-    width: 16,
-    height: 16,
-    borderRadius: radius.xs,
-    flexShrink: 0,
-    background: style.background ?? colors.white,
-    border: style.border ?? `1px solid ${colors.controlBorder}`,
-  });
-  return (
-    <Panel>
-      <div style={panelTitle}>🎨 {t("app.styles")}</div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
-        <PanelSection>{t("panel.conditionalFormatting")}</PanelSection>
-        <div style={{ padding: "0 10px 4px", fontSize: fontSize.sm, color: colors.faint }}>
-          {t("panel.conditionalStylesHelp")}
-        </div>
-        {rules.map((r) => (
-          <div
-            key={r.id}
-            style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 10px" }}
-          >
-            <span style={previewSwatch(r.style)} />
-            <span style={{ flex: 1, fontSize: fontSize.sm, color: colors.text }}>
-              {describeRule(r)}
-              {describeRuleActions(r)}
-            </span>
-            <Button
-              onClick={() => onDeleteRule(r.id)}
-              title={t("panel.removeRule")}
-              aria-label={t("panel.removeRule")}
-              style={{ padding: "0 6px", fontSize: fontSize.sm }}
-            >
-              ✕
-            </Button>
-          </div>
-        ))}
-        <div
-          style={{ borderTop: `1px solid ${colors.border}`, margin: "6px 10px", paddingTop: 6 }}
-        />
-        <div style={{ display: "flex", gap: 4, padding: "0 10px 4px", alignItems: "center" }}>
-          <span style={{ fontSize: fontSize.sm, color: colors.muted, width: 44 }}>
-            {t("panel.when")}
-          </span>
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 3,
-              fontSize: fontSize.sm,
-              color: colors.muted,
-            }}
-            title={t("panel.invertThisCondition")}
-          >
-            <input type="checkbox" checked={negate} onChange={(e) => setNegate(e.target.checked)} />
-            {t("panel.not")}
-          </label>
-          <Select
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as RuleConditionKind);
-              setValue(""); // it was picked for the other kind
-            }}
-            aria-label={t("panel.ruleCondition")}
-            style={{ width: "auto", flex: 1 }}
-          >
-            {conditionKindOptions}
-          </Select>
-        </div>
-        {conditionValueField(kind, value, setValue, t("panel.ruleValue"))}
-        {also.map((c, i) => (
-          <div key={c._key}>
-            <div style={{ display: "flex", gap: 4, padding: "0 10px 4px", alignItems: "center" }}>
-              <span style={{ fontSize: fontSize.sm, color: colors.muted, width: 44 }}>
-                {t("panel.and")}
-              </span>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 3,
-                  fontSize: fontSize.sm,
-                  color: colors.muted,
-                }}
-                title={t("panel.invertThisCondition")}
-              >
-                <input
-                  type="checkbox"
-                  checked={!!c.negate}
-                  onChange={(e) => updateAlso(i, { negate: e.target.checked })}
-                />
-                {t("panel.not")}
-              </label>
-              <Select
-                value={c.kind}
-                onChange={(e) =>
-                  updateAlso(i, { kind: e.target.value as RuleConditionKind, value: "" })
-                }
-                aria-label={t("panel.andCondition")}
-                style={{ width: "auto", flex: 1 }}
-              >
-                {conditionKindOptions}
-              </Select>
-              <Button
-                onClick={() => setAlso((rows) => rows.filter((_, ri) => ri !== i))}
-                title={t("panel.removeThisAnd")}
-                aria-label={t("panel.removeThisAnd")}
-                style={{ padding: "0 6px", fontSize: fontSize.sm }}
-              >
-                ✕
-              </Button>
-            </div>
-            {conditionValueField(
-              c.kind,
-              c.value ?? "",
-              (v) => updateAlso(i, { value: v }),
-              t("panel.andConditionValue"),
-            )}
-          </div>
-        ))}
-        <Button
-          onClick={() =>
-            setAlso((rows) => [...rows, { kind: "tag", value: "", _key: crypto.randomUUID() }])
-          }
-          style={{ margin: "0 10px 4px", fontSize: fontSize.sm }}
-        >
-          {t("panel.addAndCondition")}
-        </Button>
-        {swatchRow(FILL_SWATCHES, fill, setFill, "Fill")}
-        {swatchRow(BORDER_SWATCHES, border, setBorder, "Border")}
-        <div style={{ display: "flex", gap: 4, padding: "2px 10px 4px", alignItems: "center" }}>
-          <span style={{ fontSize: fontSize.sm, color: colors.muted, width: 44 }}>
-            {t("panel.marker")}
-          </span>
-          <Select
-            value={actionIcon}
-            onChange={(e) => setActionIcon(e.target.value)}
-            aria-label={t("panel.ruleActionMarker")}
-            style={{ width: "auto", flex: 1 }}
-          >
-            <option value="">{t("panel.noMarker")}</option>
-            {markers.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </Select>
-        </div>
-        {swatchRow(BORDER_SWATCHES, actionColor, setActionColor, "Branch")}
-        <Button onClick={add} style={{ margin: "4px 10px", fontSize: fontSize.sm }}>
-          {t("panel.addRule")}
-        </Button>
-
-        <PanelSection>{t("panel.namedStyles")}</PanelSection>
-        <div style={{ padding: "0 10px 4px", fontSize: fontSize.sm, color: colors.faint }}>
-          {t("panel.namedStylesExplain")}
-        </div>
-        {namedStyles.map((s) => (
-          <div
-            key={s.id}
-            style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 10px" }}
-          >
-            <span style={previewSwatch(s.style)} />
-            <button
-              type="button"
-              onClick={() => onApplyStyle(s.style)}
-              title={t("panel.applyNamedToSelected", { name: s.name })}
-              style={{
-                flex: 1,
-                textAlign: "left",
-                border: "none",
-                background: "transparent",
-                cursor: "pointer",
-                fontSize: fontSize.sm,
-                color: colors.text,
-              }}
-            >
-              {s.name}
-            </button>
-            <Button
-              onClick={() => onDeleteStyle(s.id)}
-              title={t("panel.removeNamedStyle")}
-              aria-label={t("panel.removeNamedStyle")}
-              style={{ padding: "0 6px", fontSize: fontSize.sm }}
-            >
-              ✕
-            </Button>
-          </div>
-        ))}
-        <div style={{ display: "flex", gap: 4, padding: "2px 10px" }}>
-          <Input
-            value={styleName}
-            onChange={(e) => setStyleName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveStyle();
-            }}
-            placeholder={t("panel.nameThisStylePlaceholder")}
-            aria-label={t("panel.nameThisStyle")}
-            style={{ width: "auto", flex: 1 }}
-          />
-          <Button onClick={saveStyle} style={{ fontSize: fontSize.sm }}>
-            {t("common.save")}
-          </Button>
-        </div>
       </div>
     </Panel>
   );
@@ -2733,6 +1349,7 @@ export function InfoPanel({
   onSetGroupMarker,
   onBulkToggleTag,
   onPickSticker,
+  onRemoveImage,
   onStyle,
   onBranchColor,
   namedStyles,
@@ -2753,6 +1370,7 @@ export function InfoPanel({
   jumpTargets,
   onJump,
   crossLinkMapId,
+  crossLinkNodeId,
   crossLinkTopics,
   backlinks,
   outgoingLinks,
@@ -2763,6 +1381,7 @@ export function InfoPanel({
   onSetFillImage,
   onClearFillImage,
   spellCheck,
+  noteReadOnly,
   width,
   onResize,
   breadcrumb,
@@ -2773,7 +1392,7 @@ export function InfoPanel({
   /** Number of nodes selected on the canvas; >1 puts the panel in bulk-edit mode. */
   selectedCount?: number;
   /** Per-field "mixed" summary of the selection (bulk mode) — a field whose selected topics disagree
-   *  renders blank + a "Mixed" hint instead of the anchor's value. Ignored for a single selection. */
+   *  renders blank + a "Mixed" hint instead of the anchor's value. */
   fields?: SelectionFields | null;
   /** Bumped when a node's 📝 indicator is clicked — switches the panel to its Notes tab. */
   openNoteNonce?: number;
@@ -2805,7 +1424,10 @@ export function InfoPanel({
   onSetGroupMarker: (group: string, marker: string | undefined) => void;
   onBulkToggleTag?: (tag: string) => void;
   onPickSticker: (sticker: Sticker) => void;
-  onStyle: (patch: Partial<NodeStyle>) => void;
+  /** Take the selected topic's picture away. */
+  onRemoveImage?: () => void;
+  /** False when it was refused (view-only mode). */
+  onStyle: (patch: Partial<NodeStyle>) => unknown;
   /** Set the selected node's branch/connector colour (drives the StyleBar Branch colour picker). */
   onBranchColor?: (color: string) => void;
   /** Saved presets for the StyleBar quick-apply gallery (#15). */
@@ -2822,7 +1444,8 @@ export function InfoPanel({
   onRemoveAttachment: (index: number) => void;
   onSetHyperlink: (url: string) => void;
   /** Append an additional link (beyond the primary hyperlink) to the selected node. */
-  onAddHyperlink: (url: string) => void;
+  /** False when it was refused. */
+  onAddHyperlink: (url: string) => boolean;
   /** Remove the additional link at `index` from the selected node's extras. */
   onRemoveHyperlink: (index: number) => void;
   maps: { id: string; title: string }[];
@@ -2832,6 +1455,7 @@ export function InfoPanel({
   /** When the node's link points at another map, that map's id + its topics — for the cross-map
    *  "…and a topic" refine select (upgrades a whole-map link to `#map=X&node=Y`). */
   crossLinkMapId?: string | null;
+  crossLinkNodeId?: string;
   crossLinkTopics?: { id: string; topic: string; depth: number }[];
   /** Topics that point AT the selected node (incoming #node= links + relationship edges). */
   backlinks: Backlink[];
@@ -2850,6 +1474,8 @@ export function InfoPanel({
   onClearFillImage?: () => void;
   /** Native browser spell-check in the note editor (view setting; off by default). */
   spellCheck?: boolean;
+  /** The note can't be edited now: the map is read-only, or an older version is on screen. */
+  noteReadOnly?: boolean;
 }) {
   const [tagInput, setTagInput] = useState("");
   // A half-typed tag belongs to the topic it was typed for.
@@ -2907,8 +1533,11 @@ export function InfoPanel({
     // Bulk mode with differing progress values: force the editable-step view with no active step + a
     // "Mixed" hint (suppress the anchor's pie/active step so it can't imply one rolled-up value).
     const progressMixed = !!mixed.progress;
-    const info = progressMixed ? null : nodeProgress(n);
-    const derived = !progressMixed && hasTaskDescendants(n);
+    // Several topics show the value they share, never the roll-up of the one clicked first.
+    const own = n.task?.progress;
+    const shared = own === undefined ? null : { progress: own, done: 0, total: 0 };
+    const info = progressMixed ? null : multi ? shared : nodeProgress(n);
+    const derived = !multi && hasTaskDescendants(n);
     const pct = info ? toPercent(info.progress) : null;
     return (
       <PropRow label={t("panel.progress")}>
@@ -2969,6 +1598,7 @@ export function InfoPanel({
               <Button
                 onClick={() => onSetProgress(undefined)}
                 title={t("panel.clearTaskStatus")}
+                aria-label={t("panel.clearTaskStatus")}
                 style={{ padding: "1px 7px", fontSize: fontSize.sm }}
               >
                 ✕
@@ -2980,7 +1610,12 @@ export function InfoPanel({
     );
   };
   const aside = (
-    <aside className="mm-inspector" aria-label={t("panel.topicInfo")} style={{ width }}>
+    <aside
+      className="mm-inspector"
+      aria-label={t("panel.topicInfo")}
+      style={{ width }}
+      onKeyDownCapture={keepFocus}
+    >
       <InspectorResizer width={width} onResize={onResize} />
       <div className="mm-inspector-head">
         <div
@@ -3082,13 +1717,26 @@ export function InfoPanel({
                     textColor={node?.style?.color}
                     fillColor={node?.style?.background}
                     branchColor={node?.branchColor}
-                    style={multi ? undefined : node?.style}
+                    style={multi ? undefined : (node?.style ?? {})}
+                    boldByDefault={fields?.boldByDefault}
+                    allBold={multi && fields?.bold}
                   />
                   {!multi && (
                     // Markers lead the Details tab in single + bulk; Style keeps the per-item sticker
                     // grid + fill image (both single-node).
                     <>
                       <StickerBar onPick={onPickSticker} />
+                      {node?.image && onRemoveImage ? (
+                        <div style={{ padding: "4px 10px" }}>
+                          <button
+                            type="button"
+                            onClick={onRemoveImage}
+                            style={{ ...styleBtn, fontSize: fontSize.sm }}
+                          >
+                            {t("panel.removeImage")}
+                          </button>
+                        </div>
+                      ) : null}
                       {onSetFillImage ? (
                         <div
                           style={{
@@ -3098,19 +1746,17 @@ export function InfoPanel({
                             padding: "4px 10px",
                           }}
                         >
-                          <label style={{ ...styleBtn, fontSize: fontSize.sm, cursor: "pointer" }}>
+                          <FileButton
+                            accept="image/*"
+                            style={{ ...styleBtn, fontSize: fontSize.sm, cursor: "pointer" }}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = "";
+                              if (f) onSetFillImage(f);
+                            }}
+                          >
                             {t("panel.fillImage")}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              style={{ display: "none" }}
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                e.target.value = "";
-                                if (f) onSetFillImage(f);
-                              }}
-                            />
-                          </label>
+                          </FileButton>
                           {node?.style?.fillImage && onClearFillImage ? (
                             <button
                               type="button"
@@ -3158,6 +1804,7 @@ export function InfoPanel({
                     onBlur={onNoteBlur}
                     onOpenLink={onOpenLink}
                     spellCheck={spellCheck}
+                    readOnly={noteReadOnly}
                   />
                 </div>
               )}
@@ -3230,6 +1877,7 @@ export function InfoPanel({
                                 {markerImage(m) ? (
                                   <img
                                     src={markerImage(m) as string}
+                                    draggable={false}
                                     alt={m}
                                     width={16}
                                     height={16}
@@ -3263,6 +1911,8 @@ export function InfoPanel({
                               fontSize: fontSize.sm,
                               padding: "1px 6px",
                               color: "var(--ed-ink)",
+                              maxWidth: "100%",
+                              overflowWrap: "anywhere",
                             }}
                           >
                             {tag} ✕
@@ -3313,6 +1963,8 @@ export function InfoPanel({
                               fontSize: fontSize.sm,
                               padding: "1px 6px",
                               color: "var(--ed-ink)",
+                              maxWidth: "100%",
+                              overflowWrap: "anywhere",
                             }}
                           >
                             {tag} ✕
@@ -3332,7 +1984,8 @@ export function InfoPanel({
                               fontSize: fontSize.sm,
                               padding: "1px 6px",
                               color: "var(--ed-muted)",
-                              opacity: 0.7,
+                              maxWidth: "100%",
+                              overflowWrap: "anywhere",
                             }}
                           >
                             {tag} +
@@ -3350,8 +2003,10 @@ export function InfoPanel({
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && tagInput.trim()) {
                             // This field only adds; the chips above are the toggle.
-                            if (!bulkTags.all.includes(tagInput.trim()))
-                              onBulkToggleTag(tagInput.trim());
+                            const typed = tagInput.trim().toLowerCase();
+                            const same = (tag: string) => tag.toLowerCase() === typed;
+                            if (!bulkTags.all.some(same))
+                              onBulkToggleTag(bulkTags.some.find(same) ?? tagInput.trim());
                             setTagInput("");
                           }
                         }}
@@ -3456,7 +2111,7 @@ export function InfoPanel({
                               </Button>
                             </div>
                           ))}
-                          <label
+                          <FileButton
                             style={{
                               ...controlStyle,
                               fontSize: fontSize.sm,
@@ -3466,18 +2121,14 @@ export function InfoPanel({
                               border: "1px solid var(--ed-border)",
                               color: "var(--ed-ink2)",
                             }}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) onAddAttachment(f);
+                              e.target.value = "";
+                            }}
                           >
                             + {t("panel.attachFile")}
-                            <input
-                              type="file"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) onAddAttachment(f);
-                                e.target.value = "";
-                              }}
-                              style={{ display: "none" }}
-                            />
-                          </label>
+                          </FileButton>
                         </div>
                       </CollapsibleSection>
 
@@ -3497,6 +2148,7 @@ export function InfoPanel({
                           onBlur={(e) => {
                             const v = e.target.value.trim();
                             if (v !== webUrl) onSetHyperlink(v);
+                            e.target.value = webUrl; // for when it was refused: a new link comes with a new field
                           }}
                           placeholder={t("panel.linkHttpsMailto")}
                           aria-label={t("panel.webLink")}
@@ -3506,7 +2158,7 @@ export function InfoPanel({
                           value=""
                           onChange={(e) => e.target.value && onLinkMap(e.target.value)}
                           aria-label={t("panel.linkToAnother")}
-                          style={{ width: "auto", margin: "0 10px 4px" }}
+                          style={LINK_PICKER}
                         >
                           <option value="">🔗 {t("panel.linkToAMap")}</option>
                           {maps.map((m) => (
@@ -3519,7 +2171,7 @@ export function InfoPanel({
                           value=""
                           onChange={(e) => e.target.value && onJump(e.target.value)}
                           aria-label={t("panel.jumpToAnother")}
-                          style={{ width: "auto", margin: "0 10px 4px" }}
+                          style={LINK_PICKER}
                         >
                           <option value="">↪ {t("panel.jumpToATopic")}</option>
                           {jumpTargets.map((row) => (
@@ -3530,14 +2182,18 @@ export function InfoPanel({
                         </Select>
                         {crossLinkMapId && crossLinkTopics && crossLinkTopics.length > 0 && (
                           <Select
-                            value=""
+                            value={
+                              crossLinkTopics.some((r) => r.id === crossLinkNodeId)
+                                ? crossLinkNodeId
+                                : ""
+                            }
                             onChange={(e) =>
                               onSetHyperlink(
                                 buildMapLink(crossLinkMapId, e.target.value || undefined),
                               )
                             }
                             aria-label={t("panel.focusATopic")}
-                            style={{ width: "auto", margin: "0 10px 4px" }}
+                            style={LINK_PICKER}
                           >
                             <option value="">🗺 {t("panel.andATopicWholeMap")}</option>
                             {crossLinkTopics.map((row) => (
@@ -3641,10 +2297,7 @@ export function InfoPanel({
                               if (e.key === "Enter") {
                                 const el = e.target as HTMLInputElement;
                                 const v = el.value.trim();
-                                if (v) {
-                                  onAddHyperlink(v);
-                                  el.value = "";
-                                }
+                                if (v && onAddHyperlink(v)) el.value = "";
                               }
                             }}
                             placeholder={t("panel.addAnotherLinkPlaceholder")}
@@ -3829,6 +2482,7 @@ export function NoteEditorPanel({
   onClose,
   onOpenLink,
   spellCheck = false,
+  readOnly = false,
 }: {
   selected: SelectedNode | null;
   value: string;
@@ -3837,6 +2491,7 @@ export function NoteEditorPanel({
   onClose: () => void;
   onOpenLink?: (url: string) => void;
   spellCheck?: boolean;
+  readOnly?: boolean;
 }) {
   return (
     <Panel width={320} style={{ minHeight: 0 }}>
@@ -3850,6 +2505,7 @@ export function NoteEditorPanel({
           onOpenLink={onOpenLink}
           cue="The selected topic's note — the same note as the inspector's Notes tab, docked here for more room."
           spellCheck={spellCheck}
+          readOnly={readOnly}
         />
       ) : (
         <>
@@ -3873,6 +2529,24 @@ export function NoteEditorPanel({
   );
 }
 
+/** Enter in a checklist item of a note, where the browser would make the next one a plain bullet, and
+ *  Shift+Enter in any item, or either in a table cell: a note has no lines inside those. */
+function continueList(e: InputEvent) {
+  if (e.inputType === "formatUnderline") e.preventDefault(); // markdown has none, so it wouldn't last
+  const el = e.currentTarget as HTMLElement;
+  const cell = cellAtCaret(el);
+  if (cell && (e.inputType === "insertParagraph" || e.inputType === "insertLineBreak")) {
+    e.preventDefault();
+    toCellBelow(cell);
+    return;
+  }
+  const li = itemAtCaret(el);
+  if (!li || !(e.inputType === "insertParagraph" ? isTask(li) : e.inputType === "insertLineBreak"))
+    return;
+  e.preventDefault();
+  editAs(el, () => splitItem(el));
+}
+
 export function NotesPanel({
   selected,
   value,
@@ -3882,6 +2556,7 @@ export function NotesPanel({
   onOpenLink,
   cue,
   spellCheck = false,
+  readOnly = false,
 }: {
   selected: SelectedNode | null;
   value: string;
@@ -3896,6 +2571,7 @@ export function NotesPanel({
   cue?: string;
   /** Native browser spell-check in the note editor (view setting; off by default). */
   spellCheck?: boolean;
+  readOnly?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const shownFor = useRef<string | undefined>(undefined);
@@ -3912,11 +2588,21 @@ export function NotesPanel({
     shownFor.current = selected?.id;
     if (sameNode && document.activeElement === el) return;
     const html = renderNote(value);
-    if (el.innerHTML !== html) el.innerHTML = html;
+    if (sameNode && el.innerHTML === html) return;
+    el.innerHTML = html;
+    // The same ones again are ignored. Tidied before the history takes note of it.
+    el.addEventListener("input", tidyChecklist);
+    startHistory(el);
+    el.addEventListener("beforeinput", continueList);
   }, [value, selected?.id]);
 
   const serialize = () => {
     if (ref.current) onChange(htmlToNote(ref.current.innerHTML));
+  };
+  /** Run a command on the editor's contents, as one step to undo. */
+  const edit = (command: (el: HTMLDivElement) => void) => {
+    const el = ref.current;
+    if (el) editAs(el, () => command(el)); // tells `onInput`
   };
   // Paste as PLAIN TEXT only: never let pasted HTML (which can carry <img onerror=…> or other active
   // markup) enter the live contentEditable, where the browser would run it. The note is markdown-backed,
@@ -3924,8 +2610,7 @@ export function NotesPanel({
   const onPaste = (e: ReactClipboardEvent<HTMLDivElement>) => {
     e.preventDefault(); // block the default rich paste regardless — pasted HTML must never enter the DOM
     const text = e.clipboardData.getData("text/plain");
-    if (ref.current) insertPlainText(ref.current, text);
-    serialize();
+    edit((el) => insertText(el, text));
   };
   // Dropped text goes in the same way, but text dragged about within the note keeps its formatting.
   const ownDrag = useRef(false);
@@ -3934,51 +2619,81 @@ export function NotesPanel({
     if (ownDrag.current || !text) return;
     e.preventDefault();
     const at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
-    ref.current?.focus();
-    if (at) {
-      const sel = window.getSelection();
-      sel?.removeAllRanges();
-      sel?.addRange(at);
-    }
-    if (ref.current) insertPlainText(ref.current, text);
-    serialize();
+    edit((el) => {
+      if (at) {
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(at);
+      }
+      insertText(el, text);
+    });
   };
   // Inline formats emit semantic tags directly (<b>/<i>/<s>), which is what the old
   // execCommand("styleWithCSS", false, "false") was asking the browser for — so the serialiser below
   // still sees the tag family it understands.
-  const exec = (tag: InlineTag) => {
-    ref.current?.focus();
-    if (ref.current) toggleInline(ref.current, tag);
-    serialize();
-  };
+  const exec = (tag: InlineTag) => edit((el) => toggleInline(el, tag));
   // Bulleted / numbered lists — selection-based like the rest. See richTextCommands.toggleList for why
   // this is tractable here: the markdown subset is flat, and splitting an item on Enter is native
   // contentEditable behaviour rather than something execCommand supplied.
-  const execList = (ordered: boolean) => {
-    ref.current?.focus();
-    if (ref.current) toggleList(ref.current, ordered);
-    serialize();
-  };
+  const execList = (ordered: boolean) => edit((el) => toggleList(el, ordered));
   // Append a markdown block (image / table) to the note and re-render. Done at the markdown layer
   // rather than via execCommand so it works reliably (no native table command) and round-trips through
   // renderNote/htmlToNote — a freshly inserted block renders immediately as a table or picture (one on a server, as a link to it).
-  const appendBlock = (snippet: string) => {
-    const cur = ref.current ? htmlToNote(ref.current.innerHTML) : value;
-    const sep = cur ? (cur.endsWith("\n") ? "\n" : "\n\n") : "";
-    const next = `${cur}${sep}${snippet}`;
-    onChange(next);
-    if (ref.current) ref.current.innerHTML = renderNote(next);
+  // What is typed next goes over its first placeholder, or else after it.
+  const appendBlock = (snippet: string, placeholder = false) =>
+    edit((el) => {
+      const cur = htmlToNote(el.innerHTML);
+      const sep = cur ? (cur.endsWith("\n") ? "\n" : "\n\n") : "";
+      el.innerHTML = renderNote(`${cur}${sep}${snippet}`);
+      const sel = window.getSelection();
+      const last = el.lastElementChild ?? el;
+      const texts = document.createTreeWalker(last, NodeFilter.SHOW_TEXT);
+      let words = texts.nextNode();
+      while (words && !words.textContent?.trim()) words = texts.nextNode();
+      if (words && placeholder) {
+        const text = words.textContent ?? "";
+        sel?.setBaseAndExtent(words, text.length - text.trimStart().length, words, text.length);
+      } else {
+        sel?.collapse(last, last.childNodes.length);
+      }
+      el.scrollTop = el.scrollHeight;
+    });
+  // Asks for an address until it is one that `ok` takes. When cancelled: "", and the caret back where it was.
+  const askUrl = async (title: string, label: string, examples: string, ok: RegExp) => {
+    const range = ref.current && rangeWithin(ref.current)?.cloneRange();
+    let typed: string | undefined;
+    for (;;) {
+      typed = (
+        await editorPrompt({
+          title: typed ? t("panel.badUrl", { examples }) : title,
+          label,
+          placeholder: examples,
+          defaultValue: typed,
+        })
+      )?.trim();
+      if (!typed) {
+        // Once the dialog is gone, which gives the focus back but not the selection.
+        requestAnimationFrame(() => {
+          if (!range || !ref.current?.contains(range.commonAncestorContainer)) return;
+          ref.current.focus();
+          const sel = window.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        });
+        return "";
+      }
+      const url = withScheme(typed).replace(/\s/g, "%20");
+      if (ok.test(url)) return url;
+    }
   };
   const insertImage = async () => {
-    const url = (
-      await editorPrompt({
-        title: t("panel.insertImage"),
-        label: t("panel.imageUrl"),
-        placeholder: "https://… or data:image/…",
-      })
-    )?.trim();
-    if (!url || !/^(https?:\/\/|data:image\/)\S+$/i.test(url)) return;
-    appendBlock(`![](${linkUrl(url)})`);
+    const url = await askUrl(
+      t("panel.insertImage"),
+      t("panel.imageUrl"),
+      "https://… or data:image/…",
+      /^(https?:\/\/|data:image\/)\S+$/i,
+    );
+    if (url) appendBlock(`![](${linkUrl(url)})`);
   };
   // Insert an inline link. With text selected, wrap it (createLink → <a>, which htmlToNote serialises
   // to [text](url)); with nothing selected, append the URL as its own markdown link. The selection is
@@ -3987,38 +2702,31 @@ export function NotesPanel({
   const insertLink = async () => {
     const range = ref.current && rangeWithin(ref.current)?.cloneRange();
     const hasText = !!range && range.toString().trim().length > 0;
-    const url = withScheme(
-      (
-        await editorPrompt({
-          title: t("panel.insertLink"),
-          label: t("panel.linkUrl"),
-          placeholder: "https://… or mailto:…",
-        })
-      )?.trim() ?? "",
-    );
     // The link targets renderNote accepts: any other would come back as literal markdown.
-    if (!url || !/^(https?:\/\/|mailto:|#(node|map)=)\S+$/i.test(url)) return;
-    ref.current?.focus();
+    const url = await askUrl(
+      t("panel.insertLink"),
+      t("panel.linkUrl"),
+      "https://… or mailto:…",
+      /^(https?:\/\/|mailto:|#(node|map)=)\S+$/i,
+    );
+    if (!url) return;
     if (hasText && range) {
-      const s = window.getSelection();
-      s?.removeAllRanges();
-      s?.addRange(range); // restore the selection the prompt may have cleared
-      createLink(range, url);
-      serialize();
+      edit(() => {
+        const s = window.getSelection();
+        s?.removeAllRanges();
+        s?.addRange(range); // restore the selection the prompt may have cleared
+        createLink(range, url);
+      });
     } else {
       appendBlock(`[${pairedBrackets(url)}](${linkUrl(url)})`);
     }
   };
   const insertTable = () =>
-    appendBlock("| Column A | Column B |\n| --- | --- |\n| Cell 1 | Cell 2 |");
+    appendBlock("| Column A | Column B |\n| --- | --- |\n| Cell 1 | Cell 2 |", true);
   // Block-level formatting (headings, code block): retags the block containing the selection, and its
   // <h1>/<pre> output round-trips through htmlToNote so the note stays plain markdown.
-  const execBlock = (tag: string) => {
-    ref.current?.focus();
-    if (ref.current) formatBlock(ref.current, tag);
-    serialize();
-  };
-  const insertChecklist = () => appendBlock("- [ ] To-do\n- [ ] To-do");
+  const execBlock = (tag: string) => edit((el) => formatBlock(el, tag));
+  const insertChecklist = () => appendBlock("- [ ] To-do\n- [ ] To-do", true);
   const tbBtn = {
     padding: "2px 8px",
     fontSize: fontSize.sm,
@@ -4055,7 +2763,7 @@ export function NotesPanel({
           color: "var(--ed-muted)",
         }}
       >
-        <span>
+        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
           📝 {selected ? t("panel.noteHeadingNamed", { topic: selected.topic }) : t("app.note")}
         </span>
         {onClose && (
@@ -4072,7 +2780,7 @@ export function NotesPanel({
           <div
             role="toolbar"
             aria-label={t("panel.noteFormatting")}
-            style={{ display: "flex", flexWrap: "wrap", gap: 4, rowGap: 4 }}
+            style={{ display: readOnly ? "none" : "flex", flexWrap: "wrap", gap: 4, rowGap: 4 }}
           >
             {fmtBtns.map((b) => (
               <Button
@@ -4081,6 +2789,7 @@ export function NotesPanel({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => (b.list ? execList(b.cmd === "ol") : exec(b.cmd as InlineTag))}
                 title={b.title}
+                aria-label={b.title}
                 style={{
                   padding: "2px 8px",
                   fontSize: fontSize.sm,
@@ -4095,6 +2804,7 @@ export function NotesPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => execBlock("<h1>")}
               title={t("panel.heading1")}
+              aria-label={t("panel.heading1")}
               style={tbBtn}
             >
               {t("panel.rt.h1")}
@@ -4103,6 +2813,7 @@ export function NotesPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => execBlock("<h2>")}
               title={t("panel.heading2")}
+              aria-label={t("panel.heading2")}
               style={tbBtn}
             >
               {t("panel.rt.h2")}
@@ -4111,6 +2822,7 @@ export function NotesPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => execBlock("<h3>")}
               title={t("panel.heading3")}
+              aria-label={t("panel.heading3")}
               style={tbBtn}
             >
               {t("panel.rt.h3")}
@@ -4119,6 +2831,7 @@ export function NotesPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("mark")}
               title={t("panel.highlightSelection")}
+              aria-label={t("panel.highlightSelection")}
               style={tbBtn}
             >
               <mark>H</mark>
@@ -4127,6 +2840,7 @@ export function NotesPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => execBlock("<pre>")}
               title={t("panel.codeBlock")}
+              aria-label={t("panel.codeBlock")}
               style={tbBtn}
             >
               {"</>"}
@@ -4173,7 +2887,8 @@ export function NotesPanel({
           <div
             ref={ref}
             className="mm-note-editor"
-            contentEditable
+            contentEditable={!readOnly}
+            aria-readonly={readOnly || undefined}
             suppressContentEditableWarning
             spellCheck={spellCheck}
             role="textbox"
@@ -4256,7 +2971,14 @@ export function StickerBar({ onPick }: { onPick: (sticker: Sticker) => void }) {
         padding: 3,
       }}
     >
-      <img src={stickerDataUrl(s)} alt="" width={22} height={22} style={{ display: "block" }} />
+      <img
+        src={stickerDataUrl(s)}
+        alt=""
+        width={22}
+        height={22}
+        draggable={false}
+        style={{ display: "block" }}
+      />
     </button>
   );
   const grid = (items: Sticker[]) => (
@@ -4381,6 +3103,7 @@ export function MarkerBar({
             {markerImage(marker) ? (
               <img
                 src={markerImage(marker) as string}
+                draggable={false}
                 alt={marker}
                 width={18}
                 height={18}

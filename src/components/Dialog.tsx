@@ -32,11 +32,11 @@ export interface DialogProps {
 }
 
 // The shared modal surface — only the bits all three dialogs already had in common: a borderless
-// card with the same 12px corner radius. The drop shadow and ink text colour vary per dialog (the
-// Paste sheet has neither), so callers pass those through `style` rather than the base imposing them.
+// card with the same 12px corner radius, and the shadow that high contrast makes its edge.
 const DIALOG_BASE: CSSProperties = {
   border: "none",
   borderRadius: radius.xl,
+  boxShadow: "var(--ed-shadow-pop, 0 12px 32px rgba(40,30,16,0.18))",
   // Themed surface by default so every dialog follows the app appearance (Phase 8) — without this a
   // native <dialog> falls back to the UA white background, which is unreadable in dark mode. Callers
   // can still override. Fallbacks keep it correct if ever rendered outside the .mm-editor token scope.
@@ -108,7 +108,10 @@ export function Dialog({ open, onClose, onOpen, title, ariaLabel, style, childre
             marginBottom: space.xl,
           }}
         >
-          <strong id={titleId} style={{ ...typeScale.title, flex: 1 }}>
+          <strong
+            id={titleId}
+            style={{ ...typeScale.title, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}
+          >
             {title}
           </strong>
           <Button onClick={onClose} aria-label="Close dialog">

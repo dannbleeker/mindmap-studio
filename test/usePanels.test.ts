@@ -203,6 +203,15 @@ describe("usePanels — Power Filter", () => {
     expect(result.current.filter.criteria.priority).toBe(2);
   });
 
+  it("hideFilter closes the panel and leaves the filter on", () => {
+    const { result } = renderHook(() => usePanels());
+    act(() => result.current.panels.toggleFilter());
+    act(() => result.current.filter.setText("x"));
+    act(() => result.current.panels.hideFilter());
+    expect(result.current.panels.filterOpen).toBe(false);
+    expect(result.current.filter.text).toBe("x");
+  });
+
   it("clear() resets the fields without closing the panel", () => {
     const { result } = renderHook(() => usePanels());
     act(() => result.current.panels.toggleFilter());

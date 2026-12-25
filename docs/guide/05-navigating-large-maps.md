@@ -240,7 +240,7 @@ None of this assumes a mouse. The toolbar's dropdown menus and a node's right-cl
 A radial map is a tree, but real subjects aren't: the risk you noted on one branch is the
 same risk that constrains a plan three branches away. Drawing a relationship line between
 them is one answer (Chapter 3); a **link** is the lighter one. Give a node a link and it
-grows a small **🔗** -- click it and you travel.
+grows a small **🔗** icon -- click it and you travel.
 
 A link can point three ways, all set from the **ℹ Info** panel. **Jump to a topic** points it at
 another *topic in the same map*, so "see also: Budget" becomes one click instead of a hunt -- the

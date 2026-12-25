@@ -62,6 +62,14 @@ describe("useVersionHistory", () => {
     expect(store.saveVersion).toHaveBeenCalledTimes(1);
   });
 
+  it("lists a version saved while editing", async () => {
+    const { hook } = setup();
+    const saved = [{ id: "v1", mapId: "m1", at: 1 }] as never[];
+    store.listVersions.mockResolvedValue(saved);
+    await act(async () => hook.result.current.maybeSnapshot(doc()));
+    expect(hook.result.current.versions).toEqual(saved);
+  });
+
   it("saveVersionNow short-circuits when nothing changed since the last version", async () => {
     const current = doc();
     store.latestVersionDoc.mockResolvedValue(structuredClone(current));

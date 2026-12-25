@@ -21,15 +21,16 @@ import { t } from "../i18n";
 import { IMPORT_ACCEPT } from "../io/importAccept";
 import { MAP_PARTS, buildMapPart } from "../mapParts";
 import type { LayoutKind, MindMapHandle, SelectedNode } from "../mindmap";
-import { STICKY_NOTE_COLORS, type StickyNoteColor } from "../mindmap/flow/ops";
+import { STICKY_NOTE_COLORS } from "../mindmap/flow/ops";
 import type { CanvasTheme } from "../mindmap/theme";
 import type { CanvasShapeKind, MindMapDoc } from "../model/types";
 import { PANEL_LABELS } from "../panelLabels";
 import type { NodeHit } from "../search";
-import { SHORTCUT_BINDINGS } from "../shortcuts";
+import { SHORTCUT_BINDINGS } from "../shortcutBindings";
 import type { MapSummary } from "../store/mapStore";
 import { buildTemplate, insertableTemplates, templateSubtree, templates } from "../templates";
 import { EditorIcon, type EditorIconName } from "./EditorIcons";
+import { loadStickyColor, saveStickyColor } from "./stickyColor";
 
 // Not needed to draw the first screen, and every visit downloads what is.
 const BrainstormTimer = lazy(() =>
@@ -105,26 +106,6 @@ function saveLastExport(label: string) {
   }
 }
 
-// The preferred sticky-note colour (item 17): the last colour the user picked becomes the default for
-// the plain "Sticky note" item. Best-effort localStorage, validated against the palette on read.
-const STICKY_COLOR_KEY = "mindmap-sticky-color";
-function loadStickyColor(): StickyNoteColor {
-  try {
-    const v = localStorage.getItem(STICKY_COLOR_KEY);
-    if (v && v in STICKY_NOTE_COLORS) return v as StickyNoteColor;
-  } catch {
-    // ignore — fall through to the default
-  }
-  return "amber";
-}
-function saveStickyColor(color: StickyNoteColor) {
-  try {
-    localStorage.setItem(STICKY_COLOR_KEY, color);
-  } catch {
-    // best-effort — the preference just won't persist
-  }
-}
-
 // The redesigned editor top bar — a two-row chrome in the warm-cream + emerald language (see
 // design/editor.css, .mm-topbar*). Row 1 is file/identity (Start, map switcher, New, Find, Export,
 // More); row 2 is view/edit/canvas, grouped into labelled dropdown menus so every existing control
@@ -175,11 +156,13 @@ export interface ToolbarPanels {
 export interface ToolbarMap {
   doc: MindMapDoc;
   liveDoc: MindMapDoc;
+  /** What is on the canvas: `liveDoc`, or the older version being played back. */
+  shownDoc: MindMapDoc;
   maps: MapSummary[];
   mapOptions: MapSummary[];
   switchMap: (id: string) => void;
   /** Load a new doc from a template/example builder (the "+ New…" menu). */
-  load: (doc: MindMapDoc) => void;
+  load: (doc: MindMapDoc) => unknown;
   duplicateMap: () => void;
   deleteCurrent: () => void;
   /** Copy the selected branch out into a new standalone library map ("New map from topic"). */
@@ -806,7 +789,7 @@ export function Toolbar({
                 />
                 <MenuItem
                   icon={mi("link")}
-                  label={t("cmd.copy-deep-link.topic")}
+                  label={t(canvas.selected ? "cmd.copy-deep-link.topic" : "cmd.copy-deep-link.map")}
                   onSelect={() => io.copyDeepLink()}
                 />
                 <MenuItem
@@ -989,9 +972,11 @@ export function Toolbar({
             label={t("cmd.balance-map")}
             disabled={canvas.layout !== "side" || !!liveDoc.meta?.freeform}
             title={
-              canvas.layout === "side" && !liveDoc.meta?.freeform
-                ? t("toolbar.balanceEnabled")
-                : t("toolbar.balanceDisabled")
+              liveDoc.meta?.freeform
+                ? t("toolbar.layoutPaused")
+                : canvas.layout === "side"
+                  ? t("toolbar.balanceEnabled")
+                  : t("toolbar.balanceDisabled")
             }
             onSelect={() => m()?.balanceMap()}
           />
@@ -1212,6 +1197,7 @@ export function Toolbar({
                         padding: 0,
                         borderRadius: 4,
                         background: sw.background,
+                        forcedColorAdjust: "none",
                         border: sw.border,
                       }}
                     />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dashArray, matchBorderColor, r2 } from "../src/mindmap/flow/geometry";
+import { boundaryPath, dashArray, matchBorderColor, r2 } from "../src/mindmap/flow/geometry";
 import { countDescendants, subtreeIds, walkTree } from "../src/mindmap/flow/nodeWalk";
 import { summaryLabel } from "../src/mindmap/flow/style";
 import type { MapNode } from "../src/model/types";
@@ -10,6 +10,9 @@ import type { MapNode } from "../src/model/types";
 describe("matchBorderColor", () => {
   it("extracts the colour token from a CSS border shorthand", () => {
     expect(matchBorderColor("2px solid #e23")).toBe("#e23");
+    const start = performance.now();
+    expect(matchBorderColor("rgb(".repeat(100_000))).toBeNull(); // a crafted map: took minutes
+    expect(performance.now() - start).toBeLessThan(1000);
     expect(matchBorderColor("1px dashed #1b8a5e")).toBe("#1b8a5e");
     expect(matchBorderColor("2px solid #11223344")).toBe("#11223344"); // 8-digit hex
     expect(matchBorderColor("3px solid rgba(0,0,0,0.5)")).toBe("rgba(0,0,0,0.5)");
@@ -101,4 +104,9 @@ describe("summaryLabel", () => {
     expect(summaryLabel("Risks")).toBe("Risks");
     expect(summaryLabel("  Risks  ")).toBe("  Risks  "); // only blank-checks via trim; keeps the original
   });
+});
+
+it("draws a cloud around topics far apart with a limited number of bumps", () => {
+  expect(boundaryPath("cloud", 0, 0, 1e8, 100).split("Q").length).toBeLessThan(1100);
+  expect(boundaryPath("cloud", 0, 0, 380, 76).split("Q")).toHaveLength(25);
 });

@@ -81,6 +81,9 @@ describe("matchesRule", () => {
     expect(
       matchesRule(node({ topic: "Roadmap" }), rule({ kind: "textContains", value: "budget" })),
     ).toBe(false);
+    expect(
+      matchesRule(node({ topic: "The\nbudget" }), rule({ kind: "textContains", value: "The bud" })),
+    ).toBe(true);
     const withFile = node({
       attachments: [{ name: "a.pdf", dataUrl: "data:,", size: 1 }],
     });

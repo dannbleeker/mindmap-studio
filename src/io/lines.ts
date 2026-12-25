@@ -6,3 +6,30 @@ export const isRule = (line: string): boolean => /^\s*([-*_])(?:\s*\1){2,}\s*$/.
 export function splitLines(text: string): string[] {
   return text.replace(/[\u2028\u2029]/g, " ").split(/\r\n?|\n/);
 }
+
+/** Tells a numbered list from lines that merely begin with a number ("24. december"): a list starts at 0 or 1
+ *  and counts on, on its own level (`at`) or from the line before. */
+export function listCounter(): (number: string, at: number) => boolean {
+  const last = new Map<number, number>();
+  let latest = 0;
+  return (number, at) => {
+    const n = Number.parseInt(number, 10);
+    const before = last.get(at);
+    const goesOn = before !== undefined && n >= before && n <= before + 2; // one left out, or there twice
+    if (n > 1 && !goesOn && n !== latest + 1) return false;
+    latest = n;
+    last.set(at, n);
+    return true;
+  };
+}
+
+/** `text` on one line: what stands around a line break becomes a space. */
+export const oneLine = (text: string): string =>
+  text.replace(/\s+/g, (gap) => (gap.includes("\n") ? " " : gap));
+
+/** `text` without the line breaks at its end. (`/\n+$/` would try again from every break in it.) */
+export function withoutLastBreaks(text: string): string {
+  let end = text.length;
+  while (text[end - 1] === "\n") end--;
+  return text.slice(0, end);
+}

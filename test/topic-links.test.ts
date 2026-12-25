@@ -5,6 +5,7 @@ import { toMmap } from "../src/io/mmap";
 import { fromSmmx, toSmmx } from "../src/io/smmx";
 import { fromXmind, toXmind } from "../src/io/xmind";
 import { addSubtree, applyRollups, newMapFromBranch } from "../src/mindmap/flow/ops";
+import { relinkTopics } from "../src/model/topicLinks";
 import type { MindMapDoc } from "../src/model/types";
 
 // Links between topics name a topic's id, and importing, pasting and copying give topics new ids.
@@ -70,5 +71,18 @@ describe("links between topics", () => {
       applyRollups(rollup, new Map([["m", [plan]]])).doc.root.children[0].children[0],
       "#map=m&node=r",
     );
+  });
+});
+
+describe("relinkTopics", () => {
+  it("is quick about a crafted note", () => {
+    const start = performance.now();
+    const note = "](#node=".repeat(50_000);
+    relinkTopics(
+      [{ id: "a", topic: "A", note, children: [] }],
+      () => undefined,
+      () => undefined,
+    );
+    expect(performance.now() - start).toBeLessThan(1000); // took 10 s
   });
 });

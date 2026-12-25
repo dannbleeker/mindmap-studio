@@ -18,7 +18,7 @@ export interface UseToast {
   /** Show a toast of `kind` (auto-dismisses after `opts.durationMs`, default 4000ms). Stable identity
    *  so it can be handed to a one-time registrant (the PWA updater). */
   showToast: (kind: ToastKind, message: string, opts?: ToastOptions) => void;
-  /** Message-only `info` shorthand used across the toolbar handlers. Stable identity. */
+  /** Message-only `info` shorthand used across the toolbar handlers; "" takes it away. Stable identity. */
   showHint: (message: string) => void;
   /** Dismiss the current toast immediately (e.g. after running its action). */
   dismiss: () => void;
@@ -28,18 +28,26 @@ export function useToast(): UseToast {
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = useCallback((kind: ToastKind, message: string, opts?: ToastOptions) => {
-    setToast({ kind, message, action: opts?.action });
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(null), opts?.durationMs ?? 4000);
-  }, []);
-
-  const showHint = useCallback((message: string) => showToast("info", message), [showToast]);
-
   const dismiss = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
     setToast(null);
   }, []);
+
+  const showToast = useCallback(
+    (kind: ToastKind, message: string, opts?: ToastOptions) => {
+      if (opts?.yields && timer.current) return;
+      setToast({ kind, message, action: opts?.action });
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(dismiss, opts?.durationMs ?? 4000);
+    },
+    [dismiss],
+  );
+
+  const showHint = useCallback(
+    (message: string) => (message ? showToast("info", message) : dismiss()),
+    [showToast, dismiss],
+  );
 
   // Clear a pending auto-dismiss on unmount so the timer can't fire setState after teardown.
   useEffect(() => () => clearTimeout(timer.current ?? undefined), []);

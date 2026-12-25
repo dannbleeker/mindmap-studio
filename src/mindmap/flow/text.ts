@@ -61,9 +61,22 @@ export function widthUnits(text: string): number {
   return units;
 }
 
+/** The same for a short label drawn in a box of its own size: capitals, m and w are wider than the average that
+ *  `widthUnits` takes, and a label can be all of them. */
+export function labelUnits(text: string): number {
+  const wide = text.match(/\p{Lu}|[mw]/gu)?.length ?? 0;
+  const widest = text.match(/[MW]/g)?.length ?? 0;
+  return widthUnits(text) + (wide + widest) / 4;
+}
+
 /** Estimated rendered width of `text` at `fontSize`, in px: the same estimate wrapText breaks on. */
 export function estimateTextWidth(text: string, fontSize: number): number {
   return widthUnits(text) * fontSize * NARROW_EM;
+}
+
+/** The same for a short label in a box of its own size. */
+export function estimateLabelWidth(text: string, fontSize: number): number {
+  return labelUnits(text) * fontSize * NARROW_EM;
 }
 
 const EMOJI_UNITS = EMOJI_EM / NARROW_EM;
@@ -126,6 +139,7 @@ function splitWord(word: string, maxUnits: number): string[] {
 export function wrapText(text: string, maxWidth: number, fontSize: number): string[] {
   const charW = fontSize * NARROW_EM;
   const maxUnits = Math.max(1, maxWidth / charW);
+  const space = widthUnits(" ");
   const out: string[] = [];
   for (const para of text.split("\n")) {
     const words = para.split(/\s+/).filter((w) => w.length > 0);
@@ -134,6 +148,7 @@ export function wrapText(text: string, maxWidth: number, fontSize: number): stri
       continue;
     }
     let line = "";
+    let used = 0;
     for (const word of words) {
       // Hard-split a word that can't fit on a line by itself. CJK and Thai have no inter-word spaces,
       // so a whole sentence arrives as one "word" and lands here — breaking it is what a browser does
@@ -145,11 +160,15 @@ export function wrapText(text: string, maxWidth: number, fontSize: number): stri
         line = "";
         for (const piece of pieces) out.push(piece);
       }
-      const candidate = line ? `${line} ${w}` : w;
-      if (widthUnits(candidate) <= maxUnits) line = candidate;
-      else {
+      const own = widthUnits(w);
+      // Added up rather than measured again: a long line would take ever longer.
+      if (line && used + space + own <= maxUnits) {
+        line += ` ${w}`;
+        used += space + own;
+      } else {
         if (line) out.push(line);
         line = w;
+        used = own;
       }
     }
     if (line) out.push(line);

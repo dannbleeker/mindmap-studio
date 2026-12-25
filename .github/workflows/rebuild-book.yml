@@ -32,6 +32,11 @@ on:
         type: boolean
         default: false
 
+# One at a time, each from the newest main: two runs can't merge each other's binary files.
+concurrency:
+  group: rebuild-book
+  cancel-in-progress: false
+
 jobs:
   rebuild:
     name: Rebuild EPUB + PDF
@@ -41,6 +46,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: main
 
       - uses: pnpm/action-setup@v6
         with:

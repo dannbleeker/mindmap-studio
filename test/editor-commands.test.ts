@@ -119,6 +119,7 @@ function mkProps(selected: SelectedNode | null = null): ToolbarProps {
     map: {
       doc,
       liveDoc: doc,
+      shownDoc: doc,
       maps: [],
       mapOptions: [],
       switchMap: vi.fn(),
@@ -245,6 +246,22 @@ describe("buildEditorCommands", () => {
     // mkProps sets canBack:true, canForward:false.
     expect(cmds.get("nav-back")?.enabled).toBe(true);
     expect(cmds.get("nav-forward")?.enabled).toBe(false);
+  });
+
+  it("offers no automatic layout in Free layout", () => {
+    const props = mkProps();
+    expect(byId(props).get("layout:grid")?.enabled).toBe(true);
+    const liveDoc = { ...doc, meta: { freeform: true } };
+    const free = byId({ ...props, map: { ...props.map, liveDoc } });
+    expect(free.get("layout:grid")?.enabled).toBe(false);
+  });
+
+  it("adds a sticky note in the colour picked last", () => {
+    vi.stubGlobal("localStorage", { getItem: () => "sky" });
+    const props = mkProps();
+    byId(props).get("insert-sticky")?.run();
+    expect(props.mapRef.current?.addStickyNote).toHaveBeenCalledWith("sky");
+    vi.unstubAllGlobals();
   });
 
   it("copy-deep-link defers to io and relabels by selection", () => {
@@ -420,7 +437,7 @@ describe("buildEditorCommands", () => {
     cmds.get("node-delete")?.run();
     expect(props.mapRef.current?.deleteSelected).toHaveBeenCalled();
     cmds.get("node-marker:⭐")?.run();
-    expect(props.mapRef.current?.toggleSelectedIcon).toHaveBeenCalledWith("⭐");
+    expect(props.mapRef.current?.bulkToggleSelectedIcon).toHaveBeenCalledWith("⭐");
     cmds.get("node-priority:1")?.run();
     expect(props.mapRef.current?.setSelectedPriority).toHaveBeenCalledWith(1);
   });

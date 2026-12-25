@@ -76,6 +76,7 @@ export const CORE_EN = {
   "panel.perTopicFieldsHidden":
     "Per-topic fields (note, links, attachments) are hidden — select one topic to edit them.",
   "panel.fillImage": "Fill image…",
+  "panel.removeImage": "Remove picture",
   "panel.openInDock": "Open in dock",
   "panel.taskStart": "Start",
   "panel.taskDue": "Due",
@@ -302,7 +303,7 @@ export const CORE_EN = {
   "shortcuts.action.openFindReplace": "Open Find & Replace, with no topic selected",
   "shortcuts.action.goBackToThePreviousTopic": "Go back to the previous topic you visited",
   "shortcuts.action.goForwardAgain": "Go forward again",
-  "shortcuts.action.cancelClearTheCurrentSelection": "Cancel / clear the current selection",
+  "shortcuts.action.cancelClearTheCurrentSelection": "Cancel, or close what is open",
   "shortcuts.action.panTheCanvas": "Pan the canvas",
   "shortcuts.action.panTheCanvasEvenOverA": "Pan the canvas (even over a topic)",
   "shortcuts.action.zoomInAndOut": "Zoom in and out",
@@ -448,7 +449,7 @@ export const CORE_EN = {
   // for its object can't be served by swapping one word.
   "cmd.copy-deep-link.topic": "Copy link to this topic",
   "cmd.copy-deep-link.map": "Copy link to this map",
-  "hint.stickyAdded": "Sticky note added — drag it anywhere.",
+  "hint.stickyAdded": "Sticky note added. In Free layout you can drag it anywhere.",
   "hint.mapPartInserted": "Inserted the {name} map part.",
   "hint.selectTopicFirst": "Select a topic first.",
   "hint.viewOnlyOn": "Read-only — the map is locked (folding still works)",
@@ -611,6 +612,7 @@ export const CORE_EN = {
     "This map is open in another tab — edits here may overwrite the other tab's autosaves.",
 
   "hint.imageAdded": "Image added to the selected node.",
+  "hint.exportFailed": "Export failed: {error}",
   "hint.imageFailed": "Could not add image",
   "hint.backgroundSet": "Background image set for this map.",
   "hint.backgroundFailed": "Could not set background image",
@@ -625,6 +627,9 @@ export const CORE_EN = {
   "hint.selectTopicToMerge": "Select a topic first to merge a map under it.",
   "hint.pickDifferentMap": "Pick a different map to merge in.",
   "hint.mapLoadFailed": "Couldn't load that map.",
+  "hint.deleteFailed": "Couldn't delete this map.",
+  "hint.notStored": "Couldn't store that: the browser's storage is full.",
+  "hint.inboxNotStored": "Couldn't store the Inbox. The change is lost when you close the app.",
   "hint.mergeFailed": "Couldn't merge that map.",
   "hint.noMatchesToExtract": "No matches to extract — adjust the filter first.",
 
@@ -653,6 +658,7 @@ export const CORE_EN = {
   "hint.playbackBlocked": "Exit playback to edit.",
   "hint.mapInTrash": "That map is in the Trash. Restore it first.",
   "hint.mapGone": "That map no longer exists.",
+  "hint.linkedMapMissing": "The map in that link isn't on this device.",
   "hint.undoStale": "The map has changed since. Use Undo instead.",
   "hint.keptAsVersion": ". The copy from your library is in History.",
   "hint.viewDeleted": 'Deleted view "{name}".',
@@ -953,7 +959,7 @@ export const CORE_EN = {
   // Two blocks of help text that prettier had wrapped across source lines. They are ONE message each —
   // rewriting only the tail would have left half the sentence hardcoded.
   "panel.autoSaveNote":
-    "Auto-saves are throttled (~3 min); the last {n} are kept. Use “Save version now” to pin an important state.",
+    "Saved about every 3 min while you edit; the last {n} versions are kept. To keep a state for good, duplicate or export the map.",
   "panel.conditionalStylesHelp":
     "Auto-style topics by tag, marker, completion, due date, priority, text, or attachment — and optionally auto-apply a marker or branch colour. Manual styling still wins.",
 
@@ -1017,11 +1023,12 @@ export const CORE_EN = {
   "panel.imageUrl": "Image URL",
   "panel.insertLink": "Insert link",
   "panel.linkUrl": "Link URL",
+  "panel.badUrl": "That address doesn't work here. Use {examples}",
 
   // Rich-text toolbar. The KEY names in the tooltips (Ctrl+B) stay inside the message: a locale may
   // write the modifier differently, and splitting them would make the tooltip unassemblable.
-  "panel.rt.bold": "Bold (Ctrl+B)",
-  "panel.rt.italic": "Italic (Ctrl+I)",
+  "panel.rt.bold": "Bold (Ctrl/⌘+B)",
+  "panel.rt.italic": "Italic (Ctrl/⌘+I)",
   "panel.rt.strikethrough": "Strikethrough",
   "panel.rt.bulletList": "Bulleted list",
   "panel.rt.numberedList": "Numbered list",
@@ -1287,7 +1294,7 @@ export const CORE_EN = {
   "app.selectATopicFirstThen": "Select a topic first, then paste an image.",
   "app.couldnTPasteThatImage": "Couldn't paste that image.",
   "app.selectATopicFirstTo":
-    "Select a topic first to paste text under it (or use Paste text → map).",
+    "Select a topic first to paste text under it (or use Paste text → topics).",
   "app.selectATopicFirstThen2": "Select a topic first, then Copy format.",
   "app.formatCopiedSelectTopicS": "Format copied — select topic(s) and Paste format.",
   "app.thatTopicHasNoCustom": "That topic has no custom format to copy.",

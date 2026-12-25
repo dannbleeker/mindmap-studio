@@ -52,8 +52,12 @@ export function ToastBar({
       ? { ...BASE, ...FLOATING, background }
       : { ...BASE, background, borderBottom: "1px solid var(--ed-toast-border, #cecbf6)" };
   return (
-    <output aria-live="polite" style={style}>
-      <span>{toast.message}</span>
+    <output
+      aria-live="polite"
+      className={variant === "inline" ? "mm-bar" : undefined}
+      style={style}
+    >
+      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{toast.message}</span>
       {toast.action && (
         <button
           type="button"
@@ -61,7 +65,7 @@ export function ToastBar({
             onDismiss(); // first, as the action may have a message of its own
             toast.action?.run();
           }}
-          style={{ ...controlStyle, padding: "4px 12px" }}
+          style={{ ...controlStyle, padding: "4px 12px", flexShrink: 0 }}
         >
           {toast.action.label}
         </button>

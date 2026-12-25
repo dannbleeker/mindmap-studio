@@ -9,13 +9,15 @@ import { presenterContext } from "./presenter";
 import { type Slide, resolveSlides } from "./slides";
 import { mmss, pacingColor } from "./timer";
 
+const named = (topic: string) => topic || t("common.untitled");
+
 function Bullets({ node }: { node: MapNode }) {
   if (node.children.length === 0) return null;
   return (
     <ul style={{ margin: "0.3em 0", paddingLeft: "1.2em", lineHeight: 1.6 }}>
       {node.children.map((child) => (
         <li key={child.id} style={{ marginBottom: "0.2em" }}>
-          {child.topic}
+          {named(child.topic)}
           <Bullets node={child} />
         </li>
       ))}
@@ -103,6 +105,7 @@ function PresenterSidebar({
       ref={asideRef}
       aria-label={t("present.presenterView")}
       style={{
+        overflowWrap: "anywhere",
         // On a phone it goes below the slide.
         ...(isMobile
           ? { height: "50%", borderTop: "1px solid #4a4490" }
@@ -142,8 +145,10 @@ function PresenterSidebar({
       <section>
         <h2 style={sectionLabelStyle}>{t("present.nextUp")}</h2>
         <p style={{ fontSize: 17, fontWeight: 600, color: "#fff", margin: 0 }}>
-          {ctx.nextHeading ?? (
+          {ctx.nextHeading === undefined ? (
             <span style={{ color: "#7e78b8", fontWeight: 400 }}>{t("present.endOfMap")}</span>
+          ) : (
+            named(ctx.nextHeading)
           )}
         </p>
       </section>
@@ -249,7 +254,7 @@ function PresenterSidebar({
                 <span
                   style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                 >
-                  {item.heading}
+                  {named(item.heading)}
                 </span>
               </button>
             </li>
@@ -275,6 +280,7 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
   // any key (or a click) resumes. Held separately so it overlays both the audience slide + sidebar.
   const [blackout, setBlackout] = useState<"black" | "white" | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const slideRef = useRef<HTMLDivElement>(null);
 
   // Focus management for the full-screen overlay (it behaves as a modal dialog): move focus into it on
   // enter so keyboard + screen-reader users land inside the presentation, and restore focus to whatever
@@ -290,6 +296,9 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
   // (e.g. an iframe without allow="fullscreen", or a policy/user denial) and just stay windowed. Kept
   // separate from the focus effect so a fullscreen failure can never affect focus restore.
   useEffect(() => {
+    // In full-screen editing the overlay fills the screen already. A full screen of its own would take the
+    // editor's along when it ends.
+    if (document.fullscreenElement) return;
     overlayRef.current?.requestFullscreen?.().catch(() => {});
     return () => {
       // Only exit if we're still the fullscreen element (avoids InvalidStateError when nothing is).
@@ -353,6 +362,14 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         prev();
+      } else if (
+        (e.key === "ArrowDown" || e.key === "ArrowUp") &&
+        !document.activeElement?.closest("aside")
+      ) {
+        // The slide may be longer than the screen, and the focus isn't in it. The presenter's column
+        // scrolls by itself.
+        e.preventDefault();
+        slideRef.current?.scrollBy?.({ top: e.key === "ArrowDown" ? 60 : -60 });
       } else if (e.key === "p" || e.key === "P") {
         e.preventDefault();
         togglePresenter();
@@ -386,6 +403,10 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
       aria-label={t("toolbar.exportGroup.presentation")}
       tabIndex={-1}
     >
+      {/* The focus stays on the overlay, so a screen reader is told which slide is on. */}
+      <div className="mm-sr-only" aria-live="polite">
+        {index + 1} / {slides.length}: {named(slide.heading)}
+      </div>
       {/* The audience slide + the (optional) presenter sidebar share one row, so
           turning on presenter view never changes the slide content itself. */}
       <div
@@ -398,6 +419,7 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
       >
         <div
           key={index} // each slide starts at its top
+          ref={slideRef}
           style={{
             flex: 1,
             overflow: "auto",
@@ -411,16 +433,16 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
           }}
         >
           {/* Centred by its margins: unlike centred content, a long slide keeps its top within reach. */}
-          <div style={{ margin: "auto 0" }}>
+          <div style={{ margin: "auto 0", overflowWrap: "anywhere" }}>
             <h1 style={{ fontSize: "clamp(28px, 5vw, 48px)", margin: "0 0 0.4em", color: "#fff" }}>
-              {slide.heading}
+              {named(slide.heading)}
             </h1>
             {slide.isOverview ? (
               <ul
                 style={{ fontSize: "clamp(16px, 2.4vw, 24px)", lineHeight: 1.8, color: "#cecbf6" }}
               >
                 {doc.root.children.map((child) => (
-                  <li key={child.id}>{child.topic}</li>
+                  <li key={child.id}>{named(child.topic)}</li>
                 ))}
               </ul>
             ) : (
@@ -539,6 +561,7 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
             border: "none",
             cursor: "pointer",
             background: blackout === "black" ? "#000" : "#fff",
+            forcedColorAdjust: "none", // a contrast theme would make both the same
           }}
         />
       )}

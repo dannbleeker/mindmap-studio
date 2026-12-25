@@ -1,6 +1,6 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { MindMapDoc } from "../model/types";
-import { saveMap, setLastOpened } from "../store/mapStore";
+import { saveMap, saveMapLeaving, setLastOpened } from "../store/mapStore";
 
 /** The live autosave status, surfaced in the toolbar badge so "Saved locally" can't lie: `saving`
  *  while a debounced/in-flight write is pending, `saved` once it lands, `error` if the write throws
@@ -43,15 +43,19 @@ export function useIdbAutosave({
   const savedDoc = useRef<MindMapDoc | null>(null);
   // Mirror of "the last IndexedDB save failed", readable from the beforeunload handler.
   const errored = useRef(false);
+  // The live map holds edits that no save has stored yet.
+  const edited = useRef(false);
 
   const persist = useCallback(
     // `snapshot` is true only on edit-driven saves — opening/switching a map shouldn't create a
     // version, or pure reloads would spam the history.
-    async (d: MindMapDoc, snapshot = false) => {
+    async (d: MindMapDoc, snapshot = false, save = saveMap) => {
       setSaveState("saving");
+      if (!snapshot) edited.current = false;
       try {
-        await saveMap(d);
+        await save(d);
         savedDoc.current = d;
+        if (d === liveDocRef.current) edited.current = false;
         // A save flushed while leaving a map can land after the next one opened: don't let it win.
         if (d.id === liveDocRef.current.id) await setLastOpened(d.id);
         await refreshMaps();
@@ -71,6 +75,7 @@ export function useIdbAutosave({
   );
 
   const scheduleSave = useCallback(() => {
+    edited.current = true;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     setSaveState("saving"); // a pending edit → show "Saving…" right away, before the debounce fires
     saveTimer.current = setTimeout(() => {
@@ -81,17 +86,27 @@ export function useIdbAutosave({
 
   /** Drop a pending autosave (the live doc is about to be deleted or superseded). */
   const cancelPendingSave = useCallback(() => {
+    edited.current = false;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = null;
   }, []);
 
-  /** Write a pending autosave now. Called before another map replaces the live doc: the debounce reads
+  /** Write a pending autosave now, or try one that failed again. Called before another map replaces the live doc: the debounce reads
    *  `liveDocRef` when it fires, so it would save the new map and lose the last edits to this one. */
   const flushPendingSave = useCallback(() => {
-    if (!saveTimer.current) return;
-    cancelPendingSave();
+    if (!saveTimer.current && !(errored.current && edited.current)) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
     void persist(liveDocRef.current, true);
-  }, [cancelPendingSave, persist, liveDocRef]);
+  }, [persist, liveDocRef]);
+
+  /** The same as the page goes away, also for a save that has begun: it may not get to its end. */
+  const saveLeaving = useCallback(() => {
+    if (!edited.current) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    void persist(liveDocRef.current, true, saveMapLeaving);
+  }, [persist, liveDocRef]);
 
   /** Save the live doc now, waiting for it. Rejects when that fails. An unchanged map is left alone: another
    *  tab may have saved a newer copy of it. */
@@ -100,7 +115,14 @@ export function useIdbAutosave({
     if (savedDoc.current === live) return;
     await saveMap(live);
     savedDoc.current = live;
+    if (live === liveDocRef.current) edited.current = false;
+    if (errored.current) {
+      errored.current = false;
+      setSaveState("saved");
+    }
   }, [liveDocRef]);
+
+  const hasUnsavedEdits = useCallback(() => edited.current, []);
 
   // Warn before leaving with changes that aren't safely stored: a linked file that's behind
   // (dirtyRef), or an IndexedDB autosave that FAILED (quota / private mode — the edits live only in
@@ -123,11 +145,19 @@ export function useIdbAutosave({
     const onHidden = () => {
       if (document.visibilityState !== "hidden") return;
       flushEditsRef.current?.();
-      flushPendingSave();
+      saveLeaving();
     };
     document.addEventListener("visibilitychange", onHidden);
     return () => document.removeEventListener("visibilitychange", onHidden);
-  }, [flushPendingSave]);
+  }, [saveLeaving]);
 
-  return { persist, scheduleSave, saveLiveDoc, flushPendingSave, cancelPendingSave, saveState };
+  return {
+    persist,
+    scheduleSave,
+    saveLiveDoc,
+    hasUnsavedEdits,
+    flushPendingSave,
+    cancelPendingSave,
+    saveState,
+  };
 }

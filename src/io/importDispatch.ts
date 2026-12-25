@@ -2,6 +2,7 @@ import { t } from "../i18n/registry";
 import { normalizeDoc } from "../model/normalize";
 import type { MindMapDoc } from "../model/types";
 import { parseDoc } from "./json";
+import { tryParseLibrary } from "./library";
 
 // Route an imported file to the right parser by extension, returning the parsed doc plus any lossy-
 // import warnings. Every non-native format is code-split (dynamic import) so a parser's deps only load
@@ -56,6 +57,22 @@ async function lossyNote(kind: LossyKind): Promise<string> {
   return notes[kind];
 }
 
+/** A file's text: UTF-16 by its byte order mark, or as its XML declaration says, or else UTF-8. */
+async function readText(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const [a, b] = bytes;
+  const start = String.fromCharCode(...bytes.subarray(0, 200));
+  const declared = start.match(/^\s*<\?xml[^>]*\sencoding=["']([\w-]+)["']/)?.[1] ?? "utf-8";
+  const marked = a === 0xff && b === 0xfe ? "utf-16le" : a === 0xfe && b === 0xff ? "utf-16be" : "";
+  // One that says it is UTF-16, but could be read as single bytes, isn't.
+  const encoding = marked || (/^utf-?16/i.test(declared) ? "utf-8" : declared);
+  try {
+    return new TextDecoder(encoding).decode(bytes);
+  } catch {
+    return new TextDecoder().decode(bytes); // a name the browser doesn't know
+  }
+}
+
 /** Largest file we will read into memory and parse for an import (imports run on the main thread). */
 export const MAX_IMPORT_BYTES = 100 * 1024 * 1024;
 
@@ -96,23 +113,30 @@ async function parseByName(
     // Markmap files are Markdown (optionally with a `---` frontmatter block); fromMarkmap strips
     // any frontmatter then delegates to the Markdown parser, so plain .md still imports fine.
     const { fromMarkmap } = await import("./markmap");
-    return { doc: fromMarkmap(await file.text()), warnings: [await lossyNote("markmap")] };
+    return { doc: fromMarkmap(await readText(file)), warnings: [await lossyNote("markmap")] };
   }
   if (name.endsWith(".mmd") || name.endsWith(".mermaid")) {
     const { fromMermaid } = await import("./mermaid");
-    return { doc: fromMermaid(await file.text()), warnings: [await lossyNote("mermaid")] };
+    return { doc: fromMermaid(await readText(file)), warnings: [await lossyNote("mermaid")] };
   }
   if (name.endsWith(".json") || name.endsWith(".mmst")) {
     // `.mmst` is MindMap Studio's native file — the same lossless schema-v1 JSON (no lossy note).
-    return { doc: parseDoc(await file.text()), warnings: [] };
+    const text = await readText(file);
+    try {
+      return { doc: parseDoc(text), warnings: [] };
+    } catch (err) {
+      if (!tryParseLibrary(text)) throw err;
+      await import("./messages");
+      throw new Error(t("io.err.backupNotAlone"));
+    }
   }
   if (name.endsWith(".opml")) {
     const { fromOpml } = await import("./opml");
-    return { doc: fromOpml(await file.text()), warnings: [await lossyNote("opml")] };
+    return { doc: fromOpml(await readText(file)), warnings: [await lossyNote("opml")] };
   }
   if (name.endsWith(".mm")) {
     const { fromFreemind } = await import("./freemind");
-    return { doc: fromFreemind(await file.text()), warnings: [await lossyNote("freemind")] };
+    return { doc: fromFreemind(await readText(file)), warnings: [await lossyNote("freemind")] };
   }
   if (name.endsWith(".xmind")) {
     const { fromXmind } = await import("./xmind");
@@ -156,7 +180,7 @@ async function parseByName(
   }
   if (name.endsWith(".mup")) {
     const { fromMindMup } = await import("./mindmup");
-    return { doc: fromMindMup(await file.text()), warnings: [await lossyNote("mindmup")] };
+    return { doc: fromMindMup(await readText(file)), warnings: [await lossyNote("mindmup")] };
   }
   if (name.endsWith(".textpack") || name.endsWith(".textbundle")) {
     const { fromTextBundle } = await import("./textbundle");
@@ -166,6 +190,12 @@ async function parseByName(
     };
   }
   const { parseMmap } = await importMmap();
-  const result = parseMmap(new Uint8Array(await file.arrayBuffer()));
-  return { doc: result.doc, warnings: result.warnings };
+  try {
+    const result = parseMmap(new Uint8Array(await file.arrayBuffer()));
+    return { doc: result.doc, warnings: result.warnings };
+  } catch (err) {
+    if (name.endsWith(".mmap")) throw err;
+    await import("./messages");
+    throw new Error(t("io.err.unknownType"));
+  }
 }

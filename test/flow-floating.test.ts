@@ -8,8 +8,17 @@ import {
   curveFromHandle,
   floatingPoints,
   nodeAtPoint,
+  outlineOf,
+  pillSpot,
 } from "../src/mindmap/flow/floating";
 import type { NodeShape } from "../src/model/types";
+
+it("takes the central topic's outline as any other's", () => {
+  const diamond = { shape: "diamond" as const };
+  expect(outlineOf({ style: diamond })).toBe("diamond");
+  expect(outlineOf({ condStyle: diamond })).toBe("diamond");
+  expect(outlineOf({})).toBeUndefined();
+});
 
 describe("floatingPoints (border-to-border geometry)", () => {
   it("connects two well-separated boxes", () => {
@@ -163,6 +172,25 @@ describe("curveFromHandle (relationship reshape handle, #1)", () => {
       const { labelX, labelY } = crosslinkBezier(sx, sy, tx, ty, curve);
       expect(curveFromHandle(sx, sy, tx, ty, labelX, labelY)).toBeCloseTo(curve, 5);
     }
+  });
+
+  it("puts the type pill on the curve, between the label and the arrowhead", () => {
+    const bowed = crosslinkBezier(0, 0, 200, 0, 40);
+    expect(bowed.pillX).toBeGreaterThan(bowed.labelX);
+    expect(bowed.pillX).toBeLessThan(200);
+    expect(bowed.pillY).toBeGreaterThan(20); // off the chord, with the line
+    expect(crosslinkBezier(0, 0, 200, 0, 0).pillY).toBe(0);
+  });
+
+  it("moves the type pill under the label on a line too short for both", () => {
+    const short = crosslinkBezier(0, 0, 60, 0, 0);
+    expect(pillSpot(short, "needs first", "causes")).toEqual({
+      pillX: short.labelX,
+      pillY: short.labelY + 18,
+    });
+    expect(pillSpot(short, "", "causes").pillX).toBe(short.pillX);
+    const long = crosslinkBezier(0, 0, 600, 0, 0);
+    expect(pillSpot(long, "needs first", "causes").pillX).toBe(long.pillX);
   });
 
   it("ignores movement along the chord (only the perpendicular component bends it)", () => {

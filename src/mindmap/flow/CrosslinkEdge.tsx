@@ -18,10 +18,12 @@ import {
   floatingPoints,
   getFloatingPoints,
   outlineOf,
+  pillSpot,
 } from "./floating";
 import { type HopSegment, hopPath } from "./lineJumps";
 import { useLinkEdit } from "./linkEdit";
-import { resolveLinkStyle } from "./style";
+import { readableTextOn, resolveLinkStyle } from "./style";
+import { estimateTextWidth } from "./text";
 import type { EdgeData, FlowEdge, TopicData } from "./types";
 
 /** A live React Flow node's on-screen box (top-left + size → centre + size). This app has no
@@ -115,11 +117,22 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
     path: bezier,
     labelX,
     labelY,
+    c1x,
+    c1y,
+    c2x,
+    c2y,
+    ...pill
   } = crosslinkBezier(sx, sy, tx, ty, lineJumps ? 0 : (previewCurve ?? data?.curve));
   const { color, width, dasharray, arrowAtTarget, arrowAtSource } = resolveLinkStyle(
     data ?? {},
     data?.accent,
   );
+  const { pillX, pillY } = pillSpot(
+    { labelX, labelY, ...pill },
+    typeof label === "string" ? label : "",
+    data?.linkType ?? "",
+  );
+  const labelW = estimateTextWidth(typeof label === "string" ? label : "", 12) + 8;
   const dimOpacity = data?.dimmed ? 0.12 : 1;
 
   const visiblePath = hopPathStr ?? bezier;
@@ -144,16 +157,27 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
           opacity: dimOpacity,
         }}
       />
+      {label ? (
+        // The words take the mouse as the line does; they're drawn above the topics, this is behind them.
+        <rect
+          x={labelX - labelW / 2}
+          y={labelY - 10}
+          width={labelW}
+          height={20}
+          fill="none"
+          pointerEvents="all"
+        />
+      ) : null}
       {arrowAtTarget ? (
         <path
-          d={arrowHeadPath(tx, ty, sx, sy, 6 + width * 2)}
+          d={arrowHeadPath(tx, ty, c2x, c2y, 6 + width * 2)}
           fill={color}
           style={{ opacity: dimOpacity }}
         />
       ) : null}
       {arrowAtSource ? (
         <path
-          d={arrowHeadPath(sx, sy, tx, ty, 6 + width * 2)}
+          d={arrowHeadPath(sx, sy, c1x, c1y, 6 + width * 2)}
           fill={color}
           style={{ opacity: dimOpacity }}
         />
@@ -253,15 +277,15 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
       {data?.showLinkTypes && data?.linkType && data.linkType !== "relates-to" ? (
         // Type pill (B3): the semantic category as a small solid pill near the arrowhead, distinct from
         // the user's free label chip at the midpoint. Only for a non-default type, only when the map has
-        // meta.showLinkTypes on. Sits 72% along the chord so it clears the midpoint label/handle.
+        // meta.showLinkTypes on. Sits further along the curve so it clears the midpoint label/handle.
         <EdgeLabelRenderer>
           <div
             style={{
               position: "absolute",
-              transform: `translate(-50%, -50%) translate(${sx + (tx - sx) * 0.72}px, ${sy + (ty - sy) * 0.72}px)`,
+              transform: `translate(-50%, -50%) translate(${pillX}px, ${pillY}px)`,
               fontSize: 10,
               fontWeight: 600,
-              color: "#fff",
+              color: readableTextOn(color),
               background: color,
               padding: "0 5px",
               borderRadius: 8,

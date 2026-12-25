@@ -11,22 +11,9 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import {
-  AgendaPanel,
-  FilterPanel,
-  HistoryPanel,
-  InboxPanel,
-  InfoPanel,
-  MapsPanel,
-  MarkerTagIndex,
-  NoteEditorPanel,
-  OutlinePanel,
-  RelationshipsPanel,
-  SlideDeckEditorPanel,
-  StatsPanel,
-  StylesPanel,
-} from "./Panels";
+import { InfoPanel, MapsPanel, NoteEditorPanel, OutlinePanel } from "./Panels";
 import { Breadcrumb, type Crumb } from "./components/Breadcrumb";
+import { CanvasBar } from "./components/CanvasBar";
 import { Dialog } from "./components/Dialog";
 import { DocumentTabs } from "./components/DocumentTabs";
 import { EditorIcon } from "./components/EditorIcons";
@@ -57,7 +44,7 @@ import { useFormatPainter } from "./hooks/useFormatPainter";
 import { useFullscreen } from "./hooks/useFullscreen";
 import { useGuidedWalk } from "./hooks/useGuidedWalk";
 import { useIdbAutosave } from "./hooks/useIdbAutosave";
-import { useInbox } from "./hooks/useInbox";
+import { useFiledThoughts, useInbox } from "./hooks/useInbox";
 import { useNamedStyles } from "./hooks/useNamedStyles";
 import { useNoteEditor } from "./hooks/useNoteEditor";
 import { useOpenDocuments } from "./hooks/useOpenDocuments";
@@ -92,9 +79,9 @@ import {
   type SelectionMarkerTags,
   classifyLink,
 } from "./mindmap";
-import { findAnyNode, newMapFromBranch } from "./mindmap/flow/ops";
+import { findAnyNode, newMapFromBranch, viewDoc } from "./mindmap/flow/ops";
 import { anyMobileSheetOpen, closeMobileSheets } from "./mobileSheets";
-import { mapCovered, modalOpen, onBackgroundEscape } from "./modal";
+import { mapCovered, modalOpen, onBackgroundEscape, typing } from "./modal";
 import { contentOf } from "./model/content";
 import { duplicateOf } from "./model/duplicate";
 import { normalizeDoc } from "./model/normalize";
@@ -150,17 +137,17 @@ import {
 } from "./store/settingsFile";
 import { useTabPresence } from "./store/tabCoordination";
 import { setTagColor, tagColor } from "./tagColors";
-import { todayISO } from "./taskDate";
 import { buildTemplate } from "./templates";
 import { controlStyle, inputStyle, timeAgo } from "./ui";
 import { dropUrlParam } from "./urlParam";
 import { resolveChromeDark, useAppearance } from "./useAppearance";
 import { useFind } from "./useFind";
 import { useHighContrast } from "./useHighContrast";
-import { useIsMobile } from "./useIsMobile";
+import { infoIsSheet, useIsMobile } from "./useIsMobile";
 import { useMapExports } from "./useMapExports";
 import { useReducedMotion } from "./useReducedMotion";
 import { useTheme } from "./useTheme";
+import { useToday } from "./useToday";
 
 // DEV-only verification hooks the headless render harness reads off `window` (set in a DEV effect below).
 // Declared here so the effect can assign them without an `as unknown as` cast on `window`.
@@ -203,6 +190,33 @@ const PlaybackBar = lazy(() =>
   import("./components/CanvasBars").then((m) => ({ default: m.PlaybackBar })),
 );
 const WalkBar = lazy(() => import("./components/CanvasBars").then((m) => ({ default: m.WalkBar })));
+const StylesPanel = lazy(() =>
+  import("./components/StylesPanel").then((m) => ({ default: m.StylesPanel })),
+);
+const FilterPanel = lazy(() =>
+  import("./components/FilterPanel").then((m) => ({ default: m.FilterPanel })),
+);
+const HistoryPanel = lazy(() =>
+  import("./components/HistoryPanel").then((m) => ({ default: m.HistoryPanel })),
+);
+const InboxPanel = lazy(() =>
+  import("./components/InboxPanel").then((m) => ({ default: m.InboxPanel })),
+);
+const MarkerTagIndex = lazy(() =>
+  import("./components/MarkerTagIndex").then((m) => ({ default: m.MarkerTagIndex })),
+);
+const RelationshipsPanel = lazy(() =>
+  import("./components/RelationshipsPanel").then((m) => ({ default: m.RelationshipsPanel })),
+);
+const StatsPanel = lazy(() =>
+  import("./components/StatsPanel").then((m) => ({ default: m.StatsPanel })),
+);
+const AgendaPanel = lazy(() =>
+  import("./components/AgendaPanel").then((m) => ({ default: m.AgendaPanel })),
+);
+const SlideDeckEditorPanel = lazy(() =>
+  import("./components/SlideDeckEditorPanel").then((m) => ({ default: m.SlideDeckEditorPanel })),
+);
 // The board is an overlay most sessions never open.
 const Kanban = lazy(() => import("./Kanban").then((m) => ({ default: m.Kanban })));
 const SettingsDialog = lazy(() =>
@@ -280,7 +294,9 @@ export function App() {
   const mapRef = useRef<MindMapHandle>(null);
   // Per-tab canvas sessions (viewport + undo/redo), captured on switch-away and restored on switch-back
   // so the recently-used tabs are lossless. An LRU Map capped at MAX_SESSIONS; one-shot on restore.
-  const sessionCache = useRef<Map<string, CanvasSession & { doc: MindMapDoc }>>(new Map());
+  const sessionCache = useRef<
+    Map<string, CanvasSession & { doc: MindMapDoc; drillId: string | null }>
+  >(new Map());
   // Flips true once the boot effect has decided the initial map/view, so the URL ?map= sync doesn't
   // write the pre-boot sampleDoc placeholder before boot has read the deep-link.
   const booted = useRef(false);
@@ -293,12 +309,14 @@ export function App() {
     return { done, finish };
   });
   /** Keep the canvas's viewport and undo steps for when `map` is shown again. */
+  const drillIdRef = useRef<string | null>(null);
   const stashSession = useCallback((map: MindMapDoc) => {
     // An entry for the open map means that playback shows its history, and put the map's own aside.
     if (!mapRef.current || sessionCache.current.has(map.id)) return;
     const { viewport, history } = mapRef.current.getSession();
     sessionCache.current.set(map.id, {
       doc: map,
+      drillId: drillIdRef.current,
       viewport,
       history: { past: history.past.slice(-CACHED_UNDO_DEPTH), future: history.future },
     });
@@ -406,8 +424,11 @@ export function App() {
   // Live Find-result set → a highlight ring on every matching topic (the canvas reads `highlightIds`).
   // Recomputed as you type or edit; null when the Find box is empty.
   const searchMatchIds = useMemo(
-    () => (query.trim() ? new Set(findDocMatches(liveDoc, query)) : null),
-    [query, liveDoc],
+    () =>
+      query.trim()
+        ? new Set(findDocMatches(liveDoc, query, undefined, { regex: useRegex, matchCase }))
+        : null,
+    [query, liveDoc, useRegex, matchCase],
   );
 
   function changeLayout(value: LayoutKind) {
@@ -440,10 +461,13 @@ export function App() {
   // Panel open/close + Power-Filter + saved-filter presets (with their localStorage persistence) all
   // live in usePanels; App threads `panels` into <Toolbar> and `filter`/`savedFilters` into the
   // FilterPanel. Auto-numbering (`panels.numbered`) draws hierarchical outline numbers on the canvas.
-  const { panels, filter, savedFilters } = usePanels();
+  const { panels, filter, savedFilters } = usePanels(
+    useCallback(() => showHint(t("hint.notStored")), [showHint]),
+  );
   // Quick-capture inbox: a map-independent "Unfiled" bucket (persisted in IndexedDB). Filing an item
   // adds it to the current map as a floating topic, then drops it from the inbox.
-  const inbox = useInbox();
+  const inbox = useInbox(useCallback(() => showHint(t("hint.inboxNotStored")), [showHint]));
+  const thoughtFiled = useFiledThoughts(inbox, liveDoc, canRedo);
   // Saved views live on the doc (meta.savedViews) so they travel with an export and across machines;
   // writes go through the canvas like any other map-meta change, landing in undo + autosave.
   const savedViews = useSavedViews(
@@ -461,6 +485,7 @@ export function App() {
   // plain primitives/arrays (the individual filter fields), so a fresh `filter.criteria` object each
   // render doesn't needlessly recompute — only an actual field change does.
   const { text, markers, tags, due, priority, completion, relDir, relType } = filter;
+  const today = useToday();
   const filterHits = useMemo(() => {
     const criteria: FilterCriteria = {
       text,
@@ -472,9 +497,9 @@ export function App() {
       relDir: relDir || undefined,
       relType: (relType as FilterCriteria["relType"]) || undefined,
     };
-    if (!panels.filterOpen || !isFilterActive(criteria)) return null;
-    return filterResult(liveDoc, criteria, todayISO());
-  }, [panels.filterOpen, text, markers, tags, due, priority, completion, relDir, relType, liveDoc]);
+    if (!isFilterActive(criteria)) return null;
+    return filterResult(liveDoc, criteria, today);
+  }, [text, markers, tags, due, priority, completion, relDir, relType, liveDoc, today]);
   // Focus / isolate-branch: session-only, reuses the Power Filter's dim pipeline. Focus wins over
   // the filter as the dim source; both fall back to "no dimming".
   // The full selected node (for the Info panel's tags / markers / link state); `selected` only
@@ -607,13 +632,12 @@ export function App() {
       panels.setInfoOpen(true);
     }
   }, [selected?.id, selectedEdge?.id, selectedOverlay?.id]);
-  // On a tablet it is a sheet over most of the map, which a tap on the canvas closes (see editor.css).
+  // Where it is a sheet over the map, it closes with the selection.
   const hasSelection = !!(selected || selectedEdge || selectedOverlay);
   const hadSelection = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the selection goes; setters are stable.
   useEffect(() => {
-    const sheet = window.matchMedia?.("(pointer: coarse) and (max-width: 1024px)").matches;
-    if (sheet && hadSelection.current && !hasSelection) panels.setInfoOpen(false);
+    if (infoIsSheet() && hadSelection.current && !hasSelection) panels.setInfoOpen(false);
     hadSelection.current = hasSelection;
   }, [hasSelection]);
   const [focus, setFocus] = useState<{ id: string; topic: string } | null>(null);
@@ -622,6 +646,7 @@ export function App() {
   // Drill-in (focus-on-topic): the node whose subtree fills the canvas (a pure view re-root). Null =
   // the whole map. Editing still works while drilled — the canvas keeps editing the full doc.
   const [drillId, setDrillId] = useState<string | null>(null);
+  drillIdRef.current = drillId;
   const drillTopic = drillId ? (findAnyNode(liveDoc, drillId)?.topic ?? null) : null;
   // Drop a focus/drill whose node has been deleted, and let Esc clear them.
   useEffect(() => {
@@ -685,6 +710,7 @@ export function App() {
       // proceed to clear prefs + reload regardless
     }
     clearAllLocalPreferences();
+    history.replaceState(null, "", location.pathname); // its ?map= is gone too
     location.reload();
   }, []);
   const [searchAllOpen, setSearchAllOpen] = useState(false);
@@ -753,7 +779,7 @@ export function App() {
   // for pasting into an email, chat, or doc.
   async function copyOutline() {
     try {
-      const d = liveDocRef.current;
+      const d = shownDoc();
       const nums = panels.numbered ? outlineNumbers(d.root, d.meta?.numberStyle) : undefined;
       await navigator.clipboard.writeText(toMarkdown(d, nums));
       showHint(t("hint.outlineCopied"));
@@ -762,11 +788,13 @@ export function App() {
     }
   }
 
+  // The map on the canvas, which is an earlier version of it while its history plays.
+  const shownDoc = () => (playback ? playback.snaps[playback.index].doc : liveDocRef.current);
   // Copy the map as a TSV table (one row per topic: Topic · Depth · Note · Tags) for pasting into
   // Excel / Sheets — the inverse of the paste-spreadsheet path.
   async function copyTable() {
     try {
-      await navigator.clipboard.writeText(mapToTsv(liveDocRef.current));
+      await navigator.clipboard.writeText(mapToTsv(shownDoc()));
       showHint(t("hint.tableCopied"));
     } catch {
       showHint(t("hint.clipboardDenied"));
@@ -821,7 +849,10 @@ export function App() {
       sessionCache.current.delete(liveDocRef.current.id); // set aside for playback
       markFileBehindRef.current();
     },
-    beforePlayback: () => stashSession(liveDocRef.current),
+    beforePlayback: () => {
+      panels.setBoardOpen(false); // it covers the map, and shows it as it is now
+      stashSession(liveDocRef.current);
+    },
     flushEdits: () => flushNoteRef.current(),
     mayRestore: () => {
       if (viewOnly) showHint(t("hint.viewOnlyBlocked"));
@@ -847,14 +878,27 @@ export function App() {
 
   // IndexedDB autosave (debounced write-through + the tab-close flush / beforeunload guards) — its own
   // hook. Wired after useVersionHistory (persist feeds maybeSnapshot) and before load (load calls it).
-  const { persist, scheduleSave, saveLiveDoc, flushPendingSave, cancelPendingSave, saveState } =
-    useIdbAutosave({
-      liveDocRef,
-      dirtyRef,
-      refreshMaps,
-      maybeSnapshot,
-      flushEdits: () => flushNoteRef.current(),
-    });
+  const {
+    persist,
+    scheduleSave,
+    saveLiveDoc,
+    hasUnsavedEdits,
+    flushPendingSave,
+    cancelPendingSave,
+    saveState,
+  } = useIdbAutosave({
+    liveDocRef,
+    dirtyRef,
+    refreshMaps,
+    maybeSnapshot,
+    flushEdits: () => {
+      // A topic's title and other fields are stored when they lose the focus, which a closing page doesn't tell.
+      // Only telling them, as the browser does when it leaves a window: the focus stays for when the user is back.
+      if (typing())
+        document.activeElement?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      flushNoteRef.current();
+    },
+  });
   // The disk-file layer is wired after `load` (it calls it), so these reach it through refs.
   const markFileBehindRef = useRef<() => void>(() => {});
   const flushFileSaveRef = useRef<() => void>(() => {});
@@ -888,6 +932,12 @@ export function App() {
       // undo that as well.
       const session = sessionCache.current.get(next.id);
       if (session && !sameMap(session.doc, next)) sessionCache.current.delete(next.id);
+      // An imported map can have a topic with the same id: a branch view belongs to its own map.
+      if (prev.id !== next.id) {
+        const drilled = sessionCache.current.get(next.id)?.drillId ?? null;
+        const target = pendingFocus.current; // following a link to a topic outside the branch leaves it
+        setDrillId(target && !findAnyNode(viewDoc(next, drilled), target) ? null : drilled);
+      }
       liveDocRef.current = next;
       setLiveDoc(next);
       setPlayback(null); // it was playing the outgoing map's history
@@ -909,7 +959,7 @@ export function App() {
   );
 
   // "Paste text → map" dialog (parse a pasted outline → new map or under the selection) — own hook.
-  const paste = usePasteOutline({ load, mapRef, showHint });
+  const paste = usePasteOutline({ load: openNew, mapRef, showHint });
 
   // --- disk files (open / save / save-as / autosave-to-file) -----------------
   // The whole File System Access layer lives in useDiskFile (the library/IndexedDB copy is always the
@@ -933,7 +983,7 @@ export function App() {
     setFileName,
     setDirty: setMapDirty,
     importFiles: importFromStart,
-    flushEditor: async () => view !== "editor" || (await flushLiveMap()),
+    flushEditor: mayLeaveMap,
     // A shortcut can save in the middle of typing. A topic's editor writes it to the map on the same key
     // (see isSaveKey), a note a moment after the last one.
     commitTyping: () => flushNoteRef.current(),
@@ -1041,9 +1091,7 @@ export function App() {
       } else if (k === "f" && !e.shiftKey) {
         // Don't hijack Ctrl/⌘+F while the user is typing in a field/note/inline editor — match the
         // "/" find shortcut's editing-context guard (Save/Open stay global on purpose).
-        const el = document.activeElement as HTMLElement | null;
-        if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
-          return;
+        if (typing()) return;
         e.preventDefault();
         setFindOpen(true);
       } else if (k === "," && !e.shiftKey) {
@@ -1088,10 +1136,15 @@ export function App() {
 
   async function exportLibrary() {
     try {
-      await saveLiveDoc(); // flush current edits into the backup
-      const docs: MindMapDoc[] = [];
+      // Flush current edits into the backup. With storage full, it is the only way to keep them.
+      const stored = await saveLiveDoc().then(
+        () => true,
+        () => false,
+      );
+      const live = liveDocRef.current;
+      const docs: MindMapDoc[] = stored ? [] : [live];
       for (const s of await listMaps()) {
-        const d = await loadMap(s.id);
+        const d = !stored && s.id === live.id ? null : await loadMap(s.id);
         if (d) docs.push(d);
       }
       downloadBlob(
@@ -1206,7 +1259,7 @@ export function App() {
       }
       // Render the last good import; lead with a one-line summary that owns up to any failures.
       const ok = files.length - failed;
-      load(
+      return await openNew(
         lastDoc,
         batch
           ? [
@@ -1219,7 +1272,6 @@ export function App() {
             ]
           : lastWarnings,
       );
-      return true;
     } catch (err) {
       return fail(importError(err));
     }
@@ -1256,6 +1308,7 @@ export function App() {
   // Flush the live map to the library before navigating away. On failure (quota, private mode) say so
   // and report false: the caller must stay put, or `load()` would replace the only copy of the edits.
   const flushLiveMap = useCallback(async (): Promise<boolean> => {
+    flushNoteRef.current(); // a note typed a moment ago is among the edits
     try {
       await saveLiveDoc();
       return true;
@@ -1264,6 +1317,21 @@ export function App() {
       return false;
     }
   }, [saveLiveDoc, showHint]);
+
+  /** The same, for opening something new. A map without edits can go: where nothing can be stored at all
+   *  (private mode), there would be no way on from the first one. */
+  async function mayLeaveMap(): Promise<boolean> {
+    if (view !== "editor") return true;
+    flushNoteRef.current();
+    return !hasUnsavedEdits() || (await flushLiveMap());
+  }
+
+  /** Open a map that is new to the library, unless that would lose edits to this one. */
+  async function openNew(next: MindMapDoc, nextWarnings: string[] = []): Promise<boolean> {
+    if (!(await mayLeaveMap())) return false;
+    load(next, nextWarnings);
+    return true;
+  }
 
   const switchMap = useCallback(
     async (id: string) => {
@@ -1350,7 +1418,8 @@ export function App() {
   }
 
   function duplicateMap() {
-    load(duplicateOf(liveDocRef.current));
+    flushNoteRef.current();
+    void openNew(duplicateOf(shownDoc()));
   }
 
   // "New map from this topic": copy the selected branch out into a fresh standalone library map and
@@ -1362,7 +1431,7 @@ export function App() {
       showHint(t("hint.selectTopicToPromote"));
       return;
     }
-    const fresh = newMapFromBranch(liveDocRef.current, id);
+    const fresh = newMapFromBranch(shownDoc(), id);
     if (!fresh) {
       showHint(t("hint.pickBranchToPromote"));
       return;
@@ -1395,7 +1464,11 @@ export function App() {
         showHint(t("hint.mapLoadFailed"));
         return;
       }
-      const ok = mapRef.current?.addSubtreeToSelected([src.root]);
+      const root = {
+        ...src.root,
+        children: [...src.root.children, ...(src.floatingTopics ?? [])],
+      };
+      const ok = mapRef.current?.addSubtreeToSelected([root], src);
       showHint(ok ? `Merged "${src.title}" under the selection.` : t("hint.selectTopicFirst"));
     } catch {
       showHint(t("hint.mergeFailed"));
@@ -1404,7 +1477,7 @@ export function App() {
 
   // Power Filter → "Extract matches to a new map": prune the live doc to the lit set (matches +
   // ancestors) and open it as a fresh library map. No-op (with a hint) when nothing matches.
-  function extractFilterMatches() {
+  async function extractFilterMatches() {
     const lit = filterHits?.lit;
     if (!lit || !filterHits || filterHits.matches === 0) {
       showHint(t("hint.noMatchesToExtract"));
@@ -1415,13 +1488,14 @@ export function App() {
       showHint(t("hint.noMatchesToExtract"));
       return;
     }
-    load(extracted);
+    if (!(await openNew(extracted))) return;
     showHint(t("hint.extracted", { n: filterHits.matches }));
   }
 
   async function deleteCurrent() {
     // Delete immediately + offer Undo (re-saves the map), instead of a blocking confirm (#9).
     const deleted = structuredClone(liveDocRef.current);
+    let gone = false;
     // …but if other maps roll-up or link to this one, deleting silently breaks those references —
     // so confirm in that (rarer, riskier) case. Best-effort: never block a delete on a failed scan.
     try {
@@ -1451,6 +1525,7 @@ export function App() {
         () => false,
       );
       await softDeleteMap(deleted.id); // to the Trash (recoverable), not destroyed
+      gone = true;
       sessionCache.current.delete(deleted.id); // its stashed canvas session goes with it
       // Drop its tab and prefer the adjacent open tab; only fall back to the library / a blank map
       // when no other tab is open.
@@ -1478,7 +1553,9 @@ export function App() {
         durationMs: 8000,
       });
     } catch {
-      // ignore
+      if (gone) return;
+      scheduleSave(); // still here, and so are the edits whose save was called off
+      showHint(t("hint.deleteFailed"));
     }
   }
 
@@ -1529,9 +1606,11 @@ export function App() {
     exportXlsx,
   } = useMapExports(
     mapRef,
-    () => liveDocRef.current,
+    shownDoc,
     () => panels.numbered,
     showHint,
+    undefined,
+    () => (playback ? null : drillIdRef.current),
   );
 
   // "Export this branch…" (B4): the chosen subtree root drives the lazy format-picker dialog, which owns
@@ -1562,6 +1641,12 @@ export function App() {
       if (cancelled) return;
       setMaps(lib);
       const existing = new Set(lib.map((m) => m.id));
+      const linkMissing = !!deepLinkId && !existing.has(deepLinkId);
+      if (linkMissing) {
+        const trashed = await loadMap(deepLinkId).catch(() => null);
+        if (cancelled) return;
+        showHint(t(trashed ? "hint.mapInTrash" : "hint.linkedMapMissing"));
+      }
       let openTabIds = session ? session.openTabIds.filter((id) => existing.has(id)) : [];
       // Active map: a valid deep-link wins (and joins the open set); else the persisted active tab;
       // else the first surviving tab. A single dead map doesn't drop the whole workspace.
@@ -1582,7 +1667,7 @@ export function App() {
           activeTabId: activeId,
         });
         // Focus the deep-linked node after the canvas mounts (the pendingFocus effect, keyed on doc).
-        if (deepLinkNodeId) pendingFocus.current = deepLinkNodeId;
+        if (deepLinkNodeId && !linkMissing) pendingFocus.current = deepLinkNodeId;
         load(restored);
         setView("editor");
       } else {
@@ -1594,7 +1679,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [load, restoreSession, boot]);
+  }, [load, restoreSession, boot, showHint]);
 
   // A restored canvas session is one-shot: drop it once the (re)mounted canvas has consumed it, so a
   // later in-place remount that keeps the same map id (a version restore bumps restoreRev) starts from
@@ -1653,6 +1738,13 @@ export function App() {
   useEffect(() => {
     if (view === "editor" && boardOpen) return onBackgroundEscape(() => setBoardOpen(false), 2);
   }, [view, boardOpen, setBoardOpen]);
+  // Find looks in the map, which the Board covers: whichever was opened last is shown.
+  useEffect(() => {
+    if (findOpen) setBoardOpen(false);
+  }, [findOpen, setBoardOpen]);
+  useEffect(() => {
+    if (boardOpen) setFindOpen(false);
+  }, [boardOpen]);
 
   // Press "/" to open the Find & Replace overlay (ignored while typing in a field/node).
   // Editor-only, and not under a modal or the presentation, where it would open behind them.
@@ -1661,10 +1753,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
       if (modalOpen()) return;
-      const el = document.activeElement as HTMLElement | null;
-      const editing =
-        el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
-      if (editing) return;
+      if (typing()) return;
       e.preventDefault();
       setFindOpen(true);
     };
@@ -1702,6 +1791,7 @@ export function App() {
     const id = pendingFocus.current;
     if (!id) return;
     pendingFocus.current = null;
+    setBoardOpen(false); // it covers the map
     const raf = requestAnimationFrame(() =>
       requestAnimationFrame(() => mapRef.current?.focusNode(id)),
     );
@@ -1711,6 +1801,7 @@ export function App() {
   function goToHit(hit: LibraryHit) {
     setSearchAllOpen(false);
     setLibQuery("");
+    setBoardOpen(false);
     if (hit.mapId === liveDocRef.current.id) {
       mapRef.current?.focusNode(hit.nodeId);
     } else {
@@ -1725,6 +1816,10 @@ export function App() {
   const followInAppLink = useCallback(
     (url: string) => {
       const link = classifyLink(url);
+      if (link.kind !== "external") {
+        setBoardOpen(false);
+        if (isMobile) closeMobileSheets(panels); // the topic is under them
+      }
       if (link.kind === "node") mapRef.current?.focusNode(link.id);
       else if (link.kind === "map") {
         // If the target IS the current map, focus directly — switchMap early-returns on the same id,
@@ -1739,7 +1834,7 @@ export function App() {
         window.open(link.url, "_blank", "noopener,noreferrer");
       }
     },
-    [switchMap],
+    [switchMap, setBoardOpen, isMobile, panels],
   );
 
   // Record each focused-topic location (map + node) into the back/forward history, so Alt+←/→ can
@@ -1772,6 +1867,7 @@ export function App() {
     (pt: NavPoint | null) => {
       if (!pt?.nodeId) return;
       pendingNav.current = pt;
+      setBoardOpen(false);
       if (pt.mapId === liveDocRef.current.id) {
         mapRef.current?.focusNode(pt.nodeId);
       } else {
@@ -1783,7 +1879,7 @@ export function App() {
         canForward: navHistory.current.canForward,
       });
     },
-    [switchMap],
+    [switchMap, setBoardOpen],
   );
   const navBack = useCallback(() => applyNav(navHistory.current.back()), [applyNav]);
   const navForward = useCallback(() => applyNav(navHistory.current.forward()), [applyNav]);
@@ -1796,9 +1892,7 @@ export function App() {
       if (!e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return;
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       if (mapCovered()) return;
-      const el = document.activeElement as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
-        return;
+      if (typing()) return;
       e.preventDefault();
       if (e.key === "ArrowLeft") navBack();
       else navForward();
@@ -1818,10 +1912,8 @@ export function App() {
   const applyDesign = (id: string) => {
     const design = designById(id);
     if (!design) return;
+    if (!mapRef.current?.setDesign(design)) return; // a locked map takes none of it
     setThemeId(design.themeId); // canvas theme (React state)
-    mapRef.current?.setConnectorStyle(design.connectorStyle); // map-wide connector (undoable)
-    mapRef.current?.setBranchGrowth(design.branchGrowth); // map-wide branch weight (undoable)
-    mapRef.current?.setAccentColor(design.accentColor); // relationship + boundary accent (undoable)
     showHint(t("hint.designApplied", { name: design.name }));
   };
 
@@ -1848,15 +1940,16 @@ export function App() {
     map: {
       doc,
       liveDoc,
+      shownDoc: playback ? playback.snaps[playback.index].doc : liveDoc,
       maps,
       mapOptions,
       switchMap,
-      load,
+      load: openNew,
       duplicateMap,
       deleteCurrent,
       promoteBranch: promoteBranchToMap,
       mergeMap: mergeMapAsBranch,
-      present: () => setPresentDoc(liveDocRef.current),
+      present: () => setPresentDoc(shownDoc()),
       refreshRollupsNow,
     },
     canvas: {
@@ -1865,7 +1958,10 @@ export function App() {
       layout,
       changeLayout,
       selected,
-      setFocus,
+      setFocus: (to) => {
+        panels.setBoardOpen(false);
+        setFocus(to);
+      },
       handleImage,
       handleBackgroundImage,
       copyFormat,
@@ -1873,16 +1969,23 @@ export function App() {
       canPasteFormat,
       shuffleBranchColors: () => mapRef.current?.shuffleBranchColors(),
       // Open the right-hand inspector, where the Map panel (shown when no node is selected) now hosts
-      // theme / background / connectors / fonts / backdrop. Deselect a node to see those map settings.
+      // theme / background / connectors / fonts / backdrop. A selection would take its place.
       openMapPanel: () => {
+        mapRef.current?.clearSelection();
+        hadSelection.current = false; // or losing it would close the sheet this opens
         panels.setInfoMinimized(false);
         panels.setInfoOpen(true);
       },
       drillIn: () => {
-        if (selected) setDrillId(selected.id);
+        if (!selected) return;
+        panels.setBoardOpen(false);
+        setDrillId(selected.id);
       },
       exportBranch: (id: string) => setBranchExportId(id),
-      startWalk: guidedWalk.start,
+      startWalk: () => {
+        panels.setBoardOpen(false);
+        guidedWalk.start();
+      },
       alignSelection: (mode) => mapRef.current?.alignSelection(mode),
       distributeSelection: (axis) => mapRef.current?.distributeSelection(axis),
       selectedCount,
@@ -1952,7 +2055,7 @@ export function App() {
         if (!name) return;
         const vp = mapRef.current?.getViewport();
         if (!vp) return;
-        const active = panels.filterOpen && isFilterActive(filter.criteria);
+        const active = isFilterActive(filter.criteria);
         // Same-name save replaces the existing view (addView filters by name) — say so rather than
         // silently clobbering a captured perspective.
         const replaced = savedViews.list.some((x) => x.name === name);
@@ -1967,15 +2070,17 @@ export function App() {
       onApply: (id: string) => {
         const v = savedViews.list.find((x) => x.id === id);
         if (!v) return;
+        panels.setBoardOpen(false);
         setDrillId(v.drillId);
         mapRef.current?.setViewport(v.viewport);
         if (v.criteria) {
-          if (!panels.filterOpen) panels.toggleFilter();
+          // On a phone the panel would cover the view; the bar over the map says that it is filtered.
+          if (!panels.filterOpen && !isMobile) panels.toggleFilter();
           savedFilters.apply(v.criteria);
           filter.setHide(!!v.hide);
         } else if (panels.filterOpen) {
           panels.toggleFilter(); // closing also clears the filter
-        }
+        } else filter.clear();
       },
       onDelete: (id: string) => {
         // Delete + Undo toast — matches the considered map-delete pattern, so a misclick in the
@@ -2050,6 +2155,12 @@ export function App() {
     setSelectedOverlay(null);
   };
   const sheetDrag = useSheetDrag(dismissSheets);
+  // To a topic picked in a panel, which covers the map on a phone.
+  const showTopic = (id: string) => {
+    if (isMobile) dismissSheets();
+    panels.setBoardOpen(false); // it covers the map
+    mapRef.current?.focusNode(id);
+  };
 
   const minimizeInspector = () => {
     if (isMobile) return dismissSheets();
@@ -2082,15 +2193,17 @@ export function App() {
     .map(([, key]) => key);
   const openDockKey = openDockKeys.join(",");
   const prevOpenDock = useRef("");
+  const { setInfoOpen } = panels;
   useEffect(() => {
     const keys = openDockKey ? openDockKey.split(",") : [];
     const prev = prevOpenDock.current ? prevOpenDock.current.split(",") : [];
     const newly = keys.find((k) => !prev.includes(k)); // a just-opened panel becomes active
     prevOpenDock.current = openDockKey;
+    if (newly && isMobile) setInfoOpen(false); // its sheet would cover the panel
     setActiveDock(
       (cur) => newly ?? (cur && keys.includes(cur) ? cur : (keys[keys.length - 1] ?? null)),
     );
-  }, [openDockKey, setActiveDock]);
+  }, [openDockKey, setActiveDock, isMobile, setInfoOpen]);
 
   if (view === "start") {
     return (
@@ -2098,10 +2211,12 @@ export function App() {
         <Suspense fallback={null}>
           <StartScreen
             dark={chromeDark}
+            highContrast={highContrast}
             maps={maps}
             onOpen={openFromStart}
             onImportFiles={importFromStart}
             onCheckForUpdates={checkForUpdates}
+            showHint={showHint}
           />
         </Suspense>
         {/* The toast surface must render on Start too, or the PWA "Refresh now" prompt (and any
@@ -2143,6 +2258,7 @@ export function App() {
         <button
           type="button"
           className="mm-fs-exit"
+          data-to-map
           title={t("toolbar.exitFullscreen")}
           aria-label={t("toolbar.exitFullscreen")}
           onClick={fullscreen.exit}
@@ -2174,13 +2290,14 @@ export function App() {
             activeId={doc.id}
             onActivate={switchMap}
             onClose={closeMapTab}
-            onNew={() => load(buildTemplate("blank"))}
+            onNew={() => void openNew(buildTemplate("blank"))}
             onReorder={reorder}
           />
         )}
 
         {error && (
           <div
+            className="mm-bar"
             role="alert"
             style={{
               display: "flex",
@@ -2193,7 +2310,7 @@ export function App() {
               borderBottom: "1px solid var(--ed-toast-error-border, #f7c1c1)",
             }}
           >
-            <span style={{ flex: 1 }}>{error}</span>
+            <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{error}</span>
             <button
               type="button"
               aria-label={t("app.dismissImportError")}
@@ -2207,6 +2324,7 @@ export function App() {
 
         {warnings.length > 0 && (
           <output
+            className="mm-bar"
             style={{
               display: "block",
               padding: "8px 16px",
@@ -2217,7 +2335,7 @@ export function App() {
             }}
           >
             <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-              <span style={{ flex: 1 }}>
+              <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                 {t("app.importedWithNotes", {
                   n: warnings.length,
                   note:
@@ -2258,63 +2376,32 @@ export function App() {
         <ToastBar toast={toast} onDismiss={dismissToast} variant="inline" />
 
         {focus && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 10,
-              padding: "4px 12px",
-              background: "var(--ed-toast-info-bg, #efe9ff)",
-              borderBottom: "1px solid var(--ed-toast-border, #cecbf6)",
-              fontSize: 13,
-              color: "var(--ed-toast-ink, #26215c)",
-            }}
-          >
-            <span>
-              ◎{" "}
-              {tNodes("app.focusingBranch", {
-                topic: <strong>{focus.topic || t("common.untitled")}</strong>,
-              })}
-            </span>
-            <button
-              type="button"
-              onClick={() => setFocus(null)}
-              style={{ ...controlStyle, padding: "1px 8px", fontSize: 12 }}
-            >
-              {t("app.showAllEsc")}
-            </button>
-          </div>
+          <CanvasBar tone="info" action={t("app.showAllEsc")} onAction={() => setFocus(null)}>
+            ◎{" "}
+            {tNodes("app.focusingBranch", {
+              topic: (
+                <strong>
+                  {(findAnyNode(liveDoc, focus.id) ?? focus).topic || t("common.untitled")}
+                </strong>
+              ),
+            })}
+          </CanvasBar>
         )}
 
         {drillId && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 10,
-              padding: "4px 12px",
-              background: "var(--ed-toast-success-bg, #e9f6ef)",
-              borderBottom: "1px solid var(--ed-toast-border, #bfe6d2)",
-              fontSize: 13,
-              color: "var(--ed-toast-ink, #14573a)",
-            }}
-          >
-            <span>
-              ⤢{" "}
-              {tNodes("app.drilledInto", {
-                topic: <strong>{drillTopic || t("common.untitled")}</strong>,
-              })}
-            </span>
-            <button
-              type="button"
-              onClick={() => setDrillId(null)}
-              style={{ ...controlStyle, padding: "1px 8px", fontSize: 12 }}
-            >
-              {t("app.exitEsc")}
-            </button>
-          </div>
+          <CanvasBar tone="success" action={t("app.exitEsc")} onAction={() => setDrillId(null)}>
+            ⤢{" "}
+            {tNodes("app.drilledInto", {
+              topic: <strong>{drillTopic || t("common.untitled")}</strong>,
+            })}
+          </CanvasBar>
+        )}
+
+        {/* On a phone the filter's sheet covers the map, so the filter stays when it goes. */}
+        {filterHits && !panels.filterOpen && (
+          <CanvasBar tone="info" action={t("common.clear")} onAction={filter.clear}>
+            ⧩ {t("app.filter")}: {t("count.matches", { n: filterHits.matches })}
+          </CanvasBar>
         )}
 
         {/* Always there: were it to appear on select, it would push the canvas down between the two
@@ -2324,6 +2411,7 @@ export function App() {
           // While drilled, the breadcrumb is the drill navigator: click an ancestor to re-root there,
           // or the map root to exit. Otherwise a crumb just centres that node.
           onPick={(id) => {
+            panels.setBoardOpen(false);
             if (drillId) setDrillId(id === liveDoc.root.id ? null : id);
             else mapRef.current?.focusNode(id);
           }}
@@ -2362,7 +2450,10 @@ export function App() {
                       numberStyle={liveDoc.meta?.numberStyle}
                       selectedId={selected?.id ?? null}
                       onFilterChange={setOutlineFilter}
-                      onPick={(id) => mapRef.current?.focusNode(id)}
+                      onPick={(id) => {
+                        panels.setBoardOpen(false);
+                        mapRef.current?.focusNode(id);
+                      }}
                       onRename={(id, topic) => mapRef.current?.renameNode(id, topic)}
                       onIndent={(id, dir) => mapRef.current?.indentNode(id, dir)}
                       onMove={(dragId, targetId, where) =>
@@ -2379,31 +2470,37 @@ export function App() {
                   label: PANEL_LABELS.index.tab,
                   onClose: () => panels.setIndexOpen(false),
                   node: (
-                    <MarkerTagIndex
-                      root={liveDoc.root}
-                      floatingTopics={liveDoc.floatingTopics}
-                      onPick={(id) => mapRef.current?.focusNode(id)}
-                      onRenameTag={(from, to) => {
-                        mapRef.current?.renameTag(from, to);
-                        if (!viewOnly && !playback) filter.retag(from, to.trim() || from);
-                      }}
-                      onDeleteTag={(tag) => {
-                        mapRef.current?.deleteTag(tag);
-                        if (!viewOnly && !playback) filter.retag(tag);
-                      }}
-                      tagColorOf={(t) => tagColor(liveDoc.rules, t)}
-                      onSetTagColor={(t, color) =>
-                        mapRef.current?.setRules(setTagColor(liveDoc.rules, t, color))
-                      }
-                      onFilterBy={(kind, key) => {
-                        // Quick Filter (item 12): add this marker/tag to the Power Filter and open it,
-                        // reusing the existing filter pipeline (no new matching logic).
-                        if (kind === "marker") filter.toggleMarker(key);
-                        else filter.toggleTag(key);
-                        if (!panels.filterOpen) panels.toggleFilter();
-                        showHint(t("hint.filteringBy", { kind, key }));
-                      }}
-                    />
+                    <Suspense fallback={null}>
+                      <MarkerTagIndex
+                        root={liveDoc.root}
+                        floatingTopics={liveDoc.floatingTopics}
+                        onPick={showTopic}
+                        onRenameTag={(from, to) => {
+                          mapRef.current?.renameTag(from, to);
+                          if (!viewOnly && !playback) filter.retag(from, to.trim() || from);
+                        }}
+                        onDeleteTag={(tag) => {
+                          mapRef.current?.deleteTag(tag);
+                          if (!viewOnly && !playback) filter.retag(tag);
+                        }}
+                        tagColorOf={(t) => tagColor(liveDoc.rules, t)}
+                        onSetTagColor={(t, color) =>
+                          mapRef.current?.setRules(
+                            setTagColor(liveDoc.rules, t, color),
+                            `tagColor:${t}`,
+                          )
+                        }
+                        onFilterBy={(kind, key) => {
+                          // Quick Filter (item 12): add this marker/tag to the Power Filter and open it,
+                          // reusing the existing filter pipeline (no new matching logic).
+                          const was = kind === "marker" ? filter.markers : filter.tags;
+                          if (kind === "marker") filter.toggleMarker(key);
+                          else filter.toggleTag(key);
+                          if (!panels.filterOpen) panels.toggleFilter();
+                          if (!was.includes(key)) showHint(t("hint.filteringBy", { kind, key }));
+                        }}
+                      />
+                    </Suspense>
                   ),
                 });
               if (panels.relationshipsOpen)
@@ -2412,10 +2509,9 @@ export function App() {
                   label: PANEL_LABELS.relationships.tab,
                   onClose: () => panels.setRelationshipsOpen(false),
                   node: (
-                    <RelationshipsPanel
-                      doc={liveDoc}
-                      onPick={(id) => mapRef.current?.focusNode(id)}
-                    />
+                    <Suspense fallback={null}>
+                      <RelationshipsPanel doc={liveDoc} onPick={showTopic} />
+                    </Suspense>
                   ),
                 });
               if (panels.statsOpen)
@@ -2423,7 +2519,11 @@ export function App() {
                   key: "stats",
                   label: PANEL_LABELS.stats.tab,
                   onClose: () => panels.setStatsOpen(false),
-                  node: <StatsPanel doc={liveDoc} />,
+                  node: (
+                    <Suspense fallback={null}>
+                      <StatsPanel doc={liveDoc} />
+                    </Suspense>
+                  ),
                 });
               if (panels.agendaOpen)
                 entries.push({
@@ -2431,11 +2531,9 @@ export function App() {
                   label: PANEL_LABELS.agenda.tab,
                   onClose: () => panels.setAgendaOpen(false),
                   node: (
-                    <AgendaPanel
-                      doc={liveDoc}
-                      today={todayISO()}
-                      onPick={(id) => mapRef.current?.focusNode(id)}
-                    />
+                    <Suspense fallback={null}>
+                      <AgendaPanel doc={liveDoc} today={today} onPick={showTopic} />
+                    </Suspense>
                   ),
                 });
               if (panels.mapsOpen)
@@ -2444,7 +2542,14 @@ export function App() {
                   label: PANEL_LABELS.maps.tab,
                   onClose: () => panels.setMapsOpen(false),
                   node: (
-                    <MapsPanel maps={maps} currentId={doc.id} onOpen={(id) => void switchMap(id)} />
+                    <MapsPanel
+                      maps={maps}
+                      currentId={doc.id}
+                      onOpen={(id) => {
+                        if (isMobile) dismissSheets();
+                        void switchMap(id);
+                      }}
+                    />
                   ),
                 });
               if (panels.inboxOpen)
@@ -2453,16 +2558,21 @@ export function App() {
                   label: PANEL_LABELS.inbox.tab,
                   onClose: () => panels.setInboxOpen(false),
                   node: (
-                    <InboxPanel
-                      items={inbox.items}
-                      canFile={!!liveDoc}
-                      onCapture={inbox.add}
-                      onFile={(id, text) => {
-                        // Only once it is on the map: a read-only one turns it down.
-                        if (mapRef.current?.addFloatingTopic(text)) inbox.remove(id);
-                      }}
-                      onDiscard={inbox.remove}
-                    />
+                    <Suspense fallback={null}>
+                      <InboxPanel
+                        items={inbox.items}
+                        canFile={!!liveDoc}
+                        onCapture={inbox.add}
+                        onFile={(id, text) => {
+                          // Only once it is on the map: a read-only one turns it down.
+                          const topicId = mapRef.current?.addFloatingTopic(text);
+                          if (!topicId) return;
+                          inbox.remove(id);
+                          thoughtFiled(topicId, text);
+                        }}
+                        onDiscard={inbox.remove}
+                      />
+                    </Suspense>
                   ),
                 });
               if (panels.deckEditorOpen)
@@ -2471,13 +2581,18 @@ export function App() {
                   label: PANEL_LABELS.deck.tab,
                   onClose: () => panels.setDeckEditorOpen(false),
                   node: (
-                    <SlideDeckEditorPanel
-                      deck={deckRows(liveDoc)}
-                      topics={mapOutlineRows(liveDoc)}
-                      isCustom={hasCustomDeck(liveDoc)}
-                      onChange={(slides, key) => mapRef.current?.setSlides(slides, key)}
-                      onRestoreDefault={() => mapRef.current?.setSlides([])}
-                    />
+                    <Suspense fallback={null}>
+                      <SlideDeckEditorPanel
+                        deck={deckRows(liveDoc).map((row) => ({
+                          ...row,
+                          heading: row.heading || t("common.untitled"),
+                        }))}
+                        topics={mapOutlineRows(liveDoc)}
+                        isCustom={hasCustomDeck(liveDoc)}
+                        onChange={(slides, key) => mapRef.current?.setSlides(slides, key)}
+                        onRestoreDefault={() => mapRef.current?.setSlides([])}
+                      />
+                    </Suspense>
                   ),
                 });
               if (panels.noteEditorOpen)
@@ -2494,6 +2609,7 @@ export function App() {
                       onClose={() => panels.setNoteEditorOpen(false)}
                       onOpenLink={followInAppLink}
                       spellCheck={panels.spellcheck}
+                      readOnly={viewOnly || !!playback}
                     />
                   ),
                 });
@@ -2503,35 +2619,37 @@ export function App() {
                   label: PANEL_LABELS.filter.tab,
                   onClose: () => panels.toggleFilter(),
                   node: (
-                    <FilterPanel
-                      root={liveDoc.root}
-                      floatingTopics={liveDoc.floatingTopics}
-                      text={filter.text}
-                      markers={filter.markers}
-                      tags={filter.tags}
-                      due={filter.due}
-                      priority={filter.priority}
-                      completion={filter.completion}
-                      matchCount={filterHits?.matches ?? 0}
-                      savedFilters={savedFilters.list}
-                      onText={filter.setText}
-                      onToggleMarker={filter.toggleMarker}
-                      onToggleTag={filter.toggleTag}
-                      onDue={filter.setDue}
-                      onPriority={filter.setPriority}
-                      onCompletion={filter.setCompletion}
-                      relDir={filter.relDir}
-                      relType={filter.relType}
-                      onRelDir={filter.setRelDir}
-                      onRelType={filter.setRelType}
-                      hide={filter.hide}
-                      onHide={filter.setHide}
-                      onExtract={extractFilterMatches}
-                      onClear={filter.clear}
-                      onSaveFilter={savedFilters.save}
-                      onApplyFilter={savedFilters.apply}
-                      onDeleteFilter={savedFilters.remove}
-                    />
+                    <Suspense fallback={null}>
+                      <FilterPanel
+                        root={liveDoc.root}
+                        floatingTopics={liveDoc.floatingTopics}
+                        text={filter.text}
+                        markers={filter.markers}
+                        tags={filter.tags}
+                        due={filter.due}
+                        priority={filter.priority}
+                        completion={filter.completion}
+                        matchCount={filterHits?.matches ?? 0}
+                        savedFilters={savedFilters.list}
+                        onText={filter.setText}
+                        onToggleMarker={filter.toggleMarker}
+                        onToggleTag={filter.toggleTag}
+                        onDue={filter.setDue}
+                        onPriority={filter.setPriority}
+                        onCompletion={filter.setCompletion}
+                        relDir={filter.relDir}
+                        relType={filter.relType}
+                        onRelDir={filter.setRelDir}
+                        onRelType={filter.setRelType}
+                        hide={filter.hide}
+                        onHide={filter.setHide}
+                        onExtract={extractFilterMatches}
+                        onClear={filter.clear}
+                        onSaveFilter={savedFilters.save}
+                        onApplyFilter={savedFilters.apply}
+                        onDeleteFilter={savedFilters.remove}
+                      />
+                    </Suspense>
                   ),
                 });
               if (panels.stylesOpen)
@@ -2540,23 +2658,26 @@ export function App() {
                   label: PANEL_LABELS.styles.tab,
                   onClose: () => panels.setStylesOpen(false),
                   node: (
-                    <StylesPanel
-                      rules={liveDoc.rules ?? []}
-                      markers={MARKER_PALETTE}
-                      namedStyles={namedStyles}
-                      onAddRule={(rule) =>
-                        mapRef.current?.setRules([...(liveDoc.rules ?? []), rule])
-                      }
-                      onDeleteRule={(id) =>
-                        mapRef.current?.setRules((liveDoc.rules ?? []).filter((r) => r.id !== id))
-                      }
-                      onSaveStyle={saveNamedStyle}
-                      onApplyStyle={(style) => {
-                        const ok = mapRef.current?.setSelectedStyle(style);
-                        if (!ok) showHint(t("hint.selectTopicForStyle"));
-                      }}
-                      onDeleteStyle={deleteNamedStyle}
-                    />
+                    <Suspense fallback={null}>
+                      <StylesPanel
+                        rules={liveDoc.rules ?? []}
+                        markers={MARKER_PALETTE}
+                        namedStyles={namedStyles}
+                        tags={allTags}
+                        onAddRule={(rule) =>
+                          !!mapRef.current?.setRules([...(liveDoc.rules ?? []), rule])
+                        }
+                        onDeleteRule={(id) =>
+                          mapRef.current?.setRules((liveDoc.rules ?? []).filter((r) => r.id !== id))
+                        }
+                        onSaveStyle={saveNamedStyle}
+                        onApplyStyle={(style) => {
+                          const ok = mapRef.current?.setSelectedStyle(style);
+                          if (!ok) showHint(t("hint.selectTopicForStyle"));
+                        }}
+                        onDeleteStyle={deleteNamedStyle}
+                      />
+                    </Suspense>
                   ),
                 });
               if (panels.historyOpen)
@@ -2565,16 +2686,18 @@ export function App() {
                   label: PANEL_LABELS.history.tab,
                   onClose: () => panels.setHistoryOpen(false),
                   node: (
-                    <HistoryPanel
-                      versions={versions}
-                      onSaveNow={saveVersionNow}
-                      onPlay={async () => {
-                        await startPlayback();
-                        if (isMobile) dismissSheets(); // it plays on the canvas, under the sheet
-                      }}
-                      onRestore={restoreVersion}
-                      onClose={() => panels.setHistoryOpen(false)}
-                    />
+                    <Suspense fallback={null}>
+                      <HistoryPanel
+                        versions={versions}
+                        onSaveNow={saveVersionNow}
+                        onPlay={async () => {
+                          await startPlayback();
+                          if (isMobile) dismissSheets(); // it plays on the canvas, under the sheet
+                        }}
+                        onRestore={restoreVersion}
+                        onClose={() => panels.setHistoryOpen(false)}
+                      />
+                    </Suspense>
                   ),
                 });
               return (
@@ -2604,7 +2727,7 @@ export function App() {
                 numbered={panels.numbered}
                 spellcheck={panels.spellcheck}
                 litIds={playback ? null : litIds}
-                hideUnmatched={!playback && filter.hide && panels.filterOpen}
+                hideUnmatched={!playback && filter.hide && (panels.filterOpen || !!filterHits)}
                 highlightIds={playback ? null : searchMatchIds}
                 drillId={playback ? null : drillId}
                 revealId={playback ? null : guidedWalk.node?.id}
@@ -2654,18 +2777,18 @@ export function App() {
                 }}
                 onDropFilesOnNode={async (id, files) => {
                   // An image becomes the topic's picture (first image wins); everything else attaches.
-                  try {
-                    let usedImage = false;
-                    for (const file of files) {
+                  let usedImage = false;
+                  for (const file of files) {
+                    try {
                       if (!usedImage && file.type.startsWith("image/")) {
                         mapRef.current?.setNodeImage(id, await fileToMapImage(file));
                         usedImage = true;
                       } else {
                         mapRef.current?.addNodeAttachment(id, await fileToAttachment(file));
                       }
+                    } catch (err) {
+                      showHint(err instanceof Error ? err.message : t("hint.fileFailed"));
                     }
-                  } catch (err) {
-                    showHint(err instanceof Error ? err.message : t("hint.fileFailed"));
                   }
                 }}
                 onExportBranch={(id) => setBranchExportId(id)}
@@ -2673,13 +2796,11 @@ export function App() {
                   setCanUndo(u);
                   setCanRedo(r);
                 }}
-                onDelete={(topic, descendants) => {
+                onDelete={(what, descendants) => {
                   const detail =
-                    descendants > 0
-                      ? ` and ${descendants} sub-topic${descendants === 1 ? "" : "s"}`
-                      : "";
+                    descendants > 0 ? ` and ${t("count.subTopics", { n: descendants })}` : "";
                   const after = liveDocRef.current;
-                  showToast("info", `Deleted “${topic}”${detail}`, {
+                  showToast("info", `Deleted ${what}${detail}`, {
                     action: {
                       label: t("cmd.undo"),
                       // Undo takes back the newest edit, which by now may be another one.
@@ -2832,7 +2953,8 @@ export function App() {
                 onNoteChange={onNoteChange}
                 onNoteBlur={flushNote}
                 onOpenLink={followInAppLink}
-                onExpandNote={() => panels.setNoteEditorOpen(() => true)}
+                // On a phone the docked editor would open under this sheet.
+                onExpandNote={isMobile ? undefined : () => panels.setNoteEditorOpen(() => true)}
                 markers={MARKER_PALETTE}
                 onToggleMarker={(mk) => {
                   const ok = mapRef.current?.toggleSelectedIcon(mk);
@@ -2847,9 +2969,11 @@ export function App() {
                   const ok = mapRef.current?.setSelectedImage(stickerImage(s));
                   if (!ok) showHint(t("hint.selectNodeForSticker"));
                 }}
+                onRemoveImage={() => mapRef.current?.setSelectedImage(undefined)}
                 onStyle={(patch) => {
                   const ok = mapRef.current?.setSelectedStyle(patch);
                   if (!ok) showHint(t("hint.selectNodeForStyle"));
+                  return !!ok;
                 }}
                 onBranchColor={(color) => {
                   const ok = mapRef.current?.setSelectedBranchColor(color);
@@ -2867,9 +2991,11 @@ export function App() {
                 }}
                 onClearFillImage={() => mapRef.current?.setSelectedStyle({ fillImage: "" })}
                 spellCheck={panels.spellcheck}
+                noteReadOnly={viewOnly || !!playback}
                 onAddTag={(t) => {
                   const cur = selectedNode?.tags ?? [];
-                  if (!cur.includes(t)) mapRef.current?.setSelectedTags([...cur, t]);
+                  if (!cur.some((x) => x.toLowerCase() === t.toLowerCase()))
+                    mapRef.current?.setSelectedTags([...cur, t]);
                 }}
                 onRemoveTag={(t) =>
                   mapRef.current?.setSelectedTags((selectedNode?.tags ?? []).filter((x) => x !== t))
@@ -2906,8 +3032,9 @@ export function App() {
                   if (!ok) showHint(t("hint.selectNodeForLink"));
                 }}
                 onAddHyperlink={(url) => {
-                  const ok = mapRef.current?.addSelectedHyperlink(url);
+                  const ok = !!mapRef.current?.addSelectedHyperlink(url);
                   if (!ok) showHint(t("hint.selectNodeForLink"));
+                  return ok;
                 }}
                 onRemoveHyperlink={(i) => mapRef.current?.removeSelectedHyperlink(i)}
                 maps={maps
@@ -2921,12 +3048,16 @@ export function App() {
                   .map((r) => ({ id: r.id, topic: r.topic, depth: r.depth }))}
                 onJump={(id) => mapRef.current?.setSelectedHyperlink(`${NODE_LINK_PREFIX}${id}`)}
                 crossLinkMapId={crossLinkMapId}
+                crossLinkNodeId={
+                  selectedMapLink?.kind === "map" ? selectedMapLink.nodeId : undefined
+                }
                 crossLinkTopics={crossLinkTopics}
                 backlinks={backlinks}
                 outgoingLinks={outgoingLinks}
-                onFollowBacklink={(id) => mapRef.current?.focusNode(id)}
+                onFollowBacklink={showTopic}
                 crossMapBacklinks={crossMapBacklinks}
                 onFollowCrossMapBacklink={(mapId, nodeId) => {
+                  if (isMobile) dismissSheets();
                   pendingFocus.current = nodeId;
                   void switchMap(mapId);
                 }}
@@ -2955,6 +3086,7 @@ export function App() {
                   onSetConnectorStyle={(s) => mapRef.current?.setConnectorStyle(s)}
                   onSetBranchGrowth={(w) => mapRef.current?.setBranchGrowth(w)}
                   onSetFontFamily={(f) => mapRef.current?.setFontFamily(f)}
+                  onSetThemeLook={(look) => mapRef.current?.setDesign(look)}
                   onSetFontScale={(s) => mapRef.current?.setFontScale(s)}
                   onSetBackdrop={(k) => mapRef.current?.setBackdrop(k)}
                   onRenameMap={(t) => mapRef.current?.renameMap(t)}
@@ -3000,7 +3132,6 @@ export function App() {
         }}
         ariaLabel={t("search.title")}
         style={{
-          boxShadow: "0 10px 40px rgba(0,0,0,0.25)",
           padding: "18px 20px",
           maxWidth: 520,
           width: "calc(100% - 32px)",
@@ -3050,7 +3181,6 @@ export function App() {
         onClose={() => setAboutOpen(false)}
         ariaLabel={t("cmd.about")}
         style={{
-          boxShadow: "0 10px 40px rgba(0,0,0,0.25)",
           padding: "22px 24px",
           maxWidth: 440,
           width: "calc(100% - 32px)",
@@ -3148,7 +3278,7 @@ export function App() {
           <BranchExportDialog
             nodeId={branchExportId}
             mapRef={mapRef}
-            getDoc={() => liveDocRef.current}
+            getDoc={shownDoc}
             numbered={() => panels.numbered}
             showHint={showHint}
             onClose={() => setBranchExportId(null)}
@@ -3166,10 +3296,14 @@ export function App() {
               // A change to the font or branch weight of the theme in use shows at once, as its colours do.
               const before = customThemes.find((c) => c.id === saved?.id);
               if (!saved || !before || saved.id !== theme.id) return;
-              if (saved.fontFamily !== before.fontFamily)
-                mapRef.current?.setFontFamily(saved.fontFamily);
-              if (saved.branchGrowth !== before.branchGrowth)
-                mapRef.current?.setBranchGrowth(saved.branchGrowth);
+              const { fontFamily, branchGrowth } = saved;
+              const newFont = fontFamily !== before.fontFamily;
+              const newWeight = branchGrowth !== before.branchGrowth;
+              if (newFont || newWeight)
+                mapRef.current?.setDesign({
+                  ...(newFont && { fontFamily }),
+                  ...(newWeight && { branchGrowth }),
+                });
             }}
           />
         </Suspense>
@@ -3243,7 +3377,10 @@ export function App() {
                 confirmText: t("settings.prefsFile.confirmAction"),
               });
               if (!ok) return;
-              applySettings(parsed);
+              if (applySettings(parsed).length < keys.length) {
+                refuse(t("hint.notStored"));
+                return;
+              }
               location.reload();
             })();
           }}
@@ -3251,8 +3388,7 @@ export function App() {
         />
       </OnceOpened>
 
-      {/* Paste text → map — controlled <Dialog>; focus the textarea on open. (No drop shadow here —
-          the original Paste dialog had none, so cancel the shared base shadow.) */}
+      {/* Paste text → map — controlled <Dialog>; focus the textarea on open. */}
       <Dialog
         open={paste.open}
         onClose={() => paste.setOpen(false)}

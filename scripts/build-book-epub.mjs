@@ -183,10 +183,10 @@ function contentOpf(chapters, now) {
     '<item id="styles" href="styles.css" media-type="text/css" />',
     '<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml" />',
   ];
-  chapters.forEach((_c, idx) => {
+  chapters.forEach((c, idx) => {
     const num = String(idx).padStart(2, "0");
     manifestItems.push(
-      `<item id="chapter-${num}" href="chapter-${num}.xhtml" media-type="application/xhtml+xml" />`,
+      `<item id="chapter-${num}" href="chapter-${num}.xhtml" media-type="application/xhtml+xml"${/<svg\b/.test(c.xhtml) ? ' properties="svg"' : ""} />`,
     );
   });
 
@@ -264,7 +264,10 @@ figure.diagram figcaption { font-family: sans-serif; font-size: 0.8em; color: #6
 
 /** Build the EPUB and return it as a Node Buffer (no file write — keeps it testable). */
 export async function buildEpub() {
-  const chapters = await readChapterMetadata();
+  const chapters = (await readChapterMetadata()).map((c) => ({
+    ...c,
+    xhtml: chapterToXhtml(c.slug, c.raw),
+  }));
   const now = new Date();
   // Pin entry timestamps to date-only (midnight UTC) so the EPUB is byte-stable
   // within a day. JSZip otherwise stamps each entry with the wall-clock time, so
@@ -283,7 +286,7 @@ export async function buildEpub() {
   zip.file("OEBPS/cover.xhtml", coverXhtml(now));
   chapters.forEach((c, idx) => {
     const num = String(idx).padStart(2, "0");
-    zip.file(`OEBPS/chapter-${num}.xhtml`, chapterDocument(c.title, chapterToXhtml(c.slug, c.raw)));
+    zip.file(`OEBPS/chapter-${num}.xhtml`, chapterDocument(c.title, c.xhtml));
   });
   // Override the timestamp on EVERY entry — files and the folder entries JSZip
   // auto-creates (META-INF/, OEBPS/) — so none carries the wall-clock time.

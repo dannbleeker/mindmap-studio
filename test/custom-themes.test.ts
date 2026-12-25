@@ -74,6 +74,7 @@ describe("parseCustomTheme", () => {
   it("rejects a wrong-typed theme and defaults the optional knobs", () => {
     const ok = newCustomTheme("T");
     expect(parseCustomTheme({ ...ok, nodeFill: 5 })).toBeNull();
+    expect(parseCustomTheme({ ...ok, palette: [] })).toBeNull(); // the designer needs one
     expect(parseCustomTheme({ ...ok, fontFamily: {}, branchGrowth: "huge" })).toEqual(ok);
   });
 

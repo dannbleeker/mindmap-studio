@@ -36,16 +36,20 @@ const TITLES: Record<StartSection, string> = {
 
 export function StartScreen({
   dark,
+  highContrast,
   onOpen,
   onImportFiles,
   onCheckForUpdates,
+  showHint,
   maps,
 }: {
   /** Resolved app appearance (Phase 8) — drives the Start chrome independently of the canvas theme. */
   dark: boolean;
+  highContrast?: boolean;
   onOpen: (doc: MindMapDoc, layout?: string) => void;
   onImportFiles: (files: File[]) => void;
   onCheckForUpdates?: () => void;
+  showHint?: (text: string) => void;
   /** The app's own library listing: a new one means the library changed from outside this screen. */
   maps: unknown[];
 }) {
@@ -91,13 +95,18 @@ export function StartScreen({
       requestDelete: (id, title) => setPending({ kind: "delete", id, title }),
       requestMove: (id, title) => setPending({ kind: "move", id, title }),
       onCheckForUpdates,
+      showHint,
       showNewHere,
     }),
-    [onOpen, onImportFiles, rev, onCheckForUpdates, showNewHere],
+    [onOpen, onImportFiles, rev, onCheckForUpdates, showHint, showNewHere],
   );
 
   return (
-    <div className="start" data-theme={dark ? "dark" : "light"} style={startThemeVars(dark)}>
+    <div
+      className="start"
+      data-theme={dark ? "dark" : "light"}
+      style={startThemeVars(dark, highContrast)}
+    >
       <StartSidebar
         active={section}
         mapCount={mapCount}
@@ -109,7 +118,7 @@ export function StartScreen({
       />
       <div className="st-main">
         <StartHeader title={TITLES[section]} onCommand={() => setCmdk(true)} />
-        <div className="st-scroll">
+        <div key={section} className="st-scroll">
           {section === "start" ? <StartHome ctx={ctx} /> : null}
           {section === "all" ? <AllMaps key={visit} ctx={ctx} /> : null}
           {section === "recent" ? <Recent ctx={ctx} /> : null}
@@ -127,6 +136,7 @@ export function StartScreen({
         pending={pending}
         onClose={() => setPending(null)}
         onDone={() => setRev((r) => r + 1)}
+        showHint={showHint}
       />
     </div>
   );

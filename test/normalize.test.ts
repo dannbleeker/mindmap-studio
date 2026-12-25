@@ -412,3 +412,30 @@ describe("normalizeDoc — ids and numbers", () => {
     });
   });
 });
+
+it("drops times that no date can be made of", () => {
+  const doc = normalizeDoc({
+    schemaVersion: 1,
+    id: "d",
+    title: "T",
+    meta: { updatedAt: "last week", trashedAt: 5 },
+    root: { id: "r", topic: "R", createdAt: "x", modifiedAt: "2026-01-02T00:00:00Z", children: [] },
+  } as unknown as MindMapDoc);
+  expect(doc.meta?.updatedAt).toBeUndefined();
+  expect(doc.meta?.trashedAt).toBe(5);
+  expect(doc.root.createdAt).toBeUndefined();
+  expect(doc.root.modifiedAt).toBe(Date.UTC(2026, 0, 2));
+});
+
+it("drops places too far out to put anything next to", () => {
+  const doc = normalizeDoc({
+    root: {
+      id: "r",
+      topic: "R",
+      pos: { x: 1e300, y: 0 },
+      children: [{ id: "a", topic: "A", pos: { x: -5000, y: 20 }, children: [] }],
+    },
+  } as unknown as MindMapDoc);
+  expect(doc.root.pos).toBeUndefined();
+  expect(doc.root.children[0].pos).toEqual({ x: -5000, y: 20 });
+});

@@ -22,7 +22,8 @@ export function unzipOrThrow(bytes: Uint8Array, ext: string): Record<string, Uin
   try {
     return unzipSync(bytes, {
       filter: (file) => {
-        total += file.originalSize;
+        // A stored entry is copied whole, whatever inflated size it claims.
+        total += Math.max(file.originalSize, file.size);
         if (total > MAX_UNZIPPED_BYTES) {
           tooLarge = true;
           throw new Error("too large");

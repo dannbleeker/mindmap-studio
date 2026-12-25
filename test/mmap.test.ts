@@ -217,6 +217,22 @@ describe("parseMmap", () => {
     );
   });
 
+  it("reads a Windows line break in a formatted topic as one break", () => {
+    const { doc } = parseMmap(
+      mmapOf(`${MAP_OPEN}
+  <ap:OneTopic><ap:Topic OId="1">
+    <ap:Text PlainText="One&#13;&#10;Two&#13;&#10;Six">
+      <ap:FontRange From="0" To="4" Bold="true" />
+      <ap:FontRange From="5" To="8" Italic="true" />
+    </ap:Text>
+  </ap:Topic></ap:OneTopic>
+</ap:Map>`),
+    );
+    expect(doc.root.topic).toBe("One\nTwo\nSix");
+    expect(doc.root.topicRich?.match(/<br>/g)).toHaveLength(2);
+    expect(doc.root.topicRich).toContain("<em>Two</em>");
+  });
+
   it("imports a geometric topic shape (SubTopicShape → style.shape)", () => {
     const { doc } = parseMmap(
       mmapOf(`${MAP_OPEN}
@@ -655,6 +671,39 @@ const richDoc = (): MindMapDoc => ({
   floatingTopics: [{ id: "f1", topic: "Floater", children: [] }],
 });
 
+it("keeps the part of a bold topic that isn't bold", () => {
+  const { doc } = parseMmap(
+    mmapOf(`${MAP_OPEN}
+  <ap:OneTopic>
+    <ap:Topic OId="1">
+      <ap:Text PlainText="ab"><ap:Font Bold="true" Underline="true" /><ap:FontRange From="0" To="1" Bold="false" /></ap:Text>
+    </ap:Topic>
+  </ap:OneTopic>
+</ap:Map>`),
+  );
+  expect(doc.root.topicRich).toBe("a<strong>b</strong>");
+  expect(doc.root.style).toEqual({ textDecoration: "underline" });
+});
+
+it("keeps the italic and strikethrough of a whole topic", () => {
+  const { doc } = parseMmap(
+    mmapOf(`${MAP_OPEN}
+  <ap:OneTopic>
+    <ap:Topic OId="1">
+      <ap:Text PlainText="All"><ap:Font Italic="true" /></ap:Text>
+      <ap:SubTopics>
+        <ap:Topic OId="2">
+          <ap:Text PlainText="ab"><ap:Font Strikethrough="true" /><ap:FontRange From="0" To="1" Strikethrough="false" Bold="true" /></ap:Text>
+        </ap:Topic>
+      </ap:SubTopics>
+    </ap:Topic>
+  </ap:OneTopic>
+</ap:Map>`),
+  );
+  expect(doc.root.topicRich).toBe("<em>All</em>");
+  expect(doc.root.children[0].topicRich).toBe("<strong>a</strong><s>b</s>");
+});
+
 describe("toMmap → parseMmap round-trip", () => {
   it("round-trips tree, text, note, hyperlink, icons, side, links, floating", () => {
     const { doc } = parseMmap(toMmap(richDoc()));
@@ -666,6 +715,7 @@ describe("toMmap → parseMmap round-trip", () => {
     expect(alpha.hyperlink).toBe("https://ok.test/");
     expect(alpha.icons).toEqual(["🚩", "✅"]); // 📌 has no MindManager icon → dropped
     expect(alpha.side).toBe("left");
+    expect(alpha.collapsed).toBe(true);
     expect((findByTopic(doc.root, "Beta") as MapNode).side).toBe("right");
     // Links compared by endpoint topic (ids are re-keyed to OId on import).
     const idOf = (t: string) => findByTopic(doc.root, t)?.id;

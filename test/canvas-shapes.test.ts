@@ -11,13 +11,16 @@ import { buildFlowSvg } from "../src/mindmap/flow/exportSvg";
 import {
   addShape,
   deleteShape,
+  hasUnplaced,
+  pinDrawn,
+  placeBranch,
   setShapeColor,
   setShapeKind,
   setShapeLabel,
   setShapePos,
   setShapeSize,
 } from "../src/mindmap/flow/ops";
-import { moveShapeAndCapture } from "../src/mindmap/flow/shapeCapture";
+import { carryFolded, moveShapeAndCapture } from "../src/mindmap/flow/shapeCapture";
 import type { CanvasShape, MindMapDoc } from "../src/model/types";
 
 const shape = (over: Partial<CanvasShape> = {}): CanvasShape => ({
@@ -217,6 +220,57 @@ describe("smart containers — capture + move (item 22)", () => {
     const b = doc.root.children.find((n) => n.id === "b");
     expect(a?.pos).toEqual({ x: 80 + 50, y: 80 + 60 }); // captured → moved
     expect(b?.pos).toEqual({ x: 480, y: 480 }); // outside → untouched
+  });
+
+  it("takes along what is folded away inside", () => {
+    const d = docWithNodes();
+    const [a] = d.root.children;
+    a.collapsed = true;
+    a.children = [{ id: "a1", topic: "in", pos: { x: 90, y: 150 }, children: [] }];
+    const moved = moveShapeAndCapture(d, "s1", 50, 60, rects).doc;
+    const doc = carryFolded(d, moved, ["a"]);
+    expect(doc.root.children[0].children[0].pos).toEqual({ x: 90 + 50, y: 150 + 60 });
+  });
+
+  it("takes it along from where a topic without a position was drawn", () => {
+    const d = docWithNodes();
+    const [a] = d.root.children;
+    a.collapsed = true;
+    a.children = [{ id: "a1", topic: "in", pos: { x: 90, y: 150 }, children: [] }];
+    const moved = moveShapeAndCapture(d, "s1", 50, 60, rects).doc;
+    a.pos = undefined;
+    const doc = carryFolded(d, moved, ["a"], new Map([["a", { x: 80, y: 80 }]]));
+    expect(doc.root.children[0].children[0].pos).toEqual({ x: 90 + 50, y: 150 + 60 });
+  });
+
+  it("gives each topic without a position the one it is drawn at", () => {
+    const d = docWithNodes();
+    const [a, b] = d.root.children;
+    b.pos = undefined;
+    a.children = [{ id: "a1", topic: "under", children: [] }];
+    const drawn = new Map(["a", "a1", "b"].map((id, i) => [id, { x: i, y: i }]));
+    expect(hasUnplaced(d)).toBe(true);
+    const [a2, b2] = pinDrawn(d, drawn).root.children;
+    expect(b2.pos).toEqual({ x: 2, y: 2 });
+    expect(a2.pos).toEqual({ x: 80, y: 80 });
+    expect(a2.children[0].pos).toEqual({ x: 1, y: 1 });
+  });
+
+  it("puts a branch where it is asked to, or below what is there", () => {
+    const d = docWithNodes();
+    const [a] = d.root.children;
+    a.children = [{ id: "a1", topic: "in", pos: { x: 90, y: 150 }, children: [] }];
+    const size = () => ({ w: 100, h: 30 });
+    const at = { x: 500, y: 0 };
+    const posOf = (doc: MindMapDoc) =>
+      [doc.root.children[0], ...doc.root.children[0].children].map((n) => n.pos);
+    expect(posOf(placeBranch(d, "a", at, [], size))).toEqual([at, { x: 510, y: 70 }]);
+    const taken = [{ x: 480, y: -10, w: 100, h: 60 }];
+    const [top, under] = posOf(placeBranch(d, "a", at, taken, size));
+    expect(top?.y).toBeGreaterThanOrEqual(50 + 8);
+    expect(under).toEqual({ x: 510, y: (top?.y ?? 0) + 70 });
+    a.pos = undefined; // what is under it was placed in another map
+    expect(posOf(placeBranch(d, "a", at, [], size))).toEqual([at, undefined]);
   });
 
   it("a plain (non-container) shape moves alone, capturing nothing", () => {

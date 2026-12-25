@@ -104,7 +104,6 @@ export function SettingsDialog({
         padding: 20,
         color: "var(--ed-ink)",
         background: "var(--ed-card)",
-        boxShadow: "var(--ed-shadow-pop)",
       }}
     >
       <Section title={t("settings.appearance")}>

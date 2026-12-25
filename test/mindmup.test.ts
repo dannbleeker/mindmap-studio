@@ -41,15 +41,18 @@ describe("MindMup .mup import", () => {
     expect(doc.root.topic).toBe("Strategy");
   });
 
-  it("orders children by ascending numeric rank (not insertion order)", () => {
+  it("orders children as MindMup does: right side, then left, each away from the centre", () => {
     const doc = fromMindMup(makeMup(fixture));
-    // Ranks: -1 → 1 → 2 (numeric ascending)
-    expect(doc.root.children.map((c) => c.topic)).toEqual(["Left side", "Child A", "Child B"]);
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["Child A", "Child B", "Left side"]);
+    const ideas = { "-6": { title: "L3" }, "3": { title: "R2" }, "-2": { title: "L1" } };
+    const sides = { ...ideas, "-4": { title: "L2" }, "1": { title: "R1" } };
+    const two = fromMindMup(makeMup({ title: "C", formatVersion: 2, ideas: sides }));
+    expect(two.root.children.map((c) => c.topic)).toEqual(["R1", "R2", "L1", "L2", "L3"]);
   });
 
   it("recurses into grandchildren", () => {
     const doc = fromMindMup(makeMup(fixture));
-    const childA = doc.root.children[1]; // rank "1" → second after rank "-1"
+    const childA = doc.root.children[0]; // rank "1"
     expect(childA.children.map((c) => c.topic)).toEqual(["Grandchild"]);
   });
 
@@ -156,7 +159,7 @@ describe("MindMup .mup import", () => {
 
   it("children is always an array (never undefined) even on leaf nodes", () => {
     const doc = fromMindMup(makeMup(fixture));
-    const childB = doc.root.children[2]; // rank "2", no ideas entries
+    const childB = doc.root.children[1]; // rank "2", no ideas entries
     expect(Array.isArray(childB.children)).toBe(true);
     expect(childB.children).toHaveLength(0);
   });

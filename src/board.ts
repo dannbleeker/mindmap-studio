@@ -60,9 +60,10 @@ export const CARD_DND_TYPE = "application/x-mm-card";
  *  target-column tag (deduped). Dropping into Untagged only removes; dragging from Untagged only adds;
  *  a card's other tags are preserved. Pure — the canvas applies it via the `setNodeTags` handle. */
 export function retagForMove(tags: string[], fromTag: string, toTag: string): string[] {
-  const next = tags.filter((t) => t !== fromTag || fromTag === UNTAGGED);
-  if (toTag !== UNTAGGED && !next.includes(toTag)) next.push(toTag);
-  return next;
+  const left = tags.filter((t) => t !== fromTag || fromTag === UNTAGGED);
+  if (toTag === UNTAGGED || left.includes(toTag)) return left;
+  // A tag in other capitals is the same one.
+  return [...left.filter((t) => t.toLowerCase() !== toTag.toLowerCase()), toTag];
 }
 
 /** A card's new marker set when dragged onto the `toGlyph` column of a marker group: drop every

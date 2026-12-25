@@ -101,7 +101,9 @@ export function MapCard({
           <Menu
             trigger="⋯"
             triggerClassName="st-kebab"
-            triggerAriaLabel={t("start.mapActions")}
+            triggerAriaLabel={t("start.mapActionsNamed", {
+              name: entry.title || t("common.untitled"),
+            })}
             menuAriaLabel={t("start.mapActions")}
             align="right"
             sheet={isMobile}

@@ -9,9 +9,9 @@
 import { render } from "@testing-library/react";
 import { ReactFlow, ReactFlowProvider } from "@xyflow/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { MarkerTagIndex } from "../src/Panels";
 import { Breadcrumb } from "../src/components/Breadcrumb";
 import { FirstRunCard } from "../src/components/FirstRunCard";
+import { MarkerTagIndex } from "../src/components/MarkerTagIndex";
 import { CoachMark } from "../src/mindmap/flow/CanvasOverlays";
 import type { MapNode } from "../src/model/types";
 import {

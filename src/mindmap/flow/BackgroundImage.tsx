@@ -1,6 +1,7 @@
 import { ViewportPortal, useEdges, useNodes } from "@xyflow/react";
 import type { MindMapDoc } from "../../model/types";
-import { EXPORT_MARGIN, type NodeRect, mapBounds } from "./exportSvg";
+import type { LayoutKind } from "../contract";
+import { EXPORT_MARGIN, drawnRects, mapBounds } from "./exportSvg";
 import type { FlowEdge } from "./types";
 
 // The per-map canvas background image, drawn in flow space via ViewportPortal so it pans/zooms with
@@ -8,21 +9,18 @@ import type { FlowEdge } from "./types";
 // canvas == export. The data: URL lives in doc.meta.backgroundImage. On top of the background
 // colour (which the wrapper div paints), so the colour shows only where the image is transparent.
 
-export function BackgroundImage({ doc }: { doc: MindMapDoc }) {
+export function BackgroundImage({ doc, kind }: { doc: MindMapDoc; kind: LayoutKind }) {
   const url = doc.meta?.backgroundImage;
-  return url ? <Picture url={url} doc={doc} /> : null;
+  return url ? <Picture url={url} doc={doc} kind={kind} /> : null;
 }
 
-function Picture({ url, doc }: { url: string; doc: MindMapDoc }) {
+function Picture({ url, doc, kind }: { url: string; doc: MindMapDoc; kind: LayoutKind }) {
   const nodes = useNodes();
   const edges = useEdges<FlowEdge>();
-  const rects = new Map<string, NodeRect>();
-  for (const n of nodes)
-    if (!n.hidden && n.measured?.width)
-      rects.set(n.id, { ...n.position, w: n.measured.width, h: n.measured.height ?? 0 });
+  const rects = drawnRects(nodes);
   if (rects.size === 0) return null; // nodes not measured yet
 
-  const box = mapBounds(doc, rects, edges);
+  const box = mapBounds(doc, rects, edges, kind);
   const x = box.x - EXPORT_MARGIN;
   const y = box.y - EXPORT_MARGIN;
   const width = box.w + 2 * EXPORT_MARGIN;

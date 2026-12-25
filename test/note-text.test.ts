@@ -23,6 +23,11 @@ it("reads crafted notes in reasonable time", () => {
   expect(performance.now() - start).toBeLessThan(3000);
 });
 
+it("xhtmlToText keeps table cells apart", () => {
+  const row = (a: string, b: string) => `<tr>\n<th>${a}</th><td>${b}</td>\n</tr>`;
+  expect(xhtmlToText(`<table>${row("Ann", "12")}${row("Bo", "7")}</table>`)).toBe("Ann 12\nBo 7");
+});
+
 it("xhtmlToText leaves out what isn't text", () => {
   const page =
     "<html><head><title>T</title><style>a < b {}</style></head><body><p>one</p><script>x<y</script><p>two</p></body></html>";

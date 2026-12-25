@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type RefObject, createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MindMap } from "../src/mindmap";
 import { FlowMindMap } from "../src/mindmap/FlowMindMap";
 import type { MindMapHandle } from "../src/mindmap/contract";
 import { findAnyNode, setNodePos } from "../src/mindmap/flow/ops";
+import { themeById } from "../src/mindmap/theme";
 import type { MindMapDoc } from "../src/model/types";
+import { todayISO } from "../src/taskDate";
+
+const noop = () => {};
 
 // FlowMindMap — the React Flow canvas. Most of its body is the imperative MindMapHandle (the app's
 // contract surface) plus apply/sync/undo-redo/keyboard, which run when CALLED via the ref; the rest
@@ -188,6 +192,15 @@ describe("FlowMindMap canvas", () => {
       count = h.replaceTopics("Alpha", "Omega");
     });
     expect(count).toBeGreaterThanOrEqual(1);
+  });
+
+  it("reports the selected topic again after replacing in its note", () => {
+    const { h, onSelect } = mount();
+    run(() => h.focusNode("a"));
+    run(() => h.setNote("a", "alpha note"));
+    onSelect.mockClear();
+    run(() => h.replaceTopics("alpha", "omega", { topics: false, notes: true }));
+    expect(onSelect.mock.lastCall?.[0]).toMatchObject({ id: "a", note: "omega note" });
   });
 
   it("focuses a node and applies the selection-dependent handle actions to it", () => {
@@ -461,6 +474,30 @@ describe("FlowMindMap canvas", () => {
     expect(doc.root.children.find((n) => n.id === "b")?.hyperlink).toBe("#node=a"); // linked to Alpha
   });
 
+  it("link autocomplete: undoing the pick takes the link back, and so does Escape", () => {
+    const onHistory = vi.fn();
+    const { container, h, onChange } = mount(baseDoc(), { onHistory });
+    const link = () => findAnyNode(onChange.mock.calls.at(-1)?.[0] as MindMapDoc, "b")?.hyperlink;
+    run(() => h.focusNode("b"));
+    run(() => fireEvent.keyDown(document, { key: "F2" }));
+    const editable = container.querySelector('[contenteditable="true"]') as HTMLElement;
+    typeInEditor(editable, "[[Al");
+    run(() => fireEvent.keyDown(editable, { key: "Enter" }));
+    expect(link()).toBe("#node=a");
+    run(() => fireEvent.keyDown(editable, { key: "z", ctrlKey: true }));
+    expect(link()).toBeUndefined();
+    expect(editable.textContent).toBe("[[Al");
+    expect(onHistory).toHaveBeenLastCalledWith(false, false);
+    run(() => fireEvent.keyDown(editable, { key: "y", ctrlKey: true }));
+    expect(link()).toBe("#node=a");
+    const later = Date.now() + 5000; // however long it takes
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    run(() => fireEvent.keyDown(editable, { key: "Escape" }));
+    vi.mocked(Date.now).mockRestore();
+    expect(link()).toBeUndefined();
+    expect(onHistory).toHaveBeenLastCalledWith(false, false);
+  });
+
   it("link autocomplete: a second link on the same node lands in the extras (hyperlinks[])", () => {
     const { container, h, onChange } = mount();
     // b already has a primary link, so the autocomplete should add to the extras.
@@ -539,7 +576,7 @@ describe("FlowMindMap canvas", () => {
     const doc = onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
     expect(doc.root.children.find((n) => n.id === "a")).toBeUndefined();
     // topic + descendant count flow up so App can show "… deleted — Undo".
-    expect(onDelete).toHaveBeenCalledWith("Alpha", 1);
+    expect(onDelete).toHaveBeenCalledWith("“Alpha”", 1);
   });
 
   it("Delete on a childless node deletes immediately and reports it (#9)", () => {
@@ -550,7 +587,16 @@ describe("FlowMindMap canvas", () => {
     expect(window.confirm).not.toHaveBeenCalled();
     const doc = onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
     expect(doc.root.children.find((n) => n.id === "b")).toBeUndefined();
-    expect(onDelete).toHaveBeenCalledWith("Beta", 0);
+    expect(onDelete).toHaveBeenCalledWith("“Beta”", 0);
+  });
+
+  it("counts the sub-topics that went with several topics", () => {
+    const { h, onDelete, container } = mount();
+    run(() => h.focusNode("a"));
+    run(() => fireEvent.keyDown(document, { key: "Control", code: "ControlLeft", ctrlKey: true }));
+    run(() => fireEvent.click(nodeEl(container, "b"), { ctrlKey: true }));
+    run(() => fireEvent.keyDown(document, { key: "Delete" }));
+    expect(onDelete).toHaveBeenCalledWith("2 topics", 1);
   });
 
   it("deleting the central root is refused with a hint, not a silent no-op", () => {
@@ -1197,6 +1243,39 @@ describe("FlowMindMap canvas", () => {
     expect(findAnyNode(undone, "a")?.task?.progress).toBe(0.25);
   });
 
+  it("makes a drag in a colour picker one undo step", () => {
+    const { ref, onChange } = mount();
+    const last = () => onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    for (const c of ["#111111", "#222222", "#333333"]) run(() => ref.current?.setBackground(c));
+    for (const c of ["#444444", "#555555"]) run(() => ref.current?.setAccentColor(c));
+    expect(last().meta).toMatchObject({ background: "#333333", accentColor: "#555555" });
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    expect(last().meta?.accentColor).toBeUndefined();
+    expect(last().meta?.background).toBe("#333333");
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    expect(last().meta?.background).toBeUndefined();
+  });
+
+  it("sets a whole design in one undo step", () => {
+    const { ref, onChange } = mount();
+    const last = () => onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    const design = {
+      connectorStyle: "elbow",
+      branchGrowth: "bold",
+      accentColor: "#7c83ff",
+    } as const;
+    run(() => expect(ref.current?.setDesign(design)).toBe(true));
+    expect(last().meta).toMatchObject(design);
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    expect(last().meta?.connectorStyle).toBeUndefined();
+    expect(last().meta?.accentColor).toBeUndefined();
+    run(() => ref.current?.setDesign({ fontFamily: "serif", branchGrowth: "bold" }));
+    expect(last().meta).toMatchObject({ fontFamily: "serif", branchGrowth: "bold" });
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    expect(last().meta?.fontFamily).toBeUndefined();
+    expect(last().meta?.branchGrowth).toBeUndefined();
+  });
+
   it("toggles the minimap, follows in-map / map links, and edits a relationship edge", () => {
     const doc: MindMapDoc = {
       schemaVersion: 1,
@@ -1726,6 +1805,34 @@ describe("round 4: copy, export and placement", () => {
     expect(drilled.exportSvg()).not.toBeNull();
   });
 
+  it("has a picture of every branch while drilled into one, for a slide deck", async () => {
+    const { h } = mount(baseDoc(), { drillId: "a" });
+    const { h: undrilled } = mount(baseDoc());
+    for (const id of ["a", "a1", "b", "root"]) {
+      const fill = async (x: MindMapHandle) =>
+        (await x.exportSvg(id, false, true)?.text())?.match(
+          /<rect[^>]*rx="[^>]*fill="([^"]+)/,
+        )?.[1];
+      expect(await fill(h), id).toBe(await fill(undrilled));
+    }
+    const whole = await h.exportSvg("root", false, true)?.text();
+    expect(whole).toContain(">Beta<");
+    expect(await h.exportSvg()?.text()).not.toContain(">Beta<");
+  });
+
+  it("puts sticky notes clear of the topics and of each other in free layout", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    const { h, onChange } = mount(d);
+    run(() => h.addStickyNote());
+    run(() => h.addStickyNote());
+    const [one, two] = ((onChange.mock.lastCall?.[0] as MindMapDoc).floatingTopics ?? []).map(
+      (f) => f.pos,
+    );
+    expect(one?.y).toBeGreaterThan(40); // the central topic covers that place in jsdom
+    expect(two?.y).toBeGreaterThan(one?.y ?? 0);
+  });
+
   it("puts a topic where the canvas was double-clicked, in free layout only", () => {
     const added = (freeform: boolean) => {
       const d = baseDoc();
@@ -1737,6 +1844,23 @@ describe("round 4: copy, export and placement", () => {
     };
     expect(added(true)).toEqual({ x: expect.any(Number), y: expect.any(Number) });
     expect(added(false)).toBeUndefined();
+  });
+
+  it("puts another map's topics beside the selected one in Free layout, whatever ids they have", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 0, y: 0 };
+    for (const [i, c] of d.root.children.entries()) c.pos = { x: 200, y: i * 80 };
+    const { h, onChange, container } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    run(() =>
+      h.addSubtreeToSelected([
+        { id: d.root.id, topic: "Other", children: [], pos: { x: 5, y: 5 } },
+      ]),
+    );
+    const added = findAnyNode(onChange.mock.lastCall?.[0] as MindMapDoc, "b")?.children.at(-1);
+    expect(added?.topic).toBe("Other");
+    expect(added?.pos?.x).toBeGreaterThan(200);
   });
 
   it("turns edits down in read-only mode without claiming they happened", () => {
@@ -1780,6 +1904,16 @@ describe("round 5: drilled in, read-only and filtered", () => {
     expect(kids()).toBe(5);
     expect(last(onChange).floatingTopics ?? []).toEqual([]);
     expect(last(onChange).root.children).toHaveLength(baseDoc().root.children.length);
+  });
+
+  it("doesn't indent the top topic of the branch drilled into, and says so", () => {
+    const onHint = vi.fn();
+    const { onChange, container } = mount(baseDoc(), { drillId: "b", onHint });
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    onChange.mockClear();
+    key({ key: "ArrowRight", altKey: true, shiftKey: true });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onHint).toHaveBeenLastCalledWith(expect.stringContaining("the top of the branch"));
   });
 
   it("doesn't move a topic out of the branch drilled into, and says so", () => {
@@ -2064,7 +2198,26 @@ describe("round 11: filtered, drilled in, folded and other selections", () => {
     const moved = last(onChange);
     expect(findAnyNode(moved, "a")?.pos).toBeDefined();
     expect(findAnyNode(moved, "b")?.pos).toBeDefined(); // it was stacked under "a"
-    expect(findAnyNode(moved, "a1")?.pos).toBeUndefined(); // it goes along with "a"
+    // Every topic keeps its place, also what hangs under the one that moved.
+    expect(findAnyNode(moved, "a1")?.pos).toBeDefined();
+  });
+});
+
+describe("round 45: quick-added topics in free layout", () => {
+  it("gives each a place of its own, which adding more does not change", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 0, y: 0 };
+    const { h, container, onChange } = mount(d);
+    const now = () => onChange.mock.lastCall?.[0] as MindMapDoc;
+    run(() => h.quickAdd("One"));
+    const placeOf = (topic: string) => now().root.children.find((n) => n.topic === topic)?.pos;
+    const one = placeOf("One");
+    expect(one).toBeDefined();
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    run(() => h.quickAdd("Under a"));
+    run(() => h.quickAdd("Under a too"));
+    expect(placeOf("One")).toEqual(one);
   });
 });
 
@@ -2128,6 +2281,51 @@ describe("round 12: selection, undo and folds", () => {
     run(() => fireEvent.click(nodeEl(container, "b"), { ctrlKey: true }));
     press({ key: "!", code: "Digit1", ctrlKey: true, shiftKey: true });
     expect(["a", "b"].map((id) => findAnyNode(last(onChange), id)?.task?.priority)).toEqual([1, 1]);
+    // So do the category rows of the action bar.
+    run(() => fireEvent.click(screen.getByRole("button", { name: /^Priority, status/ })));
+    expect(screen.queryByText("Mixed")).toBeNull();
+    run(() => fireEvent.click(screen.getByRole("radio", { name: "Low priority" })));
+    run(() => fireEvent.click(screen.getByRole("radio", { name: "Status: Green" })));
+    for (const id of ["a", "b"]) {
+      const node = findAnyNode(last(onChange), id);
+      expect([node?.task?.priority, node?.icons]).toEqual([3, ["🟢"]]);
+    }
+  });
+
+  it("takes a pause in dragging a topic's width as part of the same step", () => {
+    const { container, onChange, h } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    const box = nodeEl(container, "a").querySelector("[data-export-topic]") as Element;
+    run(() => fireEvent.pointerOver(box));
+    const grip = container.querySelector(".mm-wrap-handle") as HTMLElement;
+    grip.setPointerCapture = () => {};
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const pointer = (type: string, clientX: number) =>
+      run(() => fireEvent(grip, new MouseEvent(type, { bubbles: true, clientX })));
+    pointer("pointerdown", 300);
+    for (const clientX of [260, 220, 180]) {
+      pointer("pointermove", clientX);
+      now += 900;
+    }
+    run(() => fireEvent.pointerUp(grip));
+    expect(findAnyNode(last(onChange), "a")?.style?.maxWidth).toBeTruthy();
+    run(() => h.undo());
+    expect(findAnyNode(last(onChange), "a")?.style?.maxWidth).toBeUndefined();
+    clock.mockRestore();
+  });
+
+  it("restyles a topic that is overdue the next day", () => {
+    const doc = baseDoc();
+    doc.root.children[0].task = { due: todayISO() };
+    doc.rules = [{ id: "r", kind: "overdue", style: { background: "#ff0000" } }];
+    const { container } = mount(doc);
+    const html = () => nodeEl(container, "a").innerHTML;
+    expect(html()).not.toContain("rgb(255, 0, 0)");
+    vi.useFakeTimers({ now: Date.now() + 864e5, toFake: ["Date"] });
+    run(() => fireEvent.focus(window));
+    expect(html()).toContain("rgb(255, 0, 0)");
+    vi.useRealTimers();
   });
 });
 
@@ -2292,5 +2490,27 @@ describe("round 15: free layout, shapes and relationships", () => {
       expect(screen.queryAllByLabelText("Reshape relationship")).toHaveLength(lineJumps ? 0 : 1);
       unmount();
     }
+  });
+});
+
+describe("another theme", () => {
+  it("recolours the branches on screen, without an edit", () => {
+    const doc = baseDoc();
+    const at = (id: string) => ({
+      doc,
+      theme: themeById(id).theme,
+      onChange: noop,
+      onSelect: noop,
+    });
+    const props = { onMapLink: noop, onDelete: noop };
+    const { container, rerender } = render(<FlowMindMap {...at("light")} {...props} />);
+    const look = () => nodeEl(container, "a").innerHTML;
+    const light = look();
+    rerender(<FlowMindMap {...at("sunset")} {...props} />);
+    expect(look()).not.toBe(light);
+    const sunset = look();
+    cleanup();
+    const fresh = render(<FlowMindMap {...at("sunset")} {...props} />);
+    expect(sunset).toBe(nodeEl(fresh.container, "a").innerHTML);
   });
 });

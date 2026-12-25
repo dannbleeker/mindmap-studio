@@ -52,6 +52,7 @@ import {
   reparent,
   replaceTopics,
   resumeFreeform,
+  sameContent,
   selectionFields,
   selectionMarkers,
   selectionTags,
@@ -336,6 +337,7 @@ describe("flow ops — structural", () => {
   it("groupBranch wraps a node + its whole subtree in a new boundary (PREP-A pin)", () => {
     const { doc, selectId } = groupBranch(base(), "a");
     expect(selectId).toBe("a");
+    expect(doc.links?.some((l) => l.id === "gone" || l.to === "elsewhere")).toBe(false);
     expect(doc.boundaries?.at(-1)?.nodeIds).toEqual(["a", "a1", "a2"]);
   });
 
@@ -407,6 +409,8 @@ describe("flow ops — content", () => {
     expect(findNode(merged, "a")?.tags).toEqual(["keep", "new"]);
     // blank target / rename-to-self / unused tag → unchanged reference
     expect(renameTag(d, "old", "  ").doc).toBe(d);
+    const capitals = setTags(d, d.root.id, ["Urgent", "x"]).doc;
+    expect(renameTag(capitals, "x", "urgent").doc.root.tags).toEqual(["urgent"]);
     expect(renameTag(d, "old", "old").doc).toBe(d);
     expect(renameTag(d, "missing", "x").doc).toBe(d);
   });
@@ -597,6 +601,8 @@ describe("flow ops — content", () => {
       findNode(setHyperlink(base(), "a", "java\tscript:alert(1)").doc, "a")?.hyperlink,
     ).toBeUndefined();
     expect(findNode(setHyperlink(base(), "a", "").doc, "a")?.hyperlink).toBeUndefined();
+    const linked = setHyperlink(base(), "a", "https://keep.me").doc;
+    expect(setHyperlink(linked, "a", "javascript:alert(1)").doc).toBe(linked); // refused, not cleared
   });
 
   it("addHyperlink appends extras, dedups, and rejects blank/dangerous URLs", () => {
@@ -718,6 +724,15 @@ describe("flow ops — content", () => {
       assignBranchColors(base(), ["#111"]).doc.root.children.map((c) => c.branchColor),
     ).toEqual(["#111", "#111"]);
     expect(assignBranchColors(base(), []).doc).toEqual(base()); // empty palette = no change
+  });
+
+  it("setExpandedToLevel counts from the topic that is shown alone, and leaves the rest", () => {
+    const leaf = (id: string, children: MapNode[] = []): MapNode => ({ id, topic: id, children });
+    const deep = leaf("a", [leaf("a1", [leaf("a2", [leaf("a3")])])]);
+    const d = { ...base(), root: leaf("r", [deep, leaf("b", [leaf("b1")])]) };
+    const out = setExpandedToLevel(d, 1, "a").doc;
+    const folded = (id: string) => !!findNode(out, id)?.collapsed;
+    expect(["r", "a", "a1", "a2", "b"].map(folded)).toEqual([false, false, true, true, false]);
   });
 
   it("setExpandedToLevel collapses topics at/below the level, expands above it", () => {
@@ -1289,6 +1304,19 @@ describe("flow ops — roll-ups", () => {
     expect(b?.children[0].id).not.toBe("s1"); // re-id'd
   });
 
+  it("applyRollups leaves the places on the source map's canvas there", () => {
+    const d = setRollup(base(), "a", "m2").doc;
+    const sources = new Map([
+      ["m2", [{ id: "x", topic: "X", pos: { x: 260, y: -60 }, children: [] }]],
+    ]);
+    const first = applyRollups(d, sources).doc;
+    const pulled = findNode(first, "a")?.children[0];
+    expect(pulled?.pos).toBeUndefined();
+    const moved = setNodePos(first, pulled?.id ?? "", 5, 6).doc;
+    const again = applyRollups(moved, sources).doc;
+    expect(findNode(again, "a")?.children[0].pos).toEqual({ x: 5, y: 6 }); // put there on this one
+  });
+
   it("applyRollups is a no-op (same ref) when no source matches", () => {
     const d = setRollup(base(), "b", "m1").doc;
     const { doc, count } = applyRollups(d, new Map());
@@ -1477,7 +1505,11 @@ describe("flow ops — content fill (hyperlink / image / rich text / meta toggle
 
   it("setImage attaches an image to a node", () => {
     const img = { url: "data:image/png;base64,AA==", width: 100, height: 80 };
-    expect(findNode(setImage(base(), "a", img).doc, "a")?.image).toEqual(img);
+    const withImage = setImage(base(), "a", img).doc;
+    expect(findNode(withImage, "a")?.image).toEqual(img);
+    expect(findNode(setImage(withImage, "a", undefined).doc, "a")?.image).toBeUndefined();
+    const plain = base();
+    expect(setImage(plain, "a", undefined).doc).toBe(plain); // nothing to take away
   });
 
   it("setTopicRich stores rich HTML + plain fallback, and clears rich when empty", () => {
@@ -1630,6 +1662,15 @@ describe("flow ops — groupBranch + replaceTopics", () => {
     const a = findNode(withNote, "a");
     if (a) a.note = "alpha note";
     // "A" topic contains 'a', but notes-only must not touch it.
+    const linked = setNote(
+      base(),
+      "a",
+      "See [Budget](#node=b) or [Map](#map=m&node=b) for a node",
+    ).doc;
+    const out = replaceTopics(linked, "node", "item", { notes: true, topics: false }).doc;
+    expect(findNode(out, "a")?.note).toBe(
+      "See [Budget](#node=b) or [Map](#map=m&node=b) for a item",
+    );
     const { doc, count } = replaceTopics(withNote, "a", "X", { notes: true, topics: false });
     expect(count).toBe(1); // only the note changed
     expect(findNode(doc, "a")?.topic).toBe("A"); // topic untouched
@@ -1859,7 +1900,26 @@ describe("selectionFields", () => {
     expect(selectionFields(base(), ["a1", "a2"])).toEqual({
       count: 2,
       mixed: { progress: false, priority: false, start: false, due: false },
+      bold: false,
+      boldByDefault: false,
     });
+  });
+
+  it("says whether all are bold, the central and main topics by default", () => {
+    const d = base();
+    const [first] = d.root.children;
+    const both = { bold: true, boldByDefault: true };
+    expect(selectionFields(d, [d.root.id, first.id])).toMatchObject(both);
+    first.style = { background: "#fde2e2" }; // a card, and those are regular
+    expect(selectionFields(d, [first.id])).toMatchObject({ bold: false, boldByDefault: false });
+    first.style = undefined;
+    const card = () => ({ background: "#fde2e2" }); // as is one that a rule fills
+    expect(selectionFields(d, [first.id], card).bold).toBe(false);
+    first.style = {};
+    first.style.fontWeight = "700";
+    expect(selectionFields(d, [d.root.id, first.id])).toMatchObject(both);
+    d.root.style = { fontWeight: "400" };
+    expect(selectionFields(d, [d.root.id, first.id]).bold).toBe(false);
   });
 
   it("reaches floating topics and skips unknown ids (count = resolved only)", () => {
@@ -1963,6 +2023,13 @@ describe("flow ops — bulk markers / tags (tri-state)", () => {
     const removed = bulkToggleIcon(tagged(), ["a1", "a2"], "⭐").doc;
     expect(findNode(removed, "a1")?.icons).toBeUndefined();
     expect(findNode(removed, "a2")?.icons).not.toContain("⭐");
+  });
+
+  it("bulkToggleTag has one spelling of a tag on a topic", () => {
+    let d = setTags(base(), "a1", ["Risk", "x"]).doc;
+    d = bulkToggleTag(d, ["a1", "a2"], "risk").doc;
+    expect(findAnyNode(d, "a1")?.tags).toEqual(["x", "risk"]);
+    expect(findAnyNode(d, "a2")?.tags).toEqual(["risk"]);
   });
 
   it("bulkToggleTag mirrors the tri-state semantics and clears emptied arrays", () => {
@@ -2074,6 +2141,25 @@ describe("flow ops — floating topics are first-class structurally", () => {
     const { doc } = deleteNode(withFloats(), "f1a");
     expect(findAnyNode(doc, "f1a")).toBeNull();
     expect(achildren(doc, "f1")).toEqual([]);
+  });
+
+  it("addSubtree brings what is drawn between the topics along, under their new ids", () => {
+    const [x, y] = ["x", "y"].map((id) => ({ id, topic: id, children: [] }));
+    const { doc } = addSubtree(withFloats(), "f2", [x, y], {
+      links: [
+        { id: "l", from: "x", to: "y", label: "leads to" },
+        { id: "gone", from: "x", to: "elsewhere" },
+      ],
+      boundaries: [{ id: "b", nodeIds: ["y"] }],
+    });
+    const [nx, ny] =
+      findAnyNode(doc, "f2")
+        ?.children.slice(-2)
+        .map((n) => n.id) ?? [];
+    expect(doc.links?.slice(-1)).toEqual([
+      { id: expect.not.stringMatching(/^l$/), from: nx, to: ny, label: "leads to" },
+    ]);
+    expect(doc.boundaries?.at(-1)?.nodeIds).toEqual([ny]);
   });
 
   it("addSubtree grafts a forest under a floating topic", () => {
@@ -2274,6 +2360,28 @@ describe("newMapFromBranch", () => {
     expect(findNode(src, "a")?.children.length).toBe(2);
   });
 
+  it("takes along what is drawn inside the branch, and the rules", () => {
+    const src: MindMapDoc = {
+      ...base(),
+      links: [
+        { id: "l1", from: "a1", to: "a2", label: "causes" },
+        { id: "l2", from: "a1", to: "b" },
+      ],
+      boundaries: [
+        { id: "b1", nodeIds: ["a1", "a2"], label: "Group" },
+        { id: "b2", nodeIds: ["a"] },
+      ],
+      summaries: [{ id: "s1", nodeIds: ["a2"], label: "Sum" }],
+      rules: [{ id: "q", kind: "tag", value: "red", style: { background: "#ff0000" } }],
+    };
+    const fresh = newMapFromBranch(src, "a");
+    const [a1, a2] = fresh?.root.children.map((c) => c.id) ?? [];
+    expect(fresh?.links).toMatchObject([{ from: a1, to: a2, label: "causes" }]);
+    expect(fresh?.boundaries).toMatchObject([{ nodeIds: [a1, a2], label: "Group" }]);
+    expect(fresh?.summaries).toMatchObject([{ nodeIds: [a2], label: "Sum" }]);
+    expect(fresh?.rules).toEqual(src.rules);
+  });
+
   it("returns null for the central root or a missing node", () => {
     expect(newMapFromBranch(base(), "r")).toBeNull();
     expect(newMapFromBranch(base(), "nope")).toBeNull();
@@ -2468,6 +2576,22 @@ describe("flow ops — replacing by pattern around a picture in a note", () => {
     expect(replaced(`a ${picture}`, "a", "\ue000")).toBe(`\ue000 ${picture}`);
   });
 
+  it("leaves an address alone that would get a space, but not its text or another address", () => {
+    const note = "Read [the plan](https://example.com/plan) first";
+    expect(replaced(note, "plan", "new plan")).toBe(
+      "Read [the new plan](https://example.com/plan) first",
+    );
+    expect(replaced(note, "example", "ours")).toBe("Read [the plan](https://ours.com/plan) first");
+  });
+
+  it("replaces words on either side of a line break, as Find finds them", () => {
+    const root = { id: "r", topic: "Alpha\nbeta", children: [] };
+    const d: MindMapDoc = { schemaVersion: 1, id: "d", title: "T", root };
+    expect(replaceTopics(d, "alpha beta", "Gamma").doc.root.topic).toBe("Gamma");
+    expect(replaceTopics(d, "alpha beta", "Gamma", { matchCase: true }).count).toBe(0);
+    expect(replaceTopics(d, "Alpha ", "Gamma ").count).toBe(0); // a space at the end is meant
+  });
+
   it("fills in groups as String.replace does", () => {
     expect(replaced("ab", "(a)(b)?(?<n>c)?", "$2$1$$$&$11$3$9")).toBe(
       "ab".replace(/(a)(b)?(c)?/, "$2$1$$$&$11$3$9"),
@@ -2573,3 +2697,41 @@ describe("round 12: moves as one edit", () => {
     expect(findNode(shiftDates(d, 7).doc, "a")?.task?.due).toBe("2026-01-12T09:00:00");
   });
 });
+
+it("moveSibling changes places with the nearest sibling that counts", () => {
+  const leaf = (id: string) => ({ id, topic: id, children: [] });
+  const d: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "R",
+    root: { id: "r", topic: "R", children: ["a", "b", "c", "d"].map(leaf) },
+  };
+  const right = (id: string) => id === "a" || id === "c";
+  const order = (doc: MindMapDoc) => doc.root.children.map((n) => n.id).join("");
+  expect(order(moveSibling(d, "c", "up", right).doc)).toBe("cbad");
+  expect(moveSibling(d, "c", "down", right).doc).toBe(d);
+  expect(order(moveSibling(d, "c", "up").doc)).toBe("acbd");
+});
+
+it("sees that a map says the same, whenever its topics were touched", () => {
+  const d: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "R",
+    root: { id: "r", topic: "R", modifiedAt: 1, icons: ["star"], children: [] },
+  };
+  const root = { ...d.root, modifiedAt: 2, note: undefined };
+  expect(sameContent(d, { ...d, root })).toBe(true);
+  expect(sameContent(d, { ...d, root: { ...root, icons: ["flag"] } })).toBe(false);
+  expect(sameContent(d, { ...d, root: { ...root, icons: [] } })).toBe(false);
+});
+
+it("takes a fold that was never set for an open one", () => {
+  const d: MindMapDoc = { schemaVersion: 1, id: "d", title: "R", root: leaf0() };
+  expect(sameContent(d, { ...d, root: { ...leaf0(), collapsed: false } })).toBe(true);
+  expect(sameContent(d, { ...d, root: { ...leaf0(), collapsed: true } })).toBe(false);
+});
+
+function leaf0(): MapNode {
+  return { id: "r", topic: "R", children: [] };
+}

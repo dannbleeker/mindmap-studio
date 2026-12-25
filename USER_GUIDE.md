@@ -195,7 +195,8 @@ arrow instead shows a connector editor (see [Relationships](#relationships-bound
 
 - **Note** — write in the **WYSIWYG** editor: a formatting toolbar (**bold**, *italic*,
   ~~strikethrough~~, bulleted list, numbered list, headings, highlight, code, checklist, **🔗 link**,
-  image, table) and inline formatting as you type — no raw markup to read. A picture on a web address
+  image, table) and inline formatting as you type — no raw markup to read. `Ctrl/⌘+Z` takes back typing
+  and toolbar changes alike, one step at a time. A picture on a web address
   shows as a link to it, so opening the note never calls that server. The **🔗 Link** button wraps
   the selected text in a link (or, with nothing selected, drops in the URL). The note editor lives on
   its own roomy **Notes** tab in the inspector (and a dockable Note-editor panel shows the *same* note,
@@ -233,8 +234,9 @@ arrow instead shows a connector editor (see [Relationships](#relationships-bound
 - **Stickers** — click a sticker in the grid (star, heart, check / cross badge, flag, idea, warning,
   info, speech bubble, thumbs up / down, target, rocket, lock, key, clock, pin, fire, question, arrow)
   to drop a built-in illustration on the node — no file needed. A sticker becomes the node's
-  [image](#images), so it shows on the canvas and carries into every export. To swap or remove it,
-  pick another image/sticker (a sticker replaces the node's current picture).
+  [image](#images), so it shows on the canvas and carries into every export. To swap it,
+  pick another image/sticker (a sticker replaces the node's current picture); **Remove picture** below the
+  grid takes it away.
 - **Tags** — type a tag and press **Enter** to add it (the field **autocompletes** from every tag
   already in the map); click a chip's ✕ to remove it. Tags feed Find, the
   [marker & tag index](#marker--tag-index), and the [Power Filter](#power-filter). Map-wide tag
@@ -353,7 +355,7 @@ editing a topic, a small **format bar** appears above it with **B / I / U** butt
 text-colour swatches — or use the keyboard: **Ctrl + B**, **Ctrl + I**, **Ctrl + U** to bold, italic,
 or underline. Select the characters first. The
 formatting is saved with the map and travels in the `.json` export. The plain text is always
-kept alongside it, so the outline, Find, and the Markdown/Office exports stay clean and readable.
+kept alongside it, and that is what the outline, Find and the exports show, pictures (SVG, PNG, PDF) included.
 
 ---
 
@@ -463,7 +465,7 @@ hits at once; press **Enter** repeatedly to jump between them (**Shift+Enter** s
 a clickable list of every match — each row with its ancestor breadcrumb and, when the hit is in a
 note, a snippet of the note around it. Type in the **Replace** box and click
 **Replace all** to rewrite the search text across every matching topic. **Aa** matches case and
-**`.*`** treats the query as a regular expression; the scope selector limits replace to topics,
+**`.*`** treats the query as a regular expression, for Find as well; the scope selector limits replace to topics,
 notes, or both. The Find box also remembers your **last 10 queries** — they're offered as a
 dropdown as you type.
 
@@ -472,7 +474,7 @@ hyperlink(s), callout text, attachment names, and resources — so "the node wit
 attachment" is findable by the file name.
 
 **Operator search.** For sharper questions, the same box takes scoped operators (they can be
-combined, and combine as AND):
+combined: different operators combine as AND, while several `tag:` or several `marker:` match any of them):
 
 | Operator | Matches |
 |---|---|
@@ -644,8 +646,8 @@ map re-flows into the new shape without losing any edits:
 The **Theme** dropdown restyles the whole canvas — **Light**, **Dark**, **Ocean**, **Sunset** —
 live, without losing edits. Image exports inherit the theme, so a dark map exports dark.
 
-**Custom themes.** Pick **Manage themes…** at the bottom of the Theme dropdown (in the Map panel or
-Settings) to open the **theme designer** — give a theme a name, a six-colour branch palette, a
+**Custom themes.** Pick **Manage themes…** at the bottom of the Theme dropdown (in the Map panel)
+to open the **theme designer** — give a theme a name, a six-colour branch palette, a
 background and node-fill colour, a font, and a branch weight, with a live preview. Saved themes appear
 in the dropdown under *Custom* alongside the built-ins; choosing one applies its palette and colours
 (with readable text and light/dark mode picked from the background) plus its font and branch weight.
@@ -727,7 +729,7 @@ backdrop you see on the canvas. The second **✕** removes the image.
   both round-trip and persist.
 - **Summary topics** — a labelled **bracket** beside a branch (rather than a box around it). Select a
   node and click **⊐ Summary** (or right-click → **Summarize branch**); the bracket auto-sizes to the
-  branch and sits on the matching side. **Double-click its label** to rename it (clear the label to
+  branch, also as topics come and go, and sits on a side with room. **Double-click its label** to rename it (clear the label to
   remove the summary). Summaries persist and are drawn into image exports.
 - **Callouts** — a small sticky-note annotation pinned beside a node. Right-click a node →
   **Add callout**, then double-click the bubble to edit its text (the **×** removes it). Callouts
@@ -797,17 +799,19 @@ they move back to the top level. Folder structure is included in the [library ba
 Two inverse moves keep a growing library well-factored (both in **⌘K**):
 
 - **New map from this topic** — copies the selected branch into a fresh, standalone library map
-  and opens it. Non-destructive: the source map keeps its branch, and no link is created. For the
-  branch that has outgrown its map.
+  and opens it, with the relationships, boundaries and summaries inside the branch and the map's rules.
+  Non-destructive: the source map keeps its branch, and no link is created. For the branch that has outgrown
+  its map.
 - **Insert map as branch: *map*** — the reverse: grafts another library map's whole tree under the
-  selected topic (re-numbered, so ids never clash). For consolidating small maps into one.
+  selected topic (re-numbered, so ids never clash), with its floating topics, relationships, boundaries and
+  summaries. For consolidating small maps into one.
 
 ### Copying a branch between maps
 
 Right-click a branch → **Copy branch** to copy it (the whole subtree) to a clipboard kept in your
 browser. Then — in the *same map or any other* — right-click where you want it → **Paste branch
 here**: it grafts a fresh copy under that node (or drops it in as a floating topic if you paste onto
-nothing). Because the clipboard persists across maps, this is how you **move a branch from one map
+nothing; in Free layout, right where you clicked). Because the clipboard persists across maps, this is how you **move a branch from one map
 into another**, or assemble a roll-up by pasting branches from several maps into one. Each paste is
 re-numbered internally, so you can paste the same branch as many times as you like without clashes.
 
@@ -889,9 +893,9 @@ feature; it isn't available in Firefox/Safari or on mobile.
 An installed copy also registers for MindManager **`.mmap`** files, so you can double-click one in File
 Explorer (after setting the default the same way as above) or pick it via **Open file…**. Opening a
 `.mmap` **imports** it — a one-way conversion. It recovers the topic tree, **notes** (full body),
-**tags**, **markers/icons**, **rich text** (bold/italic/underline + colour), **hyperlinks**,
+**tags**, **markers/icons**, **rich text** (bold/italic/underline/strikethrough + colour), **hyperlinks**,
 **embedded images** and **attachments**, **relationships** and **boundaries** (with their styling),
-**callouts**, the two-sided arrangement, the **map background**, **task info** (start/due dates,
+**callouts**, the two-sided arrangement, which topics are folded, the **map background**, **task info** (start/due dates,
 priority, progress), and **explicit per-topic colours, fonts & shapes**. A few MindManager-only things
 are still dropped — theme-*inherited* (non-explicit) styling, summary brackets, and vector (EMF/WMF)
 images without a raster fallback — and whatever was dropped is listed in the import banner.
@@ -946,7 +950,7 @@ For getting ideas down quickly, three header tools:
 | Format | Notes |
 |---|---|
 | `.mmap` | MindManager export — recovers topics, notes, icons, hyperlinks, relationships, boundaries, floating topics (lossy by design; the `.mmap` export below is the return trip) |
-| `.md` / `.markdown` | Markdown outline — `#`/`##`/`###` headings **and** nested bullets (also imports **Markmap** files, stripping any `---` frontmatter; its `title:` becomes the map title). Bold, links and `[x]` inside a topic stay as written: [paste the text](#importing) to have them read |
+| `.md` / `.markdown` | Markdown outline — `#`/`##`/`###` headings **and** nested bullets (also imports **Markmap** files, stripping any `---` frontmatter; its `title:` becomes the map title). Other text, such as a paragraph, is left out. Bold, links and `[x]` inside a topic stay as written: [paste the text](#importing) to have them read |
 | `.json` | A native MindMap Studio map — **lossless** |
 | `.opml` | OPML outline (Freeplane, OmniOutliner, Workflowy, …) |
 | `.mm` | FreeMind / Freeplane map — topics, links, folded state, and notes (Freeplane's details lead the note) |
@@ -1119,7 +1123,8 @@ updates**.
 | Enter / Shift + Enter (in Find) | Next / previous match |
 | Ctrl + O / Ctrl + S / Ctrl + Shift + S | Open file / save to file / save as |
 | Ctrl + `,` | Settings & preferences |
-| Arrow keys / Esc (in Present) | Navigate / exit slides |
+| ← / → / Esc (in Present) | Navigate / exit slides |
+| ↑ / ↓ (in Present) | Scroll a slide that is longer than the screen |
 | P / B / W (in Present) | Presenter view / black curtain / white curtain |
 
 (All of these — Ctrl works as ⌘ on a Mac.) The same list is built into the app: press the **?**

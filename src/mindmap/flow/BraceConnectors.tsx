@@ -55,7 +55,7 @@ function BraceConnectors({ braces }: { braces: BraceGroup[] }) {
   return (
     <ViewportPortal>
       {resolved.map(({ parentId, g }) => (
-        <div key={parentId} style={line({ left: 0, top: 0 })}>
+        <div key={parentId} style={line({ left: 0, top: 0, zIndex: -1 })}>
           {/* parent tee (horizontal) */}
           <div
             style={line({

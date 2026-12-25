@@ -2768,7 +2768,7 @@ function FlowInner({
           numberedRef.current,
           todayISO(),
           directionRef.current === "brace" && !exportDoc.meta?.freeform
-            ? computeBraces(exportDoc)
+            ? computeBraces(shown) // as on the canvas: a branch alone doesn't show the layout it is in
             : undefined,
           exportDoc.meta?.freeform ? "freeform" : directionRef.current,
           transparent,

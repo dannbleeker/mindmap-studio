@@ -263,7 +263,9 @@ function ShapeLayer({
 
   // A finger moves only the selected shape. On another one it pans, pinches and presses as on the canvas,
   // or a shape that fills a phone's screen would take every gesture; a tap selects it.
-  const [byTouch, setByTouch] = useState(false);
+  const [byTouch, setByTouch] = useState(
+    () => window.matchMedia?.("(pointer: coarse)").matches ?? false,
+  );
   const inert = (shape: CanvasShape) => readOnly || (byTouch && shape.id !== selectedId);
 
   const beginDrag = useCallback(

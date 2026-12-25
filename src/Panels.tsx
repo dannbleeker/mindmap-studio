@@ -444,9 +444,13 @@ export function StyleBar({
       style={{ width: 1, alignSelf: "stretch", background: "var(--ed-divider)", margin: "0 4px" }}
     />
   );
-  const label = (text: string) => (
-    <span style={{ fontSize: fontSize.sm, color: "var(--ed-muted)", margin: "0 2px 0 6px" }}>
-      {text}
+  // A group's name, kept on one line with the first of its controls.
+  const label = (text: string, first?: ReactNode) => (
+    <span key={text} style={{ display: "inline-flex", alignItems: "center", gap: space.xs }}>
+      <span style={{ fontSize: fontSize.sm, color: "var(--ed-muted)", margin: "0 2px 0 6px" }}>
+        {text}
+      </span>
+      {first}
     </span>
   );
   // A free colour picker (native swatch) — the arbitrary-colour complement to the FILL/BORDER preset rows.
@@ -570,10 +574,10 @@ export function StyleBar({
         </button>
       ))}
       {divider}
-      {label("Fill")}
-      {FILL_SWATCHES.map((c) =>
-        swatch(c, () => onStyle({ background: c }), `Fill ${c}`, fillEq(c)),
-      )}
+      {FILL_SWATCHES.map((c, i) => {
+        const one = swatch(c, () => onStyle({ background: c }), `Fill ${c}`, fillEq(c));
+        return i === 0 ? label("Fill", one) : one;
+      })}
       <button
         type="button"
         style={btn(noFill)}
@@ -605,10 +609,15 @@ export function StyleBar({
         ◨
       </button>
       {divider}
-      {label("Border")}
-      {BORDER_SWATCHES.map((c) =>
-        swatch(c, () => onStyle({ border: `2px solid ${c}` }), `Border ${c}`, borderEq(c)),
-      )}
+      {BORDER_SWATCHES.map((c, i) => {
+        const one = swatch(
+          c,
+          () => onStyle({ border: `2px solid ${c}` }),
+          `Border ${c}`,
+          borderEq(c),
+        );
+        return i === 0 ? label("Border", one) : one;
+      })}
       <button
         type="button"
         style={btn(noBorder)}
@@ -620,13 +629,15 @@ export function StyleBar({
         ✕
       </button>
       {divider}
-      {label("Colour")}
-      {colorCtl(
-        textColor,
-        "#2b2a26",
-        (c) => onStyle({ color: c }),
-        t("panel.textColour"),
-        t("panel.textColour"),
+      {label(
+        "Colour",
+        colorCtl(
+          textColor,
+          "#2b2a26",
+          (c) => onStyle({ color: c }),
+          t("panel.textColour"),
+          t("panel.textColour"),
+        ),
       )}
       {colorCtl(
         fillColor,
@@ -675,43 +686,46 @@ export function StyleBar({
         ◳
       </button>
       {divider}
-      {label("Font")}
-      <select
-        value={s?.fontFamily ?? ""}
-        onChange={(e) => onStyle({ fontFamily: e.target.value })}
-        title={t("panel.topicFontFamily")}
-        style={{ ...btn(false), padding: coarse ? "4px 6px" : "2px 4px", fontSize: 12 }}
-      >
-        <option value="">{t("panel.font")}</option>
-        <option value="sans-serif">{t("panel.sans")}</option>
-        <option value="serif">{t("panel.serif")}</option>
-        <option value="monospace">{t("panel.mono")}</option>
-      </select>
+      {label(
+        "Font",
+        <select
+          value={s?.fontFamily ?? ""}
+          onChange={(e) => onStyle({ fontFamily: e.target.value })}
+          title={t("panel.topicFontFamily")}
+          style={{ ...btn(false), padding: coarse ? "4px 6px" : "2px 4px", fontSize: 12 }}
+        >
+          <option value="">{t("panel.font")}</option>
+          <option value="sans-serif">{t("panel.sans")}</option>
+          <option value="serif">{t("panel.serif")}</option>
+          <option value="monospace">{t("panel.mono")}</option>
+        </select>,
+      )}
+
       {divider}
-      {label("Wrap")}
-      {/* Continuous wrap width (10b layer 1): drag for any width, snapping to the Narrow/Medium/Wide ticks;
-          the far end = None (no cap). Reflects + re-wraps the selection live via onStyle({ maxWidth }). */}
-      <input
-        type="range"
-        min={WRAP_MIN}
-        max={WRAP_MAX}
-        step={4}
-        value={wrapPx}
-        list="mm-wrap-ticks"
-        aria-label={t("panel.topicWrapWidth")}
-        title={t("panel.dragToSet")}
-        onChange={(e) => {
-          setWrap(snapWrapWidth(Number(e.target.value)));
-        }}
-        // A step of its own is small enough to snap back to the preset it leaves.
-        onKeyDown={(e) => {
-          const px = nudgeWrapWidth(wrapPx, e.key);
-          if (px === null) return;
-          e.preventDefault();
-          setWrap(px);
-        }}
-        style={{ width: 92, verticalAlign: "middle", cursor: "ew-resize" }}
-      />
+      {label(
+        "Wrap",
+        <input
+          type="range"
+          min={WRAP_MIN}
+          max={WRAP_MAX}
+          step={4}
+          value={wrapPx}
+          list="mm-wrap-ticks"
+          aria-label={t("panel.topicWrapWidth")}
+          title={t("panel.dragToSet")}
+          onChange={(e) => {
+            setWrap(snapWrapWidth(Number(e.target.value)));
+          }}
+          // A step of its own is small enough to snap back to the preset it leaves.
+          onKeyDown={(e) => {
+            const px = nudgeWrapWidth(wrapPx, e.key);
+            if (px === null) return;
+            e.preventDefault();
+            setWrap(px);
+          }}
+          style={{ width: 92, verticalAlign: "middle", cursor: "ew-resize" }}
+        />,
+      )}
       <datalist id="mm-wrap-ticks">
         {WRAP_PRESETS.map((p) => (
           <option key={p.px} value={p.px} />

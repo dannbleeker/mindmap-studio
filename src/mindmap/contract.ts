@@ -396,7 +396,8 @@ export function classifyLink(url: string): ResolvedLink {
   }
   const own = typeof location === "undefined" ? "" : `${location.origin}${location.pathname}?`;
   if (own && url.startsWith(own)) {
-    const query = new URLSearchParams(url.slice(own.length));
+    // An anchor on the end, as "Skip to content" leaves in the address, is not part of the topic's id.
+    const query = new URLSearchParams(url.slice(own.length).split("#")[0]);
     const id = query.get("map");
     if (id) return { kind: "map", id, nodeId: query.get("node") ?? undefined };
   }

@@ -1870,7 +1870,9 @@ function FlowInner({
         }
         const { x, y, zoom } = getViewport();
         const { width, height: full } = flowStore.getState();
-        const height = full - 48; // the view bar covers the bottom edge
+        // The view bar covers the bottom edge, and the minimap, when shown, the corner above it.
+        const right = (n.position.x + (n.measured?.width ?? DEFAULT_SIZE.width)) * zoom + x;
+        const height = full - (minimapOpen && right > width - 230 ? 210 : 48);
         const bar = 36 * zoom; // the format bar, over the topic
         const shift = (at: number, size: number, room: number, margin = 24): number => {
           const over = at + size + margin - room;
@@ -1894,7 +1896,17 @@ function FlowInner({
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [editingId, editingSize, getNodes, getViewport, setViewport, flowStore, mapBoxes, setNodes]);
+  }, [
+    editingId,
+    editingSize,
+    getNodes,
+    getViewport,
+    setViewport,
+    flowStore,
+    mapBoxes,
+    setNodes,
+    minimapOpen,
+  ]);
 
   // Move the camera to a topic that isn't drawn yet, or whose place may still change: once it is measured and
   // the layout has settled. Given up after a second, or a later edit would move the camera.

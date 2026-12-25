@@ -6,6 +6,9 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- A copied topic link still works after "Skip to content" was used.
+- With the minimap shown, the topic you are typing is moved out from behind it.
+- In the Style tab, each group's name stays on the line of its first control.
 - The app's own topic address also works in notes, "Linked from", the relationships list, the presenter and the
   warning before a map is deleted. Added as a link, it follows its topic when the branch is copied.
 - In Free layout, renaming a topic you have moved leaves it where it is, and a new topic to the left grows

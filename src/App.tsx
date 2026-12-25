@@ -810,6 +810,7 @@ export function App() {
   async function copyDeepLink() {
     try {
       const url = new URL(window.location.href);
+      url.hash = "";
       url.searchParams.set("map", liveDocRef.current.id);
       const nodeId = selected?.id;
       if (nodeId) url.searchParams.set("node", nodeId);

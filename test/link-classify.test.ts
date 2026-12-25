@@ -13,6 +13,9 @@ describe("classifyLink", () => {
     expect(classifyLink("https://x.org/app/?map=m%201&node=n")).toEqual({
       ...{ kind: "map", id: "m 1", nodeId: "n" },
     });
+    expect(classifyLink("https://x.org/app/?map=m&node=n#mm-canvas")).toMatchObject({
+      nodeId: "n",
+    });
     expect(classifyLink("https://x.org/app/?map=m")).toMatchObject({ kind: "map", id: "m" });
     expect(classifyLink("https://x.org/app/?q=m").kind).toBe("external");
     expect(classifyLink("https://y.org/app/?map=m").kind).toBe("external");

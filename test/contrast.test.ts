@@ -31,6 +31,12 @@ const AA_BODY = 4.5;
 const AA_LARGE = 3.0;
 
 describe("node text contrast (WCAG AA)", () => {
+  it("readableTextOn clears AA-large on any colour, mid tones too", () => {
+    for (const fill of ["#f59e0b", "#10b981", "#06b6d4", "#999999", "#8b87e0", "#ff6666"]) {
+      expect(contrastRatio(readableTextOn(fill), fill)).toBeGreaterThanOrEqual(AA_LARGE);
+    }
+  });
+
   for (const { name, theme } of canvasThemes) {
     it(`${name}: readableTextOn clears AA-large on every branch fill`, () => {
       for (const fill of theme.palette) {

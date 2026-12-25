@@ -293,7 +293,18 @@ export function crosslinkBezier(
   tx: number,
   ty: number,
   curve?: number,
-): { path: string; labelX: number; labelY: number; pillX: number; pillY: number } {
+): {
+  path: string;
+  labelX: number;
+  labelY: number;
+  pillX: number;
+  pillY: number;
+  /** Where the line comes from at the target's end, and goes to at the source's: arrowheads follow these. */
+  c1x: number;
+  c1y: number;
+  c2x: number;
+  c2y: number;
+} {
   // Bow PERPENDICULAR to the chord (not a fixed axis), so the arc leaves/enters each end smoothly
   // instead of looking pinned. `curve` is the signed perpendicular offset of the arc's midpoint (a
   // draggable handle / the inspector sets it); absent = a gentle auto-bow proportional to the span.
@@ -315,7 +326,7 @@ export function crosslinkBezier(
     (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3;
   const pillX = at(sx, c1x, c2x, tx, PILL_AT);
   const pillY = at(sy, c1y, c2y, ty, PILL_AT);
-  return { path, labelX, labelY, pillX, pillY };
+  return { path, labelX, labelY, pillX, pillY, c1x, c1y, c2x, c2y };
 }
 
 /** The width of a relationship label's backing, and of its type pill. */

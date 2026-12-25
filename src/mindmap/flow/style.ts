@@ -174,12 +174,12 @@ export function fontScaleFactor(scale: FontScale | undefined): number {
   return 1; // comfortable / unset
 }
 
-/** Black or white text that stays readable on a filled `hex` background (WCAG relative luminance).
+/** Black or white text that stays readable on a filled `hex` background: white down to a contrast of 3:1.
  *  Used for the level-1 "main topic" pill, whose body is the branch colour rather than white. Non-hex
  *  input → dark text. Shared by the canvas node + the exporter so a filled topic reads the same. */
 export function readableTextOn(hex: string): string {
   const lum = luminance(hex);
-  return lum === null || lum > 0.5 ? "#1a1a1a" : "#ffffff";
+  return lum === null || lum > 0.3 ? "#1a1a1a" : "#ffffff";
 }
 
 /** The ink for text that sits on the page itself (a topic without a box): the theme's, unless the page

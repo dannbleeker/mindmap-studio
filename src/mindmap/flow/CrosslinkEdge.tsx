@@ -116,6 +116,10 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
     path: bezier,
     labelX,
     labelY,
+    c1x,
+    c1y,
+    c2x,
+    c2y,
     ...pill
   } = crosslinkBezier(sx, sy, tx, ty, lineJumps ? 0 : (previewCurve ?? data?.curve));
   const { color, width, dasharray, arrowAtTarget, arrowAtSource } = resolveLinkStyle(
@@ -153,14 +157,14 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
       />
       {arrowAtTarget ? (
         <path
-          d={arrowHeadPath(tx, ty, sx, sy, 6 + width * 2)}
+          d={arrowHeadPath(tx, ty, c2x, c2y, 6 + width * 2)}
           fill={color}
           style={{ opacity: dimOpacity }}
         />
       ) : null}
       {arrowAtSource ? (
         <path
-          d={arrowHeadPath(sx, sy, tx, ty, 6 + width * 2)}
+          d={arrowHeadPath(sx, sy, c1x, c1y, 6 + width * 2)}
           fill={color}
           style={{ opacity: dimOpacity }}
         />

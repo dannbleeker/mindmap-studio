@@ -3,6 +3,7 @@ import {
   ConnectionMode,
   ReactFlow,
   ReactFlowProvider,
+  type Viewport,
   ViewportPortal,
   getViewportForBounds,
   useEdgesState,
@@ -1663,10 +1664,41 @@ function FlowInner({
     e.stopPropagation();
     startEdit(moved.id);
   };
+  // React Flow leaves a touch on a topic to the drag, so two fingers on topics didn't zoom.
+  const pinch = useRef<{ at: Viewport; x: number; y: number; apart: number } | null>(null);
+  const fingers = (e: React.TouchEvent) => {
+    const [a, b] = [e.touches[0], e.touches[1]];
+    const pane = e.currentTarget.getBoundingClientRect();
+    return {
+      x: (a.clientX + b.clientX) / 2 - pane.left,
+      y: (a.clientY + b.clientY) / 2 - pane.top,
+      apart: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1,
+    };
+  };
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const onTopic = (at: EventTarget) => !!(at as Element).closest?.(".react-flow__node.nopan");
+    const both = e.touches.length === 2 && Array.from(e.touches).every((f) => onTopic(f.target));
+    pinch.current = both ? { at: getViewport(), ...fingers(e) } : null;
+  };
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!pinch.current || e.touches.length !== 2) return;
+    const { at, ...from } = pinch.current;
+    const to = fingers(e);
+    const { minZoom, maxZoom } = flowStore.getState();
+    const zoom = Math.min(maxZoom, Math.max(minZoom, (at.zoom * to.apart) / from.apart));
+    // What was between the fingers stays there.
+    const grown = zoom / at.zoom;
+    setViewport({
+      x: to.x - (from.x - at.x) * grown,
+      y: to.y - (from.y - at.y) * grown,
+      zoom,
+    });
+  };
   // React Flow drops a drag when a second finger comes down, without saying so: put the topic back once the
   // last finger is up. A drag that did end has been handled by the time the timer runs.
   const handleTouchEnd = useCallback(
     (e: React.TouchEvent) => {
+      if (e.touches.length < 2) pinch.current = null;
       if (e.touches.length > 0 || !draggingRef.current) return;
       setTimeout(() => {
         if (!draggingRef.current) return;
@@ -3386,6 +3418,8 @@ function FlowInner({
           onPointerUpCapture={releaseEdge}
           onClickCapture={clickPressed}
           onDoubleClickCapture={doubleClickPressed}
+          onTouchStartCapture={handleTouchStart}
+          onTouchMoveCapture={handleTouchMove}
           onTouchEndCapture={handleTouchEnd}
           onTouchCancelCapture={handleTouchEnd}
           // Double-click the empty canvas to drop a new floating topic and edit it straight away (#6).

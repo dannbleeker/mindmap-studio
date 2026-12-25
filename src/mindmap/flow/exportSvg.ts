@@ -604,6 +604,10 @@ export function buildFlowSvg(
         path: bezier,
         labelX,
         labelY,
+        c1x,
+        c1y,
+        c2x,
+        c2y,
         ...pill
       } = crosslinkBezier(sx, sy, tx, ty, lineJumps ? 0 : e.data?.curve);
       const linePath = self ? hopPath(self, hopSegments) : bezier;
@@ -615,9 +619,13 @@ export function buildFlowSvg(
       // Arrowhead scales with the line weight (a thick relationship gets a proportionally larger head).
       const headSize = 6 + clWidth * 2;
       if (arrowAtTarget)
-        parts.push(`<path d="${arrowHeadPath(tx, ty, sx, sy, headSize)}" fill="${esc(clColor)}"/>`);
+        parts.push(
+          `<path d="${arrowHeadPath(tx, ty, c2x, c2y, headSize)}" fill="${esc(clColor)}"/>`,
+        );
       if (arrowAtSource)
-        parts.push(`<path d="${arrowHeadPath(sx, sy, tx, ty, headSize)}" fill="${esc(clColor)}"/>`);
+        parts.push(
+          `<path d="${arrowHeadPath(sx, sy, c1x, c1y, headSize)}" fill="${esc(clColor)}"/>`,
+        );
       const { linkType, showLinkTypes } = e.data;
       const label = typeof e.label === "string" ? e.label : "";
       if (showLinkTypes && linkType && linkType !== "relates-to") {

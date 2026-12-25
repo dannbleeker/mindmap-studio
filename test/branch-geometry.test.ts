@@ -212,6 +212,13 @@ describe("branch geometry", () => {
     expect(dashed.dash).toBe("6 4");
   });
 
+  it("crosslinkBezier: gives the ends' directions, for arrowheads that follow a bent line", () => {
+    const bent = crosslinkBezier(0, 0, 200, 0, 80);
+    expect(bent.path).toBe("M 0 0 C 66.67 80 133.33 80 200 0");
+    expect([bent.c1x, bent.c1y].map(Math.round)).toEqual([67, 80]);
+    expect(Math.abs(bent.c2y)).toBeGreaterThan(20);
+  });
+
   it("crosslinkBezier: bows perpendicular to the chord; `curve` overrides it (0 = straight)", () => {
     // Horizontal chord (0,0)→(200,0): the perpendicular is vertical, so the bow shows up in labelY.
     expect(crosslinkBezier(0, 0, 200, 0).labelY).not.toBe(0); // a gentle auto-bow by default

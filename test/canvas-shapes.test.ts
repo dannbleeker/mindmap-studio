@@ -13,6 +13,7 @@ import {
   deleteShape,
   hasUnplaced,
   pinDrawn,
+  placeBranch,
   setShapeColor,
   setShapeKind,
   setShapeLabel,
@@ -253,6 +254,21 @@ describe("smart containers — capture + move (item 22)", () => {
     expect(b2.pos).toEqual({ x: 2, y: 2 });
     expect(a2.pos).toEqual({ x: 80, y: 80 });
     expect(a2.children[0].pos).toEqual({ x: 1, y: 1 });
+  });
+
+  it("puts a branch where it is asked to, or below what is there", () => {
+    const d = docWithNodes();
+    const [a] = d.root.children;
+    a.children = [{ id: "a1", topic: "in", pos: { x: 90, y: 150 }, children: [] }];
+    const size = () => ({ w: 100, h: 30 });
+    const at = { x: 500, y: 0 };
+    const posOf = (doc: MindMapDoc) =>
+      [doc.root.children[0], ...doc.root.children[0].children].map((n) => n.pos);
+    expect(posOf(placeBranch(d, "a", at, [], size))).toEqual([at, { x: 510, y: 70 }]);
+    const taken = [{ x: 480, y: -10, w: 100, h: 60 }];
+    const [top, under] = posOf(placeBranch(d, "a", at, taken, size));
+    expect(top?.y).toBeGreaterThanOrEqual(50 + 8);
+    expect(under).toEqual({ x: 510, y: (top?.y ?? 0) + 70 });
   });
 
   it("a plain (non-container) shape moves alone, capturing nothing", () => {

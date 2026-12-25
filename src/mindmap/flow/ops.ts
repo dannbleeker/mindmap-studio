@@ -937,6 +937,54 @@ function shiftClear(doc: MindMapDoc, branch: MapNode): void {
   });
 }
 
+export type Box = { x: number; y: number; w: number; h: number };
+
+/** Free-canvas mode: put a branch with its top topic at `at`, or below that until nothing it shows covers one
+ *  of the `taken` boxes. What it takes up is added to those. */
+export function placeBranch(
+  doc: MindMapDoc,
+  id: string,
+  at: { x: number; y: number },
+  taken: Box[],
+  sizeOf: (id: string) => { w: number; h: number },
+): MindMapDoc {
+  const next = copyOf(doc);
+  const top = findAnyNode(next, id);
+  if (!top) return doc;
+  const from = top.pos ?? at;
+  top.pos = { ...from };
+  const boxes: Box[] = [];
+  const show = (n: MapNode): void => {
+    if (n.pos)
+      boxes.push({ x: n.pos.x + at.x - from.x, y: n.pos.y + at.y - from.y, ...sizeOf(n.id) });
+    if (!n.collapsed) n.children.forEach(show);
+  };
+  show(top);
+  let down = 0;
+  const hit = () => {
+    for (const b of boxes)
+      for (const t of taken)
+        if (
+          b.x < t.x + t.w &&
+          t.x < b.x + b.w &&
+          b.y + down < t.y + t.h + 8 &&
+          t.y < b.y + down + b.h + 8
+        )
+          return t.y + t.h + 16 - b.y;
+    return null;
+  };
+  for (let to = hit(); to !== null; to = hit()) down = to;
+  const dx = at.x - from.x;
+  const dy = at.y - from.y + down;
+  const move = (n: MapNode): void => {
+    if (n.pos) n.pos = { x: n.pos.x + dx, y: n.pos.y + dy };
+    n.children.forEach(move);
+  };
+  move(top);
+  taken.push(...boxes.map((b) => ({ ...b, y: b.y + down })));
+  return next;
+}
+
 /** Graft a forest of nodes (e.g. parsed from pasted text) as children of a node; expands it.
  *  The nodes are re-id'd, so the same parsed forest can be pasted repeatedly without id clashes. */
 export function addSubtree(doc: MindMapDoc, parentId: string, nodes: MapNode[]): OpResult {

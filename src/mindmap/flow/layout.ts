@@ -27,6 +27,8 @@ const VCOL_GAP = 26; // horizontal gap between siblings (vertical layouts)
 const GRID_GAP = 90; // gap between grid/matrix cells
 const FLOAT_GAP = 72; // under the map: room for a summary there
 export const DEFAULT_SIZE: LayoutSize = { width: 120, height: 36 };
+/** Lower than any topic with text in it. */
+const BLANK_HEIGHT = 18;
 
 /** Estimate a node's rendered size from its content (used before React Flow measures it). */
 export function estimateSizeOf(nodes: TopicNode[]): SizeOf {
@@ -491,7 +493,12 @@ function layoutGrid(ctx: Ctx, opts?: { singleRow?: boolean }): void {
 // its parent (siblings stacked down), or a cascade for a parentless (floating) root, below what is there. Nodes are in
 // tree order (parents before children), so a parent is always positioned before its children.
 function layoutFreeform(ctx: Ctx): void {
-  const { nodes, branchChildren, size, positions } = ctx;
+  const { nodes, branchChildren, positions } = ctx;
+  // A topic that was measured while it was blank still has that size when it has just been named.
+  const size = (id: string): LayoutSize => {
+    const measured = ctx.size(id);
+    return measured.height < BLANK_HEIGHT ? DEFAULT_SIZE : measured;
+  };
   const parentOf = new Map<string, string>();
   for (const [p, kids] of branchChildren) for (const k of kids) parentOf.set(k, p);
   // Rows taken under each parent. A child takes as many as its own unplaced branch needs.

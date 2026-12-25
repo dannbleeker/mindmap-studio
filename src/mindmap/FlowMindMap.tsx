@@ -151,6 +151,7 @@ import {
   pasteBranch,
   pasteBranches,
   pinDrawn,
+  placeBranch,
   removeAttachment,
   removeHyperlink,
   renameTag,
@@ -266,6 +267,10 @@ function withLiveFlags(target: TopicNodeT, shown: TopicNodeT): TopicNodeT {
 }
 
 /** The relationships, boundaries and summaries of a map: what isn't drawn while drilled into a branch. */
+/** The map with a branch open, and what is above it. */
+const openedAt = (doc: MindMapDoc, branch: MapNode) =>
+  unfoldTo(doc, branch.children[0]?.id ?? branch.id);
+
 const positionsOf = (nodes: Pick<TopicNodeT, "id" | "position">[]) =>
   new Map(nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y }]));
 
@@ -663,7 +668,7 @@ function FlowInner({
       const whole = pinDrawn(kept, positionsOf(wholeMapNodes(kept, drilled ? [] : live)));
       const branch = viewDoc(whole, drillIdRef.current);
       return hasUnplaced(branch)
-        ? pinDrawn(whole, positionsOf(wholeMapNodes(branch, live)))
+        ? pinDrawn(whole, positionsOf(wholeMapNodes(openedAt(whole, branch.root))))
         : whole;
     },
     [getNodes, wholeMapNodes],
@@ -688,7 +693,10 @@ function FlowInner({
         if (drillPlaces.current?.id !== id)
           drillPlaces.current = {
             id,
-            at: new Map([...positionsOf(wholeMapNodes(newDoc)), ...positionsOf(live)]),
+            at: new Map([
+              ...positionsOf(wholeMapNodes(openedAt(newDoc, shown.root))),
+              ...positionsOf(live),
+            ]),
           };
         shown = viewDoc(pinDrawn(newDoc, drillPlaces.current.at), id);
       } else if (shown === newDoc) drillPlaces.current = null;
@@ -948,21 +956,55 @@ function FlowInner({
     [],
   );
 
+  // The boxes of the whole map's topics.
+  const mapBoxes = useCallback(() => {
+    // What isn't shown is in the way as well: hidden by the filter, or outside the branch shown alone.
+    const shown = getNodes();
+    const onCanvas = new Set(shown.map((n) => n.id));
+    const outside = drillIdRef.current ? wholeMapNodes().filter((n) => !onCanvas.has(n.id)) : [];
+    return [...shown, ...outside].map((n) => ({
+      id: n.id,
+      ...n.position,
+      w: n.measured?.width ?? DEFAULT_SIZE.width,
+      h: n.measured?.height ?? DEFAULT_SIZE.height,
+    }));
+  }, [getNodes, wholeMapNodes]);
+  // In free-canvas mode a branch from another map goes beside the topic it is pasted under, not to where it
+  // was over there; one pasted on the canvas goes where the click was.
+  const placePasted = useCallback(
+    (
+      pasted: OpResult,
+      parentId: string | null,
+      clips: MapNode[],
+      point?: { x: number; y: number },
+    ): OpResult => {
+      if (!pasted.doc.meta?.freeform) return pasted;
+      const boxes = mapBoxes();
+      const beside = boxes.find((b) => b.id === parentId);
+      const at = point ?? (beside && { x: beside.x + beside.w + 48, y: beside.y });
+      if (!at) return pasted;
+      const sizes = new Map(wholeMapNodes(pasted.doc).map((n) => [n.id, n.measured]));
+      const sizeOf = (id: string) => ({
+        w: sizes.get(id)?.width ?? DEFAULT_SIZE.width,
+        h: sizes.get(id)?.height ?? DEFAULT_SIZE.height,
+      });
+      const siblings = parentId
+        ? findAnyNode(pasted.doc, parentId)?.children
+        : pasted.doc.floatingTopics;
+      let doc = pasted.doc;
+      for (const [i, copy] of (siblings ?? []).slice(-clips.length).entries())
+        if (point || (copy.pos && !findAnyNode(docRef.current, clips[i].id)))
+          doc = placeBranch(doc, copy.id, at, boxes, sizeOf);
+      return { ...pasted, doc };
+    },
+    [mapBoxes, wholeMapNodes],
+  );
   // In free-canvas mode a new topic gets a place of its own beside its parent, below what is there already.
   const withSpot = useCallback(
     (added: OpResult): OpResult => {
       const id = added.selectId;
       if (!id || !added.doc.meta?.freeform || findAnyNode(added.doc, id)?.pos) return added;
-      // What isn't shown is in the way as well: hidden by the filter, or outside the branch shown alone.
-      const shown = getNodes();
-      const onCanvas = new Set(shown.map((n) => n.id));
-      const outside = drillIdRef.current ? wholeMapNodes().filter((n) => !onCanvas.has(n.id)) : [];
-      const boxes = [...shown, ...outside].map((n) => ({
-        id: n.id,
-        ...n.position,
-        w: n.measured?.width ?? DEFAULT_SIZE.width,
-        h: n.measured?.height ?? DEFAULT_SIZE.height,
-      }));
+      const boxes = mapBoxes();
       const parent = findParent(added.doc, id);
       // A floating topic's sibling goes below it.
       const beside = boxes.find((n) => n.id === (parent?.id ?? selectedRef.current));
@@ -986,7 +1028,7 @@ function FlowInner({
       for (let hit = boxes.find(inTheWay); hit; hit = boxes.find(inTheWay)) y = hit.y + hit.h + 16;
       return { ...added, doc: setNodePos(added.doc, id, x, y).doc };
     },
-    [getNodes, wholeMapNodes],
+    [mapBoxes],
   );
   // Apply a pure op: persist + re-render; optionally enter edit on the resulting node. False when View
   // mode turned it down, so a caller doesn't report (or clean up after) an edit that never happened.
@@ -2567,7 +2609,7 @@ function FlowInner({
             break;
           }
           // Graft all copied branches under the selection in one undo step (addSubtree re-ids them).
-          apply(addSubtree(docRef.current, intent.id, clips));
+          apply(placePasted(addSubtree(docRef.current, intent.id, clips), intent.id, clips));
           onHintRef.current?.(t("canvas.hint.branchPasted", { n: clips.length }));
           break;
         }
@@ -2577,6 +2619,7 @@ function FlowInner({
     return () => document.removeEventListener("keydown", onKey);
   }, [
     passable,
+    placePasted,
     applyPlaced,
     applyInView,
     relate,
@@ -3748,7 +3791,7 @@ function FlowInner({
                 if (clips.length)
                   items.push([
                     t("canvas.menu.pasteBranches", { n: clips.length }),
-                    () => apply(addSubtree(docRef.current, id, clips)),
+                    () => apply(placePasted(addSubtree(docRef.current, id, clips), id, clips)),
                   ]);
                 // Drilled into, a branch is always shown open.
                 if (id !== drilledRoot())
@@ -4054,7 +4097,11 @@ function FlowInner({
                     if (clips.length === 0) return;
                     // Drop each copied branch in as a floating topic (drilled in: under the branch's top
                     // topic), folded into one undo step.
-                    apply(pasteBranches(docRef.current, drilledRoot(), clips));
+                    const parent = drilledRoot();
+                    const at = screenToFlowPosition({ x: paneMenu.x, y: paneMenu.y });
+                    apply(
+                      placePasted(pasteBranches(docRef.current, parent, clips), parent, clips, at),
+                    );
                   }}
                 />
               ) : null}

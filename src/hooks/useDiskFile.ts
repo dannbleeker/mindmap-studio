@@ -343,6 +343,7 @@ export function useDiskFile({
 
   return {
     handleCache,
+    lastMtime,
     bindFileHandle,
     adoptOpenedFile,
     importForeignFile,

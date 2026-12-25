@@ -10,7 +10,7 @@ import type { MapEntry } from "../src/components/start/MapCard";
 import { handleMapAction, renameMapTitle } from "../src/components/start/mapActions";
 import type { StartContext } from "../src/components/start/types";
 import type { MindMapDoc } from "../src/model/types";
-import { getAllMaps, loadMap, saveMap } from "../src/store/mapStore";
+import { getAllMaps, loadFileState, loadMap, saveMap, saveMapHandle } from "../src/store/mapStore";
 
 const docOf = (id: string, title: string): MindMapDoc => ({
   schemaVersion: 1,
@@ -71,6 +71,15 @@ describe("handleMapAction", () => {
       const saved = await loadMap("m-ren2");
       expect(saved?.title).toBe("New Name");
       expect(saved?.root.topic).toBe("New Name");
+    });
+
+    it("calls the linked file behind only when the name changed", async () => {
+      await saveMap(docOf("m-ren4", "Old"));
+      await saveMapHandle("m-ren4", { name: "x.mmst" } as FileSystemFileHandle);
+      await renameMapTitle("m-ren4", "Old");
+      expect((await loadFileState("m-ren4")).behind).toBeUndefined();
+      await renameMapTitle("m-ren4", "New");
+      expect((await loadFileState("m-ren4")).behind).toBe(true);
     });
 
     it("is a no-op on a blank name or an unknown id", async () => {

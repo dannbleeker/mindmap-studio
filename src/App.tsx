@@ -99,6 +99,7 @@ import { findAnyNode, newMapFromBranch } from "./mindmap/flow/ops";
 import { anyMobileSheetOpen, closeMobileSheets } from "./mobileSheets";
 import { mapCovered, modalOpen, onBackgroundEscape } from "./modal";
 import { contentOf } from "./model/content";
+import { normalizeDoc } from "./model/normalize";
 import { sampleDoc } from "./model/sampleMap";
 import type { MapNode, MindMapDoc } from "./model/types";
 import { NavHistory, type NavPoint } from "./navHistory";
@@ -207,9 +208,12 @@ const ShortcutsDialog = lazy(() =>
   import("./components/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })),
 );
 
-/** Where and under what name the library has a map: what the Start screen can change. */
-const shelfOf = (d: MindMapDoc): string =>
-  JSON.stringify([d.title, d.meta?.folderId ?? null, !!d.meta?.pinned]);
+/** Whether `stored`, read from the library, is `left` as this tab last had it: the content, and where the
+ *  library keeps it. */
+const sameMap = (left: MindMapDoc, stored: MindMapDoc): boolean =>
+  left.meta?.folderId === stored.meta?.folderId &&
+  !!left.meta?.pinned === !!stored.meta?.pinned &&
+  contentOf(normalizeDoc(structuredClone(left))) === contentOf(stored);
 
 // How many recently-used document tabs keep their canvas session (viewport + undo/redo) cached for
 // lossless switching; beyond this the least-recently-used session is dropped (that tab reopens fresh).
@@ -260,17 +264,19 @@ export function App() {
   // answer, so switching away and back doesn't make an unsaved file look saved.
   const dirtyMaps = useRef<Set<string>>(new Set());
   const setMapDirty = useCallback((id: string, behind: boolean) => {
-    if (!behind || !dirtyMaps.current.has(id)) void saveFileState(id, { behind }).catch(() => {});
+    void saveFileState(id, { behind }).catch(() => {});
     if (behind) dirtyMaps.current.add(id);
     else dirtyMaps.current.delete(id);
     if (id === liveDocRef.current.id) setDirty(behind);
   }, []);
+  // The loaded doc that the linked file's stored state was last read for.
+  const fileStateOf = useRef<MindMapDoc | null>(null);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
   const mapRef = useRef<MindMapHandle>(null);
   // Per-tab canvas sessions (viewport + undo/redo), captured on switch-away and restored on switch-back
   // so the recently-used tabs are lossless. An LRU Map capped at MAX_SESSIONS; one-shot on restore.
-  const sessionCache = useRef<Map<string, CanvasSession & { shelf: string }>>(new Map());
+  const sessionCache = useRef<Map<string, CanvasSession & { doc: MindMapDoc }>>(new Map());
   // Flips true once the boot effect has decided the initial map/view, so the URL ?map= sync doesn't
   // write the pre-boot sampleDoc placeholder before boot has read the deep-link.
   const booted = useRef(false);
@@ -844,7 +850,7 @@ export function App() {
         const session = mapRef.current.getSession();
         sessionCache.current.delete(prev.id); // re-insert to bump LRU recency
         sessionCache.current.set(prev.id, {
-          shelf: shelfOf(prev),
+          doc: prev,
           viewport: session.viewport,
           history: {
             past: session.history.past.slice(-CACHED_UNDO_DEPTH),
@@ -857,9 +863,10 @@ export function App() {
           sessionCache.current.delete(oldest);
         }
       }
-      // Renamed, pinned or filed from the Start screen since: undoing in it would undo that as well.
-      if (sessionCache.current.get(next.id)?.shelf !== shelfOf(next))
-        sessionCache.current.delete(next.id);
+      // Changed since, on the Start screen, by a restored backup or in another tab: undoing in it would
+      // undo that as well.
+      const session = sessionCache.current.get(next.id);
+      if (session && !sameMap(session.doc, next)) sessionCache.current.delete(next.id);
       liveDocRef.current = next;
       setLiveDoc(next);
       setPlayback(null); // it was playing the outgoing map's history
@@ -881,6 +888,7 @@ export function App() {
   // absent). App wires the deps and consumes the returned handlers + the handle cache.
   const {
     handleCache,
+    lastMtime,
     adoptOpenedFile,
     importForeignFile,
     openFile,
@@ -946,15 +954,26 @@ export function App() {
         handle = await loadMapHandle(doc.id).catch(() => null);
         if (handle) handleCache.current.set(doc.id, handle);
       }
-      // Also what an earlier session left unsaved, or a change made on Start.
-      if (handle && (await loadFileState(doc.id).catch(() => null))?.behind && !cancelled)
-        setMapDirty(doc.id, true);
-      if (!cancelled) setFileName(handle?.name ?? null);
+      const state = handle && (await loadFileState(doc.id).catch(() => null));
+      if (cancelled) return;
+      setFileName(handle?.name ?? null);
+      if (!state) return;
+      // Also what an earlier session or another tab left unsaved, or a change made on Start.
+      if (state.behind) setMapDirty(doc.id, true);
+      // Another tab can have saved this map to its file since we last had it open.
+      const loaded = fileStateOf.current !== doc;
+      fileStateOf.current = doc;
+      if (!loaded) return;
+      if (state.mtime !== undefined) lastMtime.current.set(doc.id, state.mtime);
+      if (!state.behind && liveDocRef.current === doc) {
+        dirtyMaps.current.delete(doc.id);
+        setDirty(false);
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [doc.id, restoreRev, view, handleCache, setMapDirty]);
+  }, [doc, restoreRev, view, handleCache, lastMtime, setMapDirty]);
 
   // Reflect the linked file + unsaved-to-disk state in the tab/window title (a ● marks unsaved file
   // changes — the in-app library is always saved). Plain "MindMap Studio" when no file is bound.
@@ -1028,7 +1047,7 @@ export function App() {
 
   async function exportLibrary() {
     try {
-      await saveMap(liveDocRef.current); // flush current edits into the backup
+      await saveLiveDoc(); // flush current edits into the backup
       const docs: MindMapDoc[] = [];
       for (const s of await listMaps()) {
         const d = await loadMap(s.id);
@@ -1081,9 +1100,10 @@ export function App() {
               restored.push((await loadMap(m.id)) ?? m);
               continue;
             }
-            if (have && contentOf(have) !== contentOf(m)) await saveVersion(have, Date.now());
+            const differs = !have || contentOf(have) !== contentOf(m);
+            if (have && differs) await saveVersion(have, Date.now());
             await saveMap(m, m.meta?.updatedAt);
-            await markFileStale(m.id);
+            if (differs) await markFileStale(m.id);
             restored.push(m);
           }
           const kept = lib.length - restored.length;
@@ -1285,7 +1305,7 @@ export function App() {
     }
     fresh.id = crypto.randomUUID();
     try {
-      await saveMap(liveDocRef.current); // flush the source map's edits before switching
+      await saveLiveDoc(); // flush the source map's edits before switching
       await saveMap(fresh);
       load(fresh);
       showHint(`Promoted "${fresh.title}" to a new map.`);
@@ -1361,6 +1381,11 @@ export function App() {
     }
     try {
       cancelPendingSave(); // or it would write the map back after the delete, un-trashing it
+      // The last edits go with it to the Trash. If they can't be stored, Undo brings back this copy.
+      const stored = await saveLiveDoc().then(
+        () => true,
+        () => false,
+      );
       await softDeleteMap(deleted.id); // to the Trash (recoverable), not destroyed
       sessionCache.current.delete(deleted.id); // its stashed canvas session goes with it
       // Drop its tab and prefer the adjacent open tab; only fall back to the library / a blank map
@@ -1379,7 +1404,7 @@ export function App() {
             try {
               await restoreMapFromTrash(deleted.id);
               await setLastOpened(deleted.id);
-              load(deleted);
+              load((stored && (await loadMap(deleted.id))) || deleted);
               await refreshMaps(); // Start may be showing the library
             } catch {
               // best-effort restore
@@ -1896,9 +1921,9 @@ export function App() {
                 // Another map is open by now: put the view back on the one it was deleted from.
                 const from = await loadMap(mapId).catch(() => null);
                 if (from)
-                  await saveMap(setSavedViews(from, addView(from.meta?.savedViews ?? [], v))).catch(
-                    () => {},
-                  );
+                  await saveMap(setSavedViews(from, addView(from.meta?.savedViews ?? [], v)))
+                    .then(() => markFileStale(mapId))
+                    .catch(() => {});
               },
             },
           });

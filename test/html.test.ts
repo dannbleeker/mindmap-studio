@@ -23,6 +23,8 @@ describe("buildPrintDoc", () => {
     expect(html).toContain("<svg><rect /></svg>");
     expect(html).toContain("<title>My Map</title>");
     expect(html).toContain("@page { size: landscape;");
+    // Neither wider nor taller than the page: a tall map was cut in two.
+    expect(html).toContain("svg { max-width: 100%; max-height: 99vh;");
   });
 
   it("escapes the title", () => {

@@ -3,7 +3,7 @@ import "./messages";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import { relinkTopics } from "../model/topicLinks";
 import type { CrossLink, MapNode, MindMapDoc } from "../model/types";
-import { decodeBreaks } from "./lines";
+import { decodeBreaks } from "./markedBreaks";
 import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { escapeXmlAttr as escapeXml } from "./xml";

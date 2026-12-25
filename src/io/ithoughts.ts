@@ -2,7 +2,7 @@ import { t } from "../i18n/registry";
 import "./messages";
 import { strFromU8 } from "fflate";
 import type { CrossLink, MapNode, MindMapDoc } from "../model/types";
-import { decodeBreaks } from "./lines";
+import { decodeBreaks } from "./markedBreaks";
 import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { unzipOrThrow } from "./zip";

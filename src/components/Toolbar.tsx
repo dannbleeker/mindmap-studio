@@ -26,7 +26,7 @@ import type { CanvasTheme } from "../mindmap/theme";
 import type { CanvasShapeKind, MindMapDoc } from "../model/types";
 import { PANEL_LABELS } from "../panelLabels";
 import type { NodeHit } from "../search";
-import { SHORTCUT_BINDINGS } from "../shortcuts";
+import { SHORTCUT_BINDINGS } from "../shortcutBindings";
 import type { MapSummary } from "../store/mapStore";
 import { buildTemplate, insertableTemplates, templateSubtree, templates } from "../templates";
 import { EditorIcon, type EditorIconName } from "./EditorIcons";

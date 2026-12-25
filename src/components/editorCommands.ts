@@ -5,7 +5,7 @@ import type { LayoutKind } from "../mindmap";
 import { type SortKey, findAnyNode } from "../mindmap/flow/ops";
 import type { MapNode } from "../model/types";
 import { PRIORITY_LEVELS, priorityLabel } from "../priority";
-import { SHORTCUT_BINDINGS } from "../shortcuts";
+import { SHORTCUT_BINDINGS } from "../shortcutBindings";
 import type { Command } from "./CommandPalette";
 import type { ToolbarProps } from "./Toolbar";
 import { loadStickyColor } from "./stickyColor";

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SHORTCUT_BINDINGS, shortcutGroups } from "../src/shortcuts";
+import { SHORTCUT_BINDINGS } from "../src/shortcutBindings";
+import { shortcutGroups } from "../src/shortcuts";
 
 // SHORTCUT_BINDINGS (command id → display keys) feeds the menu + ⌘K shortcut chips. It must never
 // claim a binding the cheat-sheet (shortcutGroups()) doesn't document — otherwise the two sources drift and

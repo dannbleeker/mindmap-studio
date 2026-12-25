@@ -500,18 +500,19 @@ export function buildFlowSvg(
   const minY = bounds.y;
   const maxX = bounds.x + bounds.w;
   const maxY = bounds.y + bounds.h;
-  // The legend sits in the top-left corner: all of it must fit, and none of it may cover a topic or a name.
+  // The legend sits in the top-left corner: all of it must fit, and none of it may cover the map.
   const legendRows = doc.meta?.legend ? buildLegend(doc) : [];
   const legendBox = legendSize(legendRows);
   const legendRight = minX - EXPORT_MARGIN + LEGEND_INSET + legendBox.w;
   const legendBottom = minY - EXPORT_MARGIN + LEGEND_INSET + legendBox.h;
-  const named = [
+  const drawn = [
     ...rects.values(),
-    ...boundaries.flatMap((b) => b.tab ?? []),
-    ...summaries.map((s) => s.label),
+    ...boundaries.flatMap((b) => (b.tab ? [b, b.tab] : [b])),
+    ...summaries.flatMap((s) => [s.bracket, s.label]),
     ...callouts,
+    ...(doc.shapes ?? []).map((s) => s.pos),
   ];
-  if (named.some((r) => r.x < legendRight && r.y < legendBottom) && legendRows.length)
+  if (drawn.some((r) => r.x < legendRight && r.y < legendBottom) && legendRows.length)
     minX = Math.min(minX, minX - (legendBox.w + 2 * LEGEND_INSET - EXPORT_MARGIN));
   const vbX = minX - EXPORT_MARGIN;
   const vbY = minY - EXPORT_MARGIN;

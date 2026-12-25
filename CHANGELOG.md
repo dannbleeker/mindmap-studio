@@ -386,6 +386,7 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Freeplane clones come in with the text of their original instead of blank.
 - An Excel file whose first sheet has another file name can be imported.
 - PowerPoint files with speaker notes have the notes master that belongs with those.
+- The legend in an exported picture doesn't cover a summary's bracket, a boundary's line or a shape either.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

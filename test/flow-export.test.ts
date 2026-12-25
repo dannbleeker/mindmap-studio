@@ -1417,6 +1417,24 @@ describe("what the canvas shows is in the export", () => {
     expect(legend[3]).toBeGreaterThan(12 * 17);
   });
 
+  it("sets the legend beside a summary's bracket or a shape in that corner", () => {
+    const at = new Map([
+      ["r", box(300, 60)],
+      ["a", box(60, 0)],
+      ["b", box(60, 300)],
+    ]);
+    const tagged = { tags: ["urgent"] };
+    const summaries = [{ id: "s", nodeIds: ["a", "b"], label: "S" }];
+    const shapes = [
+      { id: "x", kind: "rect" as const, pos: { x: -200, y: -200 }, size: { w: 700, h: 700 } },
+    ];
+    for (const extra of [{ summaries }, { shapes }]) {
+      const x = (legend: boolean) =>
+        viewBox(buildFlowSvg(map({ ...extra, meta: { legend } }, tagged), at, palette, cssVar))[0];
+      expect(x(true)).toBeLessThan(x(false));
+    }
+  });
+
   it("fills a geometric outline with the plain colour, as on screen", () => {
     const style = { shape: "diamond", fill: "gradient", background: "#336699" } as const;
     const svg = buildFlowSvg(map({}, { style }), new Map([["a", box(0, 0)]]), palette, cssVar);

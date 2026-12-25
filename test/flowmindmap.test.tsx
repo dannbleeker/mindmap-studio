@@ -2041,3 +2041,66 @@ describe("round 11: filtered, drilled in, folded and other selections", () => {
     expect(findAnyNode(moved, "a1")?.pos).toBeUndefined(); // it goes along with "a"
   });
 });
+
+describe("round 12: selection, undo and folds", () => {
+  const press = (init: KeyboardEventInit) => run(() => fireEvent.keyDown(document, init));
+  const last = (onChange: { mock: { lastCall?: unknown[] } }) =>
+    onChange.mock.lastCall?.[0] as MindMapDoc;
+
+  it("adds a topic that the filter hides without selecting it", () => {
+    const { h, onChange, onSelect } = mount(baseDoc(), {
+      hideUnmatched: true,
+      litIds: new Set(["root", "a", "a1"]),
+    });
+    run(() => h.addStickyNote());
+    expect(last(onChange).floatingTopics).toHaveLength(1);
+    expect(onSelect.mock.lastCall?.[0] ?? null).toBeNull();
+  });
+
+  it("Undo while a new topic is still empty takes back that topic only", () => {
+    const { h, container, onChange } = mount(baseDoc());
+    run(() => h.renameNode("b", "Renamed"));
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    press({ key: "Tab" });
+    const editor = container.querySelector("[contenteditable=true]") as HTMLElement;
+    run(() => editor.focus());
+    run(() => h.undo());
+    expect(findAnyNode(last(onChange), "a")?.children).toHaveLength(1);
+    expect(findAnyNode(last(onChange), "b")?.topic).toBe("Renamed");
+  });
+
+  it("undoes a new topic and its name as one step", () => {
+    const { h, container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    press({ key: "Tab" });
+    const editor = container.querySelector("[contenteditable=true]") as HTMLElement;
+    editor.innerHTML = "Named";
+    run(() => fireEvent.blur(editor));
+    expect(findAnyNode(last(onChange), "a")?.children[1].topic).toBe("Named");
+    run(() => h.undo());
+    expect(findAnyNode(last(onChange), "a")?.children).toHaveLength(1);
+  });
+
+  it("draws a topic for the guided walk without unfolding its branch in the map", () => {
+    const d = baseDoc();
+    d.root.children[0].collapsed = true;
+    const onChange = vi.fn();
+    const { container, rerender } = render(<FlowMindMap doc={d} onChange={onChange} />);
+    const drawn = () => !!container.querySelector('.react-flow__node[data-id="a1"]');
+    expect(drawn()).toBe(false);
+    rerender(<FlowMindMap doc={d} onChange={onChange} revealId="a1" />);
+    expect(drawn()).toBe(true);
+    rerender(<FlowMindMap doc={d} onChange={onChange} />);
+    expect(drawn()).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("sets the priority of every selected topic", () => {
+    const { container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    run(() => fireEvent.keyDown(document, { key: "Control", code: "ControlLeft", ctrlKey: true }));
+    run(() => fireEvent.click(nodeEl(container, "b"), { ctrlKey: true }));
+    press({ key: "!", code: "Digit1", ctrlKey: true, shiftKey: true });
+    expect(["a", "b"].map((id) => findAnyNode(last(onChange), id)?.task?.priority)).toEqual([1, 1]);
+  });
+});

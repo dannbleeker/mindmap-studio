@@ -151,7 +151,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
           style={{ opacity: dimOpacity }}
         />
       ) : null}
-      {selected && linkEdit?.editingId !== id ? (
+      {selected && !linkEdit?.readOnly && linkEdit?.editingId !== id ? (
         // Draggable midpoint handle (#1): drag perpendicular to the chord to bow the relationship.
         <EdgeLabelRenderer>
           <div

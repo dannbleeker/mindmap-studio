@@ -641,17 +641,13 @@ export function moveInTree(
     dest.children.push(src.node);
     dest.collapsed = false;
   } else {
+    const at = locateSib(next, targetId);
+    if (!at || (at.container && !at.parent)) return { doc };
     src.remove();
     // Re-locate the target AFTER removal so the sibling index is correct (it may have shifted).
     const loc = locateSib(next, targetId);
-    if (!loc) return { doc };
-    if (!loc.container) {
-      next.root.children.push(src.node); // target is the root — can't be a sibling; nest under it
-    } else if (!loc.parent) {
-      return { doc };
-    } else {
-      loc.container.splice(loc.index + (where === "after" ? 1 : 0), 0, src.node);
-    }
+    if (loc?.container) loc.container.splice(loc.index + (where === "after" ? 1 : 0), 0, src.node);
+    else next.root.children.push(src.node); // target is the root — can't be a sibling; nest under it
   }
   touch(src.node, opsClock());
   if (next.floatingTopics && next.floatingTopics.length === 0) next.floatingTopics = undefined;
@@ -673,16 +669,19 @@ export function moveSelectionInTree(
   targetId: string,
   where: "before" | "after" | "child",
 ): OpResult {
-  let next = doc;
-  let anchor = targetId;
-  for (const id of orderedBranches(doc, ids)) {
-    const moved = moveInTree(next, id, anchor, where).doc;
-    if (moved === next) continue; // refused (e.g. into its own subtree)
-    next = moved;
-    // Each further branch goes after the previous one, not after the target again (that would reverse
-    // them). "before" and "child" already append in order.
-    if (where === "after") anchor = id;
-  }
+  const next = batch(doc, (copy) => {
+    let d = copy;
+    let anchor = targetId;
+    for (const id of orderedBranches(doc, ids)) {
+      const moved = moveInTree(d, id, anchor, where).doc;
+      if (moved === d) continue; // refused (e.g. into its own subtree)
+      d = moved;
+      // Each further branch goes after the previous one, not after the target again (that would reverse
+      // them). "before" and "child" already append in order.
+      if (where === "after") anchor = id;
+    }
+    return d;
+  });
   return next === doc ? { doc } : { doc: next, selectId: dragId };
 }
 
@@ -944,6 +943,17 @@ export function pasteBranch(doc: MindMapDoc, parentId: string | null, node: MapN
   return { doc: next, selectId: fresh.id };
 }
 
+/** pasteBranch for each of `nodes`, as one edit. */
+export function pasteBranches(
+  doc: MindMapDoc,
+  parentId: string | null,
+  nodes: MapNode[],
+): OpResult {
+  return {
+    doc: batch(doc, (copy) => nodes.reduce((d, n) => pasteBranch(d, parentId, n).doc, copy)),
+  };
+}
+
 /** Add a detached floating topic (e.g. a link dropped onto the canvas), optionally with a link. `pos` is
  *  where it was dropped: used in free layout only, as the others place their own topics. */
 export function addFloatingTopic(
@@ -1191,7 +1201,9 @@ export function shiftDates(doc: MindMapDoc, days: number, scopeId?: string): OpR
     if (n.task && (n.task.start || n.task.due)) {
       // Text that isn't a date, from a hand-made file, stays as it is.
       const moved = (date: string) =>
-        /^\d{4}-\d{2}-\d{2}/.test(date) ? addDaysISO(date, days) : date;
+        /^\d{4}-\d{2}-\d{2}(?!\d)/.test(date)
+          ? addDaysISO(date.slice(0, 10), days) + date.slice(10) // a time of day stays
+          : date;
       if (n.task.start) n.task.start = moved(n.task.start);
       if (n.task.due) n.task.due = moved(n.task.due);
       touch(n, opsClock());

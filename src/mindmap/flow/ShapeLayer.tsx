@@ -171,6 +171,8 @@ type Box = ShapeBox;
 interface Props {
   shapes: CanvasShape[];
   selectedId: string | null;
+  /** View mode: a shape can be selected, not changed. */
+  readOnly?: boolean;
   onSelect: (id: string) => void;
   /** Commit a moved shape (one undo step). */
   onMove: (id: string, x: number, y: number) => void;
@@ -186,6 +188,7 @@ type Corner = "nw" | "ne" | "sw" | "se";
 function ShapeLayer({
   shapes,
   selectedId,
+  readOnly,
   onSelect,
   onMove,
   onResize,
@@ -255,6 +258,7 @@ function ShapeLayer({
       e.preventDefault(); // which also keeps the focus where it is, so end an edit by hand
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       onSelect(shape.id);
+      if (readOnly) return;
       drag.current = {
         id: shape.id,
         pointer: e.pointerId,
@@ -267,7 +271,7 @@ function ShapeLayer({
       window.addEventListener("pointercancel", upListener);
       window.addEventListener("pointerdown", upListener, true);
     },
-    [screenToFlowPosition, onSelect, moveListener, upListener],
+    [screenToFlowPosition, readOnly, onSelect, moveListener, upListener],
   );
 
   useEffect(
@@ -358,10 +362,10 @@ function ShapeLayer({
                   strokeDasharray="5 4"
                   pointerEvents="none"
                 />
-                {grip("nw", bbox.x, bbox.y)}
-                {grip("ne", bbox.x + bbox.w, bbox.y)}
-                {grip("sw", bbox.x, bbox.y + bbox.h)}
-                {grip("se", bbox.x + bbox.w, bbox.y + bbox.h)}
+                {readOnly ? null : grip("nw", bbox.x, bbox.y)}
+                {readOnly ? null : grip("ne", bbox.x + bbox.w, bbox.y)}
+                {readOnly ? null : grip("sw", bbox.x, bbox.y + bbox.h)}
+                {readOnly ? null : grip("se", bbox.x + bbox.w, bbox.y + bbox.h)}
               </>
             ) : null}
           </svg>
@@ -369,7 +373,7 @@ function ShapeLayer({
       })}
       {/* Inline toolbar for the selected shape (recolour / change kind / delete), pinned above it in
           flow space so it rides the pan/zoom. */}
-      {selected && selBox ? (
+      {selected && selBox && !readOnly ? (
         <div
           style={{
             position: "absolute",

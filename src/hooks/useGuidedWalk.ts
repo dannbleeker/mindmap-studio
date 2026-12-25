@@ -101,10 +101,13 @@ export function useGuidedWalk(opts: {
     const found = id ? findAnyNode(liveDocRef.current, id) : null;
     if (!id || !found) return;
     setFocus({ id, topic: found.topic });
-    requestAnimationFrame(() => {
-      if (cinematic) mapRef.current?.frameBranch(id, { duration: 550 });
-      else mapRef.current?.focusNode(id);
-    });
+    // The second frame: by then the canvas has drawn a topic that a folded branch was hiding.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (cinematic) mapRef.current?.frameBranch(id, { duration: 550 });
+        else mapRef.current?.focusNode(id);
+      }),
+    );
   }, [walkId, liveDocRef, mapRef, setFocus, cinematic]);
 
   useEffect(() => {

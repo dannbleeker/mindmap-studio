@@ -5,7 +5,12 @@ import { widthUnits, wrapText } from "../src/mindmap/flow/text";
 // (canvas == export) and the reserved height matches the wrapped line count.
 describe("wrapText", () => {
   it("doesn't cut an accent or a joined emoji from its letter", () => {
-    for (const glyph of ["e\u0301", "\u{1f469}\u200d\u{1f4bb}", "\u{1f44d}\u{1f3fd}"])
+    for (const glyph of [
+      "e\u0301",
+      "\u{1f469}\u200d\u{1f4bb}",
+      "\u{1f44d}\u{1f3fd}",
+      "\u{1f1e9}\u{1f1f0}",
+    ])
       for (let width = 20; width < 60; width += 3)
         for (const line of wrapText(glyph.repeat(12), width, 16))
           expect(line.replaceAll(glyph, "")).toBe("");

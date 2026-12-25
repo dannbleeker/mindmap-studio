@@ -490,6 +490,9 @@ export interface MindMapProps {
   /** Drill-in (focus-on-topic): re-root the *view* at this node id so its subtree fills the canvas.
    *  A pure view transform — edits still apply to the full map. null/undefined = the whole map. */
   drillId?: string | null;
+  /** Draw this topic even when a branch above it is folded, without unfolding that branch in the map: a
+   *  guided walk passes through and leaves it as it was. null/undefined = off. */
+  revealId?: string | null;
   /** A session to restore at mount — the viewport + undo/redo stacks captured from a previous
    *  `getSession()` (used by the document-tab switcher so returning to a tab keeps its pan/zoom +
    *  history). Absent → fresh canvas (fit-to-view, empty history). */

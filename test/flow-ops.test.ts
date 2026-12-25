@@ -2462,3 +2462,18 @@ describe("round 11: bulk edits, roll-ups and references", () => {
     });
   });
 });
+
+describe("round 12: moves as one edit", () => {
+  it("refuses a move beside a floating topic without losing the dragged one", () => {
+    const d = base();
+    d.floatingTopics = [{ id: "f", topic: "F", children: [] }];
+    const r = moveSelectionInTree(d, ["a", "b"], "a", "f", "after");
+    expect(r.doc).toBe(d);
+    expect(findNode(r.doc, "a")).not.toBeNull();
+  });
+
+  it("keeps the time of day of a date it moves", () => {
+    const d = setDue(base(), "a", "2026-01-05T09:00:00").doc;
+    expect(findNode(shiftDates(d, 7).doc, "a")?.task?.due).toBe("2026-01-12T09:00:00");
+  });
+});

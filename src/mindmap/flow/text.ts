@@ -67,7 +67,10 @@ export function estimateTextWidth(text: string, fontSize: number): number {
 }
 
 /** Whether `ch` belongs to the character before it: an accent or vowel sign, or a part of an emoji. */
-const joins = (ch: string): boolean => /^(?:\p{M}|\u200d|\p{Emoji_Modifier})/u.test(ch);
+const joins = (ch: string): boolean =>
+  /^(?:\p{M}|\u200d|\p{Emoji_Modifier}|[\u{e0020}-\u{e007f}])/u.test(ch);
+
+const isFlagLetter = (ch: string): boolean => /^\p{Regional_Indicator}/u.test(ch);
 
 /** `word` cut into the longest pieces (whole code points) fitting `maxUnits`, each at least one glyph.
  *  Never splits a surrogate pair, or a character from its marks. */
@@ -77,9 +80,13 @@ function splitWord(word: string, maxUnits: number): string[] {
   let start = 0;
   let end = 0;
   let before = "";
+  let halfFlag = false; // the letters of a flag come in pairs
   for (const ch of word) {
     const own = emAdvance(ch.codePointAt(0) ?? 0) / NARROW_EM;
-    if (end > start && units + own > maxUnits && !joins(ch) && before !== "\u200d") {
+    const flagLetter = isFlagLetter(ch);
+    const whole = !joins(ch) && before !== "\u200d" && !(flagLetter && halfFlag);
+    halfFlag = flagLetter && !halfFlag;
+    if (end > start && units + own > maxUnits && whole) {
       pieces.push(word.slice(start, end));
       start = end;
       units = 0;

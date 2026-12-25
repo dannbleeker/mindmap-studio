@@ -14,6 +14,8 @@ export interface LinkEditApi {
   cancel: () => void;
   /** Set a relationship's perpendicular bow (the draggable midpoint reshape handle). One undo step. */
   setCurve: (id: string, curve: number) => void;
+  /** View mode: no reshape handle. */
+  readOnly: boolean;
 }
 
 export const LinkEditContext = createContext<LinkEditApi | null>(null);

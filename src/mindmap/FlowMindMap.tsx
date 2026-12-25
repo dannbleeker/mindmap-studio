@@ -78,7 +78,7 @@ import { NodePopover } from "./flow/NodePopover";
 import { SHAPE_HIT, ShapeLayer } from "./flow/ShapeLayer";
 import { Summaries } from "./flow/Summaries";
 import { TopicNode } from "./flow/TopicNode";
-import { LAYOUT_ANIM_MS, easeInOutCubic, lerp, prefersReducedMotion } from "./flow/animateLayout";
+import { LAYOUT_ANIM_MS, canAnimate, easeInOutCubic, lerp } from "./flow/animateLayout";
 import { type BraceGroup, computeBraces } from "./flow/brace";
 import { buildFlowState } from "./flow/buildFlowState";
 import { canvasOwnsKey } from "./flow/canvasOwnsKey";
@@ -788,7 +788,8 @@ function FlowInner({
       const from = animate ? new Map(getNodes().map((n) => [n.id, n.position])) : null;
       const moves =
         !!from &&
-        !prefersReducedMotion() &&
+        !reducedMotionRef.current &&
+        canAnimate() &&
         nodes.some((n) => {
           const f = from.get(n.id);
           return f && (f.x !== n.position.x || f.y !== n.position.y);
@@ -1415,6 +1416,9 @@ function FlowInner({
     [sync, selectOnly, fireSelect, reportHistory],
   );
 
+  // What a drop can land on: not the topics that the filter hides.
+  const shownNodes = useCallback(() => getNodes().filter((n) => !n.hidden), [getNodes]);
+
   // Where a dragged topic would land: the node whose box contains the dragged node's centre (excluding
   // the dragged node + its own subtree), plus WHERE within it — the top quarter inserts the dragged
   // node as a sibling *before* the target, the bottom quarter *after* it, the broad middle nests it as
@@ -1423,7 +1427,7 @@ function FlowInner({
   const findDropTarget = useCallback(
     (dragId: string, dropPos: { x: number; y: number }) =>
       resolveDropTarget(
-        getNodes(),
+        shownNodes(),
         dragId,
         subtreeIds(findAnyNode(docRef.current, dragId)),
         dropPos,
@@ -1432,7 +1436,7 @@ function FlowInner({
           ...(docRef.current.floatingTopics ?? []).map((f) => f.id),
         ]),
       ),
-    [getNodes, drilledRoot],
+    [shownNodes, drilledRoot],
   );
 
   // Live drop-target highlight while dragging (skipped in free-canvas mode, where a drag just moves
@@ -1441,7 +1445,7 @@ function FlowInner({
   // React Flow nodes (measured sizes), excluding the dragged node.
   const snapFor = useCallback(
     (dragId: string, dragPos: { x: number; y: number }) => {
-      const nodes = getNodes();
+      const nodes = shownNodes();
       const dn = nodes.find((n) => n.id === dragId);
       const w = dn?.measured?.width ?? 0;
       const h = dn?.measured?.height ?? 0;
@@ -1455,7 +1459,7 @@ function FlowInner({
         }));
       return computeSnap({ x: dragPos.x, y: dragPos.y, w, h }, others);
     },
-    [getNodes],
+    [shownNodes],
   );
 
   const draggingRef = useRef(false);
@@ -3133,7 +3137,10 @@ function FlowInner({
           else apply(setHyperlink(docRef.current, id, url));
         }),
       addSelectedHyperlink: (url) =>
-        withSelected((id) => apply(addHyperlink(docRef.current, id, url))),
+        withSelected((id) => {
+          if (isDangerousUrl(url)) onHintRef.current?.(t("canvas.hint.unsafeLink"));
+          else apply(addHyperlink(docRef.current, id, url));
+        }),
       removeSelectedHyperlink: (index) =>
         withSelected((id) => apply(removeHyperlink(docRef.current, id, index))),
       groupBranch: (id) => {
@@ -3428,7 +3435,7 @@ function FlowInner({
             if (files.length > 0) {
               e.preventDefault();
               const p = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-              const id = nodeAtPoint(getNodes(), p.x, p.y);
+              const id = nodeAtPoint(shownNodes(), p.x, p.y);
               if (id) onDropFilesOnNodeRef.current?.(id, files);
               return;
             }
@@ -3515,8 +3522,8 @@ function FlowInner({
               if (!pane || clientX < pane.left || clientX > pane.right) return;
               if (clientY < pane.top || clientY > pane.bottom) return;
               const at = screenToFlowPosition({ x: clientX, y: clientY });
-              const drawn = getNodes().filter((n) => !n.hidden);
-              const to = nodeAtPoint(drawn, at.x, at.y) ?? (isValid ? toNode?.id : undefined);
+              const to =
+                nodeAtPoint(shownNodes(), at.x, at.y) ?? (isValid ? toNode?.id : undefined);
               if (fromNode && to && to !== fromNode.id) relate(fromNode.id, to);
             }}
             deleteKeyCode={null}

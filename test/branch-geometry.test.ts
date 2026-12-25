@@ -261,6 +261,9 @@ describe("branch geometry", () => {
     const shaped = sideEndpoints(parent, child, "right");
     expect(shaped.sx).toBeLessThan(flat.sx - 5);
     expect(shaped.tx).toBeGreaterThan(flat.tx + 5);
+    expect(
+      elbowPath(parent, child, "right").startsWith(`M ${Math.round(shaped.sx * 100) / 100} 0`),
+    ).toBe(true);
     expect(branchEndpoints(parent, child, "right")).toEqual({
       sx: shaped.sx - 7,
       sy: 0,

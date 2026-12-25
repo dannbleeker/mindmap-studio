@@ -400,19 +400,8 @@ export function curveFromHandle(
  *  taper, which reads wrong for a formal hierarchy. Siblings share the parent-edge point and the bus
  *  level, so they form the classic org "T". Pure → canvas (BranchEdge) and exporter share it. */
 export function elbowPath(parent: Box, child: Box, side: AttachSide): string {
-  const pl = parent.cx - parent.w / 2;
-  const pr = parent.cx + parent.w / 2;
-  const pt = parent.cy - parent.h / 2;
-  const pb = parent.cy + parent.h / 2;
-  const cl = child.cx - child.w / 2;
-  const cr = child.cx + child.w / 2;
-  const ct = child.cy - child.h / 2;
-  const cb = child.cy + child.h / 2;
   // Endpoints on the facing edge centres (the org-chart "drop from the bottom-centre").
-  const sx = side === "left" ? pl : side === "right" ? pr : parent.cx;
-  const sy = side === "top" ? pt : side === "bottom" ? pb : parent.cy;
-  const tx = side === "left" ? cr : side === "right" ? cl : child.cx;
-  const ty = side === "top" ? cb : side === "bottom" ? ct : child.cy;
+  const { sx, sy, tx, ty } = sideEndpoints(parent, child, side);
   if (side === "top" || side === "bottom") {
     const my = (sy + ty) / 2;
     const hx = Math.sign(tx - sx) || 1;

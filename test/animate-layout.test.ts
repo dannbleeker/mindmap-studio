@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { easeInOutCubic, lerp, prefersReducedMotion } from "../src/mindmap/flow/animateLayout";
+import { canAnimate, easeInOutCubic, lerp } from "../src/mindmap/flow/animateLayout";
 
 // Pure math behind the layout-transition tween (#16). The rAF loop itself lives in FlowMindMap and is
 // verified in-browser; here we pin the easing curve + interpolation that drive each frame.
@@ -32,9 +32,9 @@ describe("lerp", () => {
   });
 });
 
-describe("prefersReducedMotion", () => {
-  it("returns true where matchMedia is unavailable (so callers never animate there)", () => {
+describe("canAnimate", () => {
+  it("is false where matchMedia is unavailable", () => {
     // The node test env has no window.matchMedia → animation is skipped by default.
-    expect(prefersReducedMotion()).toBe(true);
+    expect(canAnimate()).toBe(false);
   });
 });

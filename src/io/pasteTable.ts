@@ -96,7 +96,8 @@ const HEADER_RE = /^(topic|name|title|note|notes|tag|tags)$/i;
 export function tableToForest(rows: string[][]): MapNode[] {
   pid = 0;
   if (rows.length === 0) return [];
-  const headerish = rows[0].some((c) => HEADER_RE.test(c));
+  // A row by itself is a topic, whatever it says.
+  const headerish = rows.length > 1 && rows[0].some((c) => HEADER_RE.test(c));
   const headers = headerish ? rows[0] : null;
   const data = headerish ? rows.slice(1) : rows;
   const topicCol = headers

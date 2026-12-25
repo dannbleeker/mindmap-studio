@@ -465,17 +465,16 @@ function extractCallouts(topic: Xml, nodeId: string, ctx: ParseContext): Callout
 }
 
 function extractIcons(topic: Xml): string[] {
-  return (
-    asList(topic?.IconsGroup?.Icons?.Icon)
-      .map((icon) => {
-        const type = icon?.[`${ATTR}IconType`];
-        // e.g. "urn:mindjet:ThumbsUp" -> "ThumbsUp"
-        return typeof type === "string" ? type.replace(/^urn:mindjet:/, "") : "";
-      })
-      .filter((name) => name.length > 0)
-      // Render as glyphs (👍) rather than literal "ThumbsUp"; unknown names kept as-is.
-      .map(mindManagerIconToEmoji)
-  );
+  const glyphs = asList(topic?.IconsGroup?.Icons?.Icon)
+    .map((icon) => {
+      const type = icon?.[`${ATTR}IconType`];
+      // e.g. "urn:mindjet:ThumbsUp" -> "ThumbsUp"
+      return typeof type === "string" ? type.replace(/^urn:mindjet:/, "") : "";
+    })
+    .filter((name) => name.length > 0)
+    // Render as glyphs (👍) rather than literal "ThumbsUp"; unknown names kept as-is.
+    .map(mindManagerIconToEmoji);
+  return [...new Set(glyphs)]; // flags of several colours are one glyph
 }
 
 function subtreeIds(node: MapNode): NodeId[] {

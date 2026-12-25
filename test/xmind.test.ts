@@ -215,6 +215,13 @@ describe("XMind round-trip closes (item 34)", () => {
     expect(contentOf(toXmind(odd)).rootTopic.markers).toEqual([{ markerId: "task-done" }]);
   });
 
+  it("gives a topic each marker and label once", () => {
+    const markers = [{ markerId: "task-done" }, { markerId: "symbol-right" }];
+    const rootTopic = { id: "r", title: "R", markers, labels: ["v1", "v1"] };
+    const { root } = fromXmind(makeXmind([{ title: "S", rootTopic }]));
+    expect([root.icons, root.tags]).toEqual([["✅"], ["v1"]]);
+  });
+
   it("keeps an unknown incoming marker id as a visible glyph", () => {
     const exotic = makeXmind([
       { title: "S", rootTopic: { id: "r", title: "R", markers: [{ markerId: "custom-thing" }] } },

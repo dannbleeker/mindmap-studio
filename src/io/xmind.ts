@@ -160,6 +160,9 @@ export function emojiToXmindMarker(emoji: string): string | null {
 // biome-ignore lint/suspicious/noExplicitAny: tolerant shape from arbitrary XMind JSON / XML
 type Json = any;
 
+/** Several markers have the same emoji here, and a topic has each once. */
+const once = (list: string[]) => [...new Set(list)];
+
 function asList<T>(x: T | T[] | undefined | null): T[] {
   if (x === undefined || x === null) return [];
   return Array.isArray(x) ? x : [x];
@@ -270,11 +273,11 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   if (typeof note === "string" && note.trim()) node.note = note.trim();
   const href = t?.href;
   if (typeof href === "string") node.hyperlink = linkFrom(href);
-  if (Array.isArray(t?.labels) && t.labels.length > 0) node.tags = t.labels.map(String);
+  if (Array.isArray(t?.labels) && t.labels.length > 0) node.tags = once(t.labels.map(String));
   const markers = asList(t?.markers)
     .map((m: Json) => (typeof m?.markerId === "string" ? xmindMarkerToEmoji(m.markerId) : ""))
     .filter(Boolean);
-  if (markers.length > 0) node.icons = markers;
+  if (markers.length > 0) node.icons = once(markers);
   const style = styleFromProps(t?.style?.properties);
   if (style) node.style = style;
   const callouts = asList<Json>(t?.children?.callout).map((c) => String(c?.title ?? "").trim());
@@ -350,7 +353,7 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
 
   // Labels/tags: <labels><label>text</label></labels>
   const labelItems = asList(t?.labels?.label);
-  if (labelItems.length > 0) node.tags = labelItems.map(String);
+  if (labelItems.length > 0) node.tags = once(labelItems.map(String));
 
   // Markers: <marker-refs><marker-ref marker-id="priority-1"/></marker-refs>
   const markerRefs = asList(t?.["marker-refs"]?.["marker-ref"])
@@ -359,7 +362,7 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
       return typeof id === "string" && id ? xmindMarkerToEmoji(id) : "";
     })
     .filter(Boolean);
-  if (markerRefs.length > 0) node.icons = markerRefs;
+  if (markerRefs.length > 0) node.icons = once(markerRefs);
 
   node.callouts = calloutsFrom(node.id, below("callout").map(xmlTitle));
 

@@ -86,6 +86,10 @@ describe("tableToForest", () => {
 });
 
 describe("parsePaste", () => {
+  it("makes a topic of a single row, also when it looks like a header", () => {
+    expect(parsePaste("Name\tEmail\tPhone").map((n) => n.topic)).toEqual(["Name"]);
+  });
+
   it("routes a table block to the row-per-topic parser", () => {
     const forest = parsePaste("Topic\tOwner\nLaunch\tAnn");
     expect(forest).toHaveLength(1);

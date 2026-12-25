@@ -216,6 +216,7 @@
 }
 .mm-topbar-row2.mm-wrap {
   height: auto;
+  overflow: visible; /* it wraps instead, and the timer's popup hangs out of it */
   flex-wrap: wrap;
   row-gap: 6px;
   padding-top: 7px;

@@ -1,5 +1,12 @@
-import { type ChangeEvent, type FormEvent, type ReactNode, type RefObject, useRef } from "react";
-import { BrainstormTimer } from "../BrainstormTimer";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  lazy,
+  useRef,
+} from "react";
 import {
   Menu,
   MenuCheckboxItem,
@@ -23,6 +30,11 @@ import { SHORTCUT_BINDINGS } from "../shortcuts";
 import type { MapSummary } from "../store/mapStore";
 import { buildTemplate, insertableTemplates, templateSubtree, templates } from "../templates";
 import { EditorIcon, type EditorIconName } from "./EditorIcons";
+
+// Not needed to draw the first screen, and every visit downloads what is.
+const BrainstormTimer = lazy(() =>
+  import("../BrainstormTimer").then((m) => ({ default: m.BrainstormTimer })),
+);
 
 // Remember the last-chosen export format, BY ITS STABLE ID, so the Export menu can pin a one-click
 // "Last used" row at the top — the common case is re-exporting the same format. Best-effort
@@ -1507,6 +1519,13 @@ export function Toolbar({
               placeholder={t("toolbar.quickAdd")}
               aria-label={t("toolbar.quickAddTopic")}
               title={t("toolbar.typeATopicAndPress")}
+              // One line is all the field can hold: several go straight in, as an outline.
+              onPaste={(e) => {
+                const text = e.clipboardData.getData("text/plain").trim();
+                if (!text.includes("\n")) return;
+                e.preventDefault();
+                m()?.quickAdd(text);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   const v = e.currentTarget.value.trim();
@@ -1515,7 +1534,9 @@ export function Toolbar({
               }}
               style={{ width: 130 }}
             />
-            <BrainstormTimer />
+            <Suspense>
+              <BrainstormTimer />
+            </Suspense>
           </>
         )}
       </div>

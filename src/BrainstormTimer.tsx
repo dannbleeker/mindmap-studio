@@ -80,7 +80,7 @@ export function BrainstormTimer() {
           style={{
             position: "absolute",
             top: "calc(100% + 4px)",
-            left: 0,
+            right: 0, // it is the last in its row
             zIndex: 20,
             background: "var(--ed-card)",
             border: "1px solid var(--ed-border)",

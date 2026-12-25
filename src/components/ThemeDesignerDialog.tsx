@@ -11,6 +11,7 @@ import {
   parseCustomTheme,
   saveCustomThemes,
 } from "../store/customThemes";
+import { useIsMobile } from "../useIsMobile";
 import { Dialog } from "./Dialog";
 
 // The custom-theme designer (C3). Edit a theme's name / 6-colour branch palette / background / node
@@ -54,6 +55,7 @@ export function ThemeDesignerDialog({
   onClose: () => void;
   onChange: () => void;
 }) {
+  const isMobile = useIsMobile();
   const [themes, setThemes] = useState<CustomTheme[]>(() => getCustomThemes());
   const [draft, setDraft] = useState<CustomTheme>(() => newCustomTheme(t("theme.myTheme")));
   const fileRef = useRef<HTMLInputElement>(null);
@@ -143,7 +145,9 @@ export function ThemeDesignerDialog({
         </div>
       ) : null}
 
-      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "1fr 180px" }}>
+      <div
+        style={{ display: "grid", gap: 10, gridTemplateColumns: isMobile ? "1fr" : "1fr 180px" }}
+      >
         {/* Controls */}
         <div style={{ display: "grid", gap: 8 }}>
           <div style={field}>

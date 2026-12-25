@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildExample } from "../src/exampleBuilders";
 import { backdropGeometry, backdropRings } from "../src/mindmap/flow/backdrop";
 
 // Dedicated-diagram backdrop geometry: the source of truth shared by the canvas overlay and the
@@ -45,5 +46,27 @@ describe("flow backdrop (pure geometry)", () => {
     expect(g.shapes.filter((s) => s.type === "circle")).toHaveLength(3);
     expect(g.anchors).toHaveLength(7);
     expect(g.anchors[6]).toEqual({ x: 0, y: 0 }); // A∩B∩C at centre
+  });
+
+  it("the venn example has each topic in the region it names", () => {
+    const circles = backdropGeometry({ kind: "venn3" }).shapes;
+    const sets = (topic: { pos?: { x: number; y: number }; topic: string }) => {
+      const x = (topic.pos?.x ?? 0) + 40; // about the middle of a short topic
+      const y = (topic.pos?.y ?? 0) + 18;
+      return ["Fast", "Good", "Cheap"].filter((_, i) => {
+        const c = circles[i];
+        return c.type === "circle" && Math.hypot(x - (c.cx ?? 0), y - (c.cy ?? 0)) < (c.r ?? 0);
+      });
+    };
+    const at = buildExample("venn").root.children.map((c) => [c.topic, sets(c)]);
+    expect(Object.fromEntries(at)).toEqual({
+      Fast: ["Fast"],
+      Good: ["Good"],
+      Cheap: ["Cheap"],
+      Pricey: ["Fast", "Good"],
+      Rushed: ["Fast", "Cheap"],
+      Slow: ["Good", "Cheap"],
+      Unicorn: ["Fast", "Good", "Cheap"],
+    });
   });
 });

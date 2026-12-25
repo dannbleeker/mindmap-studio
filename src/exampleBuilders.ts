@@ -695,9 +695,9 @@ const venn3Diagram = (): MindMapDoc => {
         leaf("v3-a", "Fast", { pos: { x: -20, y: -182 } }),
         leaf("v3-b", "Good", { pos: { x: -178, y: 104 } }),
         leaf("v3-c", "Cheap", { pos: { x: 112, y: 104 } }),
-        leaf("v3-ab", "Rushed", { pos: { x: -86, y: -34 } }),
-        leaf("v3-ac", "Pricey", { pos: { x: 28, y: -34 } }),
-        leaf("v3-bc", "Slow", { pos: { x: -28, y: 44 } }),
+        leaf("v3-ab", "Pricey", { pos: { x: -140, y: -80 } }),
+        leaf("v3-ac", "Rushed", { pos: { x: 67, y: -80 } }),
+        leaf("v3-bc", "Slow", { pos: { x: -30, y: 107 } }),
         leaf("v3-all", "Unicorn", { pos: { x: -38, y: 4 } }),
       ],
       {

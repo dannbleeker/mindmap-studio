@@ -5,7 +5,7 @@ import type { NodeStyle } from "../model/types";
 
 // Format Painter — copy the selected topic's style, then paste it across a (multi-)selection. The
 // copied style is held here so the "Paste format" affordance can enable/disable reactively. Lifted out
-// of App; behaviour is unchanged (same hint copy, same handle calls).
+// of App.
 
 export interface UseFormatPainter {
   copyFormat: () => void;
@@ -26,12 +26,13 @@ export function useFormatPainter(
       showHint(t("app.selectATopicFirstThen2"));
       return;
     }
+    // Nothing copied: what was copied before stays.
+    if (Object.keys(style).length === 0) {
+      showHint(t("app.thatTopicHasNoCustom"));
+      return;
+    }
     setCopiedStyle(style);
-    showHint(
-      Object.keys(style).length > 0
-        ? t("app.formatCopiedSelectTopicS")
-        : t("app.thatTopicHasNoCustom"),
-    );
+    showHint(t("app.formatCopiedSelectTopicS"));
   }, [mapRef, showHint]);
 
   const pasteFormat = useCallback(() => {

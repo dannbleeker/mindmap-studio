@@ -23,6 +23,12 @@ function overlayContext(kind: SelectedOverlay["kind"], caption: string): string 
   return `${KIND_LABEL[kind]} around ${caption || "0 topics"}`;
 }
 
+const DASH_LABEL = {
+  solid: () => t("panel.solid"),
+  dashed: () => t("panel.dashed"),
+  dotted: () => t("panel.dotted"),
+};
+
 const controlStyle: CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
@@ -244,7 +250,7 @@ export function OverlayInspector({
                     onClick={() => onSetDash?.(d)}
                     style={seg(active)}
                   >
-                    {d}
+                    {DASH_LABEL[d]()}
                   </button>
                 );
               })}

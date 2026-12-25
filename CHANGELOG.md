@@ -393,6 +393,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - "Insert sticky note" in the command palette uses the colour picked last, as the Insert menu does.
 - The command palette offers no automatic layout in Free layout, where only the setting changed, unseen.
 - The More menu says "Copy link to this map" when no topic is selected, and the Map panel says "1 topic".
+- Choosing another theme or design changes the branch colours at once, not only at the next edit.
+- A summary's bracket goes over the title of a boundary around the same topics, in Org chart up and Fishbone.
+- Copy format on a topic without a format keeps the one copied before.
+- Importing from SimpleMind or iThoughts keeps the line break after a line such as "Option A:".
+- The Venn example has each topic in the region it names, and a boundary's outline buttons begin with a capital.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

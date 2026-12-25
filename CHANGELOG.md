@@ -324,6 +324,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- A branch view stays with its map: opening another map shows all of it, and going back finds the branch view.
+- A slide deck exported from a branch view has the pictures of all its slides.
+- Fit map to screen, and opening a map, keep summaries, boundaries and callouts in view.
+- A boundary inside another one no longer covers the outer one's name.
+- A new sticky note in Free layout lands beside the topics instead of on one.
 - A boundary or summary around a branch follows it: new topics come in, topics moved elsewhere go out.
 - A summary inside a summarised branch no longer covers the outer one's label.
 - A change of layout always fits the map to the window, also on a slow machine.

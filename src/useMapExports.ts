@@ -137,7 +137,7 @@ export function useMapExports(
     if (!mapRef.current) return undefined;
     const out: (string | undefined)[] = [];
     for (const [i, slide] of resolveSlides(getDoc()).entries()) {
-      const raw = mapRef.current.exportSvg(slide.node.id);
+      const raw = mapRef.current.exportSvg(slide.node.id, false, true);
       out.push(raw ? sanitizeSvg(await raw.text(), `s${i}-`) : undefined); // all in one page
     }
     return out;

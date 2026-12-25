@@ -1,13 +1,14 @@
 import { markerImage } from "../../icons";
 import { dropIllegalXml } from "../../io/xml";
 import { buildLegend } from "../../legend";
-import type { Boundary, MapNode, MindMapDoc } from "../../model/types";
+import type { MapNode, MindMapDoc } from "../../model/types";
 import { priorityColor, priorityLabel } from "../../priority";
 import { checkPath, piePath } from "../../progress";
 import { formatDateShort, isOverdue, taskInfoLine } from "../../taskDate";
 import type { LayoutKind } from "../contract";
 import { arrowHeadPath } from "./arrowhead";
 import { backdropGeometry } from "./backdrop";
+import { type BoundaryBox, TAB_H, boundaryBoxes } from "./boundaryGeometry";
 import { type BraceGroup, braceGeometry, bracePath } from "./brace";
 import { canvasShapeGeometry } from "./canvasShapes";
 import {
@@ -40,10 +41,8 @@ import { type HopSegment, hopPath } from "./lineJumps";
 import { project } from "./project";
 import { isGeometric, shapeInset, shapeOverlayPath, shapePath } from "./shapes";
 import {
-  BOUNDARY_PAD,
   BRACE_STROKE,
   TOPIC_SHADOW_SVG_DEF,
-  boundaryLabel,
   fillInk,
   levelFontSize,
   pageInk,
@@ -213,46 +212,6 @@ function collectCallouts(doc: MindMapDoc, rects: Map<string, NodeRect>): Callout
   return out;
 }
 
-interface BoundaryBox extends Rect {
-  boundary: Boundary;
-  /** The title on its tab, above the box, and the tab's width. */
-  label: string;
-  tabW: number;
-}
-
-/** Where each boundary goes: around those of its topics that are drawn. */
-function boundaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>): BoundaryBox[] {
-  const out: BoundaryBox[] = [];
-  for (const b of doc.boundaries ?? []) {
-    let bx = Number.POSITIVE_INFINITY;
-    let by = Number.POSITIVE_INFINITY;
-    let bX = Number.NEGATIVE_INFINITY;
-    let bY = Number.NEGATIVE_INFINITY;
-    let found = 0;
-    for (const id of b.nodeIds) {
-      const r = rects.get(id);
-      if (!r) continue;
-      bx = Math.min(bx, r.x);
-      by = Math.min(by, r.y);
-      bX = Math.max(bX, r.x + r.w);
-      bY = Math.max(bY, r.y + r.h);
-      found += 1;
-    }
-    if (found === 0) continue;
-    const label = boundaryLabel(b.label);
-    out.push({
-      boundary: b,
-      x: bx - BOUNDARY_PAD,
-      y: by - BOUNDARY_PAD,
-      w: bX - bx + 2 * BOUNDARY_PAD,
-      h: bY - by + 2 * BOUNDARY_PAD,
-      label,
-      tabW: label ? widthUnits(label) * 6.6 + 14 : 0,
-    });
-  }
-  return out;
-}
-
 /** SVG for every boundary enclosure (shape path + soft gradient), sized to its members'
  *  rects — the same geometry + resolver the canvas overlay uses (canvas == export). */
 function emitBoundaries(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
@@ -275,7 +234,7 @@ function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
   return boxes
     .filter((box) => box.label)
     .flatMap(({ boundary, x, y, label, tabW }) => [
-      `<rect x="${r2(x + 14)}" y="${r2(y - 19)}" width="${r2(tabW)}" height="19" rx="6" fill="${esc(resolveBoundaryStyle(boundary.color, doc.meta?.accentColor).stroke)}"/>`,
+      `<rect x="${r2(x + 14)}" y="${r2(y - TAB_H)}" width="${r2(tabW)}" height="${TAB_H}" rx="6" fill="${esc(resolveBoundaryStyle(boundary.color, doc.meta?.accentColor).stroke)}"/>`,
       `<text x="${r2(x + 20)}" y="${r2(y - 5.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
     ]);
 }
@@ -371,6 +330,22 @@ function emitCallouts(callouts: CalloutBox[]): string[] {
   return out;
 }
 
+/** The box of every topic that is drawn, by id. */
+export function drawnRects(
+  nodes: readonly {
+    id: string;
+    position: { x: number; y: number };
+    hidden?: boolean;
+    measured?: { width?: number; height?: number };
+  }[],
+): Map<string, NodeRect> {
+  const rects = new Map<string, NodeRect>();
+  for (const n of nodes)
+    if (!n.hidden && n.measured?.width)
+      rects.set(n.id, { ...n.position, w: n.measured.width, h: n.measured.height ?? 0 });
+  return rects;
+}
+
 /** The box around everything drawn for the map: topics, boundaries, callouts, summaries, relationships,
  *  backdrop and shapes. Without the margin. */
 export function mapBounds(
@@ -390,9 +365,9 @@ export function mapBounds(
     maxX = Math.max(maxX, r.x + r.w);
     maxY = Math.max(maxY, r.y + r.h);
   }
-  for (const b of boundaryBoxes(doc, rects)) {
+  for (const b of boundaryBoxes(doc.boundaries ?? [], rects)) {
     minX = Math.min(minX, b.x);
-    minY = Math.min(minY, b.label ? b.y - 19 : b.y);
+    minY = Math.min(minY, b.label ? b.y - TAB_H : b.y);
     maxX = Math.max(maxX, b.x + b.w, b.x + 14 + b.tabW);
     maxY = Math.max(maxY, b.y + b.h);
   }
@@ -474,7 +449,7 @@ export function buildFlowSvg(
   whole: MindMapDoc = doc,
 ): string {
   const { nodes, edges: projected } = project(whole, palette, numbered, kind);
-  const boundaries = boundaryBoxes(doc, rects);
+  const boundaries = boundaryBoxes(doc.boundaries ?? [], rects);
   const callouts = collectCallouts(doc, rects);
   const summaries = summaryBoxes(doc, rects, kind);
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
@@ -777,8 +752,9 @@ export function buildFlowSvg(
     if (d.image && imageUrl) {
       // Clamp to the same caps the canvas uses (max 200×140, and never wider than the box) so the
       // image renders at the same size on screen and in the export (canvas == export).
-      const iw = Math.min(d.image.width ?? 120, 200, r.w - 2 * pad - ins.left - ins.right);
-      const ih = Math.min(d.image.height ?? 120, 140);
+      const full = Math.min(d.image.width ?? 120, 200);
+      const iw = Math.min(full, r.w - 2 * pad - ins.left - ins.right);
+      const ih = (Math.min(d.image.height ?? 120, 140) * iw) / full;
       parts.push(
         `<image x="${r2(r.x + pad + ins.left)}" y="${r2(r.y + pad + ins.top)}" width="${r2(iw)}" height="${r2(ih)}" href="${esc(imageUrl)}" preserveAspectRatio="xMidYMid meet"/>`,
       );

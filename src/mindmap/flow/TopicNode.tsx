@@ -964,9 +964,8 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
               // SAME 120px default the export uses when a dimension is missing, and `contain` to match
               // the export's preserveAspectRatio="meet" (no stretch) — so the two never diverge.
               width: Math.min(image.width ?? 120, 200),
-              height: Math.min(image.height ?? 120, 140),
-              maxWidth: "min(100%, 200px)", // a topic made narrow takes its picture along
-              maxHeight: 140,
+              maxWidth: "100%", // a topic made narrow takes its picture along
+              aspectRatio: `${Math.min(image.width ?? 120, 200)} / ${Math.min(image.height ?? 120, 140)}`,
               objectFit: "contain",
               borderRadius: 4,
               marginBottom: 4,

@@ -96,8 +96,9 @@ export interface SelectedOverlay {
 export interface MindMapHandle {
   /** Render the map to a portable SVG. With `rootId` set, scope the render to that node's subtree
    *  ("Export this branch", B4) — the branch framed to its own bounds at its live canvas positions. Null
-   *  when it isn't on the canvas (folded away, or outside the branch drilled into). */
-  exportSvg: (rootId?: string, transparent?: boolean) => Blob | null;
+   *  when it isn't on the canvas (folded away, or outside the branch drilled into). `wholeMap`: as if
+   *  not drilled in, for a slide deck, which has slides from all over the map. */
+  exportSvg: (rootId?: string, transparent?: boolean, wholeMap?: boolean) => Blob | null;
   focusNode: (id: string) => void;
   /** Animate the camera to frame a node's whole subtree (zoom + pan) — the cinematic walk's framing. */
   frameBranch: (id: string, opts?: { duration?: number; padding?: number }) => void;

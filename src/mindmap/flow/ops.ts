@@ -1064,21 +1064,22 @@ const stickyStyle = (color: StickyNoteColor): NodeStyle => ({
   borderRadius: "2px",
 });
 
-/** Add a sticky note: a free-floating topic styled as a coloured note card (default amber). New
- *  notes in free-canvas mode stagger so they don't stack exactly; auto-layouts place them. */
+/** Add a sticky note: a free-floating topic styled as a coloured note card (default amber), in
+ *  free-canvas mode placed `at`, or staggered; auto-layouts place them. */
 export function addStickyNote(
   doc: MindMapDoc,
   text = "Note",
   color: StickyNoteColor = "amber",
+  at?: { x: number; y: number },
 ): OpResult {
   const next = copyOf(doc);
-  const n = (next.floatingTopics ?? []).length;
+  const step = 40 + (next.floatingTopics ?? []).length * 24;
   const node: MapNode = {
     id: makeId(),
     topic: text,
     children: [],
     style: stickyStyle(color),
-    ...(doc.meta?.freeform ? { pos: { x: 40 + n * 24, y: 40 + n * 24 } } : {}),
+    ...(doc.meta?.freeform ? { pos: at ?? { x: step, y: step } } : {}),
   };
   birth(node, opsClock());
   next.floatingTopics = [...(next.floatingTopics ?? []), node];

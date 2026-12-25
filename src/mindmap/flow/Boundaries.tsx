@@ -1,13 +1,9 @@
 import { ViewportPortal, useNodes } from "@xyflow/react";
 import { type CSSProperties, memo, useMemo } from "react";
 import type { Boundary } from "../../model/types";
-import { type BoundaryShape, boundaryPath, dashArray, svgId } from "./geometry";
-import {
-  BOUNDARY_PAD,
-  type ResolvedBoundaryStyle,
-  boundaryLabel,
-  resolveBoundaryStyle,
-} from "./style";
+import { TAB_H, boundaryBoxes } from "./boundaryGeometry";
+import { type Rect, boundaryPath, dashArray, svgId } from "./geometry";
+import { resolveBoundaryStyle } from "./style";
 
 // Filled boundary boxes, rendered in the flow coordinate space via ViewportPortal so they
 // pan/zoom with the map. Each box is the padded bbox of its member nodes (read from their
@@ -18,7 +14,7 @@ import {
 // pill). Colours come per-box from the resolved style, so a recoloured boundary re-tints its tab too.
 const tabBase: CSSProperties = {
   position: "absolute",
-  top: -19,
+  top: -TAB_H,
   left: 14,
   padding: "2px 9px",
   borderRadius: "7px 7px 0 0",
@@ -27,19 +23,6 @@ const tabBase: CSSProperties = {
   whiteSpace: "nowrap",
   color: "#fff",
 };
-
-/** One boundary box, resolved to its padded bbox in flow space + its shape / dash / colours. */
-interface BoundaryBox {
-  id: string;
-  label: string;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  shape: BoundaryShape | undefined;
-  dash: "solid" | "dashed" | "dotted" | undefined;
-  style: ResolvedBoundaryStyle;
-}
 
 // The clickable border rim (px). The box interior stays pointer-transparent (so enclosed nodes still
 // drag + the marquee still works); only this thin frame + the label chip select the boundary.
@@ -70,62 +53,36 @@ function Boundaries({
   // Resolve each boundary's bbox once per node/boundary change instead of on every parent re-render
   // (panning, selection, menus, …). `nodes` gets a fresh reference whenever a member moves, so the
   // boxes still track drags live — same output, just not recomputed when nothing geometric changed.
-  const boxes = useMemo<BoundaryBox[]>(() => {
+  const boxes = useMemo(() => {
     if (boundaries.length === 0) return [];
-    const byId = new Map(nodes.filter((n) => !n.hidden).map((n) => [n.id, n]));
-    const out: BoundaryBox[] = [];
-    for (const b of boundaries) {
-      let minX = Number.POSITIVE_INFINITY;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxX = Number.NEGATIVE_INFINITY;
-      let maxY = Number.NEGATIVE_INFINITY;
-      let found = 0;
-      for (const id of b.nodeIds) {
-        const n = byId.get(id);
-        if (!n) continue;
-        const w = n.measured?.width ?? 0;
-        const h = n.measured?.height ?? 0;
-        minX = Math.min(minX, n.position.x);
-        minY = Math.min(minY, n.position.y);
-        maxX = Math.max(maxX, n.position.x + w);
-        maxY = Math.max(maxY, n.position.y + h);
-        found += 1;
-      }
-      if (found === 0) continue;
-      out.push({
-        id: b.id,
-        label: boundaryLabel(b.label),
-        left: minX - BOUNDARY_PAD,
-        top: minY - BOUNDARY_PAD,
-        width: maxX - minX + 2 * BOUNDARY_PAD,
-        height: maxY - minY + 2 * BOUNDARY_PAD,
-        shape: b.shape,
-        dash: b.dash,
-        style: resolveBoundaryStyle(b.color, accent),
-      });
-    }
-    return out;
-  }, [nodes, boundaries, accent]);
+    const rects = new Map<string, Rect>();
+    for (const n of nodes)
+      if (!n.hidden)
+        rects.set(n.id, { ...n.position, w: n.measured?.width ?? 0, h: n.measured?.height ?? 0 });
+    return boundaryBoxes(boundaries, rects);
+  }, [nodes, boundaries]);
 
   if (boxes.length === 0) return null;
 
   return (
     <ViewportPortal>
-      {boxes.map((b) => {
-        const selected = b.id === selectedId;
-        const d = boundaryPath(b.shape, 0, 0, b.width, b.height);
-        const gid = svgId("bgrad", b.id);
-        const dash = dashArray(b.dash);
-        const tab: CSSProperties = { ...tabBase, background: b.style.stroke };
+      {boxes.map(({ boundary, label, x, y, w, h }) => {
+        const { id, shape } = boundary;
+        const style = resolveBoundaryStyle(boundary.color, accent);
+        const selected = id === selectedId;
+        const d = boundaryPath(shape, 0, 0, w, h);
+        const gid = svgId("bgrad", id);
+        const dash = dashArray(boundary.dash);
+        const tab: CSSProperties = { ...tabBase, background: style.stroke };
         return (
           <div
-            key={b.id}
+            key={id}
             style={{
               position: "absolute",
-              left: b.left,
-              top: b.top,
-              width: b.width,
-              height: b.height,
+              left: x,
+              top: y,
+              width: w,
+              height: h,
               // The box itself never blocks pointer events — enclosed nodes keep dragging and the
               // marquee keeps working. The rim strips + tab below opt back in to catch selection.
               pointerEvents: "none",
@@ -133,57 +90,57 @@ function Boundaries({
           >
             {/* biome-ignore lint/a11y/noSvgWithoutTitle: decorative enclosure outline (aria-hidden) */}
             <svg
-              width={b.width}
-              height={b.height}
+              width={w}
+              height={h}
               style={{ position: "absolute", inset: 0, overflow: "visible", zIndex: -1 }} // behind its topics, as in an export
               aria-hidden
             >
               <defs>
                 <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor={b.style.fillTop} />
-                  <stop offset="1" stopColor={b.style.fillBottom} />
+                  <stop offset="0" stopColor={style.fillTop} />
+                  <stop offset="1" stopColor={style.fillBottom} />
                 </linearGradient>
               </defs>
               {/* Selection halo (view-only, additive — never exported, so canvas == export holds). */}
               {selected ? (
-                <path d={d} fill="none" stroke={b.style.stroke} strokeWidth={5} opacity={0.35} />
+                <path d={d} fill="none" stroke={style.stroke} strokeWidth={5} opacity={0.35} />
               ) : null}
               <path
                 d={d}
                 fill={`url(#${gid})`}
-                stroke={b.style.stroke}
+                stroke={style.stroke}
                 strokeWidth={1.5}
                 strokeDasharray={dash || undefined}
               />
             </svg>
-            {b.label ? (
+            {label ? (
               onSelect ? (
                 <button
                   type="button"
                   className="nodrag nopan"
-                  onClick={() => onSelect(b.id)}
-                  onContextMenu={(e) => onContextMenu?.(e, b.id)}
-                  title={`Select boundary "${b.label}"`}
+                  onClick={() => onSelect(id)}
+                  onContextMenu={(e) => onContextMenu?.(e, id)}
+                  title={`Select boundary "${label}"`}
                   style={{ ...tab, cursor: "pointer", pointerEvents: "auto", border: "none" }}
                 >
-                  {b.label}
+                  {label}
                 </button>
               ) : (
-                <div style={tab}>{b.label}</div>
+                <div style={tab}>{label}</div>
               )
             ) : null}
             {onSelect
-              ? RIM_SIDES.map(({ side, style }) => (
+              ? RIM_SIDES.map(({ side, style: rim }) => (
                   <button
                     key={side}
                     type="button"
                     className="nodrag nopan"
-                    aria-label={`Select boundary${b.label ? ` "${b.label}"` : ""}`}
-                    onClick={() => onSelect(b.id)}
-                    onContextMenu={(e) => onContextMenu?.(e, b.id)}
+                    aria-label={`Select boundary${label ? ` "${label}"` : ""}`}
+                    onClick={() => onSelect(id)}
+                    onContextMenu={(e) => onContextMenu?.(e, id)}
                     style={{
                       position: "absolute",
-                      ...style,
+                      ...rim,
                       padding: 0,
                       border: "none",
                       background: "transparent",

@@ -4,6 +4,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   ViewportPortal,
+  getViewportForBounds,
   useEdgesState,
   useNodesInitialized,
   useNodesState,
@@ -82,7 +83,7 @@ import { canvasOwnsKey } from "./flow/canvasOwnsKey";
 import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
 import { EXPORT_TOPIC_ATTR, labelLines, tagWidths } from "./flow/exportMeasure";
-import { type NodeRect, buildFlowSvg } from "./flow/exportSvg";
+import { type NodeRect, buildFlowSvg, drawnRects, mapBounds } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
 import {
   type History,
@@ -511,6 +512,7 @@ function FlowInner({
   const {
     fitView,
     getNodes,
+    getEdges,
     setCenter,
     getViewport,
     setViewport,
@@ -705,7 +707,27 @@ function FlowInner({
   // so it doesn't fight the restored-session viewport; thereafter a drill change re-roots and fits.
   const drillMounted = useRef(false);
   // A new layout is fitted to the window once it is drawn: until the nodes are others than these, it isn't.
-  const fitAfterRef = useRef<typeof nodes | null>(null);
+  // Undefined: nothing has moved the view of a map just opened yet.
+  const fitAfterRef = useRef<typeof nodes | null | undefined>(
+    mountSession.current?.viewport ? null : undefined,
+  );
+  const openingRef = useRef(true);
+  // Zoom to the whole map. React Flow's own fit counts the topics alone, and cuts off a summary beside them.
+  const fitMap = useCallback(
+    (duration: number = motion.dur.fit) => {
+      const { width, height, minZoom } = flowStore.getState();
+      const rects = drawnRects(getNodes());
+      if (rects.size === 0 || !width || !height) return void fitView(FIT_VIEW_OPTIONS);
+      const shown = viewDoc(docRef.current, drillIdRef.current);
+      const kind = shown.meta?.freeform ? "freeform" : directionRef.current;
+      const { x, y, w, h } = mapBounds(shown, rects, getEdges() as FlowEdge[], kind);
+      const box = { x, y, width: w, height: h };
+      setViewport(getViewportForBounds(box, width, height, minZoom, FIT_MAX_ZOOM, 0.1), {
+        duration: reducedMotionRef.current ? 0 : duration,
+      });
+    },
+    [flowStore, getNodes, getEdges, fitView, setViewport],
+  );
   const viewportSetRef = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: sync reads drillIdRef; refit only on change.
   useEffect(() => {
@@ -1029,24 +1051,27 @@ function FlowInner({
   );
   // Where every topic sits, to seed free-canvas mode from. Drilled in, the canvas holds one branch laid
   // out as if it were the map, so the whole map is laid out afresh instead.
-  const wholeMapPositions = useCallback(() => {
-    const live = getNodes();
+  const wholeMapNodes = useCallback((): TopicNodeT[] => {
     const full = docRef.current;
-    const nodes =
-      drillIdRef.current && !full.meta?.freeform
-        ? buildFlowState({
-            doc: full,
-            palette: paletteRef.current,
-            numbered: numberedRef.current,
-            kind: directionRef.current,
-            measured: live,
-            selectedIds: new Set<string>(),
-            selectedEdgeId: null,
-            litIds: null,
-          }).nodes
-        : live;
+    const { nodes } = buildFlowState({
+      doc: full,
+      palette: paletteRef.current,
+      numbered: numberedRef.current,
+      kind: full.meta?.freeform ? "freeform" : directionRef.current,
+      measured: [], // the sizes on the canvas are those of topics a few levels nearer to the centre
+      selectedIds: new Set<string>(),
+      selectedEdgeId: null,
+      litIds: litIdsRef.current,
+      hideUnmatched: hideUnmatchedRef.current,
+    });
+    const guess = estimateSizeOf(nodes);
+    return nodes.map((n) => ({ ...n, measured: guess(n.id) }));
+  }, []);
+  const wholeMapPositions = useCallback(() => {
+    const drilled = drillIdRef.current && !docRef.current.meta?.freeform;
+    const nodes = drilled ? wholeMapNodes() : getNodes();
     return new Map(nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y }]));
-  }, [getNodes]);
+  }, [getNodes, wholeMapNodes]);
   // Free-canvas mode: put `ids` somewhere else, and nothing but those.
   const placed = useCallback(
     (ids: Iterable<string>): MindMapDoc =>
@@ -2110,7 +2135,8 @@ function FlowInner({
     if (!initialized || refined.current) return;
     refined.current = true;
     sync(docRef.current);
-  }, [initialized, sync]);
+    if (fitAfterRef.current === undefined) fitAfterRef.current = nodes;
+  }, [initialized, nodes, sync]);
 
   // A topic's size is known only once it is drawn: a picture dropped on it, or an unfolded branch, was
   // laid out from a guess. Lay out again when the real size differs, or it would cover its neighbours.
@@ -2119,17 +2145,19 @@ function FlowInner({
   const [editSettled, setEditSettled] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `editSettled` only asks for another look.
   useEffect(() => {
-    if (editingId) wasEditing.current = true;
+    if (editingId) {
+      wasEditing.current = true;
+      if (openingRef.current) fitAfterRef.current = null; // a map opened to name its topic: stay there
+    }
     if (!refined.current || editingId || layoutRaf.current != null) return;
     const arrive = () => {
-      if (fitAfterRef.current && fitAfterRef.current !== nodes) {
+      const measured = nodes.every((n) => n.hidden || n.measured?.width);
+      if (fitAfterRef.current && fitAfterRef.current !== nodes && measured) {
         requestAnimationFrame(() => {
           if (!fitAfterRef.current) return; // went to a topic instead
           fitAfterRef.current = null;
-          fitView({
-            duration: reducedMotionRef.current ? 0 : motion.dur.fit,
-            maxZoom: FIT_MAX_ZOOM,
-          });
+          fitMap(openingRef.current ? 0 : undefined);
+          openingRef.current = false;
         });
       }
       const jump = jumpRef.current;
@@ -2240,11 +2268,7 @@ function FlowInner({
           (tgt?.tagName ? /^(INPUT|TEXTAREA|SELECT)$/.test(tgt.tagName) : false);
         if (!inField) {
           e.preventDefault();
-          if (e.code === "Digit1")
-            fitView({
-              duration: reducedMotionRef.current ? 0 : motion.dur.fit,
-              maxZoom: FIT_MAX_ZOOM,
-            });
+          if (e.code === "Digit1") fitMap();
           else {
             const ids = [...selectedIdsRef.current];
             fitView({
@@ -2465,6 +2489,7 @@ function FlowInner({
     focusNodeById,
     editingApi,
     fitView,
+    fitMap,
     getNodes,
     zoomIn,
     zoomOut,
@@ -2661,12 +2686,13 @@ function FlowInner({
       // Author a clean native-text SVG straight from the model + the live node rects
       // (position + measured size). Flows through useMapExports.cleanSvg() to drive
       // png/svg/html/pdf — and, unlike the old export, carries arrow + boundary labels.
-      exportSvg: (rootId?: string, transparent?: boolean) => {
+      exportSvg: (rootId, transparent, wholeMap) => {
         // Scoped ("Export this branch", B4): render a subtree doc rooted at `rootId`, keeping the live
         // node positions (subtreeExportDoc preserves ids) filtered to that subtree so the branch renders
         // exactly as on canvas, framed to its own bounds. No rootId → what the canvas shows: the whole
         // map, or the branch drilled into.
-        const shown = viewDoc(docRef.current, drillIdRef.current);
+        const relay = !!wholeMap && drilledRoot() !== null;
+        const shown = relay ? docRef.current : viewDoc(docRef.current, drillIdRef.current);
         const branch = rootId ? subtreeExportDoc(docRef.current, rootId) : null;
         const exportDoc = branch ?? (rootId ? docRef.current : shown);
         const keep = branch ? new Set(subtreeIds(branch.root)) : null;
@@ -2674,8 +2700,10 @@ function FlowInner({
         // Labels break in the export where the browser broke them (#187).
         const labels = new Map<string, Element>();
         const tags = new Map<string, number[]>();
-        for (const node of flowStore.getState().domNode?.querySelectorAll(".react-flow__node") ??
-          []) {
+        const drawn = relay
+          ? []
+          : flowStore.getState().domNode?.querySelectorAll(".react-flow__node");
+        for (const node of drawn ?? []) {
           const id = node.getAttribute("data-id");
           const label = node.querySelector(`[${EXPORT_TOPIC_ATTR}]`);
           if (id && label) labels.set(id, label);
@@ -2683,7 +2711,7 @@ function FlowInner({
           if (id && widths) tags.set(id, widths);
         }
         const range = document.createRange();
-        for (const n of getNodes()) {
+        for (const n of relay ? wholeMapNodes() : getNodes()) {
           if ((keep && !keep.has(n.id)) || n.hidden) continue; // hidden: filtered out of the canvas
           const label = labels.get(n.id);
           const d = n.data as TopicData;
@@ -2725,12 +2753,12 @@ function FlowInner({
         );
         return new Blob([svg], { type: "image/svg+xml" });
       },
-      fit: () =>
-        fitView({ duration: reducedMotionRef.current ? 0 : motion.dur.fit, maxZoom: FIT_MAX_ZOOM }),
+      fit: () => fitMap(),
       // Snapshot viewport + undo/redo stacks so the tab switcher can restore them on a remount.
       getSession: (): CanvasSession => ({ viewport: getViewport(), history: historyRef.current }),
       getViewport: () => getViewport(),
       setViewport: (vp) => {
+        fitAfterRef.current = null;
         viewportSetRef.current = true; // for a change of branch made along with it
         setTimeout(() => {
           viewportSetRef.current = false;
@@ -2949,7 +2977,13 @@ function FlowInner({
       addSubtreeToSelected: (nodes) =>
         withSelected((id) => apply(addSubtree(docRef.current, id, nodes))),
       addStickyNote: (color) => {
-        const added = addStickyNote(docRef.current, undefined, color);
+        // In Free layout: beside the central topic, or the first free place below that.
+        const at = { x: 40, y: 40 };
+        const rects = [...drawnRects(getNodes()).values()].sort((a, b) => a.y - b.y);
+        for (const r of rects)
+          if (r.x < at.x + 160 && at.x < r.x + r.w + 12 && r.y < at.y + 48 && at.y < r.y + r.h + 12)
+            at.y = r.y + r.h + 24;
+        const added = addStickyNote(docRef.current, undefined, color, at);
         const parent = drilledRoot();
         return apply(
           parent && added.selectId ? reparent(added.doc, added.selectId, parent) : added,
@@ -3018,7 +3052,8 @@ function FlowInner({
       drilledRoot,
       refuseDrilled,
       newFreeTopic,
-      fitView,
+      fitMap,
+      wholeMapNodes,
       wholeMapPositions,
       applySide,
       flowStore,
@@ -3444,11 +3479,7 @@ function FlowInner({
                   void zoomOut({ duration: reducedMotionRef.current ? 0 : motion.dur.viewport }),
                 reset: () =>
                   zoomTo(1, { duration: reducedMotionRef.current ? 0 : motion.dur.viewport }),
-                fitMap: () =>
-                  fitView({
-                    duration: reducedMotionRef.current ? 0 : motion.dur.fit,
-                    maxZoom: FIT_MAX_ZOOM,
-                  }),
+                fitMap: () => fitMap(),
                 fitSelection: () => {
                   const ids = [...selectedIds];
                   if (ids.length)
@@ -3925,15 +3956,7 @@ function FlowInner({
                 />
               ) : null}
               <MenuSeparator />
-              <MenuItem
-                label={t("canvas.pane.fitToView")}
-                onSelect={() =>
-                  fitView({
-                    duration: reducedMotionRef.current ? 0 : motion.dur.fit,
-                    maxZoom: FIT_MAX_ZOOM,
-                  })
-                }
-              />
+              <MenuItem label={t("canvas.pane.fitToView")} onSelect={() => fitMap()} />
               <MenuItem
                 label={t("canvas.pane.resetZoom")}
                 onSelect={() =>

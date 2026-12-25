@@ -1739,6 +1739,34 @@ describe("round 4: copy, export and placement", () => {
     expect(drilled.exportSvg()).not.toBeNull();
   });
 
+  it("has a picture of every branch while drilled into one, for a slide deck", async () => {
+    const { h } = mount(baseDoc(), { drillId: "a" });
+    const { h: undrilled } = mount(baseDoc());
+    for (const id of ["a", "a1", "b", "root"]) {
+      const fill = async (x: MindMapHandle) =>
+        (await x.exportSvg(id, false, true)?.text())?.match(
+          /<rect[^>]*rx="[^>]*fill="([^"]+)/,
+        )?.[1];
+      expect(await fill(h), id).toBe(await fill(undrilled));
+    }
+    const whole = await h.exportSvg("root", false, true)?.text();
+    expect(whole).toContain(">Beta<");
+    expect(await h.exportSvg()?.text()).not.toContain(">Beta<");
+  });
+
+  it("puts sticky notes clear of the topics and of each other in free layout", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    const { h, onChange } = mount(d);
+    run(() => h.addStickyNote());
+    run(() => h.addStickyNote());
+    const [one, two] = ((onChange.mock.lastCall?.[0] as MindMapDoc).floatingTopics ?? []).map(
+      (f) => f.pos,
+    );
+    expect(one?.y).toBeGreaterThan(40); // the central topic covers that place in jsdom
+    expect(two?.y).toBeGreaterThan(one?.y ?? 0);
+  });
+
   it("puts a topic where the canvas was double-clicked, in free layout only", () => {
     const added = (freeform: boolean) => {
       const d = baseDoc();

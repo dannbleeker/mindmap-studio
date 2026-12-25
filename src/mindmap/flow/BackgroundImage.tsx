@@ -1,7 +1,7 @@
 import { ViewportPortal, useEdges, useNodes } from "@xyflow/react";
 import type { MindMapDoc } from "../../model/types";
 import type { LayoutKind } from "../contract";
-import { EXPORT_MARGIN, type NodeRect, mapBounds } from "./exportSvg";
+import { EXPORT_MARGIN, drawnRects, mapBounds } from "./exportSvg";
 import type { FlowEdge } from "./types";
 
 // The per-map canvas background image, drawn in flow space via ViewportPortal so it pans/zooms with
@@ -17,10 +17,7 @@ export function BackgroundImage({ doc, kind }: { doc: MindMapDoc; kind: LayoutKi
 function Picture({ url, doc, kind }: { url: string; doc: MindMapDoc; kind: LayoutKind }) {
   const nodes = useNodes();
   const edges = useEdges<FlowEdge>();
-  const rects = new Map<string, NodeRect>();
-  for (const n of nodes)
-    if (!n.hidden && n.measured?.width)
-      rects.set(n.id, { ...n.position, w: n.measured.width, h: n.measured.height ?? 0 });
+  const rects = drawnRects(nodes);
   if (rects.size === 0) return null; // nodes not measured yet
 
   const box = mapBounds(doc, rects, edges, kind);

@@ -150,6 +150,25 @@ const weightAttr = (weight?: string) =>
 const isRtl = (text: string) =>
   /^\P{L}*(?=[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc])\p{L}/u.test(text);
 
+/** For each drawn line of a title whether it runs from right to left. Every line that was typed has a direction
+ *  of its own, and the drawn lines it wraps to share that. */
+function rtlLines(lines: string[], title: string): boolean[] {
+  const size = (s: string) => s.replace(/\s/g, "").length;
+  const typed = title.split("\n");
+  let at = 0;
+  let taken = 0;
+  return lines.map((line) => {
+    if (line.trim()) while (at < typed.length - 1 && !typed[at].trim()) at++;
+    const rtl = isRtl(typed[at] ?? "");
+    taken += size(line);
+    if (at < typed.length - 1 && taken >= size(typed[at])) {
+      at++;
+      taken = 0;
+    }
+    return rtl;
+  });
+}
+
 /** A multi-line <text> centred vertically between top..bottom; left-aligned at x, or centred on x
  *  when `anchor` is "middle" (used for the root topic, whose label is horizontally centred). */
 function textBlock(
@@ -165,6 +184,7 @@ function textBlock(
   dimPrefix?: string,
   decoration?: string,
   tail = "",
+  rtl: boolean[] = [],
 ): string {
   if (lines.length === 0) return "";
   // As on the canvas, but closer where the export needed a line more than the box was made for.
@@ -176,12 +196,13 @@ function textBlock(
   const attrs = `x="${r2(x)}"${anchorAttr} font-family="${esc(fontFamily || "sans-serif")}" font-size="${fontSize}" fill="${esc(color)}"${weightAttr(weight)}`;
   // A leading outline number is de-emphasised (matches the canvas span at opacity 0.55).
   const lead = dimPrefix ? `<tspan opacity="0.55">${esc(dimPrefix)} </tspan>` : "";
-  const rtl = isRtl(lines.join(" ")) ? ' direction="rtl" unicode-bidi="isolate"' : "";
   // A line under or through the title leaves out that number, and the icons after the title (`tail`).
   const drawn = (line: string, i: number) => {
     const icons = i < lines.length - 1 ? "" : line === tail.trim() ? line : tail;
     const own = line.slice(0, line.length - icons.length);
-    const look = (decoration ? ` text-decoration="${esc(decoration)}"` : "") + rtl;
+    const look =
+      (decoration ? ` text-decoration="${esc(decoration)}"` : "") +
+      (rtl[i] ? ' direction="rtl" unicode-bidi="isolate"' : "");
     const title = look && own ? `<tspan${look}>${esc(own)}</tspan>` : esc(own);
     return `${i === 0 ? lead : ""}${title}${icons}`;
   };
@@ -1025,6 +1046,7 @@ export function buildFlowSvg(
             numberPrefix,
             st?.textDecoration,
             ind,
+            rtlLines(text, d.topic),
           ),
         ),
       );

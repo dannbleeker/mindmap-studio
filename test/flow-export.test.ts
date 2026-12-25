@@ -604,6 +604,9 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
       buildFlowSvg({ ...doc, root: { ...doc.root, topic } }, rects, palette, cssVar);
     expect(draw("12 שלום (x)!")).toContain('direction="rtl"');
     expect(draw("x שלום")).not.toContain('direction="rtl"');
+    // Each line that was typed goes its own way.
+    expect(draw("שלום!\nHey!")).toMatch(/rtl"[^>]*>שלום!<.*<tspan [^>]*>Hey!</);
+    expect(draw("Hi!\n\nשלום!")).toMatch(/<tspan [^>]*>Hi!<.*rtl"[^>]*>שלום!</);
   });
 
   it("draws a summary bracket (path) + its label, side-aware", () => {

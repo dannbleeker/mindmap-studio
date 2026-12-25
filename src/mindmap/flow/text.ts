@@ -74,6 +74,11 @@ export function estimateTextWidth(text: string, fontSize: number): number {
   return widthUnits(text) * fontSize * NARROW_EM;
 }
 
+/** The same for a short label in a box of its own size. */
+export function estimateLabelWidth(text: string, fontSize: number): number {
+  return labelUnits(text) * fontSize * NARROW_EM;
+}
+
 const EMOJI_UNITS = EMOJI_EM / NARROW_EM;
 
 /** The code points of `text`, with the width each adds. `whole` is false for one that belongs to the glyph

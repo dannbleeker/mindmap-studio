@@ -14,6 +14,12 @@ export const EXPORT_CHIPS_ATTR = "data-export-chips";
 /** The marker on a topic's line of start, duration and people (TopicNode). */
 export const EXPORT_INFO_ATTR = "data-export-info";
 
+/** The marker on the rows of a topic's markers (TopicNode). */
+export const EXPORT_MARKERS_ATTR = "data-export-markers";
+
+/** The widths of a topic's markers as drawn: one can be a word. */
+export const markerWidths = (node: Element) => widthsOf(node, `[${EXPORT_MARKERS_ATTR}] > *`);
+
 /** The widths of a topic's tag chips as drawn, or undefined when they aren't laid out. */
 export const tagWidths = (node: Element) => widthsOf(node, `[${EXPORT_TAG_ATTR}]`);
 

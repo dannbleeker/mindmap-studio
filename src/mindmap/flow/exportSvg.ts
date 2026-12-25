@@ -1,4 +1,4 @@
-import { isWordMarker, markerImage } from "../../icons";
+import { markerImage } from "../../icons";
 import { dropIllegalXml } from "../../io/xml";
 import { buildLegend } from "../../legend";
 import type { MapNode, MindMapDoc } from "../../model/types";
@@ -40,6 +40,7 @@ import {
 import { INFO_FONT } from "./layout";
 import { resolveLevelBox } from "./levelBox";
 import { type HopSegment, hopPath } from "./lineJumps";
+import { MARKER_ROW, markerRows } from "./markerRows";
 import { project } from "./project";
 import { isGeometric, shapeInset, shapeOverlayPath, shapePath } from "./shapes";
 import {
@@ -58,7 +59,7 @@ import {
   summaryLabel,
 } from "./style";
 import { placeSummaries } from "./summaryGeometry";
-import { estimateTextWidth, labelUnits, widthUnits, wrapText } from "./text";
+import { estimateLabelWidth, estimateTextWidth, labelUnits, widthUnits, wrapText } from "./text";
 import type { FlowEdge, TopicNode } from "./types";
 
 // Author a clean, standalone SVG of the map directly from the canonical model + the live
@@ -74,6 +75,7 @@ export type NodeRect = Rect & {
   labelLines?: string[];
   tagWidths?: number[];
   chipWidths?: number[];
+  markerWidths?: number[];
   infoLines?: string[];
 };
 
@@ -794,31 +796,31 @@ export function buildFlowSvg(
       textTop = top + ih + 4;
     }
 
-    // Markers as fixed-size tiles in a centred row above the title (matches the canvas marker row →
+    const hpad = underlineLeaf ? 8 : pad;
+    const contentW = Math.max(16, r.w - 2 * hpad - ins.left - ins.right);
+    // Markers as fixed-size tiles in centred rows above the title (matches the canvas marker row →
     // canvas == export): vector markers draw as <image>, an emoji / unknown marker draws as its glyph
     // in the SAME row (it used to fall into the title text — a placement + sizing mismatch).
-    const markers = d.icons ?? [];
+    const markers = markerRows(d.icons ?? [], contentW, r.markerWidths);
     if (markers.length) {
-      const widths = markers.map((ic) => (isWordMarker(ic) ? estimateTextWidth(ic, 13) : 14));
-      const rowW = widths.reduce((sum, w) => sum + w + 2, -2);
       const top = d.image && imageUrl ? textTop : textTop + (underlineLeaf ? 3 : 6); // the box's padding
-      let mx = r.x + r.w / 2 - rowW / 2;
-      for (const [i, ic] of markers.entries()) {
+      for (const { icon: ic, row, x, w } of markers) {
+        const mx = r.x + r.w / 2 + x;
+        const my = top + row * MARKER_ROW;
         const url = markerImage(ic);
         if (url) {
           parts.push(
-            `<image x="${r2(mx)}" y="${r2(top)}" width="14" height="14" href="${esc(url)}"/>`,
+            `<image x="${r2(mx)}" y="${r2(my)}" width="14" height="14" href="${esc(url)}"/>`,
           );
         } else {
           parts.push(
             overPicture(
-              `<text x="${r2(mx + widths[i] / 2)}" y="${r2(top + 12)}" font-family="sans-serif" font-size="13" text-anchor="middle" fill="${esc(textColor)}">${esc(ic)}</text>`,
+              `<text x="${r2(mx + w / 2)}" y="${r2(my + 12)}" font-family="sans-serif" font-size="13" text-anchor="middle" fill="${esc(textColor)}">${esc(w < contentW - 4 ? ic : fitLabel(ic, w, 13, estimateLabelWidth))}</text>`,
             ),
           );
         }
-        mx += widths[i] + 2;
       }
-      textTop += 18;
+      textTop += (markers[markers.length - 1].row + 1) * MARKER_ROW + 2;
     }
 
     // Under the title, as on the canvas: a strip with the priority/progress/due chips, then the inline
@@ -833,10 +835,8 @@ export function buildFlowSvg(
       Number.parseFloat(st?.fontSize ?? "") || levelFontSize(d.depth) * (d.fontScale ?? 1);
     // Wrap to the box's content width — the SAME wrap the canvas gets from CSS max-width — so a long
     // label stays inside its box in the export instead of overflowing (canvas == export).
-    // Underline leaves use a tighter 8px horizontal padding on the canvas (vs PAD=12); match it so the
-    // wrap width is the same and a leaf label doesn't break a line earlier in the export.
-    const hpad = underlineLeaf ? 8 : pad;
-    const contentW = Math.max(16, r.w - 2 * hpad - ins.left - ins.right);
+    // Underline leaves use a tighter 8px horizontal padding on the canvas (vs PAD=12), as `hpad` does, so
+    // the wrap width is the same and a leaf label doesn't break a line earlier in the export.
     // The tag chips wrap along the bottom edge, under everything else.
     const tagLeft = r.x + hpad + ins.left;
     const tags: { tag: string; x: number; w: number; row: number }[] = [];
@@ -1029,11 +1029,11 @@ function legendSize(entries: LegendRows): { w: number; h: number } {
 }
 
 /** The label, cut short with an ellipsis when it is wider than the legend has room for. */
-function fitLabel(label: string, room: number): string {
-  if (estimateTextWidth(label, 11) <= room) return label;
+function fitLabel(label: string, room: number, fontSize = 11, widthOf = estimateTextWidth): string {
+  if (widthOf(label, fontSize) <= room) return label;
   let out = "";
   for (const ch of label) {
-    if (estimateTextWidth(`${out}${ch}…`, 11) > room) break;
+    if (widthOf(`${out}${ch}…`, fontSize) > room) break;
     out += ch;
   }
   return `${out.trimEnd()}…`;

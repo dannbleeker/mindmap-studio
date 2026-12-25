@@ -1,6 +1,7 @@
 import { hierarchy, tree } from "d3-hierarchy";
 import { taskInfoLine } from "../../taskDate";
 import type { LayoutKind } from "../contract";
+import { MARKER_ROW, markerRows } from "./markerRows";
 import { levelFontSize } from "./style";
 import { widthUnits, wrapText } from "./text";
 import type { FlowEdge, TopicNode } from "./types";
@@ -52,16 +53,21 @@ export function estimateSizeOf(nodes: TopicNode[]): SizeOf {
     const fs = levelFontSize(d.depth) * (d.fontScale ?? 1);
     const rawLines = d.topic.split("\n");
     const longest = Math.max(1, ...rawLines.map((l) => widthUnits(l)));
-    // Markers now sit in their own fixed-height row above the title (~16px tiles).
-    const markerRow = d.icons?.length ? 18 : 0;
     // Per-topic wrap width caps the estimate (and re-wraps for height) so a constrained topic reserves
     // the right slot before React Flow measures it.
     const cap = d.style?.maxWidth ? Number.parseFloat(d.style.maxWidth) : undefined;
     let width = Math.min(
       320,
-      Math.max(64, longest * fs * 0.46 + 30, (d.icons?.length ?? 0) * 16 + 12),
+      Math.max(
+        64,
+        longest * fs * 0.46 + 30,
+        ...markerRows(d.icons ?? [], 290).map((m) => 30 - 2 * m.x),
+      ),
     );
     if (cap && Number.isFinite(cap)) width = Math.min(width, Math.max(64, cap));
+    // Markers sit in rows of their own above the title.
+    const markers = markerRows(d.icons ?? [], Math.max(16, width - 30));
+    const markerRow = markers.length ? ((markers.at(-1)?.row ?? 0) + 1) * MARKER_ROW + 2 : 0;
     // The rows with a task's details, as TopicNode draws them.
     const chips = d.progress || d.due || d.priority || d.attachmentCount;
     const info = taskInfoLine(d);

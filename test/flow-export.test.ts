@@ -1493,7 +1493,7 @@ describe("what the canvas shows is in the export", () => {
     const icons = ["🚩", "Bomb", "symbol-idea"];
     const svg = buildFlowSvg(
       map({ meta: { legend: true } }, { icons }),
-      new Map([["a", box(0, 0)]]),
+      new Map([["a", { ...box(0, 0), w: 300 }]]),
       palette,
       cssVar,
     );

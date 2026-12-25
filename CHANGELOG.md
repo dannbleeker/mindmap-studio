@@ -324,6 +324,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- Security: a crafted zip file could get past the limit on unpacked size.
+- A PDF or interactive HTML file made from a branch view leaves out the notes and topics of the other branches.
+- Switching Free layout on or off in a branch view keeps the branch in the window. A fit stays clear of the
+  status bar.
+- Word files saved by LibreOffice keep the levels of indented paragraphs.
 - A branch view stays with its map: opening another map shows all of it, and going back finds the branch view.
 - A slide deck exported from a branch view has the pictures of all its slides.
 - Fit map to screen, and opening a map, keep summaries, boundaries and callouts in view.

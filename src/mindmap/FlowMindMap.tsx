@@ -722,7 +722,8 @@ function FlowInner({
       const kind = shown.meta?.freeform ? "freeform" : directionRef.current;
       const { x, y, w, h } = mapBounds(shown, rects, getEdges() as FlowEdge[], kind);
       const box = { x, y, width: w, height: h };
-      setViewport(getViewportForBounds(box, width, height, minZoom, FIT_MAX_ZOOM, 0.1), {
+      const free = height - 24; // the status bar is at the bottom
+      setViewport(getViewportForBounds(box, width, free, minZoom, FIT_MAX_ZOOM, 0.1), {
         duration: reducedMotionRef.current ? 0 : duration,
       });
     },
@@ -2808,6 +2809,7 @@ function FlowInner({
         else sync(docRef.current, undefined, true);
       },
       setFreeform: (on) => {
+        const before = docRef.current;
         if (on) {
           // Back to where the topics were the last time. The first time, they stay where they sit now.
           const now = docRef.current;
@@ -2819,6 +2821,8 @@ function FlowInner({
         } else {
           apply(setFreeform(docRef.current, false));
         }
+        // A branch drilled into is drawn at the origin, and in Free layout at its place in the map.
+        if (docRef.current !== before && drilledRoot()) fitAfterRef.current = nodesRef.current;
       },
       setBackdrop: (kind) => {
         if (refuseDrilled()) return;

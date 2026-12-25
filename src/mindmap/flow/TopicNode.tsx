@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   memo,
@@ -302,6 +303,39 @@ function RichEditToolbar({ editRef }: { editRef: RefObject<HTMLDivElement | null
           }}
         />
       ))}
+    </div>
+  );
+}
+
+/** A menu under the topic editor. Near the edge of the canvas it opens upwards, or as much to the left as it
+ *  takes; the highlighted row stays in sight. */
+function EditorMenu({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const pane = el?.closest(".react-flow")?.getBoundingClientRect();
+    const topic = el?.parentElement?.getBoundingClientRect();
+    if (!el || !pane || !topic) return;
+    el.removeAttribute("style");
+    const box = el.getBoundingClientRect();
+    const zoom = box.width / el.offsetWidth || 1;
+    const below = pane.bottom - 48 - box.top; // the view bar covers the bottom edge
+    const above = topic.top - pane.top - 44 * zoom; // over the format bar
+    const up = box.height > below && above > below;
+    if (up) {
+      el.style.top = "auto";
+      el.style.bottom = "calc(100% + 40px)";
+    }
+    el.style.maxHeight = `${Math.max(80, Math.min(260, (up ? above : below) / zoom))}px`;
+    el.style.left = `${Math.min(0, pane.right - 8 - box.right) / zoom}px`;
+    const row = el.querySelector<HTMLElement>("[data-active]");
+    if (!row) return;
+    const end = row.offsetTop + row.offsetHeight + 4 - el.clientHeight;
+    el.scrollTop = Math.max(end, Math.min(el.scrollTop, row.offsetTop - 4));
+  });
+  return (
+    <div ref={ref} className="nodrag nopan mm-slash-menu" aria-label={label}>
+      {children}
     </div>
   );
 }
@@ -1103,10 +1137,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                 // Plain buttons (not an ARIA listbox): keyboard focus stays in the editor — the menu is
                 // driven by the editor's keydown + aria-pressed reflects the highlighted row — so a
                 // focusable listbox would fight the contentEditable. Buttons are natively interactive.
-                <div
-                  className="nodrag nopan mm-slash-menu"
-                  aria-label={t("canvas.menu.insertCommand")}
-                >
+                <EditorMenu label={t("canvas.menu.insertCommand")}>
                   {slashItems.map((cmd, i) => (
                     <button
                       key={cmd.id}
@@ -1124,13 +1155,10 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                       {cmd.hint ? <span className="mm-slash-hint">{cmd.hint}</span> : null}
                     </button>
                   ))}
-                </div>
+                </EditorMenu>
               ) : null}
               {linkOpen ? (
-                <div
-                  className="nodrag nopan mm-slash-menu"
-                  aria-label={t("canvas.menu.linkToTopic")}
-                >
+                <EditorMenu label={t("canvas.menu.linkToTopic")}>
                   {linkItems.map((cand, i) => (
                     <button
                       key={cand.id}
@@ -1146,10 +1174,10 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                       <span className="mm-slash-hint">🔗</span>
                     </button>
                   ))}
-                </div>
+                </EditorMenu>
               ) : null}
               {tagOpen ? (
-                <div className="nodrag nopan mm-slash-menu" aria-label={t("common.addTag")}>
+                <EditorMenu label={t("common.addTag")}>
                   {tagItems.map((tag, i) => {
                     // The first row for a brand-new (not-yet-existing) tag reads as "create".
                     const isNew =
@@ -1176,7 +1204,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                       </button>
                     );
                   })}
-                </div>
+                </EditorMenu>
               ) : null}
             </span>
           ) : richHtml ? (

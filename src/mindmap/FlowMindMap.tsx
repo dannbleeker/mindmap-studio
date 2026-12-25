@@ -827,10 +827,16 @@ function FlowInner({
   // React Flow, its report only tells which of our topics are no longer drawn.
   const nodesRef = useLatestRef(nodes);
   const selectedInFlow = useRef(false);
+  // The topic pressed with Ctrl/⌘ outside the selection: dragged, it is copied by itself. The press adds it to
+  // the selection, but that has to stay where it is, as a place to drop on.
+  const copiedAlone = useRef<string | null>(null);
   const handleNodesChange = useCallback(
     (changes: Parameters<typeof onNodesChange>[0]) => {
       if (changes.some((c) => c.type === "select")) selectedInFlow.current = true;
-      onNodesChange(changes);
+      const alone = docRef.current.meta?.freeform ? null : copiedAlone.current;
+      onNodesChange(
+        alone ? changes.filter((c) => c.type !== "position" || c.id === alone) : changes,
+      );
     },
     [onNodesChange],
   );
@@ -1464,6 +1470,8 @@ function FlowInner({
     const at = { x: e.clientX, y: e.clientY };
     pressedRef.current = id && plain && ends ? { id, ...at } : null;
     pressedSelection.current = selectedIdsRef.current;
+    const alone = (e.ctrlKey || e.metaKey) && id && !selectedIdsRef.current.has(id);
+    copiedAlone.current = alone ? id : null;
     const edge = el.closest(".react-flow__edge-crosslink")?.getAttribute("data-id");
     const field = document.activeElement?.matches("input, textarea, [contenteditable='true']");
     pressedEdge.current = edge && plain && field ? { id: edge, ...at } : null;
@@ -1552,9 +1560,10 @@ function FlowInner({
         const top = n.position.y * zoom + y;
         const w = (n.measured?.width ?? DEFAULT_SIZE.width) * zoom;
         const h = (n.measured?.height ?? DEFAULT_SIZE.height) * zoom;
-        const inside = left >= 0 && top >= bar && left + w <= width && top + h <= height;
+        const wide = Math.max(w, 186 * zoom); // or as far as the format bar goes
+        const inside = left >= 0 && top >= bar && left + wide <= width && top + h <= height;
         if (inside || !width || height <= 0) return;
-        const dx = left >= 0 && left + w <= width ? 0 : shift(left, w, width);
+        const dx = left >= 0 && left + wide <= width ? 0 : shift(left, wide, width);
         const dy =
           top >= bar && top + h <= height ? 0 : shift(top, h, height, Math.max(24, bar + 4));
         setViewport(
@@ -2803,7 +2812,9 @@ function FlowInner({
       },
       replaceTopics: (query, replacement, scope) => {
         const res = replaceTopics(docRef.current, query, replacement, scope);
-        return res.count > 0 && !apply({ doc: res.doc }) ? null : res.count;
+        if (res.count > 0 && !apply({ doc: res.doc })) return null;
+        fireSelect(selectedRef.current); // an open note shows the new text
+        return res.count;
       },
       replaceDoc: (next) => apply({ doc: next }),
       setAllExpanded: (expanded) => apply(setAllExpanded(docRef.current, expanded), false, true),
@@ -3058,6 +3069,7 @@ function FlowInner({
         apply(setBackdropColor(docRef.current, color), false, false, "backdropColor"),
     }),
     [
+      fireSelect,
       applyPlaced,
       deleteSelectedLink,
       applyInView,

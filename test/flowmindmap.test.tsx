@@ -190,6 +190,15 @@ describe("FlowMindMap canvas", () => {
     expect(count).toBeGreaterThanOrEqual(1);
   });
 
+  it("reports the selected topic again after replacing in its note", () => {
+    const { h, onSelect } = mount();
+    run(() => h.focusNode("a"));
+    run(() => h.setNote("a", "alpha note"));
+    onSelect.mockClear();
+    run(() => h.replaceTopics("alpha", "omega", { topics: false, notes: true }));
+    expect(onSelect.mock.lastCall?.[0]).toMatchObject({ id: "a", note: "omega note" });
+  });
+
   it("focuses a node and applies the selection-dependent handle actions to it", () => {
     const { h, onSelect, onChange } = mount();
     run(() => h.focusNode("a"));

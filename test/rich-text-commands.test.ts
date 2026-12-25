@@ -791,7 +791,7 @@ describe("toggleInline over a part of a formatted run", () => {
   it("takes the format off that part only", () => {
     expect(off("<b>one two three</b>", "two")).toBe("<b>one </b>two<b> three</b>");
     const note = renderNote(htmlToNote(root.innerHTML));
-    expect(note).toContain("<strong>one </strong>two<strong> three</strong>");
+    expect(note).toContain("<strong>one</strong> two <strong>three</strong>");
     expect(off("<b>one two</b>", "one")).toBe("one<b> two</b>");
     expect(off("<b>one <i>two three</i> four</b>", "two")).toBe(
       "<b>one </b><i>two</i><b><i> three</i> four</b>",

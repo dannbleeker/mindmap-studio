@@ -61,6 +61,7 @@ const TOKEN = new RegExp(
 // and turn the rest of its URL into live attributes), and would mangle `*` / `==` in URLs and code.
 function inlineHtml(s: string, inLink = false): string {
   const slots: string[] = [];
+  const open = new Set<string>();
   const keep = (html: string) => `${SLOT_OPEN}${slots.push(html) - 1}${SLOT_CLOSE}`;
   return s
     .replace(TOKEN, (_match, code, alt, src, label, href) => {
@@ -86,7 +87,15 @@ function inlineHtml(s: string, inLink = false): string {
       return keep(`<a href="${href}" ${attrs}>${inlineHtml(label, true)}</a>`);
     })
     .replace(/(\s)\*(?=\s)/g, `$1${LONE_STAR}`)
-    .replace(/(\s)(\*\*|~~|==)(?=\s)/g, (_, gap, sign) => gap + keep(sign)) // "x == 1" is no highlight
+    .replace(/\*\*|~~|==/g, (sign, at: number, all: string) => {
+      // "x == 1" starts no highlight. It can end one: "==Due: == Friday".
+      const spaced = /\s/.test(all[at - 1] ?? "") && /\s/.test(all[at + 2] ?? "");
+      if (!open.delete(sign)) {
+        if (spaced) return keep(sign);
+        open.add(sign);
+      }
+      return sign;
+    })
     .replace(/\*\*((?:[^*]|\*[^*]+\*)+)\*\*/g, "<strong>$1</strong>")
     .replace(/~~((?:[^~]|~(?!~))+)~~/g, "<del>$1</del>")
     .replace(/==((?:[^=]|=(?!=))+)==/g, "<mark>$1</mark>")
@@ -253,8 +262,13 @@ function perLine(inner: string, wrap: (line: string) => string): string {
     .join("\n");
 }
 
+// Spaces at the ends stay outside the markers: "** Friday**" would be plain text.
 const markLines = (inner: string, marker: string) =>
-  perLine(inner, (line) => `${marker}${line}${marker}`);
+  perLine(inner, (line) => {
+    const text = line.trim();
+    const [before, after] = line.split(text);
+    return `${before}${marker}${text}${marker}${after}`;
+  });
 
 /** A URL that can stand inside `(…)`: parentheses that don't pair up are percent-encoded. */
 export function linkUrl(url: string): string {

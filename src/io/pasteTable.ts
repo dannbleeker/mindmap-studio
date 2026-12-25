@@ -73,10 +73,11 @@ export function parseTable(text: string): string[][] | null {
   const amount =
     /^[^,]*\s[-+−]?\p{Sc}?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d[\d.]*,(?:\d+|[-–]))(?:(?:[^,\d(.]|\.(?!\d))[^,(]*)?(?:\([^,)]*\))?$/u;
   const bare = /^[-+−]?\p{Sc}?\s?\d[\d.]*,(?:\d\d|[-–][^\d,]*|\d+\s*[^\d\s,][^\d,]*)$/u;
-  const bareThousands =
-    /^[-+−]?(?:\p{Sc}\s?\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:,\d{3})+\.\d+)(?:\s[^,]*)?$/u;
-  const isAmount = (line: string) =>
-    amount.test(line) || bare.test(line) || bareThousands.test(line);
+  // "MacBook ($1,999)", "$1,200 - $1,500", "1,200 m2": every comma in the line parts thousands.
+  const allThousands = (line: string) =>
+    /[\p{L}\p{Sc}]|\.\d/u.test(line) &&
+    !line.replace(/(^|[^\p{L}\d,.])\d{1,3}(?:,\d{3})+(?![\d,])/gu, "$1").includes(",");
+  const isAmount = (line: string) => amount.test(line) || bare.test(line) || allThousands(line);
   if (block.split("\n").every((line) => !line.trim() || isAmount(line.trim()))) return null;
   const rows = splitRows(block, ",");
   const cols = rows[0]?.length ?? 0;

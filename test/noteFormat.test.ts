@@ -34,6 +34,12 @@ describe("renderNote", () => {
     );
   });
 
+  it("keeps formatting that ends in a space", () => {
+    expect(renderNote("==Due: == Friday, x == 1")).toBe("<p><mark>Due: </mark> Friday, x == 1</p>");
+    expect(htmlToNote("<p><b>Due: </b> Friday, a<i> b</i></p>")).toBe("**Due:**  Friday, a *b*");
+    expect(htmlToNote("<p><s> </s>x</p>").trim()).toBe("x");
+  });
+
   it("renders strikethrough", () => {
     expect(renderNote("~~gone~~")).toBe("<p><del>gone</del></p>");
   });

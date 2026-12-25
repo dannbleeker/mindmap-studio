@@ -1330,6 +1330,7 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
               fontSize: 12,
               lineHeight: 1.45,
               color: "#3a3320",
+              textShadow: "none", // not that of a topic on a picture
               colorScheme: "light",
               fontWeight: 400,
               textAlign: "left",
@@ -1478,6 +1479,7 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
             fontSize: 12,
             lineHeight: 1.5,
             color: "#3a3320",
+            textShadow: "none", // not that of a topic on a picture
             zIndex: 7,
           }}
         >

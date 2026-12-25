@@ -64,20 +64,31 @@ export function DialogHost() {
   // defaultValue (no controlled-state seeding race — the value lives in the DOM, read on confirm).
   const [req, setReq] = useState<{ r: Request; seq: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const asked = useRef(0);
 
   useEffect(() => {
     enqueue = (next) => {
+      asked.current += 1;
+      const seq = asked.current;
       // A new request supersedes any open one — resolve the old as a cancel so its awaiter unblocks.
       setReq((prev) => {
         if (prev?.r.kind === "prompt") prev.r.resolve(null);
         else if (prev?.r.kind === "confirm") prev.r.resolve(false);
-        return { r: next, seq: (prev?.seq ?? 0) + 1 };
+        return { r: next, seq };
       });
     };
     return () => {
       enqueue = null;
     };
   }, []);
+
+  // One that comes as the last one closes takes over its dialog, which isn't opened anew.
+  const seq = req?.seq;
+  useEffect(() => {
+    if (!seq) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [seq]);
 
   const close = (result: string | null | boolean) => {
     setReq((cur) => {

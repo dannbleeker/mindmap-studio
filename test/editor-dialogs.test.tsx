@@ -127,6 +127,22 @@ describe("what a dialog hands back", () => {
     expect(await result).toBe("x.dk");
   });
 
+  it("has the field of a second question at the ready, also after a click on OK", async () => {
+    render(<DialogHost />);
+    let second!: Promise<string | null>;
+    await act(async () => {
+      void editorPrompt({ title: "Link" }).then(() => {
+        second = editorPrompt({ title: "Not that one", label: "Again", defaultValue: "foo:x" });
+      });
+    });
+    const ok = screen.getByRole("button", { name: "OK" });
+    ok.focus();
+    await act(async () => ok.click());
+    expect(document.activeElement).toBe(screen.getByLabelText("Again"));
+    await act(async () => screen.getByRole("button", { name: "Cancel" }).click());
+    expect(await second).toBeNull();
+  });
+
   it("gives the focus back when it is taken away while open", () => {
     const { rerender } = render(<button type="button">Rename</button>);
     const opener = screen.getByRole("button", { name: "Rename" });

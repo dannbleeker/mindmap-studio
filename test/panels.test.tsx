@@ -1339,6 +1339,25 @@ describe("NotesPanel (paste hardening, F2)", () => {
     for (const call of onChange.mock.calls) expect(String(call[0])).not.toContain("onerror");
   });
 
+  it("puts the selection back when no link is given", async () => {
+    const ask = vi.spyOn(window, "prompt").mockReturnValue(null);
+    render(
+      <NotesPanel
+        selected={{ id: "a", topic: "A", note: "brave world" }}
+        value="brave world"
+        onChange={() => {}}
+        onBlur={() => {}}
+      />,
+    );
+    const words = screen.getByText("brave world").firstChild as Text;
+    window.getSelection()?.setBaseAndExtent(words, 6, words, 11);
+    fireEvent.click(screen.getByRole("button", { name: /Link/ }));
+    window.getSelection()?.removeAllRanges(); // as the dialog does
+    await waitFor(() => expect(window.getSelection()?.toString()).toBe("world"));
+    expect(document.activeElement).toBe(screen.getByLabelText("Node note"));
+    ask.mockRestore();
+  });
+
   it("asks again for a link that can't be used, and takes one with spaces", async () => {
     const onChange = vi.fn();
     const answers = ["ftp://x.dk/a", "example.com/my file.pdf"];

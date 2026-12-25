@@ -1882,6 +1882,16 @@ describe("round 5: drilled in, read-only and filtered", () => {
     expect(last(onChange).root.children).toHaveLength(baseDoc().root.children.length);
   });
 
+  it("doesn't indent the top topic of the branch drilled into, and says so", () => {
+    const onHint = vi.fn();
+    const { onChange, container } = mount(baseDoc(), { drillId: "b", onHint });
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    onChange.mockClear();
+    key({ key: "ArrowRight", altKey: true, shiftKey: true });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onHint).toHaveBeenLastCalledWith(expect.stringContaining("the top of the branch"));
+  });
+
   it("doesn't move a topic out of the branch drilled into, and says so", () => {
     const onHint = vi.fn();
     const { h, onChange } = mount(baseDoc(), { drillId: "a", onHint });
@@ -2249,6 +2259,7 @@ describe("round 12: selection, undo and folds", () => {
     expect(["a", "b"].map((id) => findAnyNode(last(onChange), id)?.task?.priority)).toEqual([1, 1]);
     // So do the category rows of the action bar.
     run(() => fireEvent.click(screen.getByRole("button", { name: /^Priority, status/ })));
+    expect(screen.queryByText("Mixed")).toBeNull();
     run(() => fireEvent.click(screen.getByRole("radio", { name: "Low priority" })));
     run(() => fireEvent.click(screen.getByRole("radio", { name: "Status: Green" })));
     for (const id of ["a", "b"]) {

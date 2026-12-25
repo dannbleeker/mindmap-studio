@@ -496,6 +496,15 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The Bold button is right for a main topic that a rule or tag colour fills.
 - Rules and the Power Filter on overdue topics follow the date in an app left open past midnight.
 - In high contrast every dialog has an edge, also prompts, Paste, About and Search all maps.
+- Cancelling the note editor's Link or Image puts the caret and selection back where they were.
+- Markers kept as words, from XMind and MindManager, no longer overlap in exports and the legend.
+- Tags and chips on a picture-filled topic keep their text shadow in exports, and its previews have none.
+- The ⚑ rows in the action bar show **Mixed** for several topics, and their ✕ clears all of them.
+- Drilled in, indenting the branch's own top topic says why it can't be moved, instead of moving it unseen.
+- XMind import: "inherited" is no colour, and an opaque eight-digit colour gets readable text.
+- SimpleMind import: a line break in the map's title is a space.
+- Notes in HTML and slide exports have links to topics and maps, which only the app can follow, as plain text.
+- In high contrast the Start screen's dialogs have an edge too.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

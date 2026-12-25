@@ -2652,9 +2652,13 @@ function FlowInner({
           break;
         }
         case "indent": {
-          const ids = selectedIdsRef.current;
-          if (ids.size > 1) apply(indentSelection(docRef.current, ids));
-          else apply(indent(docRef.current, intent.id));
+          const top = drilledRoot();
+          const all = selectedIdsRef.current;
+          const ids = (all.size > 1 ? [...all] : [intent.id]).filter((id) => id !== top);
+          // It would go under a topic that isn't shown.
+          if (ids.length === 0) onHintRef.current?.(t("canvas.hint.topOfBranch"));
+          else if (ids.length > 1) apply(indentSelection(docRef.current, ids));
+          else apply(indent(docRef.current, ids[0]));
           break;
         }
         case "moveUp":
@@ -2742,6 +2746,7 @@ function FlowInner({
     placePasted,
     applyPlaced,
     applyInView,
+    drilledRoot,
     relate,
     hiddenIds,
     newSibling,
@@ -3697,6 +3702,7 @@ function FlowInner({
               // View mode has no action bar — every button in it edits (ⓘ is in the Panels menu). While a
               // topic is dragged it would cover where that goes.
               selectedId={readOnly || dropTargetId || insertEdge ? null : selectedId}
+              selectedIds={selectedIds}
               editingId={editingId}
               doc={renderDoc}
               onToggleCollapse={(id) => apply(toggleCollapse(docRef.current, id))}

@@ -9,7 +9,7 @@ import { colors } from "../../design/tokens";
 import type { MindMapDoc } from "../../model/types";
 import { nodePriority } from "../../priority";
 import { popoverAlign, popoverShift } from "./nodeChrome";
-import { findAnyNode } from "./ops";
+import { findAnyNode, selectionFields, selectionMarkers } from "./ops";
 
 const BELOW = 26; // under a topic: clear of its ＋
 // Upper bound on the bar's width (touch: 8 buttons × 41px + padding) — only used to decide whether a
@@ -98,6 +98,7 @@ function PopBtn({
  *  node is being inline-edited. Canvas-only (never exported). */
 export function NodePopover({
   selectedId,
+  selectedIds,
   editingId,
   doc,
   onToggleCollapse,
@@ -112,6 +113,8 @@ export function NodePopover({
   onOpenInfo,
 }: {
   selectedId: string | null;
+  /** All selected topics, when there are several: the ⚑ rows show and set the values of them all. */
+  selectedIds?: ReadonlySet<string>;
   editingId: string | null;
   doc: MindMapDoc;
   onAddChild: (id: string) => void;
@@ -141,6 +144,8 @@ export function NodePopover({
   const priority = sel ? nodePriority(sel) : undefined;
   const categoriesOpen = categoriesFor === sid;
   const isRoot = sid === doc.root.id;
+  const several = categoriesOpen && selectedIds && selectedIds.size > 1 ? selectedIds : null;
+  const markers = several ? selectionMarkers(doc, several) : null;
   return (
     <AlignedToolbar nodeId={sid} height={categoriesOpen ? BAR_H_OPEN : BAR_H}>
       {/* The transient contextual action bar (UI-3): the high-value per-node edits surface here on
@@ -208,7 +213,9 @@ export function NodePopover({
               compact
               priority={priority}
               onPriority={onSetPriority}
-              active={sel?.icons}
+              priorityMixed={!!several && selectionFields(doc, several).mixed.priority}
+              active={markers ? markers.all : sel?.icons}
+              partial={markers?.some}
               onMarker={onSetGroupMarker}
             />
           </div>

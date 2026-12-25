@@ -35,6 +35,8 @@ export function startThemeVars(dark: boolean, highContrast = false): CSSProperti
     ...(highContrast
       ? {
           "--st-border": dark ? "#ffffff" : "#000000",
+          // As the editor's: the edge of a dialog or menu.
+          "--st-shadow": dark ? "0 0 0 2px #ffffff" : "0 0 0 2px #000000",
           "--st-divider": dark ? "#e6e6e6" : "#111111",
           "--st-ink": dark ? "#ffffff" : "#000000",
           "--st-ink2": dark ? "#ececec" : "#161616",

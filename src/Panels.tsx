@@ -2648,8 +2648,9 @@ export function NotesPanel({
       }
       el.scrollTop = el.scrollHeight;
     });
-  // Asks for an address until it is one that `ok` takes; "" when cancelled.
+  // Asks for an address until it is one that `ok` takes. When cancelled: "", and the caret back where it was.
   const askUrl = async (title: string, label: string, examples: string, ok: RegExp) => {
+    const range = ref.current && rangeWithin(ref.current)?.cloneRange();
     let typed: string | undefined;
     for (;;) {
       typed = (
@@ -2660,7 +2661,17 @@ export function NotesPanel({
           defaultValue: typed,
         })
       )?.trim();
-      if (!typed) return "";
+      if (!typed) {
+        // Once the dialog is gone, which gives the focus back but not the selection.
+        requestAnimationFrame(() => {
+          if (!range || !ref.current?.contains(range.commonAncestorContainer)) return;
+          ref.current.focus();
+          const sel = window.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        });
+        return "";
+      }
       const url = withScheme(typed).replace(/\s/g, "%20");
       if (ok.test(url)) return url;
     }

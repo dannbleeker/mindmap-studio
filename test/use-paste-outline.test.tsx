@@ -10,7 +10,7 @@ import type { MindMapDoc } from "../src/model/types";
 // the selection. The parse itself (parsePaste) has its own tests; this covers the placement wiring.
 
 function setup(handle: Partial<MindMapHandle> = {}) {
-  const load = vi.fn();
+  const load = vi.fn(async (_doc: MindMapDoc) => true);
   const showHint = vi.fn();
   const mapRef = { current: handle as MindMapHandle } as RefObject<MindMapHandle | null>;
   const hook = renderHook(() => usePasteOutline({ load, mapRef, showHint }));
@@ -73,4 +73,16 @@ describe("usePasteOutline", () => {
     await act(async () => hook.result.current.addUnderSelected());
     expect(showHint).toHaveBeenCalledWith("Select a node first, or use New map.");
   });
+});
+
+it("keeps the text when the open map has to stay", async () => {
+  const { hook, load, showHint } = setup();
+  load.mockResolvedValue(false);
+  await act(async () => {
+    hook.result.current.setOpen(true);
+    hook.result.current.setText("- A");
+  });
+  await act(() => hook.result.current.addAsNewMap());
+  expect(hook.result.current).toMatchObject({ open: true, text: "- A" });
+  expect(showHint).not.toHaveBeenCalled();
 });

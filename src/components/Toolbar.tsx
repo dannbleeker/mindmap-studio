@@ -179,7 +179,7 @@ export interface ToolbarMap {
   mapOptions: MapSummary[];
   switchMap: (id: string) => void;
   /** Load a new doc from a template/example builder (the "+ New…" menu). */
-  load: (doc: MindMapDoc) => void;
+  load: (doc: MindMapDoc) => unknown;
   duplicateMap: () => void;
   deleteCurrent: () => void;
   /** Copy the selected branch out into a new standalone library map ("New map from topic"). */

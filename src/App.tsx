@@ -856,14 +856,21 @@ export function App() {
 
   // IndexedDB autosave (debounced write-through + the tab-close flush / beforeunload guards) — its own
   // hook. Wired after useVersionHistory (persist feeds maybeSnapshot) and before load (load calls it).
-  const { persist, scheduleSave, saveLiveDoc, flushPendingSave, cancelPendingSave, saveState } =
-    useIdbAutosave({
-      liveDocRef,
-      dirtyRef,
-      refreshMaps,
-      maybeSnapshot,
-      flushEdits: () => flushNoteRef.current(),
-    });
+  const {
+    persist,
+    scheduleSave,
+    saveLiveDoc,
+    hasUnsavedEdits,
+    flushPendingSave,
+    cancelPendingSave,
+    saveState,
+  } = useIdbAutosave({
+    liveDocRef,
+    dirtyRef,
+    refreshMaps,
+    maybeSnapshot,
+    flushEdits: () => flushNoteRef.current(),
+  });
   // The disk-file layer is wired after `load` (it calls it), so these reach it through refs.
   const markFileBehindRef = useRef<() => void>(() => {});
   const flushFileSaveRef = useRef<() => void>(() => {});
@@ -924,7 +931,7 @@ export function App() {
   );
 
   // "Paste text → map" dialog (parse a pasted outline → new map or under the selection) — own hook.
-  const paste = usePasteOutline({ load, mapRef, showHint });
+  const paste = usePasteOutline({ load: openNew, mapRef, showHint });
 
   // --- disk files (open / save / save-as / autosave-to-file) -----------------
   // The whole File System Access layer lives in useDiskFile (the library/IndexedDB copy is always the
@@ -948,7 +955,7 @@ export function App() {
     setFileName,
     setDirty: setMapDirty,
     importFiles: importFromStart,
-    flushEditor: async () => view !== "editor" || (await flushLiveMap()),
+    flushEditor: mayLeaveMap,
     // A shortcut can save in the middle of typing. A topic's editor writes it to the map on the same key
     // (see isSaveKey), a note a moment after the last one.
     commitTyping: () => flushNoteRef.current(),
@@ -1221,7 +1228,7 @@ export function App() {
       }
       // Render the last good import; lead with a one-line summary that owns up to any failures.
       const ok = files.length - failed;
-      load(
+      return await openNew(
         lastDoc,
         batch
           ? [
@@ -1234,7 +1241,6 @@ export function App() {
             ]
           : lastWarnings,
       );
-      return true;
     } catch (err) {
       return fail(importError(err));
     }
@@ -1271,6 +1277,7 @@ export function App() {
   // Flush the live map to the library before navigating away. On failure (quota, private mode) say so
   // and report false: the caller must stay put, or `load()` would replace the only copy of the edits.
   const flushLiveMap = useCallback(async (): Promise<boolean> => {
+    flushNoteRef.current(); // a note typed a moment ago is among the edits
     try {
       await saveLiveDoc();
       return true;
@@ -1279,6 +1286,21 @@ export function App() {
       return false;
     }
   }, [saveLiveDoc, showHint]);
+
+  /** The same, for opening something new. A map without edits can go: where nothing can be stored at all
+   *  (private mode), there would be no way on from the first one. */
+  async function mayLeaveMap(): Promise<boolean> {
+    if (view !== "editor") return true;
+    flushNoteRef.current();
+    return !hasUnsavedEdits() || (await flushLiveMap());
+  }
+
+  /** Open a map that is new to the library, unless that would lose edits to this one. */
+  async function openNew(next: MindMapDoc, nextWarnings: string[] = []): Promise<boolean> {
+    if (!(await mayLeaveMap())) return false;
+    load(next, nextWarnings);
+    return true;
+  }
 
   const switchMap = useCallback(
     async (id: string) => {
@@ -1365,7 +1387,8 @@ export function App() {
   }
 
   function duplicateMap() {
-    load(duplicateOf(liveDocRef.current));
+    flushNoteRef.current();
+    void openNew(duplicateOf(liveDocRef.current));
   }
 
   // "New map from this topic": copy the selected branch out into a fresh standalone library map and
@@ -1419,7 +1442,7 @@ export function App() {
 
   // Power Filter → "Extract matches to a new map": prune the live doc to the lit set (matches +
   // ancestors) and open it as a fresh library map. No-op (with a hint) when nothing matches.
-  function extractFilterMatches() {
+  async function extractFilterMatches() {
     const lit = filterHits?.lit;
     if (!lit || !filterHits || filterHits.matches === 0) {
       showHint(t("hint.noMatchesToExtract"));
@@ -1430,13 +1453,14 @@ export function App() {
       showHint(t("hint.noMatchesToExtract"));
       return;
     }
-    load(extracted);
+    if (!(await openNew(extracted))) return;
     showHint(t("hint.extracted", { n: filterHits.matches }));
   }
 
   async function deleteCurrent() {
     // Delete immediately + offer Undo (re-saves the map), instead of a blocking confirm (#9).
     const deleted = structuredClone(liveDocRef.current);
+    let gone = false;
     // …but if other maps roll-up or link to this one, deleting silently breaks those references —
     // so confirm in that (rarer, riskier) case. Best-effort: never block a delete on a failed scan.
     try {
@@ -1466,6 +1490,7 @@ export function App() {
         () => false,
       );
       await softDeleteMap(deleted.id); // to the Trash (recoverable), not destroyed
+      gone = true;
       sessionCache.current.delete(deleted.id); // its stashed canvas session goes with it
       // Drop its tab and prefer the adjacent open tab; only fall back to the library / a blank map
       // when no other tab is open.
@@ -1493,7 +1518,7 @@ export function App() {
         durationMs: 8000,
       });
     } catch {
-      // ignore
+      if (!gone) scheduleSave(); // still here, and so are the edits whose save was called off
     }
   }
 
@@ -1868,7 +1893,7 @@ export function App() {
       maps,
       mapOptions,
       switchMap,
-      load,
+      load: openNew,
       duplicateMap,
       deleteCurrent,
       promoteBranch: promoteBranchToMap,
@@ -2197,7 +2222,7 @@ export function App() {
             activeId={doc.id}
             onActivate={switchMap}
             onClose={closeMapTab}
-            onNew={() => load(buildTemplate("blank"))}
+            onNew={() => void openNew(buildTemplate("blank"))}
             onReorder={reorder}
           />
         )}

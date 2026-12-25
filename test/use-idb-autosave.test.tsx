@@ -214,3 +214,37 @@ describe("useIdbAutosave — saving on the way out", () => {
     expect(mocked.saveMap).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("useIdbAutosave — after a failed save", () => {
+  it("knows of the edits, and tries again when the map is left", async () => {
+    vi.useFakeTimers();
+    const { result } = setup();
+    expect(result.current.hasUnsavedEdits()).toBe(false);
+    mocked.saveMap.mockRejectedValueOnce(new Error("full"));
+    await act(async () => {
+      result.current.scheduleSave();
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(result.current.saveState).toBe("error");
+    expect(result.current.hasUnsavedEdits()).toBe(true);
+    await act(async () => result.current.flushPendingSave());
+    expect(mocked.saveMap).toHaveBeenCalledTimes(2);
+    expect(result.current.saveState).toBe("saved");
+    expect(result.current.hasUnsavedEdits()).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("doesn't write a map that is being deleted", async () => {
+    vi.useFakeTimers();
+    const { result } = setup();
+    mocked.saveMap.mockRejectedValueOnce(new Error("full"));
+    await act(async () => {
+      result.current.scheduleSave();
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    act(() => result.current.cancelPendingSave());
+    act(() => result.current.flushPendingSave());
+    expect(mocked.saveMap).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+});

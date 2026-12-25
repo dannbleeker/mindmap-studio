@@ -106,7 +106,7 @@ Keyboard-first, just like MindManager:
 - **← / → / ↑ / ↓** — walk the selection through the tree (← parent, → child, ↑↓ siblings); in
   **🧲 Free layout**, **Ctrl/⌘ + arrows** instead nudge the topic 10 px
 - **Drag** a node onto another — re-parent it (drop on the top/bottom edge to reorder it
-  before/after instead of nesting)
+  before/after instead of nesting; beside a main branch on the other side, it moves to that side)
 - **Shift-drag onto empty canvas** — detach the branch to a floating topic; **Ctrl/⌘-drag onto a
   topic** — drop a *copy* of the branch (or of every selected one) there, original untouched
 - **Ctrl/⌘ + C** — copy the selected branch (a multi-selection copies every selected branch);
@@ -365,7 +365,7 @@ branch without scrolling.
 
 ### Outline panel
 
-**☰ Outline** opens a live, indented outline of the whole map. Click any row to jump to that
+**☰ Outline** opens a live, indented outline of the whole map, with floating topics last. Click any row to jump to that
 node on the canvas — and it works the other way too: selecting a topic on the canvas scrolls its
 outline row into view. The **Filter outline…** box narrows the list to matching topics. A 📝 icon
 after a topic title indicates that the topic has a note. **Double-click a row to rename it** in
@@ -756,7 +756,7 @@ backdrop you see on the canvas. The second **✕** removes the image.
 - **Background shapes** — **Insert ▸ Shapes** drops a free, resizable shape *behind* the topics:
   **Rectangle**, **Ellipse**, **Block arrow**, or **Chevron** — the raw material for SWOT quadrants,
   Venn frames, and flow arrows. Adding one switches the map to **free-canvas** mode (positions
-  preserved). Click a shape to select it: drag the body to move, drag a **corner grip** to resize
+  preserved). Click a shape to select it (on a touch screen, tap it before you drag it): drag the body to move, drag a **corner grip** to resize
   (one undo step per gesture), and use its small floating toolbar to **recolour** it, **change its
   kind**, or **delete** it. Shapes render behind the topics on the canvas and in every image / PDF /
   HTML export.

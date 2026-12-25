@@ -279,6 +279,21 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A layout or theme from a shared link gives way to one picked afterwards. `Ctrl/⌘+.` waits for an open dialog.
 - "Make child of…" shows while dragging, the phone's zoom menu is in front of the minimap, "All maps" leaves an open
   folder, and a finished task keeps its date on the schedule board.
+- Mermaid: topics with `code` in them survive export and import, entity codes such as `#quot;` are read, and settings
+  above the map are skipped.
+- "Map title" in the Map panel and "Replace all" leave a central topic, or a title, that differs from the other alone.
+- "Expand all", the detail levels and "Isolate branch" open a folded central topic; "Expand all" also opens floating
+  ones. The arrow keys walk inside a floating topic's branch, and the Outline and the topic pickers list them.
+- In "Both sides", a main branch dropped beside one on the other side stays there.
+- One `Esc` while adding a topic no longer leaves the branch you drilled into. A note's preview lies over the topics
+  below it.
+- On a touch screen a background shape lets you pan, pinch and long-press as on the canvas; tap it first to move it.
+- Exported pictures break a label where the canvas does, give task chips further rows when they need them, and keep a
+  boundary's label in front.
+- Importing preferences no longer empties saved filters or styles when the other computer has none.
+- Of several files opened from the desktop, the ones that can't be read are named.
+- Long words wrap on the board, the guided walk's buttons stay in their bar, the command palette puts matching names
+  before matching keywords, and pasting text reports every topic it added.
 
 ### Changed
 - Security: `parse5` pinned to >=8.1.1 (GHSA-wp8c-jm64-5g84, tests only); the mail action in the book

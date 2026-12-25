@@ -18,6 +18,7 @@ export interface CalloutAnchor {
 // Bubble layout (colours come per-callout from the resolved style → a recoloured callout re-tints).
 const BUBBLE_BASE: CSSProperties = {
   position: "absolute",
+  width: "max-content", // what it is in has no width of its own
   maxWidth: 180,
   minWidth: 36,
   padding: "3px 8px",

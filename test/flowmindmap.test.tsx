@@ -2104,3 +2104,53 @@ describe("round 12: selection, undo and folds", () => {
     expect(["a", "b"].map((id) => findAnyNode(last(onChange), id)?.task?.priority)).toEqual([1, 1]);
   });
 });
+
+describe("round 13: undo, copies and free layout", () => {
+  const press = (init: KeyboardEventInit) => run(() => fireEvent.keyDown(document, init));
+  const last = (onChange: { mock: { lastCall?: unknown[] } }) =>
+    onChange.mock.lastCall?.[0] as MindMapDoc;
+  const type = (container: HTMLElement, text: string) => {
+    const editor = container.querySelector("[contenteditable=true]") as HTMLElement;
+    editor.innerHTML = text;
+    run(() => fireEvent.blur(editor));
+  };
+
+  it("undoes a later rename of a new topic by itself", () => {
+    const { h, container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    press({ key: "Tab" });
+    type(container, "foo");
+    press({ key: "F2" });
+    type(container, "bar");
+    expect(findAnyNode(last(onChange), "a")?.children[1].topic).toBe("bar");
+    run(() => h.undo());
+    expect(findAnyNode(last(onChange), "a")?.children[1].topic).toBe("foo");
+  });
+
+  it("duplicates every selected topic", () => {
+    const { container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "a1")));
+    run(() => fireEvent.keyDown(document, { key: "Control", code: "ControlLeft", ctrlKey: true }));
+    run(() => fireEvent.click(nodeEl(container, "b"), { ctrlKey: true }));
+    press({ key: "d", ctrlKey: true });
+    expect(findAnyNode(last(onChange), "a")?.children).toHaveLength(2);
+    expect(last(onChange).root.children).toHaveLength(baseDoc().root.children.length + 1);
+  });
+
+  it("gives a new topic a place clear of the others in free layout, and keeps it on detaching", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 0, y: 0 };
+    const { h, container, onChange } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "root")));
+    press({ key: "Tab" });
+    type(container, "New");
+    const added = last(onChange).root.children.at(-1);
+    const at = added?.pos;
+    expect(at).toBeDefined();
+    run(() => h.detachBranch("b"));
+    const { floatingTopics } = last(onChange);
+    expect(floatingTopics?.[0].pos).not.toEqual({ x: 60, y: 60 }); // the spot for lack of a better one
+    expect(findAnyNode(last(onChange), added?.id ?? "")?.pos).toEqual(at);
+  });
+});

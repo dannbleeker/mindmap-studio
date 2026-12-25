@@ -339,32 +339,37 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
           turning on presenter view never changes the slide content itself. */}
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
         <div
+          key={index} // each slide starts at its top
           style={{
             flex: 1,
             overflow: "auto",
             display: "flex",
             flexDirection: "column",
-            justifyContent: "center",
             padding: "48px clamp(24px, 8vw, 120px)",
             maxWidth: 1000,
             margin: "0 auto",
             width: "100%",
           }}
         >
-          <h1 style={{ fontSize: "clamp(28px, 5vw, 48px)", margin: "0 0 0.4em", color: "#fff" }}>
-            {slide.heading}
-          </h1>
-          {slide.isOverview ? (
-            <ul style={{ fontSize: "clamp(16px, 2.4vw, 24px)", lineHeight: 1.8, color: "#cecbf6" }}>
-              {doc.root.children.map((child) => (
-                <li key={child.id}>{child.topic}</li>
-              ))}
-            </ul>
-          ) : (
-            <div style={{ fontSize: "clamp(15px, 2vw, 21px)", color: "#e8e6f7" }}>
-              <Bullets node={slide.node} />
-            </div>
-          )}
+          {/* Centred by its margins: unlike centred content, a long slide keeps its top within reach. */}
+          <div style={{ margin: "auto 0" }}>
+            <h1 style={{ fontSize: "clamp(28px, 5vw, 48px)", margin: "0 0 0.4em", color: "#fff" }}>
+              {slide.heading}
+            </h1>
+            {slide.isOverview ? (
+              <ul
+                style={{ fontSize: "clamp(16px, 2.4vw, 24px)", lineHeight: 1.8, color: "#cecbf6" }}
+              >
+                {doc.root.children.map((child) => (
+                  <li key={child.id}>{child.topic}</li>
+                ))}
+              </ul>
+            ) : (
+              <div style={{ fontSize: "clamp(15px, 2vw, 21px)", color: "#e8e6f7" }}>
+                <Bullets node={slide.node} />
+              </div>
+            )}
+          </div>
         </div>
 
         {presenter && (

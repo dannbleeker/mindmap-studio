@@ -791,7 +791,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                   : "0 6px 18px rgba(40,30,16,0.20)"
               : // At rest the cards are flat — unless the topic opts into a raised drop shadow (#4),
                 // which IS a persisted style and so also renders in the export (canvas == export).
-                style?.shadow && !underlineLeaf
+                style?.shadow && !underlineLeaf && !geom
                 ? TOPIC_SHADOW_CSS
                 : "none",
         // Hover lift + a pointer cursor signal "you can click/edit me" (#5); selection keeps the ring.
@@ -916,7 +916,13 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
           aria-hidden="true"
-          style={{ position: "absolute", inset: 0, overflow: "visible", zIndex: 0 }}
+          style={{
+            position: "absolute",
+            inset: 0,
+            overflow: "visible",
+            zIndex: 0,
+            filter: style?.shadow ? `drop-shadow(${TOPIC_SHADOW_CSS})` : undefined,
+          }}
         >
           <path
             d={shapePath(shape, 0, 0, 100, 100)}

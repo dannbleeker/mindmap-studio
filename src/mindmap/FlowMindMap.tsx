@@ -1,6 +1,7 @@
 import "@xyflow/react/dist/style.css";
 import {
   ConnectionMode,
+  type Node as FlowNode,
   ReactFlow,
   ReactFlowProvider,
   ViewportPortal,
@@ -78,7 +79,7 @@ import { buildFlowState } from "./flow/buildFlowState";
 import { canvasOwnsKey } from "./flow/canvasOwnsKey";
 import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
-import { EXPORT_TOPIC_ATTR, singleLineLabel } from "./flow/exportMeasure";
+import { EXPORT_TOPIC_ATTR, unwrappedLabel } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
 import {
@@ -89,7 +90,7 @@ import {
   undo as undoHistory,
 } from "./flow/history";
 import { keyIntent } from "./flow/keyIntent";
-import { computeLayout, estimateSizeOf } from "./flow/layout";
+import { DEFAULT_SIZE, computeLayout, estimateSizeOf } from "./flow/layout";
 import type { LinkCandidate } from "./flow/linkAutocomplete";
 import { LinkEditContext } from "./flow/linkEdit";
 import { FIT_MAX_ZOOM } from "./flow/nodeChrome";
@@ -326,6 +327,8 @@ function themeVars(theme: MindMapProps["theme"]): CSSProperties {
     "--mm-root-color": v["--root-color"],
     "--mm-line-color": v["--line-color"],
     background: v["--main-bgcolor"],
+    // React Flow's own canvas is dark in dark mode, and would cover the one above.
+    "--xy-background-color": "transparent",
   } as CSSProperties;
 }
 
@@ -831,6 +834,28 @@ function FlowInner({
     [],
   );
 
+  // In free-canvas mode a new topic gets a place of its own beside its parent, below what is there already.
+  const withSpot = useCallback(
+    (added: OpResult): OpResult => {
+      const id = added.selectId;
+      if (!id || !added.doc.meta?.freeform || findAnyNode(added.doc, id)?.pos) return added;
+      const boxes = getNodes().filter((n) => !n.hidden);
+      const parent = findParent(added.doc, id);
+      const beside = boxes.find((n) => n.id === parent?.id);
+      if (!beside) return added;
+      const x = beside.position.x + (beside.measured?.width ?? DEFAULT_SIZE.width) + 48;
+      let { y } = beside.position;
+      const inTheWay = (n: FlowNode) =>
+        n.position.x < x + DEFAULT_SIZE.width &&
+        n.position.x + (n.measured?.width ?? 0) > x &&
+        n.position.y < y + DEFAULT_SIZE.height + 8 &&
+        n.position.y + (n.measured?.height ?? 0) + 8 > y;
+      for (let hit = boxes.find(inTheWay); hit; hit = boxes.find(inTheWay))
+        y = hit.position.y + (hit.measured?.height ?? 0) + 16;
+      return { ...added, doc: setNodePos(added.doc, id, x, y).doc };
+    },
+    [getNodes],
+  );
   // Apply a pure op: persist + re-render; optionally enter edit on the resulting node. False when View
   // mode turned it down, so a caller doesn't report (or clean up after) an edit that never happened.
   const apply = useCallback(
@@ -838,8 +863,12 @@ function FlowInner({
       // What the filter hides can't be selected (React Flow would go round in circles), so say where a new
       // topic went, unless it turns out to match.
       const added = edit ? null : given.selectId;
-      const result = added && isFilteredOut(added) ? { ...given, selectId: null } : given;
-      if (result !== given)
+      const result = edit
+        ? withSpot(given)
+        : added && isFilteredOut(added)
+          ? { ...given, selectId: null }
+          : given;
+      if (added && result !== given)
         requestAnimationFrame(() => {
           if (getNodes().find((n) => n.id === added)?.hidden)
             onHintRef.current?.(t("canvas.hint.filteredOut"));
@@ -901,8 +930,21 @@ function FlowInner({
       }
       return true;
     },
-    [sync, fireSelect, selectOnly, clearOtherSelections, reportHistory, getNodes, isFilteredOut],
+    [
+      sync,
+      fireSelect,
+      selectOnly,
+      clearOtherSelections,
+      reportHistory,
+      getNodes,
+      isFilteredOut,
+      withSpot,
+    ],
   );
+  // Once a new topic has its name, giving it another is a step of its own.
+  useEffect(() => {
+    if (!editingId) coalesceRef.current = null;
+  }, [editingId]);
   // Drilled in, only one branch is drawn: its top topic's id, or null when the whole map is shown.
   const drilledRoot = useCallback((): string | null => {
     const shown = viewDoc(docRef.current, drillIdRef.current).root.id;
@@ -996,6 +1038,17 @@ function FlowInner({
       );
     },
     [apply, placed],
+  );
+  // Detach a branch. In free-canvas mode it stays where it is drawn, and so do the others.
+  const detach = useCallback(
+    (id: string): OpResult => {
+      const doc = placed([id]);
+      const at = getNodes().find((n) => n.id === id)?.position;
+      const pinned = doc.meta?.freeform && at && !findAnyNode(doc, id)?.pos;
+      const r = detachBranch(pinned ? setNodePos(doc, id, at.x, at.y).doc : doc, id);
+      return r.selectId ? r : { doc: docRef.current };
+    },
+    [placed, getNodes],
   );
   // Set / clear a main branch's pinned side. Back to Auto forgets where it was last drawn, so it is
   // balanced against the others rather than staying where the pin held it.
@@ -1267,13 +1320,20 @@ function FlowInner({
         sync(docRef.current); // no valid target → snap back to the computed layout
         return;
       }
-      // Ctrl/⌘+drop COPIES the branch (fresh ids) as a child of the target instead of moving it —
+      // Ctrl/⌘+drop COPIES the branch (fresh ids) to where it would have moved —
       // the original stays put (the re-layout after apply snaps it back to its computed position).
       if (mods?.ctrl && dragId !== docRef.current.root.id) {
         const nodes = (group ? orderedBranches(docRef.current, sel) : [dragId])
           .map((id) => findAnyNode(docRef.current, id))
           .filter((n): n is MapNode => Boolean(n));
-        const c = addSubtree(docRef.current, t.id, nodes);
+        const beside = t.where === "child" ? null : findParent(docRef.current, t.id);
+        let c = addSubtree(docRef.current, beside?.id ?? t.id, nodes);
+        if (beside && c.selectId) {
+          const first = c.selectId;
+          const copies = (findParent(c.doc, first)?.children ?? []).slice(-nodes.length);
+          const ids = copies.map((n) => n.id);
+          c = { ...moveSelectionInTree(c.doc, ids, first, t.id, t.where), selectId: first };
+        }
         if (c.doc !== docRef.current) apply(c);
         else sync(docRef.current);
         return;
@@ -2223,16 +2283,23 @@ function FlowInner({
           break;
         }
         case "duplicateBranch": {
-          const n = findAnyNode(docRef.current, intent.id);
-          if (!n || intent.id === docRef.current.root.id) {
+          const sel = selectedIdsRef.current;
+          const ids = (
+            sel.size > 1 ? maximalBranchIds(docRef.current, [...sel]) : [intent.id]
+          ).filter((id) => id !== docRef.current.root.id && findAnyNode(docRef.current, id));
+          if (ids.length === 0) {
             onHintRef.current?.(t("canvas.hint.selectToDuplicate"));
             break;
           }
           // Paste a clone under the same parent → a sibling (or floating if the node has no parent).
-          const parent = findParent(docRef.current, intent.id);
-          if (!applyInView(pasteBranch(docRef.current, parent?.id ?? null, structuredClone(n))))
-            break;
-          onHintRef.current?.(t("canvas.hint.branchDuplicated"));
+          const duplicate = (doc: MindMapDoc, id: string): OpResult =>
+            pasteBranch(doc, findParent(doc, id)?.id ?? null, findAnyNode(doc, id) as MapNode);
+          const r =
+            ids.length > 1
+              ? applyAcrossIds(docRef.current, ids, duplicate)
+              : duplicate(docRef.current, ids[0]);
+          if (!applyInView(r)) break;
+          onHintRef.current?.(t("canvas.hint.branchDuplicated", { n: ids.length }));
           break;
         }
         case "pasteBranch": {
@@ -2475,7 +2542,7 @@ function FlowInner({
         const exportDoc = branch ?? (rootId ? docRef.current : shown);
         const keep = branch ? new Set(subtreeIds(branch.root)) : null;
         const rects = new Map<string, NodeRect>();
-        // Labels the browser laid out on one line stay on one line in the export (#187).
+        // Labels the browser didn't wrap aren't wrapped in the export either (#187).
         const labels = new Map<string, Element>();
         for (const node of flowStore.getState().domNode?.querySelectorAll(".react-flow__node") ??
           []) {
@@ -2493,7 +2560,7 @@ function FlowInner({
           // cap, so in one below that nothing wrapped.
           const unwrapped = !label && (n.measured?.width ?? cap) < cap - 1;
           rects.set(n.id, {
-            singleLineText: label ? singleLineLabel(label, range) : unwrapped ? d.topic : undefined,
+            unwrappedText: label ? unwrappedLabel(label, range) : unwrapped ? d.topic : undefined,
             x: n.position.x,
             y: n.position.y,
             w: n.measured?.width ?? 0,
@@ -2661,7 +2728,7 @@ function FlowInner({
         return docRef.current !== before;
       },
       detachBranch: (id) => {
-        const r = detachBranch(docRef.current, id);
+        const r = detach(id);
         return r.doc !== docRef.current && applyInView(r);
       },
       renameMap: (title) => apply(setTopic(docRef.current, docRef.current.root.id, title)),
@@ -2812,6 +2879,7 @@ function FlowInner({
       applyPlaced,
       deleteSelectedLink,
       applyInView,
+      detach,
       drilledRoot,
       refuseDrilled,
       newFreeTopic,
@@ -3437,10 +3505,7 @@ function FlowInner({
                     () => apply(reparent(docRef.current, id, docRef.current.root.id)),
                   ]);
                 else if (id !== docRef.current.root.id)
-                  items.push([
-                    t("canvas.menu.detach"),
-                    () => applyInView(detachBranch(docRef.current, id)),
-                  ]);
+                  items.push([t("canvas.menu.detach"), () => applyInView(detach(id))]);
                 items.push([t("common.delete"), () => deleteNodeWithUndo(id), true]);
                 // Live marker/priority state so the quick-setters reflect the node (and toggle off).
                 const node = findAnyNode(docRef.current, id);

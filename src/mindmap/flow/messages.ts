@@ -92,7 +92,10 @@ export const CANVAS_EN = {
   "canvas.hint.wholeMapOnly":
     "Shapes and backdrops belong to the whole map. Show the whole map first.",
   "canvas.hint.selectToDuplicate": "Select a topic to duplicate (not the central one).",
-  "canvas.hint.branchDuplicated": "Branch duplicated.",
+  "canvas.hint.branchDuplicated": {
+    one: "Branch duplicated.",
+    other: "{n} branches duplicated.",
+  },
   "canvas.hint.nothingToPaste": "Nothing to paste — copy a branch first (Ctrl/⌘+C).",
   // Plural rather than a `=== 1` ternary at the call site: English needs two forms, Slavic four, and
   // `Intl.PluralRules` picks the arm from `n` without the call site knowing the locale's boundaries.

@@ -4,7 +4,7 @@ import { strFromU8 } from "fflate";
 import { mindManagerIconToEmoji } from "../icons";
 import { parseXml, xhtmlToText } from "../io/parseXml";
 import { isDangerousUrl } from "../io/urlSafety";
-import { unzipOrThrow } from "../io/zip";
+import { MAX_UNZIPPED_BYTES, unzipOrThrow } from "../io/zip";
 import type {
   Boundary,
   Callout,
@@ -67,6 +67,8 @@ interface ParseContext {
   files: Record<string, Uint8Array>;
   /** Callout topics lifted onto their parent (counted so the honesty check doesn't flag them). */
   calloutCount: number;
+  /** Bytes put into the map so far: many topics can name one small file in the archive. */
+  embedded: number;
 }
 
 function asList<T>(x: T | T[] | undefined | null): T[] {
@@ -202,6 +204,17 @@ function resolveBin(uri: unknown, files: Record<string, Uint8Array>): Uint8Array
   return key ? files[key] : undefined;
 }
 
+/** `bytes` as base64 for the map, or undefined (warning once) when the map would grow past the unzip limit. */
+function embed(bytes: Uint8Array, ctx: ParseContext): string | undefined {
+  if (ctx.embedded + bytes.length > MAX_UNZIPPED_BYTES) {
+    const warning = t("io.warn.mmapTooManyFiles");
+    if (!ctx.warnings.includes(warning)) ctx.warnings.push(warning);
+    return undefined;
+  }
+  ctx.embedded += bytes.length;
+  return toBase64(bytes);
+}
+
 const EXT_MIME: Record<string, string> = {
   pdf: "application/pdf",
   png: "image/png",
@@ -243,7 +256,8 @@ function extractImage(topic: Xml, ctx: ParseContext): MapImage | undefined {
     const mime = Object.hasOwn(IMAGE_MIME, type) ? IMAGE_MIME[type] : undefined;
     if (!mime) return undefined; // e.g. MetafileImage — not browser-renderable
     const bytes = resolveBin(uriText(d.Uri), ctx.files);
-    return bytes ? { url: `data:${mime};base64,${toBase64(bytes)}` } : undefined;
+    const data = bytes && embed(bytes, ctx);
+    return data ? { url: `data:${mime};base64,${data}` } : undefined;
   };
   const result = fromData(img.ImageData) ?? fromData(img.AlternateImageData);
   if (!result) {
@@ -276,11 +290,12 @@ function extractAttachments(topic: Xml, ctx: ParseContext): MapAttachment[] {
   for (const a of asList(topic?.AttachmentGroup?.AttachmentData)) {
     if (String(a?.[`${ATTR}Type`] ?? "").replace(/^urn:mindjet:/, "") === "Folder") continue;
     const bytes = resolveBin(uriText(a?.Uri), ctx.files);
-    if (!bytes) continue;
+    const data = bytes && embed(bytes, ctx);
+    if (!data) continue;
     const name = String(a?.[`${ATTR}FileName`] ?? "attachment");
     out.push({
       name,
-      dataUrl: `data:${mimeFromName(name)};base64,${toBase64(bytes)}`,
+      dataUrl: `data:${mimeFromName(name)};base64,${data}`,
       size: bytes.length,
     });
   }
@@ -554,7 +569,7 @@ function extractRelationships(map: Xml): CrossLink[] {
 
 export function parseMmap(zipBytes: Uint8Array): MmapImportResult {
   const files = unzipOrThrow(zipBytes, ".mmap");
-  const ctx: ParseContext = { warnings: [], boundaries: [], files, calloutCount: 0 };
+  const ctx: ParseContext = { warnings: [], boundaries: [], files, calloutCount: 0, embedded: 0 };
 
   const entryName = Object.keys(files).find((k) => /(^|\/)document\.xml$/i.test(k));
   if (!entryName) {

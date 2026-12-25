@@ -103,12 +103,12 @@ describe("buildDeckHtml", () => {
   });
 
   describe("live-map slides — embedded branch SVGs (item 1)", () => {
-    // slideKey: "overview" for the root overview, else the branch node id.
-    const svgs = new Map<string, string>([
-      ["overview", '<svg id="ov"><text>overview map</text></svg>'],
-      ["a", '<svg id="branch-a"><text>alpha map</text></svg>'],
-      // Beta ("b") deliberately absent → that slide falls back to bullets.
-    ]);
+    // One for each slide, in deck order.
+    const svgs = [
+      '<svg id="ov"><text>overview map</text></svg>',
+      '<svg id="branch-a"><text>alpha map</text></svg>',
+      // Beta deliberately absent → that slide falls back to bullets.
+    ];
 
     it("inlines a slide's branch SVG (as a figure) instead of its bullets when supplied", () => {
       const html = buildDeckHtml(doc, svgs);
@@ -124,6 +124,13 @@ describe("buildDeckHtml", () => {
       // for that heading; the deck as a whole mixes map slides and bullet slides gracefully.
       expect(html).toContain("<h1>Beta</h1>");
       expect(html.match(/<figure class="map">/g)).toHaveLength(2); // only overview + Alpha
+    });
+
+    it("gives each slide its own drawing when the deck shows a topic twice", () => {
+      const twice = { ...doc, meta: { slides: [{ nodeId: "a" }, { nodeId: "a" }] } };
+      const html = buildDeckHtml(twice, ['<svg id="s0-x"></svg>', '<svg id="s1-x"></svg>']);
+      expect(html.match(/id="s0-x"/g)).toHaveLength(1);
+      expect(html.match(/id="s1-x"/g)).toHaveLength(1);
     });
 
     it("is unchanged (bullet deck) when no images are supplied", () => {

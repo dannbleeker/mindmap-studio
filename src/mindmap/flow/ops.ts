@@ -1055,6 +1055,9 @@ export function renameTag(doc: MindMapDoc, from: string, to: string): OpResult {
   for (const f of copy.floatingTopics ?? []) walk(f);
   if (!changed) return { doc };
   copy.rules = renameTagInRules(copy.rules, from, next);
+  for (const v of copy.meta?.savedViews ?? [])
+    if (v.criteria?.tags.includes(from))
+      v.criteria.tags = [...new Set(v.criteria.tags.map((t) => (t === from ? next : t)))];
   return { doc: copy };
 }
 
@@ -1668,6 +1671,17 @@ export function setSummaryColor(doc: MindMapDoc, id: string, color: string): OpR
   return { doc: next };
 }
 
+/** `edit` applied to a note's words, but not to the data of a picture stored in it. */
+function replaceProse(note: string, edit: (text: string) => string): string {
+  let out = "";
+  let at = 0;
+  for (const m of note.matchAll(/\]\(data:[^\s)]*/g)) {
+    out += edit(note.slice(at, m.index)) + m[0];
+    at = m.index + m[0].length;
+  }
+  return out + edit(note.slice(at));
+}
+
 /** Replace `query` (case-insensitive) in every topic; returns the doc + count changed. */
 export function replaceTopics(
   doc: MindMapDoc,
@@ -1706,7 +1720,7 @@ export function replaceTopics(
       }
     }
     if (inNotes && n.note) {
-      const replaced = n.note.replace(re(), repl as string);
+      const replaced = replaceProse(n.note, (s) => s.replace(re(), repl as string));
       if (replaced !== n.note) {
         n.note = replaced;
         count += 1;

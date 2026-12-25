@@ -9,7 +9,7 @@ import { getLocale, t } from "../i18n/registry";
 import "./messages";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { renderNote } from "../noteFormat";
-import { resolveSlides, slideKey } from "../present/slides";
+import { resolveSlides } from "../present/slides";
 // Quote-safe (attr-level): deck text lands in element content here, but escaping quotes too keeps it
 // safe if it is ever moved into an attribute, and costs nothing.
 import { escapeHtmlAttr as escapeHtml } from "./htmlEscape";
@@ -109,18 +109,21 @@ const DECK_SCRIPT = `
 `;
 
 /**
- * The standalone HTML slide deck. When `branchSvgs` is supplied (item 1) — a map from each slide's
- * `slideKey` to its already-sanitised, self-contained SVG rendered from the live canvas — each slide
+ * The standalone HTML slide deck. When `branchSvgs` is supplied (item 1) — for each slide
+ * its already-sanitised, self-contained SVG rendered from the live canvas — each slide
  * shows that branch's map image instead of the bullet outline, so the deck reads as a walk over the
  * actual map (MindManager-style live-map slides). Absent (no live canvas at export time) ⇒ the classic
- * bullet deck, unchanged and fully deterministic. A slide with no entry in the map also falls back to
+ * bullet deck, unchanged and fully deterministic. A slide without one also falls back to
  * bullets, so a partial capture degrades gracefully per slide.
  */
-export function buildDeckHtml(doc: MindMapDoc, branchSvgs?: Map<string, string>): string {
+export function buildDeckHtml(
+  doc: MindMapDoc,
+  branchSvgs?: readonly (string | undefined)[],
+): string {
   const slides = resolveSlides(doc);
   const sections = slides
-    .map((slide) => {
-      const svg = branchSvgs?.get(slideKey(slide));
+    .map((slide, i) => {
+      const svg = branchSvgs?.[i];
       // SVG is already sanitised (sanitizeSvg strips scripts/handlers) upstream — safe to inline.
       const body = svg
         ? `<figure class="map">${svg}</figure>`

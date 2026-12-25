@@ -31,6 +31,7 @@ const BLOCK = /^(?:P|DIV|H[1-6]|LI|UL|OL|DL|DT|DD|PRE|BLOCKQUOTE|TABLE|TR|SECTIO
 const EDGE = "\uE000";
 
 const isBlock = (n: Node | null): boolean => !!n && BLOCK.test(n.nodeName);
+const isBlockOrCell = (n: Node | null): boolean => isBlock(n) || /^T[DH]$/.test(n?.nodeName ?? "");
 
 function escapeText(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -104,13 +105,19 @@ export function foldSourceBreaks(html: string): string | null {
     if (n.parentElement?.closest('pre,[style*="white-space: pre"],[style*="white-space:pre"]'))
       continue;
     // Between blocks, or at the edge of one, there is nothing to see.
-    const inBlock = n.parentNode === doc.body || isBlock(n.parentNode);
-    const atEdge = [n.previousSibling, n.nextSibling].some((s) => (s ? isBlock(s) : inBlock));
-    if (!/\S/.test(text) && atEdge) {
+    const inBlock = n.parentNode === doc.body || isBlockOrCell(n.parentNode);
+    const isEdge = (s: Node | null) => (s ? isBlockOrCell(s) || s.nodeName === "BR" : inBlock);
+    const first = isEdge(n.previousSibling);
+    const last = isEdge(n.nextSibling);
+    if (!/\S/.test(text) && (first || last)) {
       n.textContent = "";
       continue;
     }
-    n.textContent = text.replace(/[ \t\r\n]+/g, " ");
+    const line = text.replace(/[ \t\r\n]+/g, " ");
+    n.textContent = line.slice(
+      first && line[0] === " " ? 1 : 0,
+      last ? line.trimEnd().length : undefined,
+    );
     folded = true;
   }
   return folded ? doc.body.innerHTML.trim() : null;

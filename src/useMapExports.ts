@@ -12,7 +12,7 @@ import { sanitizeSvg } from "./io/svgSanitize";
 import type { MindMapHandle } from "./mindmap";
 import type { MindMapDoc } from "./model/types";
 import { outlineNumbers } from "./outline";
-import { resolveSlides, slideKey } from "./present/slides";
+import { resolveSlides } from "./present/slides";
 
 /** PNG raster options (item 6): a resolution multiplier and whether to keep a transparent background. */
 export interface PngOptions {
@@ -120,38 +120,40 @@ export function useMapExports(
   };
 
   // Live-map slides (item 1): render each deck slide's branch to its own clean SVG from the live canvas
-  // — the overview slide is the whole map, each branch slide its subtree framed to its bounds — keyed by
-  // slideKey so the deck/PPTX builders can match a slide to its image. A slide that isn't on the canvas
+  // — the overview slide is the whole map, each branch slide its subtree framed to its bounds — one
+  // entry per slide, in deck order (a deck can show the same topic twice). A slide that isn't on the canvas
   // (folded away) keeps its bullets, as they all do when there's no live canvas (no map open).
-  const renderDeckSvgs = async (): Promise<Map<string, string> | undefined> => {
+  const renderDeckSvgs = async (): Promise<(string | undefined)[] | undefined> => {
     if (!mapRef.current) return undefined;
-    const slides = resolveSlides(getDoc());
-    const out = new Map<string, string>();
-    for (const [i, slide] of slides.entries()) {
+    const out: (string | undefined)[] = [];
+    for (const [i, slide] of resolveSlides(getDoc()).entries()) {
       const raw = mapRef.current.exportSvg(slide.node.id);
-      if (raw) out.set(slideKey(slide), sanitizeSvg(await raw.text(), `s${i}-`)); // all in one page
+      out.push(raw ? sanitizeSvg(await raw.text(), `s${i}-`) : undefined); // all in one page
     }
-    return out.size > 0 ? out : undefined;
+    return out;
   };
 
   // The same per-slide branch renders rasterised to PNG (+ natural size) for the .pptx embed, which
   // can't inline SVG. 2× for a crisp slide. Undefined when there's no live canvas (⇒ bullet deck).
-  const renderDeckImages = async (): Promise<Map<string, BranchImage> | undefined> => {
+  const renderDeckImages = async (): Promise<(BranchImage | undefined)[] | undefined> => {
     const svgs = await renderDeckSvgs();
     if (!svgs) return undefined;
-    const out = new Map<string, BranchImage>();
-    for (const [key, svg] of svgs) {
+    const out: (BranchImage | undefined)[] = [];
+    for (const svg of svgs) {
+      let image: BranchImage | undefined;
       try {
-        const png = await svgToPng(svg, { scale: 2 });
-        if (!png) continue;
-        const { width, height } = await pngPixelSize(png);
-        out.set(key, { bytes: new Uint8Array(await png.arrayBuffer()), width, height });
+        const png = svg && (await svgToPng(svg, { scale: 2 }));
+        if (png) {
+          const { width, height } = await pngPixelSize(png);
+          image = { bytes: new Uint8Array(await png.arrayBuffer()), width, height };
+        }
       } catch {
         // A slide that fails to rasterise (an unusual browser image pipeline) falls back to its bullet
         // outline rather than aborting the whole PPTX export.
       }
+      out.push(image);
     }
-    return out.size > 0 ? out : undefined;
+    return out;
   };
 
   return {

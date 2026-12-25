@@ -1,4 +1,5 @@
 import { markerAnswersTo } from "./icons";
+import { picturesToCaptions } from "./io/noteText";
 import type { MapNode, MindMapDoc } from "./model/types";
 import { nodePriority } from "./priority";
 import { progressMap } from "./progress";
@@ -11,7 +12,7 @@ import { isDueSoon, isOverdue, todayISO } from "./taskDate";
 export const searchableText = (node: MapNode): string =>
   [
     node.topic,
-    node.note ?? "",
+    picturesToCaptions(node.note ?? ""),
     ...(node.tags ?? []),
     ...(node.icons ?? []),
     node.hyperlink ?? "",
@@ -213,8 +214,9 @@ export interface LibraryHit extends NodeHit {
 // A ~60-char window of the note centred on the first occurrence of the (plain-text) query, ellipsised
 // at each clipped end. Returns undefined when the query isn't a literal substring of the note (a scoped
 // or fuzzy hit, or a topic-only match) — so the snippet only ever shows genuine, locatable context.
-function noteSnippet(note: string | undefined, q: string): string | undefined {
-  if (!note) return undefined;
+function noteSnippet(stored: string | undefined, q: string): string | undefined {
+  if (!stored) return undefined;
+  const note = picturesToCaptions(stored);
   const i = note.toLowerCase().indexOf(q);
   if (i < 0) return undefined;
   const start = Math.max(0, i - 30);

@@ -1,3 +1,4 @@
+import { picturesToCaptions } from "./io/noteText";
 import { nodePath } from "./mindmap/flow/ops";
 import type { MapNode, MindMapDoc } from "./model/types";
 import { noteCounts } from "./noteFormat";
@@ -29,7 +30,7 @@ export function selectionInfo(
   const path = nodePath(doc, id);
   const breadcrumb = (path?.ancestors ?? []).map((a) => a.topic || "(untitled)").join(" › ");
   const outlineNo = outlineNumbers(doc.root, doc.meta?.numberStyle).get(id);
-  const counts = noteCounts(node.note ?? "");
+  const counts = noteCounts(picturesToCaptions(node.note ?? ""));
   const kids = node.children.length;
   // Reading load of this topic (its title + note) — words ÷ 200 wpm, surfaced only when non-trivial.
   const topicWords = countWords(node.topic) + counts.words;

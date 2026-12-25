@@ -63,7 +63,8 @@ export function walkOrdered(
 /** `html` without its <head>, <style> and <script> elements. Not a pattern: a crafted note can make one that
  *  spans an element run for minutes. */
 function dropNonText(html: string): string {
-  const lower = html.toLowerCase();
+  // Not toLowerCase(): it can make a letter two, and every place after it is then off.
+  const lower = html.replace(/[A-Z]/g, (c) => c.toLowerCase());
   const opening = /<(head|style|script)(?![\w:.-])/g;
   const unclosed = new Set<string>();
   let out = "";

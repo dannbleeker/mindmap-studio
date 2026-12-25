@@ -13,7 +13,7 @@
 
 import { getLocale } from "../i18n/registry";
 import type { MapNode, MindMapDoc } from "../model/types";
-import { resolveSlides, slideKey } from "../present/slides";
+import { resolveSlides } from "../present/slides";
 import { picturesToCaptions } from "./noteText";
 import { escapeXml, zipOoxml } from "./ooxml";
 
@@ -225,18 +225,21 @@ function presentationRelsXml(slideCount: number): string {
 }
 
 /**
- * The PowerPoint deck. When `branchImages` is supplied (item 1) — a map from each slide's `slideKey`
- * to its rendered branch map PNG (bytes + natural size) — those slides show the map picture instead of
+ * The PowerPoint deck. When `branchImages` is supplied (item 1) — for each slide
+ * its rendered branch map PNG (bytes + natural size) — those slides show the map picture instead of
  * the bullet outline, matching the HTML deck's live-map slides. Absent (no live canvas at export time)
  * ⇒ the classic bullet deck, unchanged and deterministic. A slide with no entry falls back to bullets.
  */
-export function buildPptx(doc: MindMapDoc, branchImages?: Map<string, BranchImage>): Uint8Array {
+export function buildPptx(
+  doc: MindMapDoc,
+  branchImages: readonly (BranchImage | undefined)[] = [],
+): Uint8Array {
   // resolveSlides (not presentationSlides) so a custom deck AND its per-slide speaker notes carry over,
   // matching the HTML deck + presenter view. Each slide's note = the SlideRef override, else the node's.
   const slides = resolveSlides(doc);
   const notes = slides.map((s) => (s.note ?? s.node.note ?? "").trim());
   const notesIndices = notes.map((n, i) => (n ? i + 1 : 0)).filter((i) => i > 0);
-  const images = slides.map((s) => branchImages?.get(slideKey(s)));
+  const images = slides.map((_, i) => branchImages[i]);
   const hasImages = images.some(Boolean);
   const parts: Record<string, string | Uint8Array> = {
     "[Content_Types].xml": contentTypesXml(slides.length, notesIndices, hasImages),

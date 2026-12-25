@@ -1,3 +1,4 @@
+import { picturesToCaptions } from "./io/noteText";
 import type { CompletionMode, DueMode, FilterCriteria, MapNode, MindMapDoc } from "./model/types";
 import { nodePriority, priorityLabel } from "./priority";
 import { progressMap } from "./progress";
@@ -101,7 +102,8 @@ function nodeMatches(
 ): boolean {
   // Text matches topic or note, case-insensitive. (The Power Filter has dedicated marker/tag
   // pickers, so its free-text box stays scoped to the prose surfaces.)
-  if (q && !`${n.topic} ${n.note ?? ""}`.toLowerCase().includes(q)) return false;
+  if (q && !`${n.topic} ${picturesToCaptions(n.note ?? "")}`.toLowerCase().includes(q))
+    return false;
   // Marker / tag constraints are AND across categories, OR within one (any selected marker counts).
   if (c.markers.length && !c.markers.some((m) => n.icons?.includes(m))) return false;
   if (c.tags.length && !c.tags.some((t) => n.tags?.includes(t))) return false;

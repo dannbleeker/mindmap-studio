@@ -28,3 +28,8 @@ it("xhtmlToText leaves out what isn't text", () => {
     "<html><head><title>T</title><style>a < b {}</style></head><body><p>one</p><script>x<y</script><p>two</p></body></html>";
   expect(xhtmlToText(page)).toBe("one\ntwo");
 });
+
+it("xhtmlToText keeps its place after a letter that grows in lower case", () => {
+  const note = `<body><p>${"\u0130".repeat(10)} Hello</p><style>p{color:red}</style><p>after</p></body>`;
+  expect(xhtmlToText(note)).toBe(`${"\u0130".repeat(10)} Hello\nafter`);
+});

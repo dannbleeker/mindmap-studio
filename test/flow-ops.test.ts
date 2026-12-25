@@ -370,6 +370,19 @@ describe("flow ops — content", () => {
     expect(setTopic(base(), "r", "New").doc.title).toBe("New");
   });
 
+  it("renameTag renames it in the saved views' filters too", () => {
+    const criteria = { text: "", markers: [], tags: ["old", "new"], noteOnly: false };
+    const view = { id: "v", name: "V", viewport: { x: 0, y: 0, zoom: 1 }, drillId: null };
+    const d = {
+      schemaVersion: 1,
+      id: "d",
+      title: "T",
+      root: { id: "r", topic: "Root", tags: ["old"], children: [] },
+      meta: { savedViews: [{ ...view, criteria }] },
+    } as unknown as MindMapDoc;
+    expect(renameTag(d, "old", "new").doc.meta?.savedViews?.[0].criteria?.tags).toEqual(["new"]);
+  });
+
   it("renameTag renames a tag map-wide and MERGES (dedupes) into an existing one", () => {
     const d: MindMapDoc = {
       schemaVersion: 1,
@@ -1487,6 +1500,17 @@ describe("flow ops — groupBranch + replaceTopics", () => {
     expect(deleteBoundary(base(), "bd").doc.boundaries).toBeUndefined();
     const d = base();
     expect(deleteBoundary(d, "ghost").doc).toBe(d); // no-op for unknown id
+  });
+
+  it("replaceTopics leaves the data of a picture in a note alone", () => {
+    const picture = "![go](data:image/png;base64,iVBORw0KGgoAAA==)";
+    const root = { id: "r", topic: "Root", note: `go ${picture} go`, children: [] };
+    const d: MindMapDoc = { schemaVersion: 1, id: "d", title: "T", root };
+    const opts = { notes: true, topics: false };
+    expect(replaceTopics(d, "go", "leave", opts).doc.root.note).toBe(
+      `leave ${picture.replace("[go]", "[leave]")} leave`,
+    );
+    expect(replaceTopics(d, "iVBOR", "x", opts).count).toBe(0);
   });
 
   it("replaceTopics replaces case-insensitively across the tree and counts changes", () => {

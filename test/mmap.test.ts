@@ -1132,3 +1132,18 @@ describe("mmap — pictures, notes and references", () => {
     expect(doc.root.note).toBe("one two three");
   });
 });
+
+it("stops putting files in the map when many topics name the same one", () => {
+  const image =
+    '<ap:OneImage><ap:Image><ap:ImageData ImageType="urn:mindjet:PngImage"><ap:Uri>mmarch://bin/a.bin</ap:Uri></ap:ImageData></ap:Image></ap:OneImage>';
+  const topics = Array.from(
+    { length: 5 },
+    (_, i) => `<ap:Topic OId="t${i}"><ap:Text PlainText="T${i}" />${image}</ap:Topic>`,
+  ).join("");
+  const xml = `${MAP_OPEN}<ap:OneTopic><ap:Topic OId="1"><ap:Text PlainText="Root" /><ap:SubTopics>${topics}</ap:SubTopics></ap:Topic></ap:OneTopic></ap:Map>`;
+  const { doc, warnings } = parseMmap(
+    zipSync({ "Document.xml": strToU8(xml), "bin/a.bin": new Uint8Array(20 * 1024 * 1024) }),
+  );
+  expect(doc.root.children.map((c) => !!c.image)).toEqual([true, true, true, false, false]);
+  expect(warnings.filter((w) => w.includes("too large"))).toHaveLength(1);
+});

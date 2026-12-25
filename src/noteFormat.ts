@@ -133,7 +133,7 @@ export function renderNote(md: string): string {
     // A ```fenced``` code block: everything until the closing fence is emitted verbatim (already
     // escaped), with no inline transforms. An unterminated fence runs to the end of the note. A backtick
     // after the opening ones makes the line inline code, and only a bare fence, as long, closes.
-    const fence = line.match(/^\s*(`{3,})\s*([^\s`]*)[^`]*$/);
+    const fence = line.match(/^\s*(`{3,})([^`]*)$/);
     if (fence) {
       closeList();
       const code: string[] = [];
@@ -143,7 +143,8 @@ export function renderNote(md: string): string {
         code.push(lines[i]);
         i++;
       }
-      const lang = fence[2] ? ` class="language-${fence[2]}"` : "";
+      const name = fence[2].trim().split(/\s/, 1)[0];
+      const lang = name ? ` class="language-${name}"` : "";
       out.push(`<pre><code${lang}>${code.join("\n")}</code></pre>`); // outer ++ skips the closing fence
       continue;
     }

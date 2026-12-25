@@ -12,6 +12,13 @@ describe("noteCounts", () => {
 });
 
 describe("renderNote", () => {
+  it("reads the language of a code block, and a line made to look like one, quickly", () => {
+    expect(renderNote("``` js  title\nx\n```")).toContain('class="language-js"');
+    const start = performance.now();
+    renderNote(`${"`".repeat(3)}${"a".repeat(200_000)}\``);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("renders headings, bold, italic, and code", () => {
     expect(renderNote("# Title")).toBe("<h1>Title</h1>");
     expect(renderNote("**bold** and *italic* and `code`")).toBe(

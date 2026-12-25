@@ -90,6 +90,8 @@ export const IO_EN = {
   "io.err.mmapNoRootTopic": "Unexpected .mmap: no root <Topic> under <Map>/<OneTopic>.",
 
   // --- import warnings (shown as a toast, not thrown) ------------------------------------------
+  "io.warn.mmapTooManyFiles":
+    "Some pictures or attachments were left out: together they are too large.",
   "io.warn.mmapImageSkipped": "An embedded image was skipped (unsupported format or missing data).",
   "io.warn.mmapFloatingTopics": {
     one: '{n} floating topic imported — shown in a separate, editable "Floating topics" branch.',

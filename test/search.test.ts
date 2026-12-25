@@ -281,3 +281,14 @@ describe("marker: by name", () => {
     expect(findDocMatches(doc, "marker:star")).toEqual([]);
   });
 });
+
+it("Find does not look inside the data of a picture stored in a note", () => {
+  const node: MapNode = {
+    id: "p",
+    topic: "Holiday",
+    note: "beach ![sea](data:image/png;base64,xxCatxx) sand",
+    children: [],
+  };
+  expect(findMatches(node, "cat")).toEqual([]);
+  expect(findMatches(node, "sea sand")).toEqual(["p"]);
+});

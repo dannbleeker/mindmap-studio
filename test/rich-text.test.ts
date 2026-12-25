@@ -114,6 +114,14 @@ describe("blocks inside inline tags", () => {
 });
 
 describe("foldSourceBreaks", () => {
+  it("leaves no space at the edge of a line or a cell", () => {
+    expect(foldSourceBreaks("<p>one<br>\ntwo</p>")).toBe("<p>one<br>two</p>");
+    expect(foldSourceBreaks("<p>\n  Hello\n</p>")).toBe("<p>Hello</p>");
+    expect(foldSourceBreaks("<p>a <b>b</b>\nc</p>")).toBe("<p>a <b>b</b> c</p>");
+    const table = "<table><tbody><tr><td>x\ny</td>\n<td>b</td></tr></tbody></table>";
+    expect(foldSourceBreaks(table)).toContain("<td>x y</td><td>b</td>");
+  });
+
   it("turns the line breaks of wrapped source into spaces", () => {
     expect(foldSourceBreaks("<p>the mail\r\n  client</p>\n<p>b</p>")).toContain("the mail client");
   });

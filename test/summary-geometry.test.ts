@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LayoutKind } from "../src/mindmap/contract";
+import { boundaryBoxes } from "../src/mindmap/flow/boundaryGeometry";
 import { placeSummaries } from "../src/mindmap/flow/summaryGeometry";
 
 const box = (x: number, y: number) => ({ x, y, w: 80, h: 30 });
@@ -66,5 +67,21 @@ describe("placeSummaries", () => {
     );
     expect(inner?.side).toBe("right");
     expect(outer?.bracket.x).toBeGreaterThan((inner?.label.x ?? 0) + (inner?.label.w ?? 0));
+  });
+
+  it("goes over the title-tab of a boundary around the same topics", () => {
+    const rects = new Map([
+      ["root", box(0, 0)],
+      ["a", box(0, -120)],
+    ]);
+    const boundaries = [{ id: "b", nodeIds: ["a"], label: "Titled group" }];
+    const tab = boundaryBoxes(boundaries, rects)[0].tab;
+    const place = (over: Parameters<typeof placeSummaries>[4]) =>
+      placeSummaries([{ nodeIds: ["a"], label: "Sum" }], rects, "root", "org-up", over)[0];
+    const bottom = (p: ReturnType<typeof place>) => (p?.bracket.y ?? 0) + (p?.bracket.h ?? 0);
+    expect(bottom(place([]))).toBeGreaterThan(tab?.y ?? 0);
+    const over = place(boundaries);
+    expect(bottom(over)).toBeLessThan(tab?.y ?? 0);
+    expect((over?.label.y ?? 0) + (over?.label.h ?? 0)).toBeLessThan(over?.bracket.y ?? 0);
   });
 });

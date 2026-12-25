@@ -244,7 +244,7 @@ function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
 /** Where each summary's bracket and label go: the place the canvas has them. */
 function summaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>, kind: LayoutKind) {
   const summaries = doc.summaries ?? [];
-  return placeSummaries(summaries, rects, doc.root.id, kind).flatMap((place, i) =>
+  return placeSummaries(summaries, rects, doc.root.id, kind, doc.boundaries).flatMap((place, i) =>
     place ? [{ ...place, text: summaryLabel(summaries[i].label), color: summaries[i].color }] : [],
   );
 }

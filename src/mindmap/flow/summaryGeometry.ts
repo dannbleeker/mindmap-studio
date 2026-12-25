@@ -1,5 +1,6 @@
+import type { Boundary } from "../../model/types";
 import type { LayoutKind } from "../contract";
-import { nesting } from "./boundaryGeometry";
+import { boundaryBoxes, nesting } from "./boundaryGeometry";
 import type { Rect } from "./geometry";
 import { summaryLabel } from "./style";
 import { labelUnits } from "./text";
@@ -14,6 +15,7 @@ const DEPTH = 10; // how far the bracket's ends reach toward the topics
 const PAD = 10; // overhang past the first and last topic
 const LABEL_GAP = 6; // between the bracket and its label
 const LABEL_H = 22;
+const TAB_GAP = 6; // between a boundary's title-tab and the bracket over it
 
 /** Away from the root: right of the topics, or left when they are left of it. Where branches stand next to each
  *  other there is a neighbour on both those sides, so there it goes past the branch's far end: under it, or
@@ -67,20 +69,34 @@ export interface SummaryPlace {
 
 /** Where each of `summaries` goes; null for one with none of its topics drawn. That is its usual side, unless
  *  another topic is there and a different side has room: in Free layout, next to a floating topic, or in a
- *  branch with a layout of its own. A summary goes outside those over a part of its topics. */
+ *  branch with a layout of its own. A summary goes outside those over a part of its topics, and one on top
+ *  over the title-tabs of the boundaries there. */
 export function placeSummaries(
   summaries: readonly { nodeIds: readonly string[]; label?: string }[],
   rects: ReadonlyMap<string, Rect>,
   rootId: string,
   kind: LayoutKind,
+  boundaries: readonly Boundary[] = [],
 ): (SummaryPlace | null)[] {
   const covered = summaries.map((s) => new Set(s.nodeIds.filter((id) => rects.has(id))));
   const out: (SummaryPlace | null)[] = summaries.map(() => null);
   const { order, within } = nesting(covered);
+  // From the lowest up, as one of them can push the bracket into the next.
+  const tabs =
+    summaries.length === 0 ? [] : boundaryBoxes(boundaries, rects).flatMap((b) => b.tab ?? []);
+  tabs.sort((a, b) => b.y - a.y);
   for (const i of order) {
     if (covered[i].size === 0) continue;
     const inner = [...within[i]].map((j) => out[j]).filter((p): p is SummaryPlace => !!p);
-    out[i] = placeOne(covered[i], inner, rects, rootId, kind, summaryLabel(summaries[i].label));
+    out[i] = placeOne(
+      covered[i],
+      inner,
+      tabs,
+      rects,
+      rootId,
+      kind,
+      summaryLabel(summaries[i].label),
+    );
   }
   return out;
 }
@@ -88,6 +104,7 @@ export function placeSummaries(
 function placeOne(
   covered: ReadonlySet<string>,
   inner: SummaryPlace[],
+  tabs: readonly Rect[],
   rects: ReadonlyMap<string, Rect>,
   rootId: string,
   kind: LayoutKind,
@@ -119,8 +136,15 @@ function placeOne(
         past.y = Math.min(past.y, l.y);
       } else past.h = Math.max(past.h, l.y + l.h - past.y);
     }
-    const bracket = bracketAt(past, side);
-    return { side, bracket, label: labelAt(bracket, side, labelW) };
+    let bracket = bracketAt(past, side);
+    let name = labelAt(bracket, side, labelW);
+    if (side === "top")
+      for (const tab of tabs) {
+        if (!hit(tab, bracket) && !hit(tab, name)) continue;
+        bracket = { ...bracket, y: tab.y - TAB_GAP - DEPTH };
+        name = labelAt(bracket, side, labelW);
+      }
+    return { side, bracket, label: name };
   };
   const away = range.x + range.w / 2 < rootCenter.x ? "left" : "right";
   const back = away === "left" ? "right" : "left";

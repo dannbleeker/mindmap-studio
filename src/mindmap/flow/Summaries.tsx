@@ -1,6 +1,6 @@
 import { ViewportPortal, useNodes } from "@xyflow/react";
 import { type CSSProperties, memo, useMemo, useRef, useState } from "react";
-import type { Summary } from "../../model/types";
+import type { Boundary, Summary } from "../../model/types";
 import type { LayoutKind } from "../contract";
 import type { Rect } from "./geometry";
 import { type ResolvedSummaryStyle, resolveSummaryStyle, summaryLabel } from "./style";
@@ -83,6 +83,7 @@ const OPEN = { left: "Right", right: "Left", top: "Bottom", bottom: "Top" } as c
 
 function Summaries({
   summaries,
+  boundaries,
   kind,
   onCommitLabel,
   allowEdit,
@@ -91,6 +92,8 @@ function Summaries({
   onContextMenu,
 }: {
   summaries: readonly Summary[];
+  /** The boundaries on the map, whose title-tabs a bracket keeps clear of. */
+  boundaries: readonly Boundary[];
   /** The layout on screen: it decides which side has room. */
   kind: LayoutKind;
   /** Commit an in-place label edit ("" removes the summary, matching the old prompt's semantics). */
@@ -115,7 +118,7 @@ function Summaries({
         rects.set(n.id, { ...n.position, w: n.measured?.width ?? 0, h: n.measured?.height ?? 0 });
     const rootId = nodes.find((n) => (n.data as { isRoot?: boolean })?.isRoot)?.id ?? "";
     const out: PlacedSummary[] = [];
-    const places = placeSummaries(summaries, rects, rootId, kind);
+    const places = placeSummaries(summaries, rects, rootId, kind, boundaries);
     for (const [i, s] of summaries.entries()) {
       const place = places[i];
       if (!place) continue;
@@ -129,7 +132,7 @@ function Summaries({
       });
     }
     return out;
-  }, [nodes, summaries, kind]);
+  }, [nodes, summaries, boundaries, kind]);
 
   if (placed.length === 0) return null;
 

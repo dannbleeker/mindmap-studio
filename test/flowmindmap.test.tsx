@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type RefObject, createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MindMap } from "../src/mindmap";
 import { FlowMindMap } from "../src/mindmap/FlowMindMap";
 import type { MindMapHandle } from "../src/mindmap/contract";
 import { findAnyNode, setNodePos } from "../src/mindmap/flow/ops";
+import { themeById } from "../src/mindmap/theme";
 import type { MindMapDoc } from "../src/model/types";
+
+const noop = () => {};
 
 // FlowMindMap — the React Flow canvas. Most of its body is the imperative MindMapHandle (the app's
 // contract surface) plus apply/sync/undo-redo/keyboard, which run when CALLED via the ref; the rest
@@ -2376,5 +2379,27 @@ describe("round 15: free layout, shapes and relationships", () => {
       expect(screen.queryAllByLabelText("Reshape relationship")).toHaveLength(lineJumps ? 0 : 1);
       unmount();
     }
+  });
+});
+
+describe("another theme", () => {
+  it("recolours the branches on screen, without an edit", () => {
+    const doc = baseDoc();
+    const at = (id: string) => ({
+      doc,
+      theme: themeById(id).theme,
+      onChange: noop,
+      onSelect: noop,
+    });
+    const props = { onMapLink: noop, onDelete: noop };
+    const { container, rerender } = render(<FlowMindMap {...at("light")} {...props} />);
+    const look = () => nodeEl(container, "a").innerHTML;
+    const light = look();
+    rerender(<FlowMindMap {...at("sunset")} {...props} />);
+    expect(look()).not.toBe(light);
+    const sunset = look();
+    cleanup();
+    const fresh = render(<FlowMindMap {...at("sunset")} {...props} />);
+    expect(sunset).toBe(nodeEl(fresh.container, "a").innerHTML);
   });
 });

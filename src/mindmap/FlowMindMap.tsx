@@ -2234,16 +2234,18 @@ function FlowInner({
     fitAfterRef.current = nodes;
   }, [direction, sync]);
 
-  // Re-project + re-layout when auto-numbering is toggled (number prefixes change node widths).
-  const firstNumberRun = useRef(true);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `numbered` is the trigger; sync reads numberedRef.
+  // Re-project + re-layout when auto-numbering is toggled (number prefixes change node widths), and when
+  // another theme brings other branch colours. (By value: a custom theme's list can be a new one each time.)
+  const branchColors = palette.join();
+  const firstLookRun = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `numbered` and `branchColors` are the triggers; sync reads their refs.
   useEffect(() => {
-    if (firstNumberRun.current) {
-      firstNumberRun.current = false;
+    if (firstLookRun.current) {
+      firstLookRun.current = false;
       return;
     }
     sync(docRef.current);
-  }, [numbered, sync]);
+  }, [numbered, branchColors, sync]);
 
   // Apply the read-only Power Filter by toggling node/edge opacity in place — no re-layout, since
   // dimming doesn't change sizes. Lit = matches + their ancestors (computed in App); null = off.
@@ -3565,6 +3567,7 @@ function FlowInner({
             />
             <Summaries
               summaries={summaries}
+              boundaries={boundaries}
               kind={kind}
               onCommitLabel={handleCommitSummaryLabel}
               allowEdit={allowEdit}

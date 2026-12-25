@@ -139,8 +139,15 @@ const countArrayEntries = (rel, name, marker) =>
       }
     }
     if (end === -1) return null;
-    const m = src.slice(open, end).match(marker);
-    return m ? m.length : null;
+    // Only the array's own entries: a template's topics have ids too.
+    let own = "";
+    let nested = 0;
+    for (const c of src.slice(open + 1, end)) {
+      if ("{[(".includes(c)) nested++;
+      if (nested <= 1) own += c;
+      if ("}])".includes(c)) nested--;
+    }
+    return own.match(marker)?.length ?? null;
   }, null);
 
 const canvasThemes = countArrayEntries("src/mindmap/theme.ts", "canvasThemes", /\bid:\s*['"]/g);

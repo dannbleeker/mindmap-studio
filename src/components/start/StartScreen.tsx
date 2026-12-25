@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { modalOpen } from "../../modal";
 import type { MindMapDoc } from "../../model/types";
 import { CommandPalette } from "./CommandPalette";
 import { MapDialogs, type PendingMapAction } from "./MapDialogs";
@@ -70,7 +71,7 @@ export function StartScreen({
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setCmdk((v) => !v);
+        setCmdk((v) => !v && !modalOpen()); // not behind a dialog
       }
     };
     window.addEventListener("keydown", onKey);

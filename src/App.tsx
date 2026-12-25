@@ -1907,7 +1907,13 @@ export function App() {
   // Drag-to-resize for whichever bottom sheet is up (mobile). Publishes `--mm-sheet-h` (read by both
   // .mm-panel-host and .mm-inspector); dragging down past the threshold dismisses every open sheet,
   // mirroring the tap-out scrim.
-  const sheetDrag = useSheetDrag(() => closeMobileSheets(panels));
+  const dismissSheets = () => {
+    closeMobileSheets(panels);
+    // A relationship or overlay opens the inspector by being selected: let the next tap on it do so.
+    setSelectedEdge(null);
+    setSelectedOverlay(null);
+  };
+  const sheetDrag = useSheetDrag(dismissSheets);
 
   // Left dock: the side panels share ONE tabbed column (mm-dock) instead of stacking as N 250px
   // columns that could crush the canvas. `activeDock` is the visible tab; opening a panel makes it
@@ -2180,7 +2186,7 @@ export function App() {
         />
 
         <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-          {mobileSheetOpen && <MobileSheetScrim onClose={() => closeMobileSheets(panels)} />}
+          {mobileSheetOpen && <MobileSheetScrim onClose={dismissSheets} />}
           {/* Real (was decorative) grab handle for the bottom sheet — drag to resize / dismiss, or
               focus it and use the arrow keys (Escape closes). Fixed at the sheet's top edge via the
               shared --mm-sheet-h var, so it tracks the live height. */}
@@ -3049,16 +3055,21 @@ export function App() {
           }}
           onImportSettings={(f) => {
             void (async () => {
+              // The message shows on the page, which the dialog covers.
+              const refuse = (message: string) => {
+                setSettingsOpen(false);
+                setError(message);
+              };
               let parsed: SettingsFile;
               try {
                 parsed = parseSettingsFile(await f.text());
               } catch (err) {
-                setError(err instanceof Error ? err.message : t("settings.prefsFile.unreadable"));
+                refuse(err instanceof Error ? err.message : t("settings.prefsFile.unreadable"));
                 return;
               }
               const keys = settingsKeysIn(parsed);
               if (keys.length === 0) {
-                setError(t("settings.prefsFile.unusable"));
+                refuse(t("settings.prefsFile.unusable"));
                 return;
               }
               // Preferences are read at mount, so applying them needs a reload to take effect —

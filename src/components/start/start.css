@@ -762,13 +762,16 @@
     padding: 16px 12px;
     background: var(--st-sidebar);
     border-right: 1px solid var(--st-border);
-    box-shadow: var(--ed-shadow-pop, 0 12px 30px rgba(0, 0, 0, 0.2));
     overflow-y: auto;
     transform: translateX(-100%);
-    transition: transform 0.18s ease;
+    visibility: hidden; /* closed, Tab must not reach it */
+    transition: transform 0.18s ease, visibility 0s 0.18s;
   }
   .st-nav.is-open {
     transform: translateX(0);
+    visibility: visible;
+    transition-delay: 0s;
+    box-shadow: var(--ed-shadow-pop, 0 12px 30px rgba(0, 0, 0, 0.2));
   }
   .st-nav-backdrop {
     display: block;
@@ -778,6 +781,10 @@
     border: none;
     background: rgba(0, 0, 0, 0.35);
     cursor: pointer;
+  }
+  .st-row,
+  .st-toolbar {
+    flex-wrap: wrap;
   }
   .st-foot {
     display: none; /* privacy footer is noise on a narrow top bar */

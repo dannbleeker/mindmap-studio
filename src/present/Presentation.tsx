@@ -383,6 +383,7 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
         style={{
           display: "flex",
           alignItems: "center",
+          flexWrap: "wrap", // on a phone, where Exit would else be off the screen
           gap: 12,
           padding: "12px 20px",
           borderTop: "1px solid #4a4490",

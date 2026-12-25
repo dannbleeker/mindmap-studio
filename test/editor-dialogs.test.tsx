@@ -14,7 +14,7 @@
 // demand under CPU load, because findBy*'s 1s waitFor budget is wall-clock and independent of the
 // config's testTimeout. act() flushes the render and the effect, so the controls below are queried
 // synchronously with getBy* — nothing polls and there is no timeout to race.
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { DialogHost, editorConfirm, editorPrompt } from "../src/components/editorDialogs";
@@ -87,4 +87,24 @@ describe("editor dialogs", () => {
     await u.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await result).toBeNull();
   });
+});
+
+it("a press inside that ends on the backdrop, as when selecting text, keeps the dialog", async () => {
+  render(<DialogHost />);
+  let result!: Promise<string | null>;
+  await act(async () => {
+    result = editorPrompt({ title: "Name" });
+  });
+  const dialog = document.querySelector("dialog") as HTMLDialogElement;
+  const outside = { clientX: -5, clientY: -5 };
+  act(() => {
+    fireEvent.pointerDown(screen.getByRole("textbox"));
+    fireEvent.click(dialog, outside);
+  });
+  expect(dialog.open).toBe(true);
+  await act(async () => {
+    fireEvent.pointerDown(dialog, outside);
+    fireEvent.click(dialog, outside);
+  });
+  expect(await result).toBeNull();
 });

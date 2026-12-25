@@ -12,7 +12,7 @@ export function mapCovered(): boolean {
 }
 
 const TEXT_FIELD =
-  'textarea, select, input:not([type="range"], [type="checkbox"], [type="radio"], [type="button"])';
+  'textarea, input:not([type="range"], [type="checkbox"], [type="radio"], [type="button"])';
 
 /** Whether Escape already has something to close: a modal, a menu, or the field being typed in. */
 function escapeTaken(): boolean {

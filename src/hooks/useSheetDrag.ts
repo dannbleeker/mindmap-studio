@@ -67,6 +67,7 @@ export function useSheetDrag(
     setDragging(false);
     window.removeEventListener("pointermove", handleMove);
     window.removeEventListener("pointerup", handleEnd);
+    window.removeEventListener("pointercancel", handleEnd);
     setHeightVh((cur) => {
       if (cur == null) return null;
       const { vh, dismiss } = snapOrDismiss(cur);
@@ -85,6 +86,7 @@ export function useSheetDrag(
       setDragging(true);
       window.addEventListener("pointermove", handleMove);
       window.addEventListener("pointerup", handleEnd);
+      window.addEventListener("pointercancel", handleEnd);
     },
     [handleMove, handleEnd],
   );
@@ -106,6 +108,7 @@ export function useSheetDrag(
     () => () => {
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleEnd);
+      window.removeEventListener("pointercancel", handleEnd);
     },
     [handleMove, handleEnd],
   );

@@ -44,9 +44,18 @@ const DIALOG_BASE: CSSProperties = {
   color: "var(--ed-ink, #23211c)",
 };
 
+/** Whether a press or click is on the backdrop. A native <dialog> reports one there with itself as the target,
+ *  as it does its own padding, which is inside its box. */
+function onBackdrop(e: React.MouseEvent): boolean {
+  if (e.target !== e.currentTarget) return false;
+  const r = e.currentTarget.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+}
+
 export function Dialog({ open, onClose, onOpen, title, ariaLabel, style, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const pressedInside = useRef(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: fire only on the open/close transition, not when a parent passes a fresh onOpen closure each render (matches the old per-`open` effects).
   useEffect(() => {
@@ -61,10 +70,8 @@ export function Dialog({ open, onClose, onOpen, title, ariaLabel, style, childre
   }, [open]);
 
   return (
-    // The onClick closes on a backdrop (click-outside) — the convention every modal follows. A native
-    // <dialog> reports a backdrop click with the dialog itself as the target; a click on the content
-    // bubbles up with a child target (ignored), and a click on the dialog's own padding lands inside its
-    // box (kept open via the rect check). The keyboard equivalent (Escape) is handled natively + wired
+    // The onClick closes on a backdrop (click-outside) — the convention every modal follows.
+    // The keyboard equivalent (Escape) is handled natively + wired
     // to onClose, so the mouse-only backdrop click is safe.
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape (the keyboard dismiss) is handled natively.
     <dialog
@@ -72,12 +79,13 @@ export function Dialog({ open, onClose, onOpen, title, ariaLabel, style, childre
       aria-label={ariaLabel}
       aria-labelledby={title != null && !ariaLabel ? titleId : undefined}
       onClose={onClose}
+      onPointerDown={(e) => {
+        pressedInside.current = !onBackdrop(e);
+      }}
       onClick={(e) => {
-        if (e.target !== e.currentTarget) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        const outside =
-          e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-        if (outside) onClose();
+        // Selecting text in a field may end out there: only a press that began outside is one to close.
+        if (onBackdrop(e) && !pressedInside.current) onClose();
+        pressedInside.current = false;
       }}
       style={{ ...DIALOG_BASE, ...style }}
     >

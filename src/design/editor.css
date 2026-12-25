@@ -199,9 +199,15 @@
   gap: 8px;
   padding: 0 14px;
 }
+/* Narrower than its buttons (a tablet, half a screen), it scrolls: without that the whole page would. */
 .mm-topbar-row1 {
   height: 48px;
+  overflow-x: auto;
+  scrollbar-width: thin;
   border-bottom: 1px solid var(--ed-divider);
+}
+.mm-topbar-row1 > .mm-tbtn {
+  flex-shrink: 0;
 }
 .mm-topbar-row2 {
   height: 50px;
@@ -654,11 +660,6 @@
     gap: 4px;
     padding: 0 8px;
   }
-  /* Safety net: if the slimmed row-1 essentials still exceed a very narrow phone, scroll rather
-     than clip (row 2's overflow controls already live behind the Options menu). */
-  .mm-topbar-row1 {
-    overflow-x: auto;
-  }
 }
 
 /* Tablet tier (coarse pointer, between the phone bottom-sheet breakpoint and the desktop comfort zone):
@@ -666,7 +667,7 @@
    almost no canvas. The dock stays a capped sidebar, but the inspector — which auto-opens on every
    selection and at 240px crushed the canvas to ~33% — now docks to a bottom SHEET (the same pattern as
    phones), out of flow so the canvas runs full-width behind it. Deselecting (tap the canvas above the
-   sheet) or the inspector's own minimise closes it; the 40px rail is hidden here as on phones. min-width
+   sheet) or the inspector's own minimise closes it; the 40px rail stays, to bring a minimised one back. min-width
    641 keeps this clear of the ≤640 phone rules. */
 @media (pointer: coarse) and (min-width: 641px) and (max-width: 1024px) {
   .mm-dock {
@@ -694,10 +695,6 @@
     overflow: auto;
     padding-top: 14px;
     padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  }
-  /* The minimised 40px inspector strip makes no sense as a sheet — hide it; re-selecting reopens. */
-  .mm-inspector-rail {
-    display: none;
   }
 }
 .mm-inspector-head {

@@ -58,7 +58,8 @@ export function anyMobileSheetOpen(p: MobileSheetPanels): boolean {
   );
 }
 
-/** Dismiss every open sheet — close the left-dock panels and minimize the inspector. */
+/** Dismiss every open sheet. The inspector is closed, not minimized: that sticks, and a phone has no strip to
+ *  bring it back from. */
 export function closeMobileSheets(p: MobileSheetPanels): void {
   p.setOutlineOpen(() => false);
   p.setIndexOpen(() => false);
@@ -72,6 +73,6 @@ export function closeMobileSheets(p: MobileSheetPanels): void {
   p.setStylesOpen(() => false);
   p.setHistoryOpen(() => false);
   if (p.filterOpen) p.toggleFilter();
-  p.setInfoMinimized(() => true);
+  p.setInfoMinimized(() => false);
   p.setInfoOpen(() => false);
 }

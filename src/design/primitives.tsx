@@ -507,6 +507,7 @@ export function MenuItem({
   disabled,
   closeOnSelect = true,
   title,
+  ariaLabel,
   shortcut,
   onSelect,
 }: {
@@ -517,6 +518,8 @@ export function MenuItem({
   disabled?: boolean;
   closeOnSelect?: boolean;
   title?: string;
+  /** The accessible name, for an item that shows only a glyph. */
+  ariaLabel?: string;
   /** Optional keyboard hint shown right-aligned (aria-hidden, so it doesn't alter the item's name). */
   shortcut?: string;
   onSelect: () => void;
@@ -527,6 +530,7 @@ export function MenuItem({
       type="button"
       role="menuitem"
       title={title}
+      aria-label={ariaLabel}
       disabled={disabled}
       className={danger ? "mm-menu-item mm-menu-item-danger" : "mm-menu-item"}
       onClick={() => {
@@ -659,6 +663,11 @@ export function MenuSub({
     closeTimer.current = window.setTimeout(() => setOpen(false), 150);
   };
 
+  // A finger "leaves" as soon as it is lifted: a tap opens it, by its click, and nothing else closes it.
+  const hover = (act: () => void) => (e: React.PointerEvent) => {
+    if (e.pointerType !== "touch") act();
+  };
+
   // Second pass: now that `open` (and the first-guess `pos`) let the flyout div actually mount, this
   // runs AFTER that commit — subRef is populated with its real measured size, so reposition() can
   // correct the guess (clamp into the viewport) instead of the sw=0/sh=0 first pass.
@@ -678,8 +687,8 @@ export function MenuSub({
 
   return (
     <div
-      onMouseEnter={disabled ? undefined : openNow}
-      onMouseLeave={disabled ? undefined : closeSoon}
+      onPointerEnter={disabled ? undefined : hover(openNow)}
+      onPointerLeave={disabled ? undefined : hover(closeSoon)}
     >
       <button
         ref={rowRef}
@@ -689,7 +698,7 @@ export function MenuSub({
         aria-expanded={open}
         disabled={disabled}
         className="mm-menu-item"
-        // Opens (not toggles) — a real pointer click also fires onMouseEnter first, which already
+        // Opens (not toggles) — a mouse click also fires onPointerEnter first, which already
         // opened it; toggling here would immediately flip it back closed.
         onClick={() => (disabled ? undefined : openNow())}
         onKeyDown={(e) => {
@@ -713,8 +722,8 @@ export function MenuSub({
           aria-label={label}
           ref={subRef}
           style={{ top: pos.top, left: pos.left }}
-          onMouseEnter={openNow}
-          onMouseLeave={closeSoon}
+          onPointerEnter={hover(openNow)}
+          onPointerLeave={hover(closeSoon)}
         >
           {children}
         </div>

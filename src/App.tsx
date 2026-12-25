@@ -60,7 +60,6 @@ import { fileToAttachment } from "./io/attachment";
 import { downloadBlob } from "./io/download";
 import { isNativeExt, readMapFromHandle } from "./io/fileSystem";
 import { fileToMapImage } from "./io/image";
-import { assertImportSize, parseImport } from "./io/importDispatch";
 import { parseLibraryFolders, serializeLibrary, tryParseLibrary } from "./io/library";
 import { toMarkdown } from "./io/markdown";
 import { mapToTsv } from "./io/tableExport";
@@ -267,6 +266,8 @@ const bannerLinkStyle: CSSProperties = {
   padding: 0,
 };
 
+/** Loaded with the first import: nothing on the first screen needs it. */
+const importDispatch = () => import("./io/importDispatch");
 const oneMore = (n: number) => n + 1;
 
 export function App() {
@@ -1177,7 +1178,7 @@ export function App() {
     if (files.length === 1 && files[0].name.toLowerCase().endsWith(".json")) {
       let text: string;
       try {
-        await assertImportSize(files[0]);
+        await (await importDispatch()).assertImportSize(files[0]);
         text = await files[0].text();
       } catch (err) {
         return fail(importError(err));
@@ -1239,6 +1240,7 @@ export function App() {
       // surface in the import banner alongside the lossy-import notes.
       for (const file of files) {
         try {
+          const { parseImport } = await importDispatch();
           const { doc: next, warnings } = await parseImport(file, importMmap);
           next.id = crypto.randomUUID(); // each import becomes its own library entry
           if (batch) await saveMap(next); // persist every map in a batch

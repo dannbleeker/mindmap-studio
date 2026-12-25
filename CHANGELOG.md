@@ -358,6 +358,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - On a phone, following a link or picking a map closes the panel over it. On a tablet the Inbox shows its Add button.
 - Presenting tells a screen reader which slide is on.
 - In Free layout, a branch pasted on a folded topic, and topics with task details, no longer cover others.
+- Choosing the priority, shape, colour or arrow that is already set adds no empty undo step and keeps Redo.
+- In Free layout, a branch with people or dates on its tasks makes room for them when it is unfolded.
+- Pasted code with very many blank lines, a Markdown list of unclosed code blocks, a crafted Workflowy file or
+  table, and topics placed absurdly far apart no longer freeze the app.
+- The question before deleting a map wraps a long map name.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

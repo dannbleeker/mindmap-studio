@@ -28,8 +28,10 @@ const VCOL_GAP = 26; // horizontal gap between siblings (vertical layouts)
 const GRID_GAP = 90; // gap between grid/matrix cells
 const FLOAT_GAP = 72; // under the map: room for a summary there
 export const DEFAULT_SIZE: LayoutSize = { width: 120, height: 36 };
-/** What the rows with a task's details mostly take up. */
-const TASK_WIDTH = 145;
+/** What the row with a task's progress, date and priority mostly takes up. */
+const CHIPS_WIDTH = 145;
+/** The font size of the line with a task's start, length and people. */
+const INFO_FONT = 11;
 /** Lower than any topic with text in it. */
 const BLANK_HEIGHT = 18;
 
@@ -63,6 +65,10 @@ export function estimateSizeOf(nodes: TopicNode[]): SizeOf {
     // The rows with a task's details, as TopicNode draws them.
     const chips = d.progress || d.due || d.priority || d.attachmentCount;
     const info = taskInfoLine(d);
+    const most = cap && Number.isFinite(cap) ? Math.max(64, cap) : 320;
+    if (chips) width = Math.max(width, Math.min(most, CHIPS_WIDTH));
+    if (info) width = Math.max(width, Math.min(most, widthUnits(info) * INFO_FONT * 0.46 + 30));
+    const infoLines = info ? wrapText(info, Math.max(16, width - 30), INFO_FONT).length : 0;
     // Reserve height for the WRAPPED line count (the box wraps at ~width), not just the explicit
     // newlines — so a long single-line topic that wraps on screen doesn't overflow its reserved box.
     const wrapped = wrapText(d.topic, Math.max(16, width - 30), fs);
@@ -73,8 +79,8 @@ export function estimateSizeOf(nodes: TopicNode[]): SizeOf {
       16 +
       (d.tags?.length ? 22 : 0) +
       (chips ? 20 : 0) +
-      (info ? 18 : 0);
-    const size = { width: chips || info ? Math.max(width, TASK_WIDTH) : width, height };
+      (info ? 3 + infoLines * 15 : 0);
+    const size = { width, height };
     cache.set(id, size);
     return size;
   };

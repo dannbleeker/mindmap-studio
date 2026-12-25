@@ -141,7 +141,11 @@ export function DialogHost() {
   const { opts } = req.r;
   return (
     <Dialog open onClose={() => close(false)} title={opts.title} style={surface}>
-      {opts.body && <p style={{ margin: 0, color: colors.muted, lineHeight: 1.45 }}>{opts.body}</p>}
+      {opts.body && (
+        <p style={{ margin: 0, color: colors.muted, lineHeight: 1.45, overflowWrap: "anywhere" }}>
+          {opts.body}
+        </p>
+      )}
       <div
         style={{
           display: "flex",

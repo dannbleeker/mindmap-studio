@@ -52,6 +52,7 @@ import {
   reparent,
   replaceTopics,
   resumeFreeform,
+  sameContent,
   selectionFields,
   selectionMarkers,
   selectionTags,
@@ -2613,4 +2614,17 @@ it("moveSibling changes places with the nearest sibling that counts", () => {
   expect(order(moveSibling(d, "c", "up", right).doc)).toBe("cbad");
   expect(moveSibling(d, "c", "down", right).doc).toBe(d);
   expect(order(moveSibling(d, "c", "up").doc)).toBe("acbd");
+});
+
+it("sees that a map says the same, whenever its topics were touched", () => {
+  const d: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "R",
+    root: { id: "r", topic: "R", modifiedAt: 1, icons: ["star"], children: [] },
+  };
+  const root = { ...d.root, modifiedAt: 2, note: undefined };
+  expect(sameContent(d, { ...d, root })).toBe(true);
+  expect(sameContent(d, { ...d, root: { ...root, icons: ["flag"] } })).toBe(false);
+  expect(sameContent(d, { ...d, root: { ...root, icons: [] } })).toBe(false);
 });

@@ -450,7 +450,7 @@ function ShapeLayer({
               type="button"
               title={t("common.colourNamed", { colour: c })}
               aria-label={t("canvas.shapeColour", { colour: c })}
-              onClick={() => onColor(selected.id, c)}
+              onClick={() => onColor(selected.id, c === COLORS[0] ? "" : c)} // the first is the default
               style={{
                 width: 16,
                 height: 16,

@@ -158,6 +158,7 @@ import {
   reparent,
   replaceTopics,
   resumeFreeform,
+  sameContent,
   selectionFields,
   selectionMarkers,
   selectionTags,
@@ -1075,7 +1076,10 @@ function FlowInner({
         onReadOnlyRef.current?.();
         return false;
       }
-      if (result.doc !== docRef.current) {
+      if (result.doc !== docRef.current && sameContent(result.doc, docRef.current)) {
+        // Choosing what is chosen already is no step to undo. A dragged topic still goes back to its place.
+        sync(docRef.current, result.selectId, animate);
+      } else if (result.doc !== docRef.current) {
         const doc = settled(result.doc);
         // Coalesce repeated same-key edits within a short window into one undo step (S4): on a matching
         // key inside COALESCE_MS, skip pushing a snapshot (the pre-spree doc is already on top of `past`).

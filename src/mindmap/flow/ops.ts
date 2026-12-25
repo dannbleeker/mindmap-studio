@@ -70,6 +70,17 @@ function touch(n: MapNode, t: number): void {
   n.modifiedAt = t;
 }
 
+/** Whether two values of a map say the same, apart from when a topic was last touched. */
+export function sameContent(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every(
+    (key) => key === "createdAt" || key === "modifiedAt" || sameContent(x[key], y[key]),
+  );
+}
+
 interface Located {
   node: MapNode;
   parent: MapNode | null;

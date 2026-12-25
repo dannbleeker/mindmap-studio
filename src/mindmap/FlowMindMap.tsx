@@ -1027,9 +1027,11 @@ function FlowInner({
     const shown = getNodes();
     const onCanvas = new Set(shown.map((n) => n.id));
     const outside = drillIdRef.current ? wholeMapNodes().filter((n) => !onCanvas.has(n.id)) : [];
+    // In Free layout a topic that was just moved is on its new place in the map, but not yet on the canvas.
+    const { freeform } = docRef.current.meta ?? {};
     return [...shown, ...outside].map((n) => ({
       id: n.id,
-      ...n.position,
+      ...((freeform && findAnyNode(docRef.current, n.id)?.pos) || n.position),
       w: n.measured?.width ?? DEFAULT_SIZE.width,
       h: n.measured?.height ?? DEFAULT_SIZE.height,
     }));
@@ -1081,6 +1083,8 @@ function FlowInner({
     [mapBoxes, wholeMapNodes],
   );
   // In free-canvas mode a new topic gets a place of its own beside its parent, below what is there already.
+  // The new topic that got its place to the left of its parent, until its text is done.
+  const leftOfParentRef = useRef<string | null>(null);
   const withSpot = useCallback(
     (added: OpResult): OpResult => {
       const id = added.selectId;
@@ -1111,26 +1115,26 @@ function FlowInner({
         n.y < y + DEFAULT_SIZE.height + 8 &&
         n.y + n.h + 8 > y;
       for (let hit = boxes.find(inTheWay); hit; hit = boxes.find(inTheWay)) y = hit.y + hit.h + 16;
+      if (left) leftOfParentRef.current = id;
       return { ...added, doc: setNodePos(added.doc, id, x, y).doc };
     },
     [mapBoxes],
   );
-  // The text of a topic that was edited. One just put to the left of its parent, as wide as a blank one, grows
-  // away from it.
+  // The text of a topic that was edited. One just put to the left of its parent, with room for a blank one,
+  // grows away from it.
   const named = useCallback(
     (id: string, rich: string | undefined, plain: string): OpResult => {
       const doc = docRef.current;
       const result = setTopicRich(doc, id, rich, plain);
       const node = findAnyNode(doc, id);
       const parent = findParent(doc, id);
-      if (!doc.meta?.freeform || !node?.pos || node.topic || !parent) return result;
+      if (id !== leftOfParentRef.current || !node?.pos || !parent) return result;
       const boxes = mapBoxes();
       const beside = boxes.find((b) => b.id === parent.id);
       const own = boxes.find((b) => b.id === id);
       if (!beside || !own) return result;
-      const edge = beside.x - FREE_GAP;
-      if (Math.abs(node.pos.x + DEFAULT_SIZE.width - edge) > 1) return result;
-      return { ...result, doc: setNodePos(result.doc, id, edge - own.w, node.pos.y).doc };
+      const x = beside.x - FREE_GAP - own.w;
+      return { ...result, doc: setNodePos(result.doc, id, x, node.pos.y).doc };
     },
     [mapBoxes],
   );
@@ -2008,6 +2012,7 @@ function FlowInner({
         if (wasJustAdded && !plain.trim() && discardJustAdded(id)) return;
         const n = id ? findAnyNode(docRef.current, id) : null;
         if (changed(n, rich, plain)) apply(named(id, rich, plain), false, false, `name:${id}`);
+        leftOfParentRef.current = null;
         if (wasJustAdded) tellIfHidden(id);
       },
       saveEdit: (id: string, html: string) => {

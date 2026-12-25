@@ -523,6 +523,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The PDF of the book names the buttons that it can't draw.
 - "New map from this topic" takes along the branch's own relationships, boundaries, summaries and the map's rules.
 - Turning on Free layout, or exporting a deck, while drilled into a branch keeps every branch on its side of the map.
+- Text still being typed in a topic, or in another field, is kept when the page is closed or reloaded.
+- Markdown headings with up to three spaces before them, or right under another heading, are imported.
+- A shape's toolbar stays on the screen when the shape reaches past the top of it.
+- An underlined topic no longer has its tags and dates underlined, and a due date is as bold in an export as on the map.
+- Recent no longer says "2 days ago" of a map edited yesterday.
 - An edit made less than half a second before the page is reloaded is no longer lost.
 - Dates no longer show a day early after the computer moves to another time zone with the app open.
 - Pasting one table row that contains a word such as "Name" adds a topic instead of doing nothing.

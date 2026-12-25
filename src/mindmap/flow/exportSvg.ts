@@ -160,6 +160,7 @@ function textBlock(
   anchor: "start" | "middle" = "start",
   dimPrefix?: string,
   decoration?: string,
+  tail = "",
 ): string {
   if (lines.length === 0) return "";
   // As on the canvas, but closer where the export needed a line more than the box was made for.
@@ -168,18 +169,28 @@ function textBlock(
   const centre = (top + bottom) / 2 + fontSize * 0.34;
   const firstBaseline = centre - ((lines.length - 1) * lineHeight) / 2;
   const anchorAttr = anchor === "middle" ? ` text-anchor="middle"` : "";
-  const attrs = `x="${r2(x)}"${anchorAttr} font-family="${esc(fontFamily || "sans-serif")}" font-size="${fontSize}" fill="${esc(color)}"${weightAttr(weight)}${decoration ? ` text-decoration="${esc(decoration)}"` : ""}`;
+  const attrs = `x="${r2(x)}"${anchorAttr} font-family="${esc(fontFamily || "sans-serif")}" font-size="${fontSize}" fill="${esc(color)}"${weightAttr(weight)}`;
   // A leading outline number is de-emphasised (matches the canvas span at opacity 0.55).
   const lead = dimPrefix ? `<tspan opacity="0.55">${esc(dimPrefix)} </tspan>` : "";
+  // A line under or through the title leaves out that number, and the icons after the title (`tail`).
+  const drawn = (line: string, i: number) => {
+    const icons = i < lines.length - 1 ? "" : line === tail.trim() ? line : tail;
+    const own = line.slice(0, line.length - icons.length);
+    const title =
+      decoration && own
+        ? `<tspan text-decoration="${esc(decoration)}">${esc(own)}</tspan>`
+        : esc(own);
+    return `${i === 0 ? lead : ""}${title}${icons}`;
+  };
   if (lines.length === 1) {
-    return `<text ${attrs} y="${r2(firstBaseline)}">${lead}${esc(lines[0])}</text>`;
+    return `<text ${attrs} y="${r2(firstBaseline)}">${drawn(lines[0], 0)}</text>`;
   }
   let down = 0; // since the last line that was drawn: an empty tspan's dy isn't kept everywhere
   let tspans = "";
   lines.forEach((line, i) => {
     if (i > 0) down += lineHeight;
     if (!line) return;
-    tspans += `<tspan x="${r2(x)}"${i > 0 ? ` dy="${r2(down)}"` : ""}>${i === 0 ? lead : ""}${esc(line)}</tspan>`;
+    tspans += `<tspan x="${r2(x)}"${i > 0 ? ` dy="${r2(down)}"` : ""}>${drawn(line, i)}</tspan>`;
     down = 0;
   });
   return `<text ${attrs} y="${r2(firstBaseline)}">${tspans}</text>`;
@@ -811,7 +822,8 @@ export function buildFlowSvg(
     const weight = st?.fontWeight ?? (d.isRoot ? "700" : filledMain ? "600" : undefined);
     const family = st?.fontFamily ?? d.fontFamily;
     // The tags, dates and task info are in the topic's font there, as its title is.
-    const font = `font-family="${esc(family || "sans-serif")}"${weightAttr(weight)}`;
+    const familyAttr = `font-family="${esc(family || "sans-serif")}"`;
+    const font = `${familyAttr}${weightAttr(weight)}`;
     // What the canvas puts side by side has to fit within the border too. A guessed width is on the wide
     // side, so there a row may reach into the padding rather than start one that the box has no room for.
     const rowW = r.rowWidth ?? contentW - (geom ? 0 : 2 * (border?.width ?? 0));
@@ -886,18 +898,26 @@ export function buildFlowSvg(
       chips.push({ x: chipX, row: chipRows - 1, draw: (x, y) => draw(x, y, w) });
       chipX += w + 6;
     };
-    const chipSvg = (guess: number, bg: string, ink: string, label: string, inset = 5, bold = "") =>
+    const chipSvg = (
+      guess: number,
+      bg: string,
+      ink: string,
+      label: string,
+      { inset = 5, look = font, shadow = overPicture } = {},
+    ) =>
       addChip(guess, (x, y, w) => [
         `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="16" rx="5" fill="${bg}"/>`,
-        (bold ? (svg: string) => svg : overPicture)(
-          // the priority is a button there, which has no shadow
-          `<text x="${r2(x + inset)}" y="${r2(y + 12)}" ${bold ? 'font-family="sans-serif"' : font} font-size="10.5"${bold} fill="${ink}">${esc(label)}</text>`,
+        shadow(
+          `<text x="${r2(x + inset)}" y="${r2(y + 12)}" ${look} font-size="10.5" fill="${ink}">${esc(label)}</text>`,
         ),
       ]);
     if (d.priority) {
       const label = priorityLabel(d.priority);
       const w = widthUnits(label) * 6.4 + 8;
-      chipSvg(w, priorityColor(d.priority), "#ffffff", label, 4, ' font-weight="600"');
+      // A button there, which has neither the topic's font nor a shadow.
+      const look = `font-family="sans-serif"${weightAttr("600")}`;
+      const shadow = (svg: string) => svg;
+      chipSvg(w, priorityColor(d.priority), "#ffffff", label, { inset: 4, look, shadow });
     }
     const { progress } = d;
     if (progress) addChip(16, (x, y) => [pieSvg(x + 8, y + 8, 8, progress.progress)]);
@@ -905,8 +925,9 @@ export function buildFlowSvg(
       const over = isOverdue(d.due, d.progress?.progress ?? 0, today);
       const label = `📅 ${formatDateShort(d.due)}`; // match the canvas DateChip (Badge.tsx) — keep the glyph
       const w = widthUnits(label) * 5.6 + 10;
-      if (over) chipSvg(w, "#fde2e2", "#b42318", label);
-      else chipSvg(w, "rgba(0,0,0,0.06)", esc(textColor), label);
+      const look = `${familyAttr}${weightAttr(over ? "600" : "400")}`; // whatever the topic's weight
+      if (over) chipSvg(w, "#fde2e2", "#b42318", label, { look });
+      else chipSvg(w, "rgba(0,0,0,0.06)", esc(textColor), label, { look });
     }
     if (d.attachmentCount) {
       const label = `📎 ${d.attachmentCount}`;
@@ -981,6 +1002,7 @@ export function buildFlowSvg(
             "middle",
             numberPrefix,
             st?.textDecoration,
+            ind,
           ),
         ),
       );

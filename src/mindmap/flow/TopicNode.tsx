@@ -783,6 +783,8 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
   const inkOver = style?.fillImage
     ? { color: style.color ?? "#ffffff", textShadow: "0 1px 3px rgba(0,0,0,0.85)" }
     : null;
+  // Not on the box: it would run on under the tags, dates and markers.
+  const titleStyle: CSSProperties = { textDecoration: style?.textDecoration };
   const box: CSSProperties =
     geom && ins
       ? {
@@ -794,7 +796,6 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
           fontSize: style?.fontSize ?? (isRoot ? 20 * fontScale : scaledFont),
           fontWeight: style?.fontWeight ?? (isRoot ? 700 : undefined),
           fontFamily: familyFor(style),
-          textDecoration: style?.textDecoration,
           textAlign: "center",
         }
       : {
@@ -834,7 +835,6 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
           fontSize: style?.fontSize ?? (isRoot ? 20 * fontScale : scaledFont),
           fontWeight: style?.fontWeight ?? (isRoot ? 700 : filledMain ? 600 : undefined),
           fontFamily: familyFor(style),
-          textDecoration: style?.textDecoration,
           textAlign: "center",
         };
 
@@ -1127,7 +1127,7 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
                 }
                 spellCheck={editing?.spellcheck ?? false}
                 className="nodrag nopan"
-                style={{ outline: "none", display: "inline-block", minWidth: 16 }}
+                style={{ ...titleStyle, outline: "none", display: "inline-block", minWidth: 16 }}
                 // Also re-sync on keyup/click so the link menu tracks caret moves (arrow keys, clicks),
                 // not just text changes — onInput alone misses a caret that moves without editing.
                 onInput={syncMenus}
@@ -1282,10 +1282,16 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
               ) : null}
             </span>
           ) : richHtml ? (
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: richHtml is sanitised in io/richText
-            <span {...{ [EXPORT_TOPIC_ATTR]: "" }} dangerouslySetInnerHTML={{ __html: richHtml }} />
+            <span
+              {...{ [EXPORT_TOPIC_ATTR]: "" }}
+              style={titleStyle}
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: richHtml is sanitised in io/richText
+              dangerouslySetInnerHTML={{ __html: richHtml }}
+            />
           ) : (
-            <span {...{ [EXPORT_TOPIC_ATTR]: "" }}>{topic}</span>
+            <span {...{ [EXPORT_TOPIC_ATTR]: "" }} style={titleStyle}>
+              {topic}
+            </span>
           )}
           {hyperlink ? (
             <button

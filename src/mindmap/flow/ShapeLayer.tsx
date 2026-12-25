@@ -197,18 +197,21 @@ function FingerArea({ cx, cy, most }: { cx: number; cy: number; most: number }) 
   return <rect x={cx - size / 2} y={cy - size / 2} width={size} height={size} fill="transparent" />;
 }
 
-/** Holds the toolbar above a shape: the same size at any zoom, and inside the canvas from left to right. */
+/** Holds the toolbar above a shape: the same size at any zoom, and inside the canvas, over the shape where there is no room above it. */
 function ToolbarBox({
   at,
   style,
   children,
 }: { at: Box; style: CSSProperties; children: ReactNode }) {
-  const [panX, , zoom] = useStore((s) => s.transform);
+  const [panX, panY, zoom] = useStore((s) => s.transform);
   const canvas = useStore((s) => s.width);
-  const [width, setWidth] = useState(0);
-  const measure = useCallback((el: HTMLDivElement | null) => setWidth(el?.offsetWidth ?? 0), []);
+  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
+  const measure = useCallback((el: HTMLDivElement | null) => {
+    if (el) setSize({ width: el.offsetWidth, height: el.offsetHeight });
+  }, []);
   const x = at.x * zoom + panX;
   const inside = Math.max(8, Math.min(x, canvas - width - 8));
+  const above = at.y * zoom + panY - height - 8;
   return (
     <div
       ref={measure}
@@ -216,11 +219,11 @@ function ToolbarBox({
         ...style,
         position: "absolute",
         left: at.x + (inside - x) / zoom,
-        top: at.y,
+        top: (Math.max(8, above) - panY) / zoom,
         width: "max-content",
         maxWidth: canvas - 16,
         flexWrap: "wrap",
-        transform: `scale(${1 / zoom}) translateY(calc(-100% - 8px))`,
+        transform: `scale(${1 / zoom})`,
         transformOrigin: "0 0",
       }}
       onPointerDown={(e) => e.stopPropagation()}

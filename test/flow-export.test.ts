@@ -1573,8 +1573,9 @@ describe("topic details match the canvas", () => {
   });
 
   it("keeps underlined and struck-through text", () => {
-    expect(draw({ style: { textDecoration: "line-through" } })).toContain(
-      'text-decoration="line-through"',
+    // The title only, as on the canvas: not the icons after it.
+    expect(draw({ style: { textDecoration: "line-through" }, note: "n" })).toMatch(
+      /<tspan text-decoration="line-through">[^<]+<\/tspan> 📝/,
     );
   });
 

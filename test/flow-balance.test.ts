@@ -105,6 +105,14 @@ describe("side hint (stable sides across edits, #184)", () => {
     expect([after.at("A"), after.at("B")]).toEqual(["right", "left"]);
   });
 
+  it("remembers where a branch was before it was pinned, so undoing the pin takes it back", () => {
+    const before = rootWith([leaf("A"), leaf("B")]);
+    const hint = recordSides(new Map(), before, sidesOf(before).nodes);
+    const pinned = rootWith([leaf("B"), leaf("A", "left")]);
+    const kept = recordSides(hint, pinned, sidesOf(pinned, hint).nodes);
+    expect(sidesOf(before, kept).at("A")).toBe("right");
+  });
+
   it("balances only a new branch, against the kept ones", () => {
     const hint: SideHint = new Map([
       ["A", "right"],

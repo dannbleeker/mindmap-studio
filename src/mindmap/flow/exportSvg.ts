@@ -144,12 +144,14 @@ function textBlock(
   if (lines.length === 1) {
     return `<text ${attrs} y="${r2(firstBaseline)}">${lead}${esc(lines[0])}</text>`;
   }
-  const tspans = lines
-    .map(
-      (line, i) =>
-        `<tspan x="${r2(x)}"${i > 0 ? ` dy="${r2(lineHeight)}"` : ""}>${i === 0 ? lead : ""}${esc(line)}</tspan>`,
-    )
-    .join("");
+  let down = 0; // since the last line that was drawn: an empty tspan's dy isn't kept everywhere
+  let tspans = "";
+  lines.forEach((line, i) => {
+    if (i > 0) down += lineHeight;
+    if (!line) return;
+    tspans += `<tspan x="${r2(x)}"${i > 0 ? ` dy="${r2(down)}"` : ""}>${i === 0 ? lead : ""}${esc(line)}</tspan>`;
+    down = 0;
+  });
   return `<text ${attrs} y="${r2(firstBaseline)}">${tspans}</text>`;
 }
 
@@ -871,18 +873,20 @@ export function buildFlowSvg(
           return estimateTextWidth(text, fontSize) <= contentW + 2 * hpad;
         }));
     const lines = asDrawn ? drawn : wrapped;
-    const nonEmpty = lines.filter((l) => l.length > 0);
+    // Blank lines around the text don't count, the ones within it do.
+    const label = lines.join("\n").trim();
+    const text = label ? label.split("\n") : [];
     // Note / hyperlink indicators inline after the title (mirrors the canvas), so the export keeps the
     // "has a note / link" cue it used to drop.
     const ind = `${d.hyperlink ? " 🔗" : ""}${d.note?.trim() ? " 📝" : ""}`;
     if (ind) {
-      if (nonEmpty.length > 0) nonEmpty[nonEmpty.length - 1] += ind;
-      else nonEmpty.push(ind.trim());
+      if (text.length > 0) text[text.length - 1] += ind;
+      else text.push(ind.trim());
     }
-    if (nonEmpty.length > 0) {
+    if (text.length > 0) {
       parts.push(
         textBlock(
-          nonEmpty,
+          text,
           r.x + r.w / 2,
           textTop,
           bottom - chipRow,

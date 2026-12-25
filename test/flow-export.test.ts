@@ -1178,6 +1178,17 @@ describe("PNG export fidelity", () => {
     expect(svg).toContain(">Leaf at<");
     expect(svg).toContain(">forty pixels<");
   });
+  it("keeps a blank line within a title, not one around it", () => {
+    const map = { ...doc, root: { ...doc.root, topic: "a\n\nb\n" } };
+    const boxes = new Map(rects);
+    boxes.set("r", { x: 0, y: 0, w: 160, h: 90, labelLines: ["a", "", "b", ""] });
+    const size = Number(
+      /font-size="([\d.]+)"[^>]*><tspan/.exec(buildFlowSvg(map, boxes, palette, cssVar))?.[1],
+    );
+    expect(buildFlowSvg(map, boxes, palette, cssVar)).toContain(
+      ` dy="${size * 2.4}">b</tspan></text>`,
+    );
+  });
   it("gives task chips that don't fit side by side rows of their own", () => {
     const task = { priority: 1 as const, progress: 0.5, due: "2030-01-01" };
     const attachments = [

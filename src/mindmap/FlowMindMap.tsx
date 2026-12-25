@@ -34,6 +34,7 @@ import "./flow/messages";
 import { parseOutline } from "../io/pasteOutline";
 import { hasFormatting, richToPlain, sanitizeRich } from "../io/richText";
 import { isDangerousUrl } from "../io/urlSafety";
+import { onBackgroundEscape } from "../modal";
 import { withTitle } from "../model/duplicate";
 import type { Boundary, CanvasShape, MapNode, MindMapDoc, Summary } from "../model/types";
 import { PRIORITY_LEVELS, cyclePriority, nodePriority, priorityLabel } from "../priority";
@@ -565,6 +566,8 @@ function FlowInner({
   // commit/cancel for that id a no-op. Self-clears when consumed; also reset on entering a fresh edit.
   const suppressCommitRef = useRef<string | null>(null);
   const linkingFromRef = useLatestRef(linkingFrom);
+  // Escape ends the link being drawn (see the key handler), and nothing behind it.
+  useEffect(() => (linkingFrom ? onBackgroundEscape(() => {}, 3) : undefined), [linkingFrom]);
   const onChangeRef = useLatestRef(onChange);
   const onSelectRef = useLatestRef(onSelect);
   const onMapLinkRef = useLatestRef(onMapLink);
@@ -1295,6 +1298,8 @@ function FlowInner({
 
   // Drag a node onto another to re-parent it; an invalid/empty drop snaps it back. In free-canvas
   // mode a drag instead persists the node's new (alignment-snapped) position (no re-parenting).
+  // Whether the topic that was pressed last was selected by then.
+  const pressedSelected = useRef(false);
   // Beside a main branch of the two-sided map means on its side: the pin says so, or the branch would go
   // back to where it was and only the order would change, out of sight.
   const besideTarget = useCallback(
@@ -1365,7 +1370,10 @@ function FlowInner({
       // Ctrl/⌘+drop COPIES the branch (fresh ids) to where it would have moved —
       // the original stays put (the re-layout after apply snaps it back to its computed position).
       if (mods?.ctrl && dragId !== docRef.current.root.id) {
-        const nodes = (group ? orderedBranches(docRef.current, sel) : [dragId])
+        // Pressing with Ctrl adds the topic to the selection, which it only stands for if it was in it.
+        const nodes = (
+          group && pressedSelected.current ? orderedBranches(docRef.current, sel) : [dragId]
+        )
           .map((id) => findAnyNode(docRef.current, id))
           .filter((n): n is MapNode => Boolean(n));
         const beside = t.where === "child" ? null : findParent(docRef.current, t.id);
@@ -1393,16 +1401,42 @@ function FlowInner({
     [applyInView, applyPlaced, apply, sync, findDropTarget, snapFor, getNodes, besideTarget],
   );
 
+  // Selecting a relationship opens the EdgeInspector; clear node + overlay (mutually exclusive), and the
+  // menu / link-draw gesture.
+  const selectEdge = (id: string) => {
+    setMenu(null);
+    setLinkingFrom(null);
+    selectOnly(null);
+    fireSelect(null);
+    clearOverlaySelection();
+    setSelectedShapeId(null);
+    setSelectedEdgeId(id);
+    fireSelectEdge(id);
+  };
+
   // Pressing on a topic ends the edit in another one, which can lay the map out anew and move the
   // pressed topic away before the button is up. The click is still meant for the topic that was pressed.
   const pressedRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  // The same for a relationship, whose line is drawn anew when an edit ends: the browser then sends no click.
+  const pressedEdge = useRef<{ id: string; x: number; y: number } | null>(null);
   const movedAway = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
   const notePress = (e: ReactPointerEvent) => {
     const el = e.target as Element;
     const id = el.closest(".react-flow__node")?.getAttribute("data-id");
     const plain = e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey;
     const ends = editingRef.current && id !== editingRef.current && !el.closest("button, a");
-    pressedRef.current = id && plain && ends ? { id, x: e.clientX, y: e.clientY } : null;
+    const at = { x: e.clientX, y: e.clientY };
+    pressedRef.current = id && plain && ends ? { id, ...at } : null;
+    pressedSelected.current = !!id && selectedIdsRef.current.has(id);
+    const edge = el.closest(".react-flow__edge-crosslink")?.getAttribute("data-id");
+    const field = document.activeElement?.matches("input, textarea, [contenteditable='true']");
+    pressedEdge.current = edge && plain && field ? { id: edge, ...at } : null;
+  };
+  const releaseEdge = (e: ReactPointerEvent) => {
+    const pressed = pressedEdge.current;
+    pressedEdge.current = null;
+    if (!pressed || Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 5) return; // a drag
+    if (docRef.current.links?.some((link) => link.id === pressed.id)) selectEdge(pressed.id);
   };
   const clickPressed = (e: ReactMouseEvent) => {
     const pressed = pressedRef.current;
@@ -3028,6 +3062,7 @@ function FlowInner({
             apply(newFreeTopic(topic, link, at));
           }}
           onPointerDownCapture={notePress}
+          onPointerUpCapture={releaseEdge}
           onClickCapture={clickPressed}
           onDoubleClickCapture={doubleClickPressed}
           onTouchEndCapture={handleTouchEnd}
@@ -3133,17 +3168,7 @@ function FlowInner({
               fireSelect(node.id);
             }}
             onEdgeClick={(_, edge) => {
-              // Selecting a relationship opens the EdgeInspector; clear node + overlay (mutually
-              // exclusive), and the menu / link-draw gesture.
-              if (edge.type !== "crosslink") return;
-              setMenu(null);
-              setLinkingFrom(null);
-              selectOnly(null);
-              fireSelect(null);
-              clearOverlaySelection();
-              setSelectedShapeId(null);
-              setSelectedEdgeId(edge.id);
-              fireSelectEdge(edge.id);
+              if (edge.type === "crosslink") selectEdge(edge.id);
             }}
             onEdgeDoubleClick={(_, edge) => {
               // Inline-edit a relationship's label right on the canvas (double-click the line).

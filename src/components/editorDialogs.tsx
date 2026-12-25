@@ -156,9 +156,9 @@ export function DialogHost() {
           style={
             opts.danger
               ? {
-                  background: colors.danger,
+                  background: colors.dangerFill,
                   color: colors.white,
-                  border: `1px solid ${colors.danger}`,
+                  border: `1px solid ${colors.dangerFill}`,
                 }
               : {
                   background: colors.accent,

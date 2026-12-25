@@ -86,14 +86,14 @@ export function editorThemeVars(dark: boolean, highContrast = false): CSSPropert
     "--ed-ink2": dark ? "#bdb8ad" : "#5c574e",
     // Light-mode muted/faint darkened to meet WCAG AA (4.5:1) on the near-white card/page — the old
     // #938d81 (3.3:1) / #b6b0a4 (2.2:1) failed for body text. Kept as light as compliance allows, warm
-    // hue + muted-darker-than-faint preserved. Dark mode (light-on-dark, already high-contrast) unchanged.
-    "--ed-muted": dark ? "#8f8a80" : "#706a5f",
-    "--ed-faint": dark ? "#6d695f" : "#7a7468",
+    // hue + muted-darker-than-faint preserved. The dark values meet it on the dark card.
+    "--ed-muted": dark ? "#a39e93" : "#706a5f",
+    "--ed-faint": dark ? "#969186" : "#7a7468",
     "--ed-accent": EDITOR_ACCENT,
     "--ed-accent-hover": EDITOR_ACCENT_HOVER,
     "--ed-accent-tint": dark ? "rgba(27,138,94,0.18)" : "rgba(27,138,94,0.10)",
     "--ed-accent-ring": "rgba(27,138,94,0.30)",
-    "--ed-danger": "#b23b3a",
+    "--ed-danger": dark ? "#ec8583" : "#b23b3a",
     // Toast + import-banner strips — theme-reactive so feedback isn't a pale light box on a dark
     // canvas (the legacy hardcoded hex are kept as fallbacks where --ed-* isn't in scope, e.g. the
     // Start-screen floating toast). Light values match the old static colors.toast palette.
@@ -158,6 +158,8 @@ export const colors = {
   accentTint: "var(--ed-accent-tint, #e3f1ea)",
   /** Destructive action colour (delete confirms, danger buttons). */
   danger: "var(--ed-danger, #b23b3a)",
+  /** The same as a fill under white text, in every theme. */
+  dangerFill: "#b23b3a",
 
   /** Context-menu chrome (FlowMindMap right-click menu + linking banner). */
   menu: {

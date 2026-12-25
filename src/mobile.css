@@ -30,9 +30,9 @@
     /* --mm-sheet-h is set live by the drag handle (useSheetDrag); 62dvh is the resting default. */
     height: var(--mm-sheet-h, 62dvh);
     z-index: 40;
-    background: #fff;
+    background: var(--ed-card, #fff);
     border-left: none;
-    border-top: 1px solid #e2e0d8;
+    border-top: 1px solid var(--ed-border, #e2e0d8);
     box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.2);
     overflow: auto;
     /* Room for the grab handle at the top; the bottom pad clears the iOS home indicator (the inset

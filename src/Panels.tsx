@@ -1502,7 +1502,7 @@ export function StatsPanel({ doc }: { doc: MindMapDoc }) {
         <PanelSection>{t("panel.tasks")}</PanelSection>
         {row("Tasks", s.tasks)}
         {row("Completed", `${s.completed} / ${s.tasks} (${pct}%)`)}
-        {row("Overdue", s.overdue, s.overdue > 0 ? "#b23b3a" : undefined)}
+        {row("Overdue", s.overdue, s.overdue > 0 ? colors.danger : undefined)}
         <PanelSection>{t("panel.content")}</PanelSection>
         {row("Words", s.words)}
         {row(t("panel.readingTime"), s.readingMinutes <= 1 ? "~1 min" : `~${s.readingMinutes} min`)}
@@ -1572,7 +1572,7 @@ export function AgendaPanel({
             {t("panel.noOverdueOr")}
           </div>
         ) : null}
-        {group("Overdue", buckets.overdue, "#b23b3a")}
+        {group("Overdue", buckets.overdue, colors.danger)}
         {group("Today", buckets.today, colors.text)}
         {group(t("panel.thisWeek"), buckets.thisWeek)}
         {group("Later", buckets.later)}
@@ -2287,6 +2287,11 @@ export function StylesPanel({
   onDeleteStyle: (id: string) => void;
 }) {
   const [styleName, setStyleName] = useState("");
+  const saveStyle = () => {
+    if (!styleName.trim()) return;
+    onSaveStyle(styleName.trim());
+    setStyleName("");
+  };
   const [kind, setKind] = useState<RuleConditionKind>("tag");
   const [value, setValue] = useState("");
   const [negate, setNegate] = useState(false);
@@ -2653,19 +2658,14 @@ export function StylesPanel({
           <Input
             value={styleName}
             onChange={(e) => setStyleName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") saveStyle();
+            }}
             placeholder={t("panel.nameThisStylePlaceholder")}
             aria-label={t("panel.nameThisStyle")}
             style={{ width: "auto", flex: 1 }}
           />
-          <Button
-            onClick={() => {
-              if (styleName.trim()) {
-                onSaveStyle(styleName.trim());
-                setStyleName("");
-              }
-            }}
-            style={{ fontSize: fontSize.sm }}
-          >
+          <Button onClick={saveStyle} style={{ fontSize: fontSize.sm }}>
             {t("common.save")}
           </Button>
         </div>

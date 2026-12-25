@@ -90,8 +90,13 @@ export function fromMindMup(text: string): MindMapDoc {
     throw new Error(t("io.err.mupMissingFields"));
   }
 
-  const root = toNode(data);
-  const rawTitle = String(data?.title ?? "").trim();
+  // From format 3 on the central topic is the first idea of a nameless wrapper, and the others float.
+  const wrapped =
+    data.id === "root" || Number(data.formatVersion) >= 3 ? sortedIdeas(data.ideas) : [];
+  const [main = data, ...others] = wrapped;
+  const root = toNode(main);
+  const floatingTopics = others.map(toNode);
+  const rawTitle = String(main?.title ?? "").trim();
   const title = rawTitle || "Imported MindMup map";
   root.topic = title;
 
@@ -100,6 +105,7 @@ export function fromMindMup(text: string): MindMapDoc {
     id: `mup${mupId + 1}`,
     title,
     root,
+    ...(floatingTopics.length > 0 ? { floatingTopics } : {}),
     meta: { source: "mindmup" },
   };
 }

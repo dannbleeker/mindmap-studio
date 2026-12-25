@@ -1,4 +1,5 @@
 import { picturesToCaptions } from "./io/noteText";
+import { relinkTopics } from "./model/topicLinks";
 import type { CompletionMode, DueMode, FilterCriteria, MapNode, MindMapDoc } from "./model/types";
 import { nodePriority, priorityLabel } from "./priority";
 import { progressMap } from "./progress";
@@ -185,6 +186,12 @@ export function filterToDoc(
     summaries: (doc.summaries ?? []).filter((s) => s.nodeIds.every((id) => lit.has(id))),
     floatingTopics: (doc.floatingTopics ?? []).filter((f) => lit.has(f.id)).map(prune),
   });
+  // A link to a topic left behind opens the map it is in.
+  relinkTopics(
+    [out.root, ...(out.floatingTopics ?? [])],
+    (id) => (id === doc.root.id || lit.has(id) ? id : undefined),
+    (id) => `#map=${doc.id}&node=${id}`,
+  );
   return out;
 }
 

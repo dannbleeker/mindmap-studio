@@ -118,3 +118,19 @@ describe("mermaid — entities and shapes", () => {
     expect(doc.root.children.map((c) => c.topic)).toEqual(["bang", "cloud"]);
   });
 });
+
+describe("Mermaid's own label syntax", () => {
+  it("reads line breaks and Markdown strings that span lines as one topic", () => {
+    const { root } = fromMermaid(
+      'mindmap\n    id1["`**Root** with\na second line`"]\n      id2["`The *dog* in 2 * 3`"]\n      One<br/>Two\n        Below',
+    );
+    expect(root.topic).toBe("Root with\na second line");
+    expect(root.children.map((n) => n.topic)).toEqual(["The dog in 2 * 3", "One\nTwo"]);
+    expect(root.children[1].children[0].topic).toBe("Below");
+  });
+
+  it("leaves a string that never ends as it is", () => {
+    const { root } = fromMermaid('mindmap\n  a["`open\n    b');
+    expect(root.children.map((n) => n.topic)).toEqual(["b"]);
+  });
+});

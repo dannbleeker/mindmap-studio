@@ -46,7 +46,11 @@ function parseNodeText(line: string): string {
     t.match(/^[\w-]*\(([\s\S]*)\)$/);
   let inner = shape ? shape[1] : t;
   inner = inner.trim().replace(/^"([\s\S]*)"$/, "$1");
+  // A "`Markdown string`": its emphasis is formatting, not text.
+  const markdown = /^`([\s\S]*)`$/.exec(inner);
+  if (markdown) inner = markdown[1].replace(/(\*\*|__|\*|\b_)(?=\S)([^*_]*[^*_\s])\1/g, "$2");
   return inner
+    .replace(/<br\s*\/?>/gi, "\n")
     .replace(/&quot;|&#34;/g, '"')
     .replace(/&amp;/g, "&") // last, so an escaped entity stays text
     .trim();
@@ -67,7 +71,15 @@ export function fromMermaid(text: string): MindMapDoc {
   const stack: { indent: number; node: MapNode }[] = [];
   let root: MapNode | null = null;
   for (let i = start; i < lines.length; i++) {
-    const raw = lines[i];
+    let raw = lines[i];
+    // A Markdown string can go on over several lines.
+    if (/[[({)]"`/.test(raw) && !/`"[\])}(]+\s*$/.test(raw)) {
+      const end = lines.findIndex((line, j) => j > i && /`"[\])}(]+\s*$/.test(line));
+      if (end > 0) {
+        raw = [raw, ...lines.slice(i + 1, end + 1).map((line) => line.trim())].join("\n");
+        i = end;
+      }
+    }
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith("%%")) continue; // blank / comment
     if (trimmed.startsWith("::")) continue; // ::icon(…) / :::class decorators belong to the previous node

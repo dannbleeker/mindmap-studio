@@ -1159,3 +1159,20 @@ it("keeps an empty attachment, and gives up on formatting made to stall the impo
   expect(doc.root.attachments?.[0]).toMatchObject({ name: "empty.txt", size: 0 });
   expect(doc.root.topicRich).toBeUndefined();
 });
+
+describe("details of a crafted or untidy .mmap", () => {
+  const read = (inner: string) =>
+    parseMmap(
+      mmapOf(
+        `${MAP_OPEN}<ap:OneTopic><ap:Topic OId="1">${inner}</ap:Topic></ap:OneTopic></ap:Map>`,
+      ),
+    ).doc.root;
+
+  it("puts formatting on the right letters after spaces in front", () => {
+    const root = read(
+      '<ap:Text PlainText="  Hello world"><ap:FontRange From="8" To="13" Bold="true"/></ap:Text>',
+    );
+    expect(root.topic).toBe("Hello world");
+    expect(root.topicRich).toBe("Hello <strong>world</strong>");
+  });
+});

@@ -81,7 +81,7 @@ describe("parseImport — extension routing", () => {
 
   it("routes MindMup (.mup) to its parser", async () => {
     const mup = JSON.stringify({
-      id: "root",
+      id: 1,
       title: "Up",
       ideas: { "1": { id: 2, title: "kid", ideas: {} } },
     });

@@ -200,7 +200,7 @@ function resolveBin(uri: unknown, ctx: ParseContext): Uint8Array | undefined {
   const { files } = ctx;
   if (typeof uri !== "string") return undefined;
   const path = uri.replace(/^mmarch:\/\//i, "").replace(/^\/+/, "");
-  if (files[path]) return files[path];
+  if (Object.hasOwn(files, path)) return files[path];
   const lower = path.toLowerCase();
   if (!ctx.binNames) {
     ctx.binNames = new Map();
@@ -338,7 +338,10 @@ function wrapRun(text: string, a: RunAttr): string {
 /** Rich-text runs: Text>FontRange[@From,@To,@Bold,@Italic,@Underline,@Strikethrough,@Color] over the
  *  PlainText (UTF-16 offsets). Build the canvas's sanitised inline-HTML subset directly (we only emit
  *  allow-listed tags + a safe colour span, so it needs no DOMParser pass). undefined = no formatting. */
-function extractRich(topic: Xml, plain: string, ctx: ParseContext): string | undefined {
+function extractRich(topic: Xml, ctx: ParseContext): string | undefined {
+  const text = extractText(topic);
+  const plain = text.trim();
+  const lead = text.indexOf(plain); // the ranges count the spaces in front as well
   const ranges = asList(topic?.Text?.FontRange);
   if (ranges.length === 0 || plain.length === 0) return undefined;
   ctx.formatted += ranges.length * plain.length;
@@ -346,9 +349,11 @@ function extractRich(topic: Xml, plain: string, ctx: ParseContext): string | und
   const attrs: RunAttr[] = Array.from({ length: plain.length }, () => ({}));
   let any = false;
   for (const r of ranges) {
-    const from = Math.max(0, Math.trunc(Number(r?.[`${ATTR}From`]) || 0));
+    const from = Math.max(0, Math.trunc(Number(r?.[`${ATTR}From`]) || 0) - lead);
     const toRaw = Number(r?.[`${ATTR}To`]);
-    const to = Number.isFinite(toRaw) ? Math.min(plain.length, Math.trunc(toRaw)) : plain.length;
+    const to = Number.isFinite(toRaw)
+      ? Math.min(plain.length, Math.trunc(toRaw) - lead)
+      : plain.length;
     const a: RunAttr = {};
     if (truthyAttr(r[`${ATTR}Bold`])) a.b = true;
     if (truthyAttr(r[`${ATTR}Italic`])) a.i = true;
@@ -473,7 +478,7 @@ function makeId(): string {
 function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   const node: MapNode = {
     id: String(topic?.[`${ATTR}OId`] ?? makeId()),
-    topic: extractText(topic),
+    topic: extractText(topic).trim(),
     children: [],
   };
 
@@ -493,7 +498,7 @@ function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   const style = extractStyle(topic);
   if (style) node.style = style;
 
-  const rich = extractRich(topic, node.topic, ctx);
+  const rich = extractRich(topic, ctx);
   if (rich) node.topicRich = rich;
 
   const task = extractTask(topic);
@@ -596,7 +601,10 @@ export function parseMmap(zipBytes: Uint8Array): MmapImportResult {
     throw new Error(t("io.err.mmapNoDocument", { entries: Object.keys(files).join(", ") }));
   }
 
-  const xml = strFromU8(files[entryName]);
+  // The parser trims attributes. FontRange counts from the untrimmed text, so keep the spaces in front.
+  const xml = strFromU8(files[entryName]).replace(/\bPlainText="\s+/g, (start) =>
+    start.replace(/\s/g, "&#32;"),
+  );
   // Note bodies are kept as raw markup, so xhtmlToText can read them in document order.
   const tree = parseXml(xml, { removeNSPrefix: true, stopNodes: ["*.NotesXhtmlData"] });
 

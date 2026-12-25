@@ -330,3 +330,29 @@ describe("filterToDoc edge cases", () => {
     expect(out?.root.topicRich).toBeUndefined();
   });
 });
+
+describe("links out of an extracted map", () => {
+  it("open the map the topic stayed in", () => {
+    const out = filterToDoc(
+      {
+        schemaVersion: 1,
+        id: "src",
+        title: "R",
+        root: {
+          id: "r",
+          topic: "R",
+          children: [
+            { id: "a", topic: "A", hyperlink: "#node=b", note: "[R](#node=r)", children: [] },
+            { id: "b", topic: "B", children: [] },
+          ],
+        },
+      },
+      new Set(["a"]),
+      "new",
+    );
+    expect(out?.root.children[0]).toMatchObject({
+      hyperlink: "#map=src&node=b",
+      note: "[R](#node=r)",
+    });
+  });
+});

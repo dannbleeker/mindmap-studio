@@ -380,3 +380,15 @@ describe("fromXlsx — a small file that would grow huge", () => {
     expect(() => fromXlsx(zip)).toThrow(/64/);
   });
 });
+
+describe("a note with several lines", () => {
+  it("keeps them through a sheet and back", () => {
+    const doc: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: { id: "r", topic: "R", note: "one\ntwo\n\nthree", children: [] },
+    };
+    expect(fromXlsx(buildXlsx(doc)).root.note).toBe("one\ntwo\n\nthree");
+  });
+});

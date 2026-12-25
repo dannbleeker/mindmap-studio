@@ -46,6 +46,7 @@ import {
   type SelectionFields,
   buildMapLink,
 } from "./mindmap";
+import { isSaveKey } from "./mindmap/flow/editorKeys";
 import { shapeOverlayPath, shapePath } from "./mindmap/flow/shapes";
 import type {
   ConditionalRule,
@@ -1092,7 +1093,8 @@ export function OutlinePanel({
                   onChange={(e) => setDraft(e.target.value)}
                   onBlur={commitEdit}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") {
+                    if (isSaveKey(e)) onRename?.(row.id, draft.trim());
+                    else if (e.key === "Enter") {
                       e.preventDefault();
                       if (rapid) commitThen("sibling");
                       else commitEdit();

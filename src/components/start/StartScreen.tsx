@@ -38,17 +38,22 @@ export function StartScreen({
   onOpen,
   onImportFiles,
   onCheckForUpdates,
+  maps,
 }: {
   /** Resolved app appearance (Phase 8) — drives the Start chrome independently of the canvas theme. */
   dark: boolean;
   onOpen: (doc: MindMapDoc, layout?: string) => void;
   onImportFiles: (files: File[]) => void;
   onCheckForUpdates?: () => void;
+  /** The app's own library listing: a new one means the library changed from outside this screen. */
+  maps: unknown[];
 }) {
   const [section, setSection] = useState<StartSection>("start");
   const [cmdk, setCmdk] = useState(false);
   const [rev, setRev] = useState(0);
   const [pending, setPending] = useState<PendingMapAction>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `maps` is the trigger; the lists re-read the library.
+  useEffect(() => setRev((r) => r + 1), [maps]);
   const mapCount = useLibrary(rev).length;
   // A brand-new user hasn't completed a first edit, so the one-shot first-run flag is still unset.
   // Combined with a near-empty library, that's the signal for the "New here?" onboarding banner (O9).

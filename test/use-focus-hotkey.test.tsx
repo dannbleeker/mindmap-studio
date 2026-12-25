@@ -15,6 +15,25 @@ afterEach(() => {
 });
 
 describe("useFocusHotkey", () => {
+  it.each(['<div role="menu"></div>', '<div aria-modal="true"></div>', "<textarea></textarea>"])(
+    "leaves Esc to what is in front, even when that is gone by the time the key gets here: %s",
+    (html) => {
+      const setDrillId = vi.fn();
+      renderHook(() =>
+        useFocusHotkey({ enabled: true, drillId: "n1", selectedId: null, setDrillId }),
+      );
+      document.body.innerHTML = html;
+      const front = document.body.firstElementChild as HTMLElement;
+      front.focus();
+      front.addEventListener("keydown", () => front.remove());
+      const esc = () => new KeyboardEvent("keydown", { key: "Escape", bubbles: true });
+      act(() => void front.dispatchEvent(esc()));
+      expect(setDrillId).not.toHaveBeenCalled();
+      act(() => void document.body.dispatchEvent(esc()));
+      expect(setDrillId).toHaveBeenCalledWith(null);
+    },
+  );
+
   it("Ctrl/⌘+. focuses the selected topic when not drilled", () => {
     const setDrillId = vi.fn();
     renderHook(() =>

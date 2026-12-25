@@ -2,6 +2,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { editorConfirm } from "../components/editorDialogs";
 import { nextPlaybackIndex } from "../historyPlayback";
 import { t } from "../i18n";
+import { onBackgroundEscape } from "../modal";
 import type { MindMapDoc } from "../model/types";
 import {
   type VersionMeta,
@@ -179,11 +180,7 @@ export function useVersionHistory({
   // Esc exits playback (matching the presentation overlay).
   useEffect(() => {
     if (!playback) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPlayback(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return onBackgroundEscape(() => setPlayback(null));
   }, [playback]);
 
   return {

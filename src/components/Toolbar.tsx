@@ -1299,8 +1299,8 @@ export function Toolbar({
                       icon={mi("plus")}
                       label={s.name}
                       onSelect={() => {
-                        m()?.addShape(s.kind);
-                        showHint(t("hint.shapeAdded", { shape: s.name.toLowerCase() }));
+                        if (m()?.addShape(s.kind))
+                          showHint(t("hint.shapeAdded", { shape: s.name.toLowerCase() }));
                       }}
                     />
                   ))}

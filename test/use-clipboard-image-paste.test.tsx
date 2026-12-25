@@ -126,4 +126,13 @@ describe("useClipboardImagePaste", () => {
     await flush();
     expect(addSubtreeToSelected).not.toHaveBeenCalled();
   });
+
+  it("adds nothing to the map behind a modal", () => {
+    const addSubtreeToSelected = vi.fn(() => true);
+    setup(true, { addSubtreeToSelected });
+    document.body.insertAdjacentHTML("beforeend", '<div aria-modal="true"></div>');
+    pasteText("x");
+    document.body.lastElementChild?.remove();
+    expect(addSubtreeToSelected).not.toHaveBeenCalled();
+  });
 });

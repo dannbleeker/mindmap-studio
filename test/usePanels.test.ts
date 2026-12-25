@@ -285,3 +285,16 @@ describe("usePanels — saved-filter presets", () => {
     expect(result.current.savedFilters.list[0].name).toBe("Seeded");
   });
 });
+
+it("fills in what a hand-edited saved filter leaves out", () => {
+  localStorage.setItem(
+    "mindmap-saved-filters",
+    JSON.stringify([{ id: "x", name: "Urgent", criteria: { text: 3, tags: ["a", 1] } }]),
+  );
+  const { result } = renderHook(() => usePanels());
+  expect(result.current.savedFilters.list[0].criteria).toEqual({
+    text: "",
+    markers: [],
+    tags: ["a"],
+  });
+});

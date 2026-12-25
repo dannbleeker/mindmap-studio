@@ -97,6 +97,7 @@ import {
 } from "./mindmap";
 import { findAnyNode, newMapFromBranch } from "./mindmap/flow/ops";
 import { anyMobileSheetOpen, closeMobileSheets } from "./mobileSheets";
+import { modalOpen } from "./modal";
 import { sampleDoc } from "./model/sampleMap";
 import type { MapNode, MindMapDoc } from "./model/types";
 import { NavHistory, type NavPoint } from "./navHistory";
@@ -877,13 +878,9 @@ export function App() {
     setDirty: setMapDirty,
     importFiles: importFromStart,
     flushEditor: async () => view !== "editor" || (await flushLiveMap()),
-    // A shortcut can save in the middle of typing: a topic is written to the map when its editor loses
-    // the focus, a note a moment after the last key.
-    commitTyping: () => {
-      const el = document.activeElement;
-      if (el instanceof HTMLElement && el.isContentEditable && el.closest(".react-flow")) el.blur();
-      flushNoteRef.current();
-    },
+    // A shortcut can save in the middle of typing. A topic's editor writes it to the map on the same key
+    // (see isSaveKey), a note a moment after the last one.
+    commitTyping: () => flushNoteRef.current(),
     setError,
     showHint,
   });
@@ -1353,6 +1350,7 @@ export function App() {
               await restoreMapFromTrash(deleted.id);
               await setLastOpened(deleted.id);
               load(deleted);
+              await refreshMaps(); // Start may be showing the library
             } catch {
               // best-effort restore
             }
@@ -1534,7 +1532,7 @@ export function App() {
     if (view !== "editor" || presentDoc) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (document.querySelector("dialog[open]")) return;
+      if (modalOpen()) return;
       const el = document.activeElement as HTMLElement | null;
       const editing =
         el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
@@ -1660,6 +1658,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return;
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (modalOpen()) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
         return;
@@ -1945,6 +1944,7 @@ export function App() {
         <Suspense fallback={null}>
           <StartScreen
             dark={chromeDark}
+            maps={maps}
             onOpen={openFromStart}
             onImportFiles={importFromStart}
             onCheckForUpdates={checkForUpdates}

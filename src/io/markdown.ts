@@ -57,26 +57,60 @@ function underlinedLevel(lines: string[], i: number): number {
   return under ? (under[0] === "=" ? 1 : 2) : 0;
 }
 
-/** Takes the comments that begin on line `i` out of `lines`, over as many lines as they run. One that is not
- *  closed, or that stands in inline code or behind a backslash, is text. False when nothing further on
- *  closes one, so that a file full of them isn't searched to its end each time. */
-function dropComments(lines: string[], i: number): boolean {
-  let from = 0;
-  for (;;) {
-    const start = lines[i].indexOf("<!--", from);
-    if (start < 0) return true;
-    const before = lines[i].slice(0, start);
-    from = start + 4;
-    if (before.endsWith("\\") || (before.match(/`+/g)?.length ?? 0) % 2 === 1) continue;
-    let end = i;
-    let close = lines[i].indexOf("-->", from);
-    while (close < 0 && ++end < lines.length) close = lines[end].indexOf("-->");
-    if (close < 0) return false;
-    const rest = lines[end].slice(close + 3);
-    for (let k = i + 1; k <= end; k++) lines[k] = "";
-    lines[i] = before + rest;
-    from = start;
-  }
+/** Whether a line goes on with the paragraph above it. */
+const goesOn = (line = "") =>
+  line.trim() !== "" && !/^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|```|~~~|[>|])/.test(line);
+
+/** Takes comments out of `lines`, from the line it is called with on. One that begins a line may run over
+ *  any number of lines, another only to the end of its paragraph. A comment that is not closed, or that stands
+ *  in inline code or behind a backslash, is text. Each line is searched once, however many begin there. */
+function commentDropper(lines: string[]): (i: number) => void {
+  const last = lines.findLastIndex((line) => line.includes("-->"));
+  let noneTo = -1; // no comment closes on the lines up to here
+  return (i) => {
+    if (i > last || !lines[i].includes("<!--")) return;
+    const kept: string[] = [];
+    let row = i;
+    let text = lines[i];
+    let lastHere = text.lastIndexOf("-->");
+    let at = 0;
+    let ticks = 0;
+    let first = true; // nothing but comments so far
+    for (;;) {
+      const start = text.indexOf("<!--", at);
+      const before = start < 0 ? text.slice(at) : text.slice(at, start);
+      kept.push(before);
+      if (start < 0) break;
+      ticks += before.match(/`+/g)?.length ?? 0;
+      first &&= !before.trim();
+      let close = -1;
+      let end = row;
+      if (ticks % 2 === 0 && !before.endsWith("\\")) {
+        if (lastHere >= start + 4) close = text.indexOf("-->", start + 4);
+        else if (first || noneTo <= row) {
+          while (close < 0 && end < last && (first || goesOn(lines[end + 1]))) {
+            end += 1;
+            close = lines[end].indexOf("-->");
+          }
+          if (close < 0) noneTo = Math.max(end, row + 1);
+        }
+      }
+      if (close < 0) {
+        kept.push("<!--");
+        first = false;
+        at = start + 4;
+        continue;
+      }
+      if (end > row) {
+        text = lines[end];
+        lastHere = text.lastIndexOf("-->");
+        lines.fill("", row + 1, end + 1);
+        row = end;
+      }
+      at = close + 3;
+    }
+    lines[i] = kept.join("");
+  };
 }
 
 /** A topic's text, with what `toMarkdown` put a backslash before. */
@@ -100,9 +134,9 @@ export function fromMarkdown(md: string): MindMapDoc {
 
   const lines = splitLines(md);
   const counts = listCounter();
-  let comments = true;
+  const dropComments = commentDropper(lines);
   for (const i of lines.keys()) {
-    if (!fence && comments) comments = dropComments(lines, i);
+    if (!fence) dropComments(i);
     const raw = lines[i];
     // A fenced code block's lines are code: a "# comment" in one is not a heading.
     if (fence) {

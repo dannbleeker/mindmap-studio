@@ -100,7 +100,7 @@ export function xhtmlToText(fragment: string): string {
     else if (BLOCK_TAG.test(tag.replace(/^.*:/, ""))) out += "\n";
   });
   return out
-    .replace(/ *\t */g, " ")
+    .replace(/[ \t]+/g, (gap) => (gap.includes("\t") ? " " : gap))
     .replace(/[ \n]+/g, (gap) => (gap.includes("\n") ? gap.replaceAll(" ", "") : gap))
     .replace(/\u00a0/g, " ") // these are meant to stay
     .replace(/^ +$/gm, "")

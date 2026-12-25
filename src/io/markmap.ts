@@ -28,7 +28,7 @@ function yamlText(value: string): string | null {
   if (single) return single[1].replaceAll("''", "'");
   const double = /^"((?:[^"\\]|\\.)*)"/.exec(value);
   if (double) return double[1].replace(/\\(["\\])/g, "$1");
-  return value.replace(/\s+#.*$/, "");
+  return value.replace(/\s#.*$/, "").trimEnd();
 }
 
 /**

@@ -160,10 +160,23 @@ describe("fromMarkdown comments", () => {
     expect(topics("- `<!-- x -->`")).toEqual(["`<!-- x -->`"]);
   });
 
-  it("is quick about a file full of comments that never close", () => {
+  it("leaves out only what one that begins inside a topic's paragraph closes", () => {
+    const md =
+      "- Write <!-- to start\n- Two\n\n```mermaid\nA --> B\n```\n- a <!-- x\n  y --> b\n<!-- p\n- q\n\n--><!--\n-->\n- c";
+    expect(topics(md)).toEqual(["Write <!-- to start", "Two", "a  b", "c"]);
+  });
+
+  it.each([
+    ["never close", "- <!--\n".repeat(40_000)],
+    ["close on the same line", `- ${"a<!---->".repeat(100_000)}`],
+    ["stand after a backtick", `- \`${"<!--".repeat(100_000)}-->`],
+    ["run on from line to line", `- a ${"<!--\n-->".repeat(40_000)}`],
+    ["close only after the paragraph", `${"a <!--\n".repeat(40_000)}\n-->`],
+    ["are open many times over on one line", `- ${"<!--".repeat(100_000)}\n\n-->`],
+  ])("is quick about a file full of comments that %s", (_, md) => {
     const start = performance.now();
-    expect(topics("- <!--\n".repeat(40_000))).toHaveLength(40_000);
-    expect(performance.now() - start).toBeLessThan(3000); // searched to the end each time: 12 s
+    fromMarkdown(md);
+    expect(performance.now() - start).toBeLessThan(1500); // these took 1.5 to 15 s
   });
 
   it("keeps a topic that looks like one through an export", () => {

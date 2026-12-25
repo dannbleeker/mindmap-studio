@@ -228,6 +228,16 @@ describe("mapStore — findMapReferences", () => {
     });
     expect((await findMapReferences("ref-target")).some((r) => r.id === "ref-float")).toBe(true);
   });
+
+  it("finds a link in a note", async () => {
+    await saveMap({
+      schemaVersion: 1,
+      id: "ref-note",
+      title: "Notes",
+      root: { id: "r", topic: "N", note: "see [T](#map=ref-target&node=x)", children: [] },
+    });
+    expect((await findMapReferences("ref-target")).some((r) => r.id === "ref-note")).toBe(true);
+  });
 });
 
 describe("mapStore — latestVersionDoc edge cases", () => {

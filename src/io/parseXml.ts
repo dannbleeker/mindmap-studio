@@ -95,9 +95,12 @@ export function xhtmlToText(fragment: string): string {
   let out = "";
   walkOrdered(parseXmlOrdered(dropNonText(fragment)), (tag, text) => {
     if (tag === "#text") out += text.replace(/[ \t\r\n]+/g, " ");
+    else if (/^(.*:)?t[dh]$/i.test(tag))
+      out += "\t"; // table cells
     else if (BLOCK_TAG.test(tag.replace(/^.*:/, ""))) out += "\n";
   });
   return out
+    .replace(/ *\t */g, " ")
     .replace(/\u00a0/g, " ")
     .replace(/[ \n]+/g, (gap) => (gap.includes("\n") ? gap.replaceAll(" ", "") : gap))
     .replace(/\n{3,}/g, "\n\n")

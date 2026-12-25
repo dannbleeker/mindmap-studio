@@ -279,7 +279,11 @@ export async function findMapReferences(targetId: string): Promise<MapSummary[]>
   };
   const refsTarget = (n: MapNode): boolean =>
     n.rollup === targetId ||
-    [n.hyperlink ?? "", ...(n.hyperlinks ?? [])].some(linksToTarget) ||
+    [
+      n.hyperlink ?? "",
+      ...(n.hyperlinks ?? []),
+      ...[...(n.note ?? "").matchAll(/\]\((#map=[^)\s]+)/g)].map((m) => m[1]),
+    ].some(linksToTarget) ||
     n.children.some(refsTarget);
   const docs = await getLibraryMaps();
   return docs

@@ -66,6 +66,17 @@ describe("markmap io", () => {
     expect(doc.root.children.find((c) => c.topic === "Branch B")).toBeDefined();
   });
 
+  it.each([
+    ["'It''s'", "It's"],
+    ['"Say \\"hi\\""', 'Say "hi"'],
+    ["Foo # note", "Foo"],
+    ["C# basics", "C# basics"],
+    ['The "best" one', 'The "best" one'],
+    [">-\n  Long title", "H"],
+  ])("reads the title %s", (yaml, title) => {
+    expect(fromMarkmap(`---\ntitle: ${yaml}\n---\n# H\n- x`).title).toBe(title);
+  });
+
   it("handles a frontmatter block with no title: field — falls back to H1", () => {
     const text = "---\nmarkmap:\n  colorFreezeLevel: 3\n---\n# Derived Title\n- x\n";
     const doc = fromMarkmap(text);

@@ -16,9 +16,19 @@ import { fromMarkdown } from "./markdown";
 function parseFrontmatterTitle(frontmatter: string): string | null {
   for (const line of splitLines(frontmatter)) {
     const m = line.match(/^title\s*:\s*(.+)$/);
-    if (m) return m[1].trim().replace(/^["']|["']$/g, "");
+    if (m) return yamlText(m[1].trim());
   }
   return null;
+}
+
+/** The text of a one-line YAML value; null for one that goes on over the next lines (`>-`, `|`). */
+function yamlText(value: string): string | null {
+  if (/^[|>][-+\d]*$/.test(value)) return null;
+  const single = /^'((?:[^']|'')*)'/.exec(value);
+  if (single) return single[1].replaceAll("''", "'");
+  const double = /^"((?:[^"\\]|\\.)*)"/.exec(value);
+  if (double) return double[1].replace(/\\(["\\])/g, "$1");
+  return value.replace(/\s+#.*$/, "");
 }
 
 /**

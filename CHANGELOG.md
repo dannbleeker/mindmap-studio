@@ -297,8 +297,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - "Delete forever" and "Empty Trash" ask first.
 - Imports: the lines of a Freeplane Markdown note, the details shown under a Freeplane topic (they lead its note), and
   XMind callouts.
+- Topics from old XMind files (before 2020) no longer share ids, which made deleting one take others along.
+- Excel imports keep every column after the topic, as lines of its note.
+- A relationship can be dropped anywhere on a topic, not only near its sides.
+- Pictures and PDFs of very large maps get a lower resolution where the browser would otherwise make nothing.
+- A long map title no longer pushes the buttons in the Trash off the screen.
 - `Esc` while drawing a relationship ends only that. A click on a relationship counts when it also ends an edit.
-- `Ctrl/⌘`-dragging a topic copies the selected ones along only when it was one of them.
+- `Ctrl/⌘`-dragging a topic copies the selected ones along when, and only when, it was one of them.
 - A blank line within a topic shows in exported pictures. The slide deck's topic list has the floating topics too.
 
 ### Changed

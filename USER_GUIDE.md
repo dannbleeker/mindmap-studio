@@ -954,7 +954,7 @@ For getting ideas down quickly, three header tools:
 | `.mup` | MindMup — JSON map (rank-ordered children, notes, links) |
 | `.textpack` | TextBundle / TextPack (Bear, Ulysses, iA Writer) — the bundle's `text.md` → topic tree |
 | `.docx` | Word — the document's outline (heading styles, list levels or indentation; tables too) → topic tree, with italic note paragraphs |
-| `.xlsx` | Excel — an indented-outline sheet (first non-empty column = depth, trailing column = note); reads inline + shared strings. Empty-topic rows aren't imported |
+| `.xlsx` | Excel — an indented-outline sheet (first non-empty column = depth, the cells after it = note); reads inline + shared strings. Empty-topic rows aren't imported |
 
 Each imported file becomes its own library entry; batch imports report how many were added.
 MindManager stock icons are mapped to the closest **emoji** marker, so an imported map keeps its

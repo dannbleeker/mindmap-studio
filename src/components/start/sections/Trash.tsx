@@ -45,7 +45,16 @@ export function Trash({ ctx }: { ctx: StartContext }) {
               {t("start.emptyTrashCount", { n: entries.length })}
             </button>
           </div>
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
+          <ul
+            style={{
+              listStyle: "none",
+              margin: 0,
+              padding: 0,
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr)", // or the longest title sets the width of them all
+              gap: 6,
+            }}
+          >
             {entries.map((e) => (
               <li
                 key={e.id}

@@ -17,9 +17,19 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Import: Word text and lists go under the heading they follow, tables and content controls come along, and
   headings are recognised in any language's Word. Excel files from other writers are read, and a topic without
   text keeps its children in an Excel export. Text pasted from Google Docs no longer starts with an empty line.
-- `Ctrl/⌘+S` in the middle of typing saves what you typed. Undo after reopening a map no longer takes back a
+- `Ctrl/⌘+S` in the middle of typing a topic saves what you typed, and you can go on typing. Undo after reopening a map no longer takes back a
   rename, pin or move made on Start, and pinning no longer counts as an edit.
 - Find: Enter goes to the next match, and the matches follow the map as it changes.
+- Notes: the first line typed into an empty note no longer runs into the second, and a heading, list or code
+  block made of a triple-clicked line leaves the next line alone.
+- Topics make room when they turn out bigger than guessed: a picture dropped on one, or an unfolded branch,
+  no longer covers its neighbours.
+- One Escape closes only what is in front: a menu, dialog or editor, not the branch view, guided walk or
+  version playback behind it. Keys and pastes no longer change the map behind a dialog or presentation.
+- Arrow keys step over topics the filter hides. A new topic dropped again without a word keeps Redo.
+- Undoing a map delete from Start brings the map back in the list, and an Undo that comes too late says so.
+- Import: a Word table of contents no longer comes in as topics, and HTML pasted into a topic loses the line
+  wraps of its source. An Excel export stays within the length a cell can have. "Copy as table" keeps quotes.
 - Bold and italic over several lines leave lines that already have it alone.
 - Read-only: relationship, summary and callout labels no longer open for editing.
 - Security: a note's link text could smuggle an attribute into the rendered HTML (script injection in

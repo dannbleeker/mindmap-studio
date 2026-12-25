@@ -67,7 +67,7 @@ Two rows. The top row is about the document:
 | **Search all maps** | Search the whole library |
 | **View only** | Look around without changing anything (folding still works) |
 | **Full screen** | Hide the browser around the app |
-| **🔍 Find** | Open [Find & Replace](#find--replace) — a top-right overlay to search and replace topics & notes (`Ctrl/⌘+F` or `/`) |
+| **🔍 Find** | Open [Find & Replace](#find--replace) — a top-right overlay to search and replace topics & notes (`Ctrl/⌘+F`, or `/` with no topic selected) |
 | **Export** | Save the map in any format — see [Exporting](#exporting) |
 | **More** | Open and save files, [present](#presentation-mode), duplicate or delete the map, paste an outline, copy, [back up](#backup--restore) the library, settings, shortcuts |
 
@@ -451,7 +451,7 @@ whole map, and exiting brings back the rest with all its links and boundaries.
 
 ### Find & Replace
 
-Press **`Ctrl/⌘+F`** (or **`/`** when you're not typing, or the toolbar's **🔍 Find** button) to
+Press **`Ctrl/⌘+F`** (or **`/`** with no topic selected, or the toolbar's **🔍 Find** button) to
 open the **Find & Replace** overlay in the top-right corner. It's non-modal — the map stays fully
 visible and editable behind it, and **Esc** closes it.
 
@@ -1060,7 +1060,7 @@ that opens in any browser, offline.
 
 ### Guided walk
 
-Where Present is a slide overlay, the **guided walk** tours the *live canvas*: **More ▸ Guided
+Where Present is a slide overlay, the **guided walk** tours the *live canvas*: **View ▸ Guided
 walk (step through topics)** (or ⌘K → *Start guided walk*) spotlights each topic in depth-first
 order, dimming the rest. A floating bar gives **◀ / ▶** (or the **← / →** keys), an *n / total*
 counter, the current topic's **speaker note** in a strip below, and **Exit** (**Esc**). The **🎬**
@@ -1110,7 +1110,7 @@ updates**.
 | Shift + 1 / Shift + 2 | Fit the whole map / fit the selection |
 | Alt + ← / Alt + → | Back / forward through visited topics |
 | Ctrl + K | Open the command palette — run anything, or jump to a topic |
-| Ctrl + F or `/` | Open Find & Replace |
+| Ctrl + F | Open Find & Replace (also `/`, with no topic selected) |
 | Enter / Shift + Enter (in Find) | Next / previous match |
 | Ctrl + O / Ctrl + S / Ctrl + Shift + S | Open file / save to file / save as |
 | Ctrl + `,` | Settings & preferences |

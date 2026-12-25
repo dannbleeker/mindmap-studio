@@ -891,7 +891,11 @@ export function App() {
     dirtyRef,
     refreshMaps,
     maybeSnapshot,
-    flushEdits: () => flushNoteRef.current(),
+    flushEdits: () => {
+      // A topic's title and other fields are stored when they lose the focus, which a closing page doesn't tell.
+      if (typing()) (document.activeElement as HTMLElement).blur();
+      flushNoteRef.current();
+    },
   });
   // The disk-file layer is wired after `load` (it calls it), so these reach it through refs.
   const markFileBehindRef = useRef<() => void>(() => {});

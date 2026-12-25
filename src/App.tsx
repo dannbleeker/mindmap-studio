@@ -98,6 +98,7 @@ import {
 import { findAnyNode, newMapFromBranch } from "./mindmap/flow/ops";
 import { anyMobileSheetOpen, closeMobileSheets } from "./mobileSheets";
 import { mapCovered, modalOpen, onBackgroundEscape } from "./modal";
+import { contentOf } from "./model/content";
 import { sampleDoc } from "./model/sampleMap";
 import type { MapNode, MindMapDoc } from "./model/types";
 import { NavHistory, type NavPoint } from "./navHistory";
@@ -133,6 +134,7 @@ import {
   restoreMapFromTrash,
   saveFolders,
   saveMap,
+  saveVersion,
   setLastOpened,
   softDeleteMap,
 } from "./store/mapStore";
@@ -494,7 +496,7 @@ export function App() {
     return () => {
       live = false;
     };
-  }, [panels.infoOpen, maps, doc.id]);
+  }, [panels.infoOpen, !!selected, maps, doc.id]);
   const crossMapBacklinks = useMemo(
     () => (selected ? crossMapBacklinksFor(crossMapDocs, doc.id) : []),
     [selected, crossMapDocs, doc.id],
@@ -560,10 +562,21 @@ export function App() {
   // already-open inspector follows any selection; sticky minimize wins over both.
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on selection id; setters are stable.
   useEffect(() => {
-    if (panels.infoMinimized) return;
-    if (selectedEdge || selectedOverlay || (selected && panels.infoAutoOpen))
+    if (panels.infoMinimized && !isMobile) return; // a phone has no strip to bring it back from
+    if (selectedEdge || selectedOverlay || (selected && panels.infoAutoOpen)) {
+      panels.setInfoMinimized(false);
       panels.setInfoOpen(true);
+    }
   }, [selected?.id, selectedEdge?.id, selectedOverlay?.id]);
+  // On a tablet it is a sheet over most of the map, which a tap on the canvas closes (see editor.css).
+  const hasSelection = !!(selected || selectedEdge || selectedOverlay);
+  const hadSelection = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the selection goes; setters are stable.
+  useEffect(() => {
+    const sheet = window.matchMedia?.("(pointer: coarse) and (max-width: 1024px)").matches;
+    if (sheet && hadSelection.current && !hasSelection) panels.setInfoOpen(false);
+    hadSelection.current = hasSelection;
+  }, [hasSelection]);
   const [focus, setFocus] = useState<{ id: string; topic: string } | null>(null);
   const focusLit = useMemo(() => (focus ? focusSet(liveDoc, focus.id) : null), [focus, liveDoc]);
   const litIds = focusLit && focusLit.size > 0 ? focusLit : (filterHits?.lit ?? null);
@@ -1052,8 +1065,14 @@ export function App() {
           const restored: MindMapDoc[] = [];
           for (const m of lib) {
             const have = await loadMap(m.id);
-            if (have && (have.meta?.updatedAt ?? 0) > (m.meta?.updatedAt ?? 0)) continue;
-            await saveMap(m);
+            if (have && (have.meta?.updatedAt ?? 0) > (m.meta?.updatedAt ?? 0)) {
+              if (!have.meta?.trashedAt) continue;
+              await restoreMapFromTrash(m.id); // the newer copy it is, but not in the Trash
+              restored.push((await loadMap(m.id)) ?? m);
+              continue;
+            }
+            if (have && contentOf(have) !== contentOf(m)) await saveVersion(have, Date.now());
+            await saveMap(m, m.meta?.updatedAt);
             restored.push(m);
           }
           const kept = lib.length - restored.length;
@@ -1915,6 +1934,12 @@ export function App() {
   };
   const sheetDrag = useSheetDrag(dismissSheets);
 
+  const minimizeInspector = () => {
+    if (isMobile) return dismissSheets();
+    panels.setInfoOpen(false);
+    panels.setInfoMinimized(true);
+  };
+
   // Left dock: the side panels share ONE tabbed column (mm-dock) instead of stacking as N 250px
   // columns that could crush the canvas. `activeDock` is the visible tab; opening a panel makes it
   // active, and closing the active one falls back to another open panel.
@@ -2417,7 +2442,10 @@ export function App() {
                     <HistoryPanel
                       versions={versions}
                       onSaveNow={saveVersionNow}
-                      onPlay={startPlayback}
+                      onPlay={async () => {
+                        await startPlayback();
+                        if (isMobile) dismissSheets(); // it plays on the canvas, under the sheet
+                      }}
                       onRestore={restoreVersion}
                       onClose={() => panels.setHistoryOpen(false)}
                     />
@@ -2633,10 +2661,7 @@ export function App() {
                   onSetStyle={(patch) => mapRef.current?.setLinkStyle(patch)}
                   onToggleShowTypes={(on) => mapRef.current?.setShowLinkTypes(on)}
                   onDelete={() => mapRef.current?.deleteLink()}
-                  onMinimize={() => {
-                    panels.setInfoOpen(false);
-                    panels.setInfoMinimized(true);
-                  }}
+                  onMinimize={minimizeInspector}
                 />
               </Suspense>
             ) : selectedOverlay ? (
@@ -2651,10 +2676,7 @@ export function App() {
                   onSetShape={(shape) => mapRef.current?.setOverlayShape(shape)}
                   onSetDash={(dash) => mapRef.current?.setOverlayDash(dash)}
                   onDelete={() => mapRef.current?.deleteOverlay()}
-                  onMinimize={() => {
-                    panels.setInfoOpen(false);
-                    panels.setInfoMinimized(true);
-                  }}
+                  onMinimize={minimizeInspector}
                 />
               </Suspense>
             ) : selected ? (
@@ -2771,10 +2793,7 @@ export function App() {
                   pendingFocus.current = nodeId;
                   void switchMap(mapId);
                 }}
-                onMinimize={() => {
-                  panels.setInfoOpen(false);
-                  panels.setInfoMinimized(true);
-                }}
+                onMinimize={minimizeInspector}
               />
             ) : (
               <MapPanel
@@ -2807,10 +2826,7 @@ export function App() {
                 filteredCount={filterHits?.matches}
                 width={panels.inspectorWidth}
                 onResize={panels.setInspectorWidth}
-                onMinimize={() => {
-                  panels.setInfoOpen(false);
-                  panels.setInfoMinimized(true);
-                }}
+                onMinimize={minimizeInspector}
               />
             )
           ) : panels.infoMinimized ? (
@@ -3135,13 +3151,14 @@ export function App() {
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
+              flexWrap: "wrap",
               gap: 8,
             }}
           >
             <span style={{ fontSize: 12, color: "var(--ed-muted)" }}>
               {t("count.topics", { n: paste.count })}
             </span>
-            <span style={{ display: "flex", gap: 6 }}>
+            <span style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               <button
                 type="button"
                 onClick={() => paste.setOpen(false)}

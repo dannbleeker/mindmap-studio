@@ -1,6 +1,7 @@
 import { type DBSchema, type IDBPDatabase, deleteDB, openDB } from "idb";
 import { compareText } from "../i18n";
 import { classifyLink } from "../mindmap/contract";
+import { contentOf } from "../model/content";
 import { normalizeDoc } from "../model/normalize";
 import type { MapNode, MindMapDoc } from "../model/types";
 
@@ -87,11 +88,16 @@ export interface MapSummary {
   folderName?: string;
 }
 
-export async function saveMap(doc: MindMapDoc): Promise<void> {
-  // Stamp last-edited so the start screen can group Recent (Today / Yesterday / Earlier). Stamped on
-  // a copy so callers' in-memory docs aren't mutated.
-  const stamped: MindMapDoc = { ...doc, meta: { ...doc.meta, updatedAt: Date.now() } };
-  await (await db()).put("maps", stamped, doc.id);
+/** Save a map, stamped (on a copy) with when it was last edited, which Recent groups by and a backup is
+ *  judged against: now, or what it was when nothing changed, as when a map is only opened. A map restored
+ *  from a backup brings its own `updatedAt`. */
+export async function saveMap(doc: MindMapDoc, updatedAt?: number): Promise<void> {
+  const tx = (await db()).transaction("maps", "readwrite");
+  const have: MindMapDoc | undefined = await tx.store.get(doc.id);
+  const same = have?.meta?.updatedAt !== undefined && contentOf(have) === contentOf(doc);
+  const stamp = updatedAt ?? (same ? have.meta?.updatedAt : Date.now());
+  await tx.store.put({ ...doc, meta: { ...doc.meta, updatedAt: stamp } }, doc.id);
+  await tx.done;
 }
 
 export async function loadMap(id: string): Promise<MindMapDoc | null> {

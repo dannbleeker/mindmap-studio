@@ -3,6 +3,7 @@ import { editorConfirm } from "../components/editorDialogs";
 import { nextPlaybackIndex } from "../historyPlayback";
 import { t } from "../i18n";
 import { onBackgroundEscape } from "../modal";
+import { contentOf } from "../model/content";
 import type { MindMapDoc } from "../model/types";
 import {
   type VersionMeta,
@@ -93,7 +94,7 @@ export function useVersionHistory({
     const d = liveDocRef.current;
     try {
       const latest = await latestVersionDoc(d.id);
-      if (latest && JSON.stringify(latest) === JSON.stringify(d)) {
+      if (latest && contentOf(latest) === contentOf(d)) {
         showHint(t("app.noChangesSinceTheLast"));
         return;
       }

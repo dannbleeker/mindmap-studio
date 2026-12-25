@@ -14,6 +14,7 @@ import {
 import { pickImportFiles } from "../io/importAccept";
 import { parseImport } from "../io/importDispatch";
 import { useLatestRef } from "../mindmap/flow/useLatestRef";
+import { contentOf } from "../model/content";
 import type { MindMapDoc } from "../model/types";
 import {
   loadMap,
@@ -57,17 +58,6 @@ async function isSameFile(a: FileSystemFileHandle, b: FileSystemFileHandle): Pro
   } catch {
     return true;
   }
-}
-
-/** A map's content in a comparable form: whatever the key order, and without where and when the library
- *  keeps it. */
-function contentOf(doc: MindMapDoc): string {
-  const { updatedAt, folderId, pinned, trashedAt, ...meta } = doc.meta ?? {};
-  return JSON.stringify({ ...doc, meta }, (_key, value) =>
-    value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : value,
-  );
 }
 
 export function useDiskFile({

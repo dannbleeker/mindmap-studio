@@ -68,6 +68,16 @@ describe("mapStore", () => {
     expect(back?.root.children.map((c) => c.topic)).toEqual(["child"]);
   });
 
+  it("keeps the last-edited time when nothing changed, and a restored map's own", async () => {
+    await saveMap(docOf("m1c", "Same"), 1000);
+    const back = (await loadMap("m1c")) as MindMapDoc;
+    expect(back.meta?.updatedAt).toBe(1000);
+    await saveMap({ ...back, meta: { ...back.meta, updatedAt: 5 } }); // opened, not edited
+    expect((await loadMap("m1c"))?.meta?.updatedAt).toBe(1000);
+    await saveMap({ ...back, title: "Edited" });
+    expect((await loadMap("m1c"))?.meta?.updatedAt).toBeGreaterThan(1000);
+  });
+
   it("stamps meta.updatedAt on save without mutating the caller's doc", async () => {
     const doc = docOf("m1b", "Stamped");
     await saveMap(doc);

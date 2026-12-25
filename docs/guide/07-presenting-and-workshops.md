@@ -36,6 +36,8 @@ New...** offers templates:
 - **5 Whys** -- a nested root-cause chain; **Decision** -- pros and cons side by side;
   **Retrospective** -- Start / Stop / Continue; **Meeting notes**; and **Pre-mortem** --
   "it failed: why?"
+- **PESTLE**, **Fishbone**, **OKRs**, **Lean Canvas** and **Persona** for analysis and planning;
+  **Essay outline** and **Presentation outline** for writing.
 
 A template is just a starting structure you then make your own; its value is saving you
 the first thirty seconds of "what were the boxes again?" and nudging you toward a

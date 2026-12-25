@@ -826,7 +826,9 @@ children are replaced on each refresh, so edit the **source** map, not the pulle
 
 **+ New…** offers starter maps: **Blank**, **Brainstorm** (the 5 Ws + How), **SWOT**,
 **Project plan**, **5 Whys** (a nested root-cause chain), **Decision** (pros & cons),
-**Retrospective** (Start / Stop / Continue), **Meeting notes**, and **Pre-mortem**.
+**Retrospective** (Start / Stop / Continue), **Meeting notes**, **Pre-mortem**, **PESTLE**,
+**Fishbone** (cause & effect), **OKRs**, **Essay outline**, **Presentation outline**, **Lean Canvas**
+and **Persona**.
 
 ### Examples
 

@@ -225,7 +225,7 @@ The palette is selection-aware. Select a node first and a band of commands appea
 
 ## Jump to any topic from the palette
 
-The same **Ctrl/Cmd + K** box is also the fastest way to *travel*. Alongside the actions, every topic in the map sits in the list as **Go to: <topic>**; type part of its text, press Enter, and the canvas selects and centres that node. The trick that makes it worth the keystroke is what it searches: each topic's row quietly folds in its **note text** as well, so a term you only wrote in a note -- never in a topic title -- still surfaces the right node. It is the `/`-to-Find idea widened to the whole map at once: one box that finds both the thing you want to *do* and the place you want to *be*. The list even reaches past the current map: every other map in your library sits there as a **Switch to map:** row, so changing documents is a few keystrokes, not a trip to the dropdown.
+The same **Ctrl/Cmd + K** box is also the fastest way to *travel*. Alongside the actions, every topic in the map sits in the list as **Go to: \<topic>**; type part of its text, press Enter, and the canvas selects and centres that node. The trick that makes it worth the keystroke is what it searches: each topic's row quietly folds in its **note text** as well, so a term you only wrote in a note -- never in a topic title -- still surfaces the right node. It is the `/`-to-Find idea widened to the whole map at once: one box that finds both the thing you want to *do* and the place you want to *be*. The list even reaches past the current map: every other map in your library sits there as a **Switch to map:** row, so changing documents is a few keystrokes, not a trip to the dropdown.
 
 ## The keyboard shortcuts cheat-sheet
 

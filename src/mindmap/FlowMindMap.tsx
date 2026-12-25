@@ -1298,8 +1298,7 @@ function FlowInner({
 
   // Drag a node onto another to re-parent it; an invalid/empty drop snaps it back. In free-canvas
   // mode a drag instead persists the node's new (alignment-snapped) position (no re-parenting).
-  // Whether the topic that was pressed last was selected by then.
-  const pressedSelected = useRef(false);
+  const pressedSelection = useRef<ReadonlySet<string>>(new Set());
   // Beside a main branch of the two-sided map means on its side: the pin says so, or the branch would go
   // back to where it was and only the order would change, out of sight.
   const besideTarget = useCallback(
@@ -1370,10 +1369,10 @@ function FlowInner({
       // Ctrl/⌘+drop COPIES the branch (fresh ids) to where it would have moved —
       // the original stays put (the re-layout after apply snaps it back to its computed position).
       if (mods?.ctrl && dragId !== docRef.current.root.id) {
-        // Pressing with Ctrl adds the topic to the selection, which it only stands for if it was in it.
-        const nodes = (
-          group && pressedSelected.current ? orderedBranches(docRef.current, sel) : [dragId]
-        )
+        // Dragging with Ctrl adds the topic to the selection, or takes it out: what counts is the
+        // selection it was pressed in.
+        const had = pressedSelection.current;
+        const nodes = (had.has(dragId) ? orderedBranches(docRef.current, had) : [dragId])
           .map((id) => findAnyNode(docRef.current, id))
           .filter((n): n is MapNode => Boolean(n));
         const beside = t.where === "child" ? null : findParent(docRef.current, t.id);
@@ -1427,7 +1426,7 @@ function FlowInner({
     const ends = editingRef.current && id !== editingRef.current && !el.closest("button, a");
     const at = { x: e.clientX, y: e.clientY };
     pressedRef.current = id && plain && ends ? { id, ...at } : null;
-    pressedSelected.current = !!id && selectedIdsRef.current.has(id);
+    pressedSelection.current = selectedIdsRef.current;
     const edge = el.closest(".react-flow__edge-crosslink")?.getAttribute("data-id");
     const field = document.activeElement?.matches("input, textarea, [contenteditable='true']");
     pressedEdge.current = edge && plain && field ? { id: edge, ...at } : null;
@@ -3107,14 +3106,16 @@ function FlowInner({
             // pans even over a topic; `nodesDraggable={!spacePan}` keeps RF's drag state in agreement. (A1)
             nodesDraggable={!spacePan && !readOnly}
             // Drag-to-relate: pulling from a topic's hover handle onto another topic draws a cross-link
-            // (loose mode lets the drag end anywhere on the target node, not just its anchor handle).
+            // and opens its label for inline editing on the line — type to label it, Escape/click-away keeps it
+            // unlabelled. React Flow only knows handles; the drag may end anywhere on a topic.
             nodesConnectable
             connectionMode={ConnectionMode.Loose}
-            onConnect={(c) => {
-              // Drag-to-relate drops onto a target node: draw the relationship immediately (no modal)
-              // and open its label for INLINE editing on the line — type to label it, Escape/click-away
-              // keeps it unlabelled. MindManager's frictionless-linking behaviour.
-              if (c.source && c.target && c.source !== c.target) relate(c.source, c.target);
+            onConnectEnd={(e, { fromNode, toNode, isValid }) => {
+              const { clientX, clientY } = "changedTouches" in e ? e.changedTouches[0] : e;
+              const at = screenToFlowPosition({ x: clientX, y: clientY });
+              const drawn = getNodes().filter((n) => !n.hidden);
+              const to = nodeAtPoint(drawn, at.x, at.y) ?? (isValid ? toNode?.id : undefined);
+              if (fromNode && to && to !== fromNode.id) relate(fromNode.id, to);
             }}
             deleteKeyCode={null}
             // Keyboard is owned end-to-end by the app's custom keymap (keyIntent.ts on a document

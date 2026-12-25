@@ -21,20 +21,31 @@ export interface PngOptions {
   transparent?: boolean;
 }
 
+// What today's browsers take for a canvas, in pixels.
+const MAX_CANVAS_SIDE = 32767;
+const MAX_CANVAS_AREA = 16384 * 16384;
+
 // Rasterise an SVG string to a PNG via an offscreen canvas. Safe because the exporter emits
 // native <text> (no foreignObject) — a foreignObject SVG would taint the canvas, which is
 // exactly why an HTML-in-SVG export path produces a blank/broken image. `scale` multiplies the
 // output resolution; `transparent` skips the white fill (a transparent PNG).
 async function svgToPng(svg: string, opts: PngOptions = {}): Promise<Blob | null> {
-  const scale = Math.max(1, Math.min(8, opts.scale ?? 1));
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
-    canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    const width = img.naturalWidth || 1;
+    const height = img.naturalHeight || 1;
+    // A picture over the browser's canvas size comes out as nothing: a big map gets a lower resolution.
+    const scale = Math.min(
+      Math.max(1, Math.min(8, opts.scale ?? 1)),
+      MAX_CANVAS_SIDE / Math.max(width, height),
+      Math.sqrt(MAX_CANVAS_AREA / (width * height)),
+    );
+    canvas.width = Math.max(1, Math.floor(width * scale));
+    canvas.height = Math.max(1, Math.floor(height * scale));
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     if (!opts.transparent) {
@@ -225,7 +236,7 @@ export function useMapExports(
           opts?.transparent ? "-transparent" : ""
         }`;
         downloadBlob(blob, `${baseName()}${tag}.png`);
-      }
+      } else onHint?.(t("app.couldnTRenderTheMap"));
     },
     // Copy the rendered map to the clipboard as a PNG — the fastest map→paste path (into chat, email,
     // a slide) with no file round-trip. Same SVG→PNG raster as exportPng; writes via the async Clipboard

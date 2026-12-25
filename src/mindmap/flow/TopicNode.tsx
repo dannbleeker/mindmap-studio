@@ -836,7 +836,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
       <Handle type="source" id="sl" position={Position.Left} style={HANDLE} />
       <Handle type="source" id="sr" position={Position.Right} style={HANDLE} />
       {/* Drag-to-relate grip — a visible dot on hover; pull it onto another topic to draw a
-          cross-link. Not on the root/floating chrome differences; loose mode lets it drop anywhere. */}
+          cross-link. Not on the root/floating chrome differences; it can be dropped anywhere on a topic. */}
       {!isRoot && (
         <Handle
           type="source"

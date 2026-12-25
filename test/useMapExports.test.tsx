@@ -210,6 +210,35 @@ describe("useMapExports — PNG raster seam", () => {
     expect(downloads[0].blob.type).toBe("image/png");
   });
 
+  it("lowers the resolution of a map that would be over the browser's canvas size", async () => {
+    let size = [0, 0];
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+      this: HTMLCanvasElement,
+      cb: BlobCallback,
+    ) {
+      size = [this.width, this.height];
+      cb(new Blob(["PNG"], { type: "image/png" }));
+    });
+    vi.stubGlobal(
+      "Image",
+      class extends Image {
+        naturalWidth = 12000;
+        naturalHeight = 10000;
+      },
+    );
+    await useMapExports(handleRef(SVG), () => docOf("Big")).exportPng({ scale: 4 });
+    expect(size[0] * size[1]).toBeLessThanOrEqual(16384 * 16384);
+    expect(size[0] / size[1]).toBeCloseTo(1.2, 3);
+    expect(size[0]).toBeGreaterThan(12000);
+  });
+
+  it("says so when the picture can't be made", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => cb(null));
+    const onHint = vi.fn();
+    await useMapExports(handleRef(SVG), () => docOf("Demo"), undefined, onHint).exportPng();
+    expect(onHint).toHaveBeenCalledOnce();
+  });
+
   it("tags the filename with the scale + transparency options (item 6)", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb: BlobCallback) => {
       cb(new Blob(["PNG"], { type: "image/png" }));

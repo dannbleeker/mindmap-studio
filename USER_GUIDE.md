@@ -195,7 +195,8 @@ arrow instead shows a connector editor (see [Relationships](#relationships-bound
 
 - **Note** — write in the **WYSIWYG** editor: a formatting toolbar (**bold**, *italic*,
   ~~strikethrough~~, bulleted list, numbered list, headings, highlight, code, checklist, **🔗 link**,
-  image, table) and inline formatting as you type — no raw markup to read. A picture on a web address
+  image, table) and inline formatting as you type — no raw markup to read. `Ctrl/⌘+Z` takes back typing
+  and toolbar changes alike, one step at a time. A picture on a web address
   shows as a link to it, so opening the note never calls that server. The **🔗 Link** button wraps
   the selected text in a link (or, with nothing selected, drops in the URL). The note editor lives on
   its own roomy **Notes** tab in the inspector (and a dockable Note-editor panel shows the *same* note,

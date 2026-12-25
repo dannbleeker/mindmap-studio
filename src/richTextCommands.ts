@@ -268,9 +268,13 @@ export function applyColor(root: HTMLElement, color: string): void {
 }
 
 /** Insert plain text at the selection, mirroring `execCommand("insertText", …)` — used by the paste
- *  handler, which deliberately strips HTML. Leaves the caret after the inserted text. */
+ *  handler, which deliberately strips HTML. Leaves the caret after it. Its lines stay lines to the commands. */
 export function insertText(root: HTMLElement, text: string): void {
-  insertNodes(root, [document.createTextNode(text)]);
+  const nodes = text.split(/\r\n?|\n/).flatMap((line, i): Node[] => {
+    const words = line ? [document.createTextNode(line)] : [];
+    return i > 0 ? [document.createElement("br"), ...words] : words;
+  });
+  insertNodes(root, nodes);
 }
 
 /** Insert markup at the selection, caret after it. The caller has sanitised it. */
@@ -288,8 +292,13 @@ function insertNodes(root: HTMLElement, nodes: Node[]): void {
   holder.append(...nodes);
   range.insertNode(holder);
   const sel = window.getSelection();
+  const last = nodes[nodes.length - 1];
+  if (last.nodeType === 3) {
+    sel?.collapse(last, (last as Text).length); // in the line, for a command on it
+    return;
+  }
   const after = document.createRange();
-  after.setStartAfter(nodes[nodes.length - 1]);
+  after.setStartAfter(last);
   after.collapse(true);
   sel?.removeAllRanges();
   sel?.addRange(after);
@@ -326,10 +335,10 @@ export function createLink(range: Range, url: string): void {
  * there yet, an empty block is inserted for the text to come. Re-applying the same tag returns a block
  * to a plain paragraph, which is how the heading buttons toggle. */
 export function formatBlock(root: HTMLElement, tag: string): void {
-  const range = rangeWithin(root);
-  if (!range) return;
-  const caret = caretOf(range);
   const wanted = tag.replace(/[<>]/g, "").toLowerCase();
+  const lines = overLines(root, /^h\d$/.test(wanted));
+  if (!lines) return;
+  const { range, caret } = lines;
   const block = closestWithin(range.commonAncestorContainer, root, (el) =>
     BLOCKS.has(el.tagName.toLowerCase()),
   );
@@ -404,6 +413,67 @@ function lineRuns(units: Node[][]): Node[][][] {
   return runs.filter((run) => run.length > 0);
 }
 
+/** Make each line of the covered paragraphs a paragraph, so that a command takes the lines it is meant for. For
+ *  headings, which are one line each, the lines of a code block too. */
+function splitLines(root: HTMLElement, range: Range, code: boolean): void {
+  // Text moves as whole nodes, so a place in it stays good. Any other is held by an empty one.
+  const hold = (end: boolean): [Node, number] => {
+    const [node, offset] = end
+      ? [range.endContainer, range.endOffset]
+      : [range.startContainer, range.startOffset];
+    if (node.nodeType === 3) return [node, offset];
+    const mark = document.createTextNode("");
+    node.insertBefore(mark, node.childNodes[offset] ?? null);
+    return [mark, 0];
+  };
+  const end = hold(true);
+  const start = hold(false);
+  range.setStart(...start);
+  range.setEnd(...end);
+  let recreated: [Node, Node] | null = null;
+  for (const child of Array.from(root.children) as HTMLElement[]) {
+    if (!range.intersectsNode(child) || endsAtStartOf(range, child)) continue;
+    if (code && child.tagName === "PRE") {
+      const lines = codeLines(child)
+        .filter((line) => line.trim())
+        .map((line) => {
+          const p = document.createElement("p");
+          p.textContent = line;
+          return p;
+        });
+      if (lines.length === 0) continue;
+      child.replaceWith(...lines);
+      recreated = [recreated?.[0] ?? lines[0], lines[lines.length - 1]];
+    }
+    if (child.tagName !== "P" && child.tagName !== "DIV") continue;
+    for (const br of Array.from(child.querySelectorAll("br")).reverse()) {
+      const rest = document.createRange();
+      rest.setStartAfter(br);
+      rest.setEnd(child, child.childNodes.length);
+      const tail = rest.extractContents(); // whole text nodes, moved as they are
+      if (!tail.textContent && !tail.querySelector("img,[data-img],br")) continue;
+      const next = child.cloneNode(false) as HTMLElement;
+      next.append(tail);
+      child.after(next);
+      if (child.textContent) br.remove();
+    }
+  }
+  if (recreated) selectAcross(...recreated);
+  const sel = window.getSelection();
+  if (!recreated) sel?.setBaseAndExtent(...start, ...end);
+  for (const [node] of [start, end]) if (!node.textContent) node.parentNode?.removeChild(node);
+}
+
+/** The selection, with each line of the paragraphs it covers in one of its own, and where the caret was. */
+function overLines(root: HTMLElement, code = false) {
+  const range = rangeWithin(root);
+  if (!range) return null;
+  const caret = caretOf(range);
+  splitLines(root, range, code);
+  const over = rangeWithin(root);
+  return over && { range: over, caret };
+}
+
 /** Whether a selection runs up to the start of `node` and takes in nothing of it. */
 function endsAtStartOf(range: Range, node: Node): boolean {
   if (!node.contains(range.endContainer) || node.contains(range.startContainer)) return false;
@@ -445,10 +515,14 @@ function coveredUnits(root: HTMLElement, range: Range): Node[][] {
 /** Turn a list item into a plain block where it stands. The items after it go on in a list of their own. */
 function liftItem(li: HTMLElement): HTMLElement {
   const list = li.parentElement as HTMLElement;
+  const items = Array.from(list.children).filter((el) => el.tagName === "LI");
   const block = document.createElement("div");
   li.querySelector(':scope > input[type="checkbox"]')?.remove();
   while (li.firstChild) block.appendChild(li.firstChild);
   const rest = list.cloneNode(false) as HTMLElement;
+  rest.removeAttribute("data-tight");
+  const start = list.getAttribute("start"); // a list that has its own numbers keeps them
+  if (start) rest.setAttribute("start", String(Number(start) + items.indexOf(li) + 1));
   while (li.nextSibling) rest.appendChild(li.nextSibling);
   li.remove();
   list.after(block);
@@ -475,9 +549,9 @@ function liftItem(li: HTMLElement): HTMLElement {
  * and only then does the button turn them off. Toggling some of a list's items off splits it around them.
  */
 export function toggleList(root: HTMLElement, ordered: boolean): void {
-  const range = rangeWithin(root);
-  if (!range) return;
-  const caret = caretOf(range);
+  const lines = overLines(root);
+  if (!lines) return;
+  const { range, caret } = lines;
   const wanted = ordered ? "ol" : "ul";
   const covered = coveredTextNodes(range, root);
   if (covered.length === 0 && !caret) return;

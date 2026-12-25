@@ -614,3 +614,53 @@ describe("with just a caret in a line", () => {
     expect(htmlToNote(root.innerHTML)).toMatch(/^- one\n+after$/);
   });
 });
+
+describe("commands on text of several lines", () => {
+  const md = () => htmlToNote(root.innerHTML);
+
+  it("makes each pasted line an item or heading of its own", () => {
+    for (const [html, at] of [
+      ["", root],
+      ["<p><br></p>", null],
+    ] as const) {
+      root.innerHTML = html;
+      window.getSelection()?.collapse(at ?? (root.firstChild as Node), 0);
+      insertText(root, "one\r\ntwo\nthree");
+      expect(md()).toBe("one\ntwo\nthree");
+      selectAll();
+      toggleList(root, false);
+      expect(md()).toBe("- one\n- two\n- three");
+    }
+  });
+
+  it("takes only the line the caret is in", () => {
+    root.innerHTML = renderNote("one\ntwo\nthree");
+    selectSubstring("two");
+    window.getSelection()?.collapseToEnd();
+    formatBlock(root, "h1");
+    expect(md()).toBe("one\n\n# two\n\nthree");
+    insertText(root, "!");
+    expect(md()).toBe("one\n\n# two!\n\nthree");
+  });
+
+  it("makes a heading of each line of a code block", () => {
+    root.innerHTML = renderNote("```\none\n\ntwo\n```");
+    selectAll();
+    formatBlock(root, "h2");
+    expect(md()).toBe("## one\n\n## two");
+  });
+
+  it("lists the line just pasted", () => {
+    window.getSelection()?.collapse(root, 0);
+    insertText(root, "hello");
+    toggleList(root, false);
+    expect(md()).toBe("- hello");
+  });
+
+  it("keeps the numbers of a list that an item is taken out of", () => {
+    root.innerHTML = renderNote("24. a\n25. b\n26. c");
+    selectSubstring("b");
+    toggleList(root, true);
+    expect(md()).toBe("24. a\n\nb\n\n26. c");
+  });
+});

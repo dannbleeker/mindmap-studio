@@ -324,6 +324,18 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- Notes: a line that begins with a number keeps it. Before, "24. december" became "1. december" as soon as the
+  note was edited.
+- Notes: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) also take back and redo a paste, a list, a heading, bold, a table
+  and the like, one step at a time. Before, they did nothing there or spoiled the text.
+- Notes: a list or heading takes pasted lines one by one, and the line just pasted. Before, several pasted lines
+  became one bullet, and right after a paste the button began an empty item.
+- Notes: after inserting a table or checklist you type in its first cell or item. Before, the text landed at the
+  start of the note.
+- While a map's history plays, copying it as a table and presenting it use the version on screen.
+- Excel export keeps the indentation of code in notes.
+- Printed notes: long lines of code and long addresses wrap instead of being cut off at the edge of the page.
+- The bar over a topic that is partly above the top of the canvas shows below it, where it can be reached.
 - Notes: the list, heading and code buttons keep the caret where it is. Before, they selected the line, and
   the next key replaced it. The list buttons also start a list in an empty note.
 - Deleting a map also warns about maps that link to it from a note.

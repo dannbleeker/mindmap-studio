@@ -29,6 +29,7 @@ import {
   tabPanelId,
 } from "./design/primitives";
 import { colors, fontSize, fontWeight, radius, space } from "./design/tokens";
+import { EditHistory } from "./editHistory";
 import {
   type CompletionMode,
   type DueMode,
@@ -84,7 +85,7 @@ import {
   type InlineTag,
   createLink,
   formatBlock,
-  insertText as insertPlainText,
+  insertText,
   rangeWithin,
   toggleInline,
   toggleList,
@@ -3951,6 +3952,7 @@ export function NotesPanel({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const shownFor = useRef<string | undefined>(undefined);
+  const [history] = useState(() => new EditHistory());
 
   // The editor is an uncontrolled contentEditable: set its HTML imperatively only when the note
   // arrives from elsewhere: always for a different node (following a link in a note keeps the focus, and
@@ -3964,20 +3966,46 @@ export function NotesPanel({
     shownFor.current = selected?.id;
     if (sameNode && document.activeElement === el) return;
     const html = renderNote(value);
-    if (el.innerHTML !== html) el.innerHTML = html;
-  }, [value, selected?.id]);
+    if (sameNode && el.innerHTML === html) return;
+    el.innerHTML = html;
+    history.reset(el);
+  }, [value, selected?.id, history]);
 
   const serialize = () => {
     if (ref.current) onChange(htmlToNote(ref.current.innerHTML));
   };
+  /** Run a command on the editor's contents, as one step to undo. */
+  const edit = (command: (el: HTMLDivElement) => void) => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    history.mark(el);
+    command(el);
+    history.record(el);
+    serialize();
+  };
+  const travel = (by: -1 | 1) => {
+    if (ref.current && history.go(ref.current, by)) serialize();
+  };
+  // The browser's own undo, from its menu.
+  useEffect(() => {
+    const el = ref.current;
+    const onBeforeInput = (e: InputEvent) => {
+      if (e.inputType !== "historyUndo" && e.inputType !== "historyRedo") return;
+      e.preventDefault();
+      if (el && history.go(el, e.inputType === "historyUndo" ? -1 : 1))
+        onChange(htmlToNote(el.innerHTML));
+    };
+    el?.addEventListener("beforeinput", onBeforeInput);
+    return () => el?.removeEventListener("beforeinput", onBeforeInput);
+  }, [history, onChange]);
   // Paste as PLAIN TEXT only: never let pasted HTML (which can carry <img onerror=…> or other active
   // markup) enter the live contentEditable, where the browser would run it. The note is markdown-backed,
   // so typed formatting still works; only the paste path is constrained.
   const onPaste = (e: ReactClipboardEvent<HTMLDivElement>) => {
     e.preventDefault(); // block the default rich paste regardless — pasted HTML must never enter the DOM
     const text = e.clipboardData.getData("text/plain");
-    if (ref.current) insertPlainText(ref.current, text);
-    serialize();
+    edit((el) => insertText(el, text));
   };
   // Dropped text goes in the same way, but text dragged about within the note keeps its formatting.
   const ownDrag = useRef(false);
@@ -3986,41 +4014,45 @@ export function NotesPanel({
     if (ownDrag.current || !text) return;
     e.preventDefault();
     const at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
-    ref.current?.focus();
-    if (at) {
-      const sel = window.getSelection();
-      sel?.removeAllRanges();
-      sel?.addRange(at);
-    }
-    if (ref.current) insertPlainText(ref.current, text);
-    serialize();
+    edit((el) => {
+      if (at) {
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(at);
+      }
+      insertText(el, text);
+    });
   };
   // Inline formats emit semantic tags directly (<b>/<i>/<s>), which is what the old
   // execCommand("styleWithCSS", false, "false") was asking the browser for — so the serialiser below
   // still sees the tag family it understands.
-  const exec = (tag: InlineTag) => {
-    ref.current?.focus();
-    if (ref.current) toggleInline(ref.current, tag);
-    serialize();
-  };
+  const exec = (tag: InlineTag) => edit((el) => toggleInline(el, tag));
   // Bulleted / numbered lists — selection-based like the rest. See richTextCommands.toggleList for why
   // this is tractable here: the markdown subset is flat, and splitting an item on Enter is native
   // contentEditable behaviour rather than something execCommand supplied.
-  const execList = (ordered: boolean) => {
-    ref.current?.focus();
-    if (ref.current) toggleList(ref.current, ordered);
-    serialize();
-  };
+  const execList = (ordered: boolean) => edit((el) => toggleList(el, ordered));
   // Append a markdown block (image / table) to the note and re-render. Done at the markdown layer
   // rather than via execCommand so it works reliably (no native table command) and round-trips through
   // renderNote/htmlToNote — a freshly inserted block renders immediately as a table or picture (one on a server, as a link to it).
-  const appendBlock = (snippet: string) => {
-    const cur = ref.current ? htmlToNote(ref.current.innerHTML) : value;
-    const sep = cur ? (cur.endsWith("\n") ? "\n" : "\n\n") : "";
-    const next = `${cur}${sep}${snippet}`;
-    onChange(next);
-    if (ref.current) ref.current.innerHTML = renderNote(next);
-  };
+  // What is typed next goes over its first placeholder, or else after it.
+  const appendBlock = (snippet: string, placeholder = false) =>
+    edit((el) => {
+      const cur = htmlToNote(el.innerHTML);
+      const sep = cur ? (cur.endsWith("\n") ? "\n" : "\n\n") : "";
+      el.innerHTML = renderNote(`${cur}${sep}${snippet}`);
+      const sel = window.getSelection();
+      const last = el.lastElementChild ?? el;
+      const texts = document.createTreeWalker(last, NodeFilter.SHOW_TEXT);
+      let words = texts.nextNode();
+      while (words && !words.textContent?.trim()) words = texts.nextNode();
+      if (words && placeholder) {
+        const text = words.textContent ?? "";
+        sel?.setBaseAndExtent(words, text.length - text.trimStart().length, words, text.length);
+      } else {
+        sel?.collapse(last, last.childNodes.length);
+      }
+      el.scrollTop = el.scrollHeight;
+    });
   const insertImage = async () => {
     const url = (
       await editorPrompt({
@@ -4050,27 +4082,23 @@ export function NotesPanel({
     );
     // The link targets renderNote accepts: any other would come back as literal markdown.
     if (!url || !/^(https?:\/\/|mailto:|#(node|map)=)\S+$/i.test(url)) return;
-    ref.current?.focus();
     if (hasText && range) {
-      const s = window.getSelection();
-      s?.removeAllRanges();
-      s?.addRange(range); // restore the selection the prompt may have cleared
-      createLink(range, url);
-      serialize();
+      edit(() => {
+        const s = window.getSelection();
+        s?.removeAllRanges();
+        s?.addRange(range); // restore the selection the prompt may have cleared
+        createLink(range, url);
+      });
     } else {
       appendBlock(`[${pairedBrackets(url)}](${linkUrl(url)})`);
     }
   };
   const insertTable = () =>
-    appendBlock("| Column A | Column B |\n| --- | --- |\n| Cell 1 | Cell 2 |");
+    appendBlock("| Column A | Column B |\n| --- | --- |\n| Cell 1 | Cell 2 |", true);
   // Block-level formatting (headings, code block): retags the block containing the selection, and its
   // <h1>/<pre> output round-trips through htmlToNote so the note stays plain markdown.
-  const execBlock = (tag: string) => {
-    ref.current?.focus();
-    if (ref.current) formatBlock(ref.current, tag);
-    serialize();
-  };
-  const insertChecklist = () => appendBlock("- [ ] To-do\n- [ ] To-do");
+  const execBlock = (tag: string) => edit((el) => formatBlock(el, tag));
+  const insertChecklist = () => appendBlock("- [ ] To-do\n- [ ] To-do", true);
   const tbBtn = {
     padding: "2px 8px",
     fontSize: fontSize.sm,
@@ -4221,7 +4249,8 @@ export function NotesPanel({
               {t("panel.rt.table")}
             </Button>
           </div>
-          {/* biome-ignore lint/a11y/useKeyWithClickEvents: contentEditable note editor — the onClick only opens links (web ones in a new tab, in-app ones through the canvas); in-app targets stay keyboard-reachable via the inspector's Links section + the Outline jumps. */}
+          {/* The onClick only opens links; they stay reachable by keyboard through the inspector's Links
+              section and the Outline. */}
           <div
             ref={ref}
             className="mm-note-editor"
@@ -4233,7 +4262,16 @@ export function NotesPanel({
             aria-multiline="true"
             aria-label={t("panel.nodeNote")}
             data-placeholder="Add a note… headings, highlight, code, lists, links, images & tables"
-            onInput={serialize}
+            onInput={() => {
+              if (ref.current) history.record(ref.current, true);
+              serialize();
+            }}
+            onKeyDown={(e) => {
+              const key = e.key.toLowerCase();
+              if (!(e.ctrlKey || e.metaKey) || e.altKey || (key !== "z" && key !== "y")) return;
+              e.preventDefault();
+              travel(key === "y" || e.shiftKey ? 1 : -1);
+            }}
             onPaste={onPaste}
             onDragStart={() => {
               ownDrag.current = true;

@@ -8,10 +8,10 @@ import { isDangerousUrl } from "./urlSafety";
 // A `.mup` file is a JSON document whose top-level object IS the root node.
 // The format uses `title` for the topic text, `ideas` (an object keyed by
 // numeric rank strings) for child nodes, and an optional `attr` object for
-// notes and hyperlinks. Children are ordered by the numeric value of their
-// rank key (ascending); negative ranks represent left-side branches in
-// MindMup's two-sided layout — we include them in rank order without
-// preserving side information, which our model does not require.
+// notes and hyperlinks. Children are ordered by their numeric rank key as
+// MindMup does: positive ranks (the right side) first, then the negative ones
+// (the left side), each counting away from zero. The side itself isn't kept,
+// which our model does not require.
 //
 // Format version 2 (the common `.mup` export) is targeted here. The importer
 // also accepts files that lack `formatVersion` provided they carry a `title`
@@ -27,14 +27,17 @@ type Json = any;
 
 let mupId = 0;
 
-/** Sort the `ideas` object entries by numeric rank, ascending. */
+/** The `ideas` in MindMup's own order: right-hand ranks 1, 2, 3, then left-hand -1, -2, -3. */
 function sortedIdeas(ideas: Json): Json[] {
   if (!ideas || typeof ideas !== "object") return [];
   return (
     Object.entries(ideas as Record<string, Json>)
       // `|| 0`: a non-numeric key would give NaN and an implementation-defined order.
-      .sort(([a], [b]) => (Number.parseFloat(a) || 0) - (Number.parseFloat(b) || 0))
-      .map(([, node]) => node)
+      .map(([key, node]) => ({ rank: Number.parseFloat(key) || 0, node }))
+      .sort(
+        (a, b) => Number(a.rank < 0) - Number(b.rank < 0) || Math.abs(a.rank) - Math.abs(b.rank),
+      )
+      .map(({ node }) => node)
   );
 }
 

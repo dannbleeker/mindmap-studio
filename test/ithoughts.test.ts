@@ -100,6 +100,14 @@ describe("iThoughts .itmz import", () => {
     expect(doc.root.topic).toBe("Line one\nLine two");
   });
 
+  it("leaves a Windows path as it is", () => {
+    const xml = String.raw`<iThoughts><topics><topic uuid="r" text="See\nC:\new\notes C:\new\notes\\srv" note="One\nTwo \\srv\new end\nThree" link="file:///C:\new\x.txt"/></topics></iThoughts>`;
+    const { root } = fromIthoughts(makeItmz(xml));
+    expect(root.note).toBe("One\nTwo \\\\srv\\new end\nThree");
+    expect(root.hyperlink).toBe(String.raw`file:///C:\new\x.txt`);
+    expect(root.topic).toContain(String.raw` C:\new\notes`);
+  });
+
   it("collects floating topics from a <floating-topics> wrapper element", () => {
     const xml = `<iThoughts>
   <topics>

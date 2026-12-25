@@ -52,17 +52,18 @@ function asList<T>(x: T | T[] | undefined | null): T[] {
 }
 
 // iThoughts sometimes encodes literal newlines in text attributes as the two-character
-// sequence \n (backslash + n). Decode those back to real newlines.
+// sequence \n (backslash + n). Decode those back to real newlines, but not inside a Windows path.
 function decodeText(s: string): string {
-  return s.replace(/\\n/g, "\n");
+  return s.replace(/(?:^|\s)(?:[a-z]:|\\)\\\S*|\\n/gi, (m) => (m === "\\n" ? "\n" : m));
 }
 
-// Pull a string attribute, decoding XML entities the parser already handles, plus our
-// custom \n encoding.
+// Pull a string attribute; the parser has decoded its XML entities.
 function strAttr(o: Xml, key: string): string {
   const v = o?.[`@_${key}`];
-  return typeof v === "string" ? decodeText(v.trim()) : "";
+  return typeof v === "string" ? v.trim() : "";
 }
+
+const textAttr = (o: Xml, key: string): string => decodeText(strAttr(o, key));
 
 let itN = 0;
 
@@ -78,11 +79,11 @@ function topicToNode(o: Xml, uuidMap: Map<string, string>): MapNode {
 
   const node: MapNode = {
     id,
-    topic: strAttr(o, "text") || t("common.untitled"),
+    topic: textAttr(o, "text") || t("common.untitled"),
     children: asList(o?.topic).map((c: Xml) => topicToNode(c, uuidMap)),
   };
 
-  const note = strAttr(o, "note");
+  const note = textAttr(o, "note");
   if (note) node.note = note;
 
   const link = strAttr(o, "link");
@@ -136,7 +137,7 @@ export function fromIthoughts(bytes: Uint8Array): MindMapDoc {
     const from = uuidMap.get(strAttr(r, "end1-uuid"));
     const to = uuidMap.get(strAttr(r, "end2-uuid"));
     if (!from || !to) return; // skip if either endpoint wasn't parsed
-    const label = strAttr(r, "label");
+    const label = textAttr(r, "label");
     const link: CrossLink = { id: `it-rel-${i}`, from, to };
     if (label) link.label = label;
     links.push(link);

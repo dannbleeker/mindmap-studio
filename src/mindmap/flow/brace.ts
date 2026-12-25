@@ -1,4 +1,5 @@
 import type { MapNode, MindMapDoc } from "../../model/types";
+import type { LayoutKind } from "../contract";
 import { type Rect, r2 } from "./geometry";
 import { BRACE_GAP } from "./style";
 
@@ -53,8 +54,9 @@ export function bracePath(g: BraceGeometry): string {
 }
 
 /** Walk the doc for every visible parent→children grouping (the brace-map forks). A branch with a layout of
- *  its own has the ribbons of that one instead. */
-export function computeBraces(doc: MindMapDoc): BraceGroup[] {
+ *  its own has the ribbons of that one instead, and one laid out as a brace map has forks in any other. */
+export function computeBraces(doc: MindMapDoc, kind: LayoutKind): BraceGroup[] {
+  if (kind === "freeform") return []; // draws its own connectors
   const out: BraceGroup[] = [];
   const walk = (n: MapNode, outer: boolean): void => {
     if (n.collapsed || n.children.length === 0) return;
@@ -63,7 +65,7 @@ export function computeBraces(doc: MindMapDoc): BraceGroup[] {
     if (brace) out.push({ parentId: n.id, childIds: n.children.map((c) => c.id) });
     for (const c of n.children) walk(c, brace);
   };
-  walk(doc.root, true);
-  for (const f of doc.floatingTopics ?? []) walk(f, true);
+  walk(doc.root, kind === "brace");
+  for (const f of doc.floatingTopics ?? []) walk(f, kind === "brace");
   return out;
 }

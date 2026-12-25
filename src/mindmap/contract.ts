@@ -100,6 +100,8 @@ export interface MindMapHandle {
    *  not drilled in, for a slide deck, which has slides from all over the map. */
   exportSvg: (rootId?: string, transparent?: boolean, wholeMap?: boolean) => Blob | null;
   focusNode: (id: string) => void;
+  /** Select nothing, as a click on the empty canvas does. */
+  clearSelection: () => void;
   /** Animate the camera to frame a node's whole subtree (zoom + pan) — the cinematic walk's framing. */
   frameBranch: (id: string, opts?: { duration?: number; padding?: number }) => void;
   fit: () => void;

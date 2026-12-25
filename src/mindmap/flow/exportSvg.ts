@@ -524,6 +524,18 @@ export function buildFlowSvg(
   // Free background shapes + smart containers, above the backdrop but behind boundaries + topics.
   parts.push(...emitShapes(doc));
 
+  // Brace-map fork connectors (one per parent), behind boundaries and lines, from the shared geometry — canvas == export.
+  if (braces) {
+    for (const b of braces) {
+      const parent = rects.get(b.parentId);
+      const kids = b.childIds.map((id) => rects.get(id)).filter((rr): rr is NodeRect => !!rr);
+      if (!parent || kids.length === 0) continue;
+      parts.push(
+        `<path d="${bracePath(braceGeometry(parent, kids))}" fill="none" stroke="${BRACE_STROKE}" stroke-width="2"/>`,
+      );
+    }
+  }
+
   // Boundaries (behind everything) — an extracted emitter; the same geometry + resolvers the canvas
   // overlays use, so the bytes are identical (canvas == export).
   parts.push(...emitBoundaries(doc, boundaries));
@@ -631,18 +643,6 @@ export function buildFlowSvg(
   }
 
   parts.push(...overLines);
-
-  // Brace-map fork connectors (one per parent), from the shared geometry — canvas == export.
-  if (braces) {
-    for (const b of braces) {
-      const parent = rects.get(b.parentId);
-      const kids = b.childIds.map((id) => rects.get(id)).filter((rr): rr is NodeRect => !!rr);
-      if (!parent || kids.length === 0) continue;
-      parts.push(
-        `<path d="${bracePath(braceGeometry(parent, kids))}" fill="none" stroke="${BRACE_STROKE}" stroke-width="2"/>`,
-      );
-    }
-  }
 
   // Each node's SVG, emitted into `parts`: the level-styled box / fill / underline, an image, the
   // marker row, the wrapped title, the task chips + info line, and the collapsed-count glyph. Pulled

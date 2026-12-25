@@ -324,6 +324,15 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- A mouse resting over the command palette, or over the list of a topic being typed in, no longer changes which
+  item Enter takes; only moving it does.
+- Cells copied in Excel become topics, one for each row, and not a picture of the cells.
+- A branch with the Brace layout has its braces in every map, and exports draw braces behind relationships.
+- Text dropped on the canvas becomes one topic with all its lines, also when it starts with "#".
+- Moving a main branch up or down (Ctrl/⌘+Shift+↑/↓) passes the next one on its own side of the map.
+- A topic with Lock position stays where it is when it is part of a dragged selection.
+- Canvas → "Theme, design presets & backdrop…" opens the Map panel also with a topic selected.
+- The bar of a focused branch follows a new name, and a name refused in read-only mode leaves its field.
 - "Export this branch" in a Brace map draws the connectors of the canvas, and braces stay behind the topics.
 - A line break in a list item of a note, typed or pasted, makes another item, so the list stays in one piece.
 - Making a checklist a numbered list takes its boxes away at once, not when the note is next opened.

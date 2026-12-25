@@ -771,3 +771,11 @@ describe("Enter in a checklist", () => {
     expect(htmlToNote(root.innerHTML)).toBe("1. one\n2. two");
   });
 });
+
+it("makes no items of the empty lines pasted into a list", () => {
+  root.innerHTML = "<ol><li>one</li><li><br></li></ol>";
+  window.getSelection()?.collapse(root.querySelectorAll("li")[1], 0);
+  insertText(root, "x\n\ny\n");
+  insertText(root, "Z");
+  expect([...root.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["one", "x", "yZ"]);
+});

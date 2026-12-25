@@ -307,9 +307,8 @@ export function MapPanel({
   const title = doc.title.replace(/\s*\n\s*/g, " "); // one line, as the field is
   const commitTitle = (input: HTMLInputElement) => {
     const v = input.value.trim();
-    if (!v)
-      input.value = title; // a map keeps a title
-    else if (v !== title.trim()) onRenameMap(v);
+    if (v && v !== title.trim()) onRenameMap(v);
+    input.value = title; // a map keeps a title, and a new one comes with a new field
   };
   return (
     <aside

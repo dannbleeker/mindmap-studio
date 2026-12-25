@@ -122,6 +122,7 @@ export function OverlayInspector({
             rows={3}
             onBlur={(e) => {
               if (e.target.value !== overlay.label) onSetLabel(e.target.value);
+              e.target.value = overlay.label; // for when it was refused: a new label comes with a new field
             }}
             placeholder={t("panel.calloutText")}
             aria-label={t("panel.calloutText")}
@@ -136,6 +137,7 @@ export function OverlayInspector({
             }}
             onBlur={(e) => {
               if (e.target.value.trim() !== overlay.label) onSetLabel(e.target.value.trim());
+              e.target.value = overlay.label;
             }}
             placeholder={
               overlay.kind === "boundary" ? t("panel.boundaryLabel") : t("panel.summaryLabel")

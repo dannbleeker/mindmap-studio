@@ -94,8 +94,8 @@ export function buildFlowState(args: BuildFlowStateArgs): {
         : n.data,
   }));
 
-  // Brace map hides the tapered branch ribbons (the "{" forks replace them); cross-links stay.
-  const forked = new Set(kind === "brace" ? computeBraces(doc).map((b) => b.parentId) : []);
+  // The "{" forks of a brace map replace the tapered branch ribbons; cross-links stay.
+  const forked = new Set(computeBraces(doc, kind).map((b) => b.parentId));
   // Each node's box, computed ONCE per pass and reused for the attach-side fan + obstacle bow.
   const boxById = new Map<string, Box>();
   for (const n of proj.nodes) {

@@ -1915,8 +1915,9 @@ export function App() {
       canPasteFormat,
       shuffleBranchColors: () => mapRef.current?.shuffleBranchColors(),
       // Open the right-hand inspector, where the Map panel (shown when no node is selected) now hosts
-      // theme / background / connectors / fonts / backdrop. Deselect a node to see those map settings.
+      // theme / background / connectors / fonts / backdrop. A selection would take its place.
       openMapPanel: () => {
+        mapRef.current?.clearSelection();
         panels.setInfoMinimized(false);
         panels.setInfoOpen(true);
       },
@@ -2322,7 +2323,11 @@ export function App() {
             <span>
               ◎{" "}
               {tNodes("app.focusingBranch", {
-                topic: <strong>{focus.topic || t("common.untitled")}</strong>,
+                topic: (
+                  <strong>
+                    {(findAnyNode(liveDoc, focus.id) ?? focus).topic || t("common.untitled")}
+                  </strong>
+                ),
               })}
             </span>
             <button

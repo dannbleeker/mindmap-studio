@@ -57,7 +57,7 @@ describe("flow brace map (pure geometry)", () => {
         ],
       },
     };
-    const groups = computeBraces(doc);
+    const groups = computeBraces(doc, "brace");
     expect(groups.map((g) => g.parentId).sort()).toEqual(["a", "r"]); // b collapsed → skipped
     expect(groups.find((g) => g.parentId === "r")?.childIds).toEqual(["a", "b"]);
   });
@@ -82,7 +82,7 @@ describe("flow brace map (pure geometry)", () => {
         ],
       },
     };
-    expect(computeBraces(doc).map((g) => g.parentId)).toEqual(["r", "a"]);
+    expect(computeBraces(doc, "brace").map((g) => g.parentId)).toEqual(["r", "a"]);
     const { edges } = buildFlowState({
       doc,
       palette: ["#111111"],
@@ -95,5 +95,19 @@ describe("flow brace map (pure geometry)", () => {
       hideUnmatched: false,
     });
     expect(edges.filter((e) => !e.hidden).map((e) => e.target)).toEqual(["b1", "b2"]);
+  });
+
+  it("a branch laid out as a brace map has forks in any map", () => {
+    const leaf = (id: string) => ({ id, topic: id, children: [] });
+    const a = { id: "a", topic: "A", layout: "brace", children: [leaf("a1")] };
+    const b = { id: "b", topic: "B", children: [leaf("b1")] };
+    const doc: MindMapDoc = {
+      schemaVersion: 1,
+      id: "d",
+      title: "R",
+      root: { id: "r", topic: "R", children: [a, b] },
+    };
+    expect(computeBraces(doc, "side").map((g) => g.parentId)).toEqual(["a"]);
+    expect(computeBraces(doc, "freeform")).toEqual([]);
   });
 });

@@ -228,6 +228,7 @@ export function EdgeInspector({
           onBlur={(e) => {
             const v = e.target.value.trim();
             if (v !== edge.label) onSetLabel(v);
+            e.target.value = edge.label; // for when it was refused: a new label comes with a new field
           }}
           placeholder={t("panel.relationshipLabel")}
           aria-label={t("panel.relationshipLabel")}

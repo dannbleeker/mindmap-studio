@@ -20,10 +20,13 @@ const flush = () =>
   });
 
 /** Dispatch a window 'paste' carrying one image item (jsdom's ClipboardEvent has no items, so attach). */
-function pasteImage() {
+function pasteImage(html = "", text = "") {
   const file = new File(["x"], "p.png", { type: "image/png" });
   const e = new Event("paste") as Event & { clipboardData: unknown };
-  e.clipboardData = { items: [{ type: "image/png", getAsFile: () => file }], getData: () => "" };
+  e.clipboardData = {
+    items: [{ type: "image/png", getAsFile: () => file }],
+    getData: (type: string) => (type === "text/html" ? html : text),
+  };
   act(() => {
     window.dispatchEvent(e);
   });
@@ -68,6 +71,19 @@ describe("useClipboardImagePaste", () => {
     pasteImage();
     await flush();
     expect(showHint).toHaveBeenCalledWith("Select a topic first, then paste an image.");
+  });
+
+  it("takes the words when they come with a picture of them, as from Excel", async () => {
+    const setSelectedImage = vi.fn(() => true);
+    const addSubtreeToSelected = vi.fn((_nodes: unknown) => true);
+    setup(true, { setSelectedImage, addSubtreeToSelected });
+    pasteImage("<table><tr><td>Buy</td></tr><tr><td>Sell</td></tr></table>", "Buy\nSell");
+    await flush();
+    expect(addSubtreeToSelected.mock.calls[0][0]).toHaveLength(2);
+    expect(setSelectedImage).not.toHaveBeenCalled();
+    pasteImage('<img src="https://example.com/a.png">');
+    await flush();
+    expect(setSelectedImage).toHaveBeenCalledOnce();
   });
 
   it("does nothing while focus is in a text field", async () => {

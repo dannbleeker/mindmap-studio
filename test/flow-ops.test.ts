@@ -2599,3 +2599,18 @@ describe("round 12: moves as one edit", () => {
     expect(findNode(shiftDates(d, 7).doc, "a")?.task?.due).toBe("2026-01-12T09:00:00");
   });
 });
+
+it("moveSibling changes places with the nearest sibling that counts", () => {
+  const leaf = (id: string) => ({ id, topic: id, children: [] });
+  const d: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "R",
+    root: { id: "r", topic: "R", children: ["a", "b", "c", "d"].map(leaf) },
+  };
+  const right = (id: string) => id === "a" || id === "c";
+  const order = (doc: MindMapDoc) => doc.root.children.map((n) => n.id).join("");
+  expect(order(moveSibling(d, "c", "up", right).doc)).toBe("cbad");
+  expect(moveSibling(d, "c", "down", right).doc).toBe(d);
+  expect(order(moveSibling(d, "c", "up").doc)).toBe("acbd");
+});

@@ -495,13 +495,21 @@ export function outdentSelection(doc: MindMapDoc, ids: Iterable<string>): OpResu
   return applyAcrossIds(doc, orderedBranches(doc, ids).reverse(), outdent);
 }
 
-/** Swap `id` with its previous/next sibling (reorder among siblings). No-op at an end. Floating-aware. */
-export function moveSibling(doc: MindMapDoc, id: string, dir: "up" | "down"): OpResult {
+/** Swap `id` with its previous/next sibling (reorder among siblings), of those that `counts` lets through.
+ *  No-op at an end. Floating-aware. */
+export function moveSibling(
+  doc: MindMapDoc,
+  id: string,
+  dir: "up" | "down",
+  counts: (sibling: string) => boolean = () => true,
+): OpResult {
   const next = copyOf(doc);
   const loc = locateSib(next, id);
   if (!loc || !loc.container) return { doc };
   const sibs = loc.container;
-  const j = dir === "up" ? loc.index - 1 : loc.index + 1;
+  const step = dir === "up" ? -1 : 1;
+  let j = loc.index + step;
+  while (sibs[j] && !counts(sibs[j].id)) j += step;
   if (j < 0 || j >= sibs.length) return { doc };
   [sibs[loc.index], sibs[j]] = [sibs[j], sibs[loc.index]];
   return { doc: next, selectId: loc.node.id };

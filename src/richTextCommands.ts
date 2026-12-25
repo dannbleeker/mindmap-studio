@@ -369,15 +369,29 @@ function splitLinesOf(li: HTMLElement): void {
   const at = sel?.anchorNode;
   const offset = sel?.anchorOffset ?? 0;
   let last = li;
+  let ended = true; // nothing follows the caret
   for (const br of li.querySelectorAll(":scope > br")) {
-    const next = itemLike(li);
-    while (br.nextSibling) next.append(br.nextSibling);
+    const rest = document.createDocumentFragment();
+    while (br.nextSibling) rest.append(br.nextSibling);
     br.remove();
+    // An empty line makes no item, nor does the break the browser keeps in an empty item.
+    if (!rest.textContent?.trim() && !rest.querySelector("img")) {
+      last.append(rest);
+      ended = true;
+      break;
+    }
+    if (rest.firstChild?.nodeName === "BR") {
+      last.append(rest);
+      continue;
+    }
+    const next = itemLike(li);
+    next.append(rest);
     last.after(next);
     last = next;
+    ended = false;
   }
   if (at?.nodeType === 3) sel?.collapse(at, offset);
-  else if (last !== li) sel?.collapse(last, isTask(last) ? 2 : 0);
+  else sel?.collapse(last, ended ? last.childNodes.length : isTask(last) ? 2 : 0);
 }
 
 /** The list item the caret is in. */

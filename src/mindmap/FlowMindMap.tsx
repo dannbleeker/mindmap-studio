@@ -1346,6 +1346,17 @@ function FlowInner({
   // Drag a node onto another to re-parent it; an invalid/empty drop snaps it back. In free-canvas
   // mode a drag instead persists the node's new (alignment-snapped) position (no re-parenting).
   const pressedSelection = useRef<ReadonlySet<string>>(new Set());
+  // The main branches of a two-sided map that are on the side of `id`: only among those can it be seen to move.
+  const onSideOf = useCallback(
+    (id: string): ((other: string) => boolean) | undefined => {
+      const centre = drillIdRef.current ?? docRef.current.root.id;
+      if (docRef.current.meta?.freeform || directionRef.current !== "side") return undefined;
+      if (findParent(docRef.current, id)?.id !== centre) return undefined;
+      const sides = new Map(getNodes().map((n) => [n.id, (n.data as TopicData).side]));
+      return (other) => sides.get(other) === sides.get(id);
+    },
+    [getNodes],
+  );
   // Beside a main branch of the two-sided map means on its side: the pin says so, or the branch would go
   // back to where it was and only the order would change, out of sight.
   const besideTarget = useCallback(
@@ -1402,11 +1413,14 @@ function FlowInner({
       const t = findDropTarget(dragId, dropPos);
       const sel = selectedIdsRef.current;
       const group = sel.size > 1 && sel.has(dragId);
+      const free = group
+        ? [...sel].filter((id) => !findAnyNode(docRef.current, id)?.locked)
+        : [dragId];
       if (!t) {
         // Shift+drop on empty canvas DETACHES the branch to a floating topic (MindManager's
         // drag-out-to-detach) instead of snapping back; a plain empty drop still snaps back.
         if (mods?.shift && dragId !== docRef.current.root.id) {
-          const ids = group ? orderedBranches(docRef.current, sel) : [dragId];
+          const ids = orderedBranches(docRef.current, free);
           const d = applyAcrossIds(docRef.current, ids, detachBranch);
           if (d.doc !== docRef.current && applyInView(d, ids)) return;
         }
@@ -1438,10 +1452,9 @@ function FlowInner({
       // Group drag: when the grabbed node is part of a multi-selection, move every selected branch to
       // the target in one undo step (previously only the grabbed node moved — a silent surprise).
       const r = group
-        ? moveSelectionInTree(docRef.current, [...sel], dragId, t.id, t.where)
+        ? moveSelectionInTree(docRef.current, free, dragId, t.id, t.where)
         : moveInTree(docRef.current, dragId, t.id, t.where);
-      const ids = group ? [...sel] : [dragId];
-      const moved = r.doc !== docRef.current && applyInView(besideTarget(r, ids, t), ids);
+      const moved = r.doc !== docRef.current && applyInView(besideTarget(r, free, t), free);
       if (!moved) sync(docRef.current); // snap back to the computed layout
     },
     [applyInView, applyPlaced, apply, sync, findDropTarget, snapFor, getNodes, besideTarget],
@@ -1459,6 +1472,18 @@ function FlowInner({
     setSelectedEdgeId(id);
     fireSelectEdge(id);
   };
+
+  const selectNothing = () => {
+    setLinkingFrom(null);
+    selectOnly(null);
+    fireSelect(null);
+    clearEdgeSelection();
+    clearOverlaySelection();
+    setSelectedShapeId(null);
+    setMenu(null);
+  };
+  const selectNothingRef = useRef(selectNothing);
+  selectNothingRef.current = selectNothing;
 
   // Pressing on a topic ends the edit in another one, which can lay the map out anew and move the
   // pressed topic away before the button is up. The click is still meant for the topic that was pressed.
@@ -1924,10 +1949,9 @@ function FlowInner({
     return out;
   }, [renderDoc]);
 
-  // Brace-map fork connectors — only in the brace layout (free layout draws its own connectors);
-  // positions resolve in the overlay.
+  // Brace-map fork connectors; positions resolve in the overlay.
   const braces = useMemo<BraceGroup[]>(
-    () => (direction === "brace" && !renderDoc.meta?.freeform ? computeBraces(renderDoc) : []),
+    () => computeBraces(renderDoc, renderDoc.meta?.freeform ? "freeform" : direction),
     [direction, renderDoc],
   );
 
@@ -2419,10 +2443,10 @@ function FlowInner({
           break;
         }
         case "moveUp":
-          apply(moveSibling(docRef.current, intent.id, "up"));
+          apply(moveSibling(docRef.current, intent.id, "up", onSideOf(intent.id)));
           break;
         case "moveDown":
-          apply(moveSibling(docRef.current, intent.id, "down"));
+          apply(moveSibling(docRef.current, intent.id, "down", onSideOf(intent.id)));
           break;
         case "delete":
           deleteSelectionWithUndo();
@@ -2499,6 +2523,7 @@ function FlowInner({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [
+    onSideOf,
     applyPlaced,
     applyInView,
     relate,
@@ -2767,9 +2792,8 @@ function FlowInner({
           cssVar,
           numberedRef.current,
           todayISO(),
-          directionRef.current === "brace" && !exportDoc.meta?.freeform
-            ? computeBraces(shown) // as on the canvas: a branch alone doesn't show the layout it is in
-            : undefined,
+          // As on the canvas: a branch alone doesn't show the layout it is in.
+          computeBraces(shown, exportDoc.meta?.freeform ? "freeform" : directionRef.current),
           exportDoc.meta?.freeform ? "freeform" : directionRef.current,
           transparent,
           withSideHint(shown, sideHintRef.current),
@@ -2789,6 +2813,7 @@ function FlowInner({
         setViewport(vp, { duration: reducedMotionRef.current ? 0 : motion.dur.viewport });
       },
       focusNode: focusNodeById,
+      clearSelection: () => selectNothingRef.current(),
       frameBranch,
       setSelectedImage: (image) => withSelected((id) => apply(setImage(docRef.current, id, image))),
       // Id-based variants for the drag-a-file-onto-a-topic path (the target is the dropped-on node,
@@ -3181,18 +3206,17 @@ function FlowInner({
               return;
             }
             if (movesText(e)) return;
-            const raw = (
-              e.dataTransfer.getData("text/uri-list") ||
-              e.dataTransfer.getData("text/plain") ||
-              ""
-            ).trim();
-            const first = raw.split(/\r?\n/).find((l) => l && !l.startsWith("#")) ?? "";
+            // A list of addresses can hold comments; dropped text is one topic, all of it.
+            const addresses = e.dataTransfer.getData("text/uri-list").split(/\r?\n/);
+            const first =
+              addresses.find((l) => l.trim() && !l.startsWith("#"))?.trim() ||
+              e.dataTransfer.getData("text/plain").replace(/\r\n?/g, "\n").trim();
             if (!first) return;
             e.preventDefault();
             if (/^(data:[\w.+-]+\/|blob:\S)/i.test(first)) return; // a picture of the app itself, not an address
             let topic = first;
             let link: string | undefined;
-            if (/^https?:\/\//i.test(first) && !isDangerousUrl(first)) {
+            if (/^https?:\/\/\S+$/i.test(first) && !isDangerousUrl(first)) {
               link = first;
               try {
                 topic = new URL(first).hostname.replace(/^www\./, "") || first;
@@ -3324,15 +3348,7 @@ function FlowInner({
               // Inline-edit a relationship's label right on the canvas (double-click the line).
               if (edge.type === "crosslink" && allowEdit()) setEditingLinkId(edge.id);
             }}
-            onPaneClick={() => {
-              setLinkingFrom(null);
-              selectOnly(null);
-              fireSelect(null);
-              clearEdgeSelection();
-              clearOverlaySelection();
-              setSelectedShapeId(null);
-              setMenu(null);
-            }}
+            onPaneClick={selectNothing}
             onNodeContextMenu={(e, node) => {
               e.preventDefault();
               clearEdgeSelection();

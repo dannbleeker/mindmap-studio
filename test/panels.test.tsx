@@ -388,7 +388,7 @@ describe("StylesPanel", () => {
         namedStyles={[]}
         onAddRule={noop}
         onDeleteRule={noop}
-        onSaveStyle={noop}
+        onSaveStyle={() => true}
         onApplyStyle={noop}
         onDeleteStyle={noop}
       />,
@@ -406,7 +406,7 @@ describe("StylesPanel", () => {
         namedStyles={named}
         onAddRule={noop}
         onDeleteRule={noop}
-        onSaveStyle={noop}
+        onSaveStyle={() => true}
         onApplyStyle={noop}
         onDeleteStyle={noop}
       />,
@@ -1930,7 +1930,7 @@ describe("StylesPanel (interaction)", () => {
         namedStyles={[]}
         onAddRule={noop}
         onDeleteRule={noop}
-        onSaveStyle={noop}
+        onSaveStyle={() => true}
         onApplyStyle={noop}
         onDeleteStyle={noop}
       />,
@@ -1951,7 +1951,7 @@ describe("StylesPanel (interaction)", () => {
         namedStyles={named}
         onAddRule={noop}
         onDeleteRule={noop}
-        onSaveStyle={noop}
+        onSaveStyle={() => true}
         onApplyStyle={noop}
         onDeleteStyle={noop}
       />,
@@ -1970,7 +1970,7 @@ describe("StylesPanel (interaction)", () => {
         namedStyles={named}
         onAddRule={noop}
         onDeleteRule={noop}
-        onSaveStyle={noop}
+        onSaveStyle={() => true}
         onApplyStyle={onApplyStyle}
         onDeleteStyle={noop}
       />,

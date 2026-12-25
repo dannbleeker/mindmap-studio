@@ -628,6 +628,8 @@ export const CORE_EN = {
   "hint.pickDifferentMap": "Pick a different map to merge in.",
   "hint.mapLoadFailed": "Couldn't load that map.",
   "hint.deleteFailed": "Couldn't delete this map.",
+  "hint.styleNotStored":
+    "Couldn't store that: the browser's storage is full. Styles with a picture take the most.",
   "hint.inboxNotStored": "Couldn't store the Inbox. The change is lost when you close the app.",
   "hint.mergeFailed": "Couldn't merge that map.",
   "hint.noMatchesToExtract": "No matches to extract — adjust the filter first.",

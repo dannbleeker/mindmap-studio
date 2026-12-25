@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { NodeStyle } from "../model/types";
 import type { MapNode } from "../model/types";
 import { useStoredList } from "./useStoredList";
@@ -28,20 +29,23 @@ interface Options {
 }
 
 export function useNamedStyles({ selectedNode, showHint }: Options) {
-  const [namedStyles, setNamedStyles] = useStoredList(KEY, cleanStyles);
+  const [namedStyles, setNamedStyles] = useStoredList(KEY, cleanStyles, () =>
+    showHint(t("hint.styleNotStored")),
+  );
 
   // Capture the selected node's style under `name` (replacing any same-named entry). A node with no
-  // style is a no-op with a hint — there's nothing to save.
-  const saveNamedStyle = (name: string) => {
+  // style is a no-op with a hint — there's nothing to save. Returns whether there was.
+  const saveNamedStyle = (name: string): boolean => {
     const style = selectedNode?.style;
     if (!style || Object.keys(style).length === 0) {
       showHint("Select a styled topic first (style it, then save it as a named style).");
-      return;
+      return false;
     }
     setNamedStyles((prev) => [
       ...prev.filter((s) => s.name !== name),
       { id: crypto.randomUUID(), name, style },
     ]);
+    return true;
   };
 
   const deleteNamedStyle = (id: string) =>

@@ -26,15 +26,15 @@ export function StylesPanel({
   namedStyles: NamedStyle[];
   onAddRule: (rule: ConditionalRule) => void;
   onDeleteRule: (id: string) => void;
-  onSaveStyle: (name: string) => void;
+  /** False when there was nothing to save. */
+  onSaveStyle: (name: string) => boolean;
   onApplyStyle: (style: NodeStyle) => void;
   onDeleteStyle: (id: string) => void;
 }) {
   const [styleName, setStyleName] = useState("");
   const saveStyle = () => {
     if (!styleName.trim()) return;
-    onSaveStyle(styleName.trim());
-    setStyleName("");
+    if (onSaveStyle(styleName.trim())) setStyleName("");
   };
   const [kind, setKind] = useState<RuleConditionKind>("tag");
   const [value, setValue] = useState("");

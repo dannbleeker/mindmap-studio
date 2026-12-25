@@ -5,7 +5,6 @@ import { safeFileStem } from "./io/fileName";
 import { buildPrintDoc, wrapSvgHtml } from "./io/html";
 import { serializeDoc } from "./io/json";
 import { toMarkdown } from "./io/markdown";
-import { toMermaid } from "./io/mermaid";
 import { buildNotesAppendix } from "./io/notesAppendix";
 import type { BranchImage } from "./io/pptx";
 import { sanitizeSvg } from "./io/svgSanitize";
@@ -168,8 +167,8 @@ export function useMapExports(
       const nums = numbered?.() ? outlineNumbers(d.root, d.meta?.numberStyle) : undefined;
       downloadBlob(new Blob([toMarkdown(d, nums)], { type: "text/markdown" }), `${baseName()}.md`);
     },
-    // Mermaid `mindmap` text (mermaid.ts is dependency-free, so static-imported).
-    exportMermaid() {
+    async exportMermaid() {
+      const { toMermaid } = await import("./io/mermaid");
       downloadBlob(
         new Blob([toMermaid(getDoc())], { type: "text/vnd.mermaid" }),
         `${baseName()}.mmd`,

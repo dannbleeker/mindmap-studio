@@ -1,7 +1,6 @@
 import { type RefObject, useEffect } from "react";
 import { t } from "../i18n";
 import { fileToMapImage } from "../io/image";
-import { parsePaste } from "../io/pasteTable";
 import type { MindMapHandle } from "../mindmap";
 import { mapCovered } from "../modal";
 
@@ -48,16 +47,18 @@ export function useClipboardImagePaste(
       // Otherwise, plain text → topics under the selection (URL → linked topic; outline → subtree).
       const text = data.getData("text/plain");
       if (!text.trim()) return;
-      const forest = parsePaste(text);
-      if (forest.length === 0) return;
       e.preventDefault();
-      const ok = mapRef.current?.addSubtreeToSelected(forest);
-      if (!ok) {
-        showHint(t("app.selectATopicFirstTo"));
-        return;
-      }
-      const n = forest.reduce((s, node) => s + 1 + countKids(node.children), 0);
-      showHint(t("hint.pastedTopics", { n }));
+      void import("../io/pasteTable").then(({ parsePaste }) => {
+        const forest = parsePaste(text);
+        if (forest.length === 0) return;
+        const ok = mapRef.current?.addSubtreeToSelected(forest);
+        if (!ok) {
+          showHint(t("app.selectATopicFirstTo"));
+          return;
+        }
+        const n = forest.reduce((s, node) => s + 1 + countKids(node.children), 0);
+        showHint(t("hint.pastedTopics", { n }));
+      });
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);

@@ -3,18 +3,21 @@ import {
   type RefObject,
   type SetStateAction,
   useCallback,
-  useMemo,
+  useEffect,
   useState,
 } from "react";
 import { t } from "../i18n";
-import { parsePaste } from "../io/pasteTable";
 import type { MindMapHandle } from "../mindmap";
 import type { MapNode, MindMapDoc } from "../model/types";
 
 // "Paste text → map": parse a pasted outline / bullet list / Markdown / spreadsheet selection into a
 // topic forest, then drop it in as a NEW map or UNDER the current selection. Lifted out of App; the
 // parse + both placements are behaviour-identical. The dialog's live "N topics" count comes from
-// `count` (memoised on the text).
+// `count`.
+
+/** The parser is loaded with the first use, to keep it out of the entry chunk. */
+const parse = async (text: string): Promise<MapNode[]> =>
+  (await import("../io/pasteTable")).parsePaste(text);
 
 /** Total nodes in a forest (recursive). */
 function countForest(nodes: MapNode[]): number {
@@ -29,9 +32,9 @@ export interface UsePasteOutline {
   /** Live topic count of the current text (for the dialog footer). */
   count: number;
   /** Parse the text into a new map (single root, or a synthetic "Pasted map" wrapping a multi-root). */
-  addAsNewMap: () => void;
+  addAsNewMap: () => Promise<void>;
   /** Append the parsed forest under the selected topic (false → hints to select one). */
-  addUnderSelected: () => void;
+  addUnderSelected: () => Promise<void>;
 }
 
 export function usePasteOutline(opts: {
@@ -42,10 +45,21 @@ export function usePasteOutline(opts: {
   const { load, mapRef, showHint } = opts;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const count = useMemo(() => countForest(parsePaste(text)), [text]);
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let current = true;
+    if (!text) setCount(0);
+    else
+      void parse(text).then((forest) => {
+        if (current) setCount(countForest(forest));
+      });
+    return () => {
+      current = false;
+    };
+  }, [text]);
 
-  const addAsNewMap = useCallback(() => {
-    const forest = parsePaste(text);
+  const addAsNewMap = useCallback(async () => {
+    const forest = await parse(text);
     if (forest.length === 0) {
       showHint(t("app.nothingToAddPasteAn"));
       return;
@@ -64,8 +78,8 @@ export function usePasteOutline(opts: {
     showHint(t("app.createdAMapFromThe"));
   }, [text, load, showHint]);
 
-  const addUnderSelected = useCallback(() => {
-    const forest = parsePaste(text);
+  const addUnderSelected = useCallback(async () => {
+    const forest = await parse(text);
     if (forest.length === 0) {
       showHint(t("app.nothingToAddPasteAn"));
       return;

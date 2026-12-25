@@ -205,11 +205,11 @@ describe("useMapExports", () => {
 
   const nullRef = createRef<MindMapHandle>();
 
-  it("exports model-backed formats (json/markdown/mermaid) as a downloaded Blob", () => {
+  it("exports model-backed formats (json/markdown/mermaid) as a downloaded Blob", async () => {
     const exports = renderHook(() => useMapExports(nullRef, doc)).result.current;
     act(() => exports.exportJson());
     act(() => exports.exportMarkdown());
-    act(() => exports.exportMermaid());
+    await act(async () => exports.exportMermaid());
     expect(createObjectURL).toHaveBeenCalledTimes(3);
     // each call gets a real Blob with content
     for (const call of createObjectURL.mock.calls) {

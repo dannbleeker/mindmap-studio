@@ -345,4 +345,5 @@ it("finds words on either side of a line break", () => {
   expect(findDocHits(doc, '"first second"')).toHaveLength(1);
   expect(findDocHits(doc, "first  second")[0].snippet).toBe("first second");
   expect(searchLibrary([doc], "line break")).toHaveLength(1);
+  expect(findDocMatches(doc, "Line break", undefined, { matchCase: true })).toEqual(["r"]);
 });

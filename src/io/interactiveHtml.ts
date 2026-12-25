@@ -184,31 +184,30 @@ const SCRIPT = `
     }
     el.normalize();
   }
-  // Lower case that keeps every place: a letter such as the dotted capital I can become two.
-  function fold(s) { var low = s.toLowerCase(); return low.length === s.length ? low : s.replace(/[A-Z]/g, function (c) { return c.toLowerCase(); }); }
+  // Between two words any white space will do, such as a line break in a topic.
+  function pattern(words) { return new RegExp(words.replace(/[.*+?^$\{}()|[\\]\\\\]/g, '\\\\$&').replace(/\\s+/g, '\\\\s+'), 'gi'); }
   function mark(el, needle) {
-    var text = el.textContent, low = fold(text), idx = low.indexOf(needle), last = 0, html = '';
-    while (idx !== -1) {
-      html += esc(text.slice(last, idx)) + '<mark>' + esc(text.slice(idx, idx + needle.length)) + '</mark>';
-      last = idx + needle.length; idx = low.indexOf(needle, last);
-    }
+    var text = el.textContent, last = 0, html = '';
+    text.replace(needle, function (hit, at) {
+      html += esc(text.slice(last, at)) + '<mark>' + esc(hit) + '</mark>'; last = at + hit.length;
+    });
     html += esc(text.slice(last)); el.innerHTML = html;
   }
   function esc(s) { return s.replace(/[&<>]/g, function (c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'; }); }
 
   function runSearch() {
-    var needle = q.value.trim().toLowerCase();
+    var words = q.value.trim(), needle = pattern(words);
     // Search operates on the outline; if we're on the visual map, switch so the hits are visible (C1).
-    if (needle && body.classList.contains('mode-visual')) setMode(false);
+    if (words && body.classList.contains('mode-visual')) setMode(false);
     nodes.forEach(function (li) {
       li.classList.remove('hidden', 'dim');
       clearMarks(li.querySelector(':scope > .row > .topic'));
     });
-    if (!needle) { count.textContent = ''; return; }
+    if (!words) { count.textContent = ''; return; }
     var hits = 0;
     nodes.forEach(function (li) {
-      var topic = (li.getAttribute('data-topic') || '').toLowerCase();
-      var self = topic.indexOf(needle) !== -1;
+      var topic = li.getAttribute('data-topic') || '';
+      var self = topic.search(needle) !== -1;
       if (self) { hits++; mark(li.querySelector(':scope > .row > .topic'), needle); }
       li._match = self;
     });

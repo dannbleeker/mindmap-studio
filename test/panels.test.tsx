@@ -62,6 +62,12 @@ beforeEach(() => {
 });
 
 describe("OutlinePanel", () => {
+  it("filters by words on either side of a line break", () => {
+    const root = { ...sampleRoot(), topic: "Launch\nplan" };
+    render(<OutlinePanel root={root} filter="launch plan" onFilterChange={noop} onPick={noop} />);
+    expect(screen.getAllByRole("treeitem")).toHaveLength(1);
+  });
+
   it("keeps the row being edited when it no longer fits the filter", () => {
     const onRename = vi.fn();
     render(

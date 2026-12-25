@@ -7,6 +7,7 @@ import type {
   RuleConditionKind,
 } from "./model/types";
 import { nodePriority } from "./priority";
+import { comparable } from "./search";
 import { isDueSoon, isOverdue, todayISO } from "./taskDate";
 
 /** Build `nodeId → set of relationship types it is an endpoint of` (source OR target), resolving an
@@ -59,7 +60,7 @@ function matchesCondition(
       return p !== undefined && Number.isFinite(threshold) && p <= threshold;
     }
     case "textContains":
-      return !!value && node.topic.toLowerCase().includes(value.toLowerCase());
+      return !!value && comparable(node.topic).includes(comparable(value));
     case "hasAttachment":
       return (node.attachments?.length ?? 0) > 0;
     case "relationshipType":

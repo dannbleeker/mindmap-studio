@@ -76,6 +76,7 @@ import {
   toggleInline,
   toggleList,
 } from "./richTextCommands";
+import { comparable } from "./search";
 import { mapStats } from "./stats";
 import {
   type Sticker,
@@ -816,11 +817,11 @@ export function OutlinePanel({
   selectedId?: string | null;
 }) {
   const editable = !!(onRename && onIndent && onMove);
-  const q = filter.trim().toLowerCase();
+  const q = comparable(filter.trim());
   const [editId, setEditId] = useState<string | null>(null);
   // The row being edited stays, whatever it says by now: its editor would go with it.
   const rows = mapOutlineRows({ root, floatingTopics }).filter(
-    (row) => !q || row.id === editId || row.topic.toLowerCase().includes(q),
+    (row) => !q || row.id === editId || comparable(row.topic).includes(q),
   );
   const numbers = numbered ? outlineNumbers(root, numberStyle) : undefined;
   const [draft, setDraft] = useState("");

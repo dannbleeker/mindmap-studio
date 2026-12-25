@@ -1,3 +1,4 @@
+import { type FindOptions, findPattern } from "./findPattern";
 import { markerAnswersTo } from "./icons";
 import { picturesToCaptions } from "./io/noteText";
 import type { MapNode, MindMapDoc } from "./model/types";
@@ -6,23 +7,24 @@ import { progressMap } from "./progress";
 import { type HasField, type ParsedQuery, parseQuery } from "./queryParser";
 import { isDueSoon, isOverdue, todayISO } from "./taskDate";
 
-// Every searchable surface of a node, joined into one lowercased haystack. Topic + note are the
+// Every searchable surface of a node. Topic + note are the
 // primary content; tags, marker (icon) ids, the hyperlink, callout bubbles, attachment filenames,
 // and task resources are searchable too — so Find reaches a node by anything it actually carries.
+const searchableParts = (node: MapNode): string[] => [
+  node.topic,
+  picturesToCaptions(node.note ?? ""),
+  ...(node.tags ?? []),
+  ...(node.icons ?? []),
+  node.hyperlink ?? "",
+  ...(node.hyperlinks ?? []),
+  ...(node.callouts?.map((c) => c.text) ?? []),
+  ...(node.attachments?.map((a) => a.name) ?? []),
+  ...(node.task?.resources ?? []),
+];
+
+/** All of them joined into one lowercased haystack. */
 export const searchableText = (node: MapNode): string =>
-  [
-    node.topic,
-    picturesToCaptions(node.note ?? ""),
-    ...(node.tags ?? []),
-    ...(node.icons ?? []),
-    node.hyperlink ?? "",
-    ...(node.hyperlinks ?? []),
-    ...(node.callouts?.map((c) => c.text) ?? []),
-    ...(node.attachments?.map((a) => a.name) ?? []),
-    ...(node.task?.resources ?? []),
-  ]
-    .join(" ")
-    .toLowerCase();
+  searchableParts(node).join(" ").toLowerCase();
 
 const matchesQuery = (node: MapNode, q: string): boolean => searchableText(node).includes(q);
 
@@ -180,14 +182,36 @@ function plainHits(
   return hits;
 }
 
+function patternHits(doc: MindMapDoc, pattern: RegExp | null): NodeHit[] {
+  const hits: NodeHit[] = [];
+  const walk = (n: MapNode, ancestors: string[]) => {
+    for (const part of pattern ? searchableParts(n) : []) {
+      const found = part.match(pattern ?? "");
+      if (!found) continue;
+      hits.push(hitOf(n, ancestors, found[0].toLowerCase()));
+      break;
+    }
+    for (const c of n.children) walk(c, [...ancestors, n.topic]);
+  };
+  for (const root of roots(doc)) walk(root, []);
+  return hits;
+}
+
 // Find matches across a whole map — the central tree AND floating topics — as rich hits (topic +
 // breadcrumb + snippet). A query carrying operators (tag:/marker:/priority:/due:/has:/level:/-exclude/
 // "phrase") matches the structured, field-aware way; a plain query keeps the historical behaviour:
 // exact (substring) first, then — when long enough and empty-handed — a typo-tolerant fuzzy pass.
 // DFS order. `today` is injected so due-date scopes stay deterministic.
-export function findDocHits(doc: MindMapDoc, query: string, today = todayISO()): NodeHit[] {
+// With the box's `.*` or Aa on, a topic is a hit as Replace would read the query.
+export function findDocHits(
+  doc: MindMapDoc,
+  query: string,
+  today = todayISO(),
+  how: FindOptions = {},
+): NodeHit[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
+  if (how.regex || how.matchCase) return patternHits(doc, findPattern(query, how));
   const parsed = parseQuery(query);
   if (parsed.scoped) {
     const hits: NodeHit[] = [];
@@ -201,8 +225,13 @@ export function findDocHits(doc: MindMapDoc, query: string, today = todayISO()):
 
 // The node ids of every in-map match, in DFS order — the cycler's source of truth (the list uses the
 // richer findDocHits). Kept as a thin projection so the two surfaces can't drift in order or membership.
-export function findDocMatches(doc: MindMapDoc, query: string, today = todayISO()): string[] {
-  return findDocHits(doc, query, today).map((h) => h.nodeId);
+export function findDocMatches(
+  doc: MindMapDoc,
+  query: string,
+  today = todayISO(),
+  how: FindOptions = {},
+): string[] {
+  return findDocHits(doc, query, today, how).map((h) => h.nodeId);
 }
 
 /** A library-wide search hit: a single-node hit (topic + breadcrumb + snippet) tagged with its map. */

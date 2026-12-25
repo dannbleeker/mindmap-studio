@@ -465,7 +465,7 @@ hits at once; press **Enter** repeatedly to jump between them (**Shift+Enter** s
 a clickable list of every match — each row with its ancestor breadcrumb and, when the hit is in a
 note, a snippet of the note around it. Type in the **Replace** box and click
 **Replace all** to rewrite the search text across every matching topic. **Aa** matches case and
-**`.*`** treats the query as a regular expression; the scope selector limits replace to topics,
+**`.*`** treats the query as a regular expression, for Find as well; the scope selector limits replace to topics,
 notes, or both. The Find box also remembers your **last 10 queries** — they're offered as a
 dropdown as you type.
 

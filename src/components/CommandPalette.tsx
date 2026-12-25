@@ -158,8 +158,11 @@ export function CommandPalette({
     const matched = enabled.filter((c) =>
       matches(`${c.label} ${c.keywords ?? ""}`.toLowerCase(), query),
     );
-    // What the label says comes before what only the hidden keywords do.
-    const named = (c: Command) => (matches(c.label.toLowerCase(), query) ? 0 : 1);
+    // The words as typed come first, then their letters spread over a label, then the hidden keywords.
+    const named = (c: Command) => {
+      const label = c.label.toLowerCase();
+      return label.includes(query) ? 0 : matches(label, query) ? 1 : 2;
+    };
     matched.sort((a, b) => named(a) - named(b));
     const qc = makeQueryCommand?.(q.trim());
     if (qc) matched.push(qc); // last, so Enter opens what is there rather than making another

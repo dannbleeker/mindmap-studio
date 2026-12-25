@@ -1290,7 +1290,7 @@ describe("WalkBar", () => {
         index={1}
         total={4}
         topic="Second"
-        note="speaker note"
+        note="speaker **note**"
         onPrev={onPrev}
         onNext={onNext}
         onExit={onExit}
@@ -1298,7 +1298,7 @@ describe("WalkBar", () => {
     );
     expect(screen.getByText("Second")).toBeTruthy();
     expect(screen.getByText("2 / 4")).toBeTruthy();
-    expect(screen.getByText("speaker note")).toBeTruthy();
+    expect(screen.getByText("note").parentElement?.textContent).toBe("speaker note");
     await userEvent.click(screen.getByRole("button", { name: "Next topic" }));
     expect(onNext).toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Exit" }));

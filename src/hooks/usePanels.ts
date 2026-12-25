@@ -156,6 +156,8 @@ export interface FilterState {
   toggleMarker: (marker: string) => void;
   /** Toggle a tag on/off in the tag multi-select. */
   toggleTag: (tag: string) => void;
+  /** Follow a tag that was renamed in the map, or deleted (no `to`). */
+  retag: (tag: string, to?: string) => void;
   /** The live criteria object built from the current fields (a fresh object each call). */
   criteria: FilterCriteria;
 }
@@ -396,6 +398,12 @@ export function usePanels(): UsePanels {
       clear: clearFilter,
       toggleMarker: (marker) => setFilterMarkers((list) => toggleIn(list, marker)),
       toggleTag: (tag) => setFilterTags((list) => toggleIn(list, tag)),
+      retag: (tag, to) =>
+        setFilterTags((list) =>
+          list.includes(tag)
+            ? [...new Set(list.flatMap((x) => (x === tag ? (to ?? []) : x)))]
+            : list,
+        ),
       criteria: buildCriteria(
         filterText,
         filterMarkers,

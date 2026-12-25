@@ -1,7 +1,7 @@
 import { t } from "../../i18n/registry";
 import "./messages";
 import { useRef, useState } from "react";
-import { typeScale } from "../../design/tokens";
+import { colors, typeScale } from "../../design/tokens";
 import { createFolder, moveMapToFolder, softDeleteMap } from "../../store/mapStore";
 import { Dialog } from "../Dialog";
 import { renameMapTitle } from "./mapActions";
@@ -156,8 +156,8 @@ export function DeleteDialog({
           type="button"
           className="st-btn"
           style={{
-            background: "var(--st-danger, #b23b3a)",
-            borderColor: "var(--st-danger, #b23b3a)",
+            background: colors.dangerFill,
+            borderColor: colors.dangerFill,
             color: "#fff",
           }}
           onClick={onConfirm}

@@ -2381,8 +2381,14 @@ export function App() {
                       root={liveDoc.root}
                       floatingTopics={liveDoc.floatingTopics}
                       onPick={(id) => mapRef.current?.focusNode(id)}
-                      onRenameTag={(from, to) => mapRef.current?.renameTag(from, to)}
-                      onDeleteTag={(t) => mapRef.current?.deleteTag(t)}
+                      onRenameTag={(from, to) => {
+                        mapRef.current?.renameTag(from, to);
+                        if (!viewOnly && !playback) filter.retag(from, to.trim() || from);
+                      }}
+                      onDeleteTag={(tag) => {
+                        mapRef.current?.deleteTag(tag);
+                        if (!viewOnly && !playback) filter.retag(tag);
+                      }}
                       tagColorOf={(t) => tagColor(liveDoc.rules, t)}
                       onSetTagColor={(t, color) =>
                         mapRef.current?.setRules(setTagColor(liveDoc.rules, t, color))

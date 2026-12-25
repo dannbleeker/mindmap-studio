@@ -40,7 +40,7 @@ export function Trash({ ctx }: { ctx: StartContext }) {
               type="button"
               className="st-btn"
               onClick={() => setDoomed("all")}
-              style={{ color: "var(--st-danger, #b23b3a)" }}
+              style={{ color: "var(--st-danger)" }}
             >
               {t("start.emptyTrashCount", { n: entries.length })}
             </button>
@@ -84,7 +84,7 @@ export function Trash({ ctx }: { ctx: StartContext }) {
                   type="button"
                   className="st-btn"
                   onClick={() => setDoomed(e)}
-                  style={{ color: "var(--st-danger, #b23b3a)" }}
+                  style={{ color: "var(--st-danger)" }}
                 >
                   {t("start.deleteForever")}
                 </button>

@@ -308,6 +308,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A MindManager relationship that ends on a callout leads to the callout's topic.
 - Dark theme: overdue dates, faint text and "Clear all local data" are readable; panels on a phone are dark all over.
 - The All maps toolbar wraps in a narrow or zoomed-in window. `Enter` saves a named style.
+- A map made from a folded topic, or extracted from a filter, opens unfolded: it looked empty.
+- Renaming or deleting a tag takes an active filter on it along, instead of leaving nothing to match.
+- `Ctrl+K` lists names with the typed words before names that only have the letters.
+- The label field of a new relationship opens over the topics. Dropping the grip on a side panel draws nothing.
+- Blank lines in callouts show in exported pictures. The guided walk shows notes formatted.
 - `Esc` while drawing a relationship ends only that. A click on a relationship counts when it also ends an edit.
 - `Ctrl/⌘`-dragging a topic copies the selected ones along when, and only when, it was one of them.
 - A blank line within a topic shows in exported pictures. The slide deck's topic list has the floating topics too.

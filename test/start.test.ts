@@ -116,7 +116,7 @@ describe("startThemeVars", () => {
     "--st-ink",
     "--st-ink2",
     "--st-muted",
-    "--st-faint",
+    "--st-danger",
     "--st-accent",
     "--st-accent-hover",
     "--st-accent-tint",

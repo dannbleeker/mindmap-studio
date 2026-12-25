@@ -140,6 +140,19 @@ describe("CommandPalette (generic)", () => {
     expect(screen.queryByText("Other")).toBeNull();
   });
 
+  it("puts the words as typed before letters spread over a label", async () => {
+    const run = () => {};
+    const commands = ["Business development targets", "Budget 2026"].map((label) => ({
+      id: label,
+      label,
+      kind: "map",
+      run,
+    }));
+    render(<CommandPalette commands={commands} onClose={() => {}} />);
+    await u.type(screen.getByRole("combobox"), "budget");
+    expect(screen.getAllByRole("option")[0].textContent).toContain("Budget 2026");
+  });
+
   it("matches hidden keywords and surfaces a Recent section after use (#12)", async () => {
     const run = vi.fn();
     const topicCmds: Command[] = [

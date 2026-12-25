@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { Button } from "../design/primitives";
 import { colors, fontSize, fontWeight, radius } from "../design/tokens";
 import { t } from "../i18n";
+import { renderNote } from "../noteFormat";
 
 // The bars laid over the foot of the canvas while something plays: the version history, the guided walk.
 
@@ -205,13 +206,12 @@ export function WalkBar({
             overflowY: "auto",
             fontSize: fontSize.sm,
             color: colors.muted,
-            whiteSpace: "pre-wrap",
             borderTop: `1px solid ${colors.border}`,
             paddingTop: 5,
           }}
-        >
-          {note}
-        </div>
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: renderNote escapes HTML first.
+          dangerouslySetInnerHTML={{ __html: renderNote(note) }}
+        />
       ) : null}
     </div>
   );

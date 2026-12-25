@@ -60,9 +60,13 @@ function asList<T>(x: T | T[] | undefined | null): T[] {
 }
 
 /** The plain text of a node's `<richcontent TYPE="…">` body, or "" when it has none. */
-function richTextOf(o: Xml, type: "NODE" | "NOTE"): string {
+function richTextOf(o: Xml, type: "NODE" | "NOTE" | "DETAILS"): string {
   const rc = asList(o?.richcontent).find((r) => r?.["@_TYPE"] === type);
-  return rc ? xhtmlToText(String(rc["#text"] ?? "")) : "";
+  if (!rc) return "";
+  const body = String(rc["#text"] ?? "");
+  // Freeplane keeps text it shows as Markdown or as it is in a <text>, where line breaks count.
+  if (/^plain\//.test(rc["@_CONTENT-TYPE"] ?? "")) return String(parseXml(body)?.text ?? "").trim();
+  return xhtmlToText(body);
 }
 
 let fmId = 0;
@@ -91,7 +95,8 @@ export function fromFreemind(text: string): MindMapDoc {
       node.hyperlink = link.replace(/^#(?!map=|node=)/, "#node=");
     }
     if (o?.["@_FOLDED"] === "true" || o?.["@_FOLDED"] === true) node.collapsed = true;
-    const note = richTextOf(o, "NOTE");
+    // Freeplane shows the details under the topic; here they lead the note.
+    const note = [richTextOf(o, "DETAILS"), richTextOf(o, "NOTE")].filter(Boolean).join("\n\n");
     if (note) node.note = note;
     return node;
   };

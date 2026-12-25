@@ -123,3 +123,12 @@ describe("freemind: links between topics", () => {
     expect(b.hyperlink).toBe("#map=other");
   });
 });
+
+describe("Freeplane's own rich content", () => {
+  it("keeps the lines of a Markdown note, and puts a topic's details before it", () => {
+    const { root } = fromFreemind(
+      '<map version="freeplane 1.11.5"><node TEXT="Budget"><richcontent TYPE="DETAILS"><html><body><p>Approved</p></body></html></richcontent><richcontent TYPE="NOTE" CONTENT-TYPE="plain/markdown"><text>- one\n- two\n\npara &amp; x</text></richcontent></node></map>',
+    );
+    expect(root.note).toBe("Approved\n\n- one\n- two\n\npara & x");
+  });
+});

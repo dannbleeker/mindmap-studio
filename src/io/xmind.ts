@@ -2,7 +2,7 @@ import { t } from "../i18n/registry";
 import "./messages";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import { relinkTopics } from "../model/topicLinks";
-import type { CrossLink, MapNode, MindMapDoc, NodeStyle } from "../model/types";
+import type { Callout, CrossLink, MapNode, MindMapDoc, NodeStyle } from "../model/types";
 import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
 import { unzipOrThrow } from "./zip";
@@ -236,6 +236,14 @@ function propsFromStyle(style: NodeStyle | undefined): Json | undefined {
   return Object.keys(p).length > 0 ? p : undefined;
 }
 
+/** The bubbles on a topic, one under the other: XMind places them its own way. */
+function calloutsFrom(nodeId: string, texts: string[]): Callout[] | undefined {
+  const callouts = texts
+    .filter(Boolean)
+    .map((text, i) => ({ id: `${nodeId}-c${i + 1}`, text, dx: 48, dy: -28 + i * 46 }));
+  return callouts.length > 0 ? callouts : undefined;
+}
+
 /** `topicToNode`, recording original XMind topic id -> minted node id so sheet relationships can be
  *  resolved to the ids the imported doc actually uses. */
 function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
@@ -259,6 +267,8 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   if (markers.length > 0) node.icons = markers;
   const style = styleFromProps(t?.style?.properties);
   if (style) node.style = style;
+  const callouts = asList<Json>(t?.children?.callout).map((c) => String(c?.title ?? "").trim());
+  node.callouts = calloutsFrom(node.id, callouts);
   return node;
 }
 
@@ -285,6 +295,12 @@ function relationshipsToLinks(sheet: Json, idMap: Map<string, string>): CrossLin
 
 // --- legacy content.xml parser --------------------------------------------
 
+/** A topic's <title>: a string, or { "#text": string } when it has attributes. */
+function xmlTitle(t: Json): string {
+  const title = t?.title;
+  return String((title && typeof title === "object" ? title["#text"] : title) ?? "").trim();
+}
+
 // Convert a fast-xml-parser topic element (from legacy content.xml) into a MapNode.
 // The parser is configured with ignoreAttributes:false, attributeNamePrefix:"@_".
 // xlink:href has been pre-normalised to href in the raw XML before parsing so that
@@ -292,12 +308,7 @@ function relationshipsToLinks(sheet: Json, idMap: Map<string, string>): CrossLin
 // produce "@_xlink:href" which some parsers can't handle cleanly).
 function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   xmId += 1;
-  // <title> can come back as a string or as { "#text": string } when it has attributes.
-  const rawTitle = t?.title;
-  const topic =
-    typeof rawTitle === "object" && rawTitle !== null
-      ? String(rawTitle["#text"] ?? "").trim()
-      : String(rawTitle ?? "").trim();
+  const topic = xmlTitle(t);
 
   // Attached children live at: children → topics[@_type="attached"] → topic[]
   const childTopicsContainers = asList(t?.children?.topics);
@@ -335,6 +346,9 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
     })
     .filter(Boolean);
   if (markerRefs.length > 0) node.icons = markerRefs;
+
+  const callouts = childTopicsContainers.find((tp: Json) => tp?.["@_type"] === "callout");
+  node.callouts = calloutsFrom(node.id, asList(callouts?.topic).map(xmlTitle));
 
   return node;
 }

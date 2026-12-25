@@ -296,3 +296,29 @@ describe("a workbook with several sheets", () => {
     expect(none).toEqual([]);
   });
 });
+
+describe("callouts", () => {
+  it("come in as bubbles on their topic, with ids of their own", () => {
+    const callout = [{ title: "Remember!" }];
+    const doc = fromXmind(
+      makeXmind([
+        {
+          rootTopic: {
+            title: "R",
+            children: { attached: [{ title: "A", children: { callout } }], callout },
+          },
+        },
+      ]),
+    );
+    const bubbles = [...(doc.root.callouts ?? []), ...(doc.root.children[0].callouts ?? [])];
+    expect(bubbles.map((c) => c.text)).toEqual(["Remember!", "Remember!"]);
+    expect(new Set(bubbles.map((c) => c.id)).size).toBe(2);
+  });
+
+  it("come in from the old XML format too", () => {
+    const xml =
+      '<xmap-content><sheet><topic><title>R</title><children><topics type="callout"><topic><title>Hey</title></topic></topics></children></topic></sheet></xmap-content>';
+    const doc = fromXmind(zipSync({ "content.xml": strToU8(xml) }));
+    expect(doc.root.callouts?.map((c) => c.text)).toEqual(["Hey"]);
+  });
+});

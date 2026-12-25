@@ -570,8 +570,6 @@ function FlowInner({
     setViewport,
     screenToFlowPosition,
     zoomTo,
-    zoomIn,
-    zoomOut,
   } = useReactFlow();
   const flowStore = useStoreApi();
   const initialized = useNodesInitialized();
@@ -1115,7 +1113,7 @@ function FlowInner({
         n.y < y + DEFAULT_SIZE.height + 8 &&
         n.y + n.h + 8 > y;
       for (let hit = boxes.find(inTheWay); hit; hit = boxes.find(inTheWay)) y = hit.y + hit.h + 16;
-      if (left) leftOfParentRef.current = id;
+      leftOfParentRef.current = left ? id : null;
       return { ...added, doc: setNodePos(added.doc, id, x, y).doc };
     },
     [mapBoxes],
@@ -1816,14 +1814,29 @@ function FlowInner({
     [sync],
   );
 
+  // Where a zoom step that is still on its way goes: the next one counts from there, not from half way.
+  const zoomGoalRef = useRef({ zoom: 1, until: 0 });
+  const zoomBy = useCallback(
+    (factor: number) => {
+      const duration = reducedMotionRef.current ? 0 : motion.dur.viewport;
+      const { minZoom, maxZoom } = flowStore.getState();
+      const goal = zoomGoalRef.current;
+      const from = performance.now() < goal.until ? goal.zoom : getViewport().zoom;
+      const zoom = Math.min(maxZoom, Math.max(minZoom, from * factor));
+      zoomGoalRef.current = { zoom, until: performance.now() + duration };
+      void zoomTo(zoom, { duration });
+    },
+    [flowStore, getViewport, zoomTo],
+  );
+
   const centre = useCallback(
-    (id: string) => {
+    (id: string, zoom = 1) => {
       const n = getNodes().find((m) => m.id === id);
       if (!n) return;
       const w = n.measured?.width ?? 0;
       const h = n.measured?.height ?? 0;
       setCenter(n.position.x + w / 2, n.position.y + h / 2, {
-        zoom: 1,
+        zoom,
         duration: reducedMotionRef.current ? 0 : motion.dur.fit,
       });
     },
@@ -1841,8 +1854,20 @@ function FlowInner({
     let raf = 0;
     raf = requestAnimationFrame(() => {
       raf = requestAnimationFrame(() => {
-        const n = getNodes().find((m) => m.id === editingId);
+        let n = getNodes().find((m) => m.id === editingId);
         if (!n || n.hidden) return;
+        // One to the left of its parent grows away from it as it is typed, as it will be placed. Drawn only:
+        // the place in the map is set with the text.
+        if (editingId === leftOfParentRef.current) {
+          const parent = findParent(docRef.current, editingId);
+          const beside = mapBoxes().find((b) => b.id === parent?.id);
+          if (beside) {
+            const at = beside.x - FREE_GAP - (n.measured?.width ?? DEFAULT_SIZE.width);
+            n = { ...n, position: { x: at, y: n.position.y } };
+            const { position } = n;
+            setNodes((all) => all.map((m) => (m.id === editingId ? { ...m, position } : m)));
+          }
+        }
         const { x, y, zoom } = getViewport();
         const { width, height: full } = flowStore.getState();
         const height = full - 48; // the view bar covers the bottom edge
@@ -1869,7 +1894,7 @@ function FlowInner({
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [editingId, editingSize, getNodes, getViewport, setViewport, flowStore]);
+  }, [editingId, editingSize, getNodes, getViewport, setViewport, flowStore, mapBoxes, setNodes]);
 
   // Move the camera to a topic that isn't drawn yet, or whose place may still change: once it is measured and
   // the layout has settled. Given up after a second, or a later edit would move the camera.
@@ -1880,7 +1905,7 @@ function FlowInner({
 
   // Centre + select a node by id (shared by the imperative handle and the in-map jump links).
   const focusNodeById = useCallback(
-    (id: string) => {
+    (id: string, zoom = 1) => {
       fitAfterRef.current = null;
       const n = getNodes().find((m) => m.id === id);
       if (!n) {
@@ -1892,7 +1917,7 @@ function FlowInner({
         if (!isFilteredOut(id)) {
           // In a folded branch: open it, and go there once the topic is drawn and measured.
           clearOtherSelections();
-          goWhenSettled(id, () => centre(id));
+          goWhenSettled(id, () => centre(id, zoom));
           const revealed = revealIdRef.current === id; // about to be drawn: leave the fold as it is
           apply({ doc: revealed ? docRef.current : unfoldTo(docRef.current, id), selectId: id });
           return;
@@ -1905,8 +1930,8 @@ function FlowInner({
       clearOtherSelections();
       selectOnly(id);
       fireSelect(id);
-      centre(id);
-      if (revealIdRef.current === id) goWhenSettled(id, () => centre(id));
+      centre(id, zoom);
+      if (revealIdRef.current === id) goWhenSettled(id, () => centre(id, zoom));
     },
     [
       getNodes,
@@ -1992,6 +2017,7 @@ function FlowInner({
         }
         const n = findAnyNode(docRef.current, id);
         if (changed(n, rich, plain)) apply(named(id, rich, plain), false, false, `name:${id}`);
+        leftOfParentRef.current = null;
         tellIfHidden(id);
         return false;
       },
@@ -2724,10 +2750,10 @@ function FlowInner({
           );
           break;
         case "zoomIn":
-          void zoomIn({ duration: reducedMotionRef.current ? 0 : motion.dur.viewport });
+          zoomBy(1.2);
           break;
         case "zoomOut":
-          void zoomOut({ duration: reducedMotionRef.current ? 0 : motion.dur.viewport });
+          zoomBy(1 / 1.2);
           break;
         case "zoomReset":
           void zoomTo(1, { duration: reducedMotionRef.current ? 0 : motion.dur.viewport });
@@ -2791,7 +2817,7 @@ function FlowInner({
             intent.dir,
             (id) => !hidden.has(id),
           );
-          if (next) focusNodeById(next);
+          if (next) focusNodeById(next, getViewport().zoom); // moving about keeps the zoom
           break;
         }
         case "copyBranch": {
@@ -2864,8 +2890,8 @@ function FlowInner({
     fitView,
     fitMap,
     getNodes,
-    zoomIn,
-    zoomOut,
+    zoomBy,
+    getViewport,
     zoomTo,
     stopLinking,
   ]);
@@ -3912,10 +3938,8 @@ function FlowInner({
               onSetView={onSetView}
               compact={isMobile}
               zoom={{
-                zoomIn: () =>
-                  void zoomIn({ duration: reducedMotionRef.current ? 0 : motion.dur.viewport }),
-                zoomOut: () =>
-                  void zoomOut({ duration: reducedMotionRef.current ? 0 : motion.dur.viewport }),
+                zoomIn: () => zoomBy(1.2),
+                zoomOut: () => zoomBy(1 / 1.2),
                 reset: () =>
                   zoomTo(1, { duration: reducedMotionRef.current ? 0 : motion.dur.viewport }),
                 fitMap: () => fitMap(),

@@ -6,6 +6,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- The app's own topic address also works in notes, "Linked from", the relationships list, the presenter and the
+  warning before a map is deleted. Added as a link, it follows its topic when the branch is copied.
+- In Free layout, renaming a topic you have moved leaves it where it is, and a new topic to the left grows
+  away from its parent while you type.
+- Zoom steps add up when you press or hold the keys quickly, and arrow keys keep your zoom.
+- "Save as…" in the More menu stays on one line, and the map picker shows its whole label on a phone.
 - The address from "Copy link to this topic" works as a topic's link: it goes there in the app, not in a new tab.
 - Escape closes the category panel over a topic. Buttons and fields use the app's font everywhere.
 - Files saved as "ANSI" by older Windows programs keep their letters (æ, ø, å, é), on import and with Open.

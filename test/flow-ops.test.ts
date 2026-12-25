@@ -1901,6 +1901,10 @@ describe("selectionFields", () => {
     expect(selectionFields(d, [d.root.id, first.id])).toMatchObject(both);
     first.style = { background: "#fde2e2" }; // a card, and those are regular
     expect(selectionFields(d, [first.id])).toMatchObject({ bold: false, boldByDefault: false });
+    first.style = undefined;
+    const card = () => ({ background: "#fde2e2" }); // as is one that a rule fills
+    expect(selectionFields(d, [first.id], card).bold).toBe(false);
+    first.style = {};
     first.style.fontWeight = "700";
     expect(selectionFields(d, [d.root.id, first.id])).toMatchObject(both);
     d.root.style = { fontWeight: "400" };

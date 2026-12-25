@@ -8,6 +8,7 @@ import type { MindMapHandle } from "../src/mindmap/contract";
 import { findAnyNode, setNodePos } from "../src/mindmap/flow/ops";
 import { themeById } from "../src/mindmap/theme";
 import type { MindMapDoc } from "../src/model/types";
+import { todayISO } from "../src/taskDate";
 
 const noop = () => {};
 
@@ -2246,6 +2247,27 @@ describe("round 12: selection, undo and folds", () => {
     run(() => fireEvent.click(nodeEl(container, "b"), { ctrlKey: true }));
     press({ key: "!", code: "Digit1", ctrlKey: true, shiftKey: true });
     expect(["a", "b"].map((id) => findAnyNode(last(onChange), id)?.task?.priority)).toEqual([1, 1]);
+    // So do the category rows of the action bar.
+    run(() => fireEvent.click(screen.getByRole("button", { name: /^Priority, status/ })));
+    run(() => fireEvent.click(screen.getByRole("radio", { name: "Low priority" })));
+    run(() => fireEvent.click(screen.getByRole("radio", { name: "Status: Green" })));
+    for (const id of ["a", "b"]) {
+      const node = findAnyNode(last(onChange), id);
+      expect([node?.task?.priority, node?.icons]).toEqual([3, ["🟢"]]);
+    }
+  });
+
+  it("restyles a topic that is overdue the next day", () => {
+    const doc = baseDoc();
+    doc.root.children[0].task = { due: todayISO() };
+    doc.rules = [{ id: "r", kind: "overdue", style: { background: "#ff0000" } }];
+    const { container } = mount(doc);
+    const html = () => nodeEl(container, "a").innerHTML;
+    expect(html()).not.toContain("rgb(255, 0, 0)");
+    vi.useFakeTimers({ now: Date.now() + 864e5, toFake: ["Date"] });
+    run(() => fireEvent.focus(window));
+    expect(html()).toContain("rgb(255, 0, 0)");
+    vi.useRealTimers();
   });
 });
 

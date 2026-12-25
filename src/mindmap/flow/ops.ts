@@ -214,8 +214,13 @@ export function nextSelectionId(
 /** Summarise the task fields across a multi-node selection: a field is "mixed" when the selected
  *  nodes hold more than one distinct value for it. Lets the inspector blank-out + label a field as
  *  "Mixed" in bulk mode instead of showing (and silently overwriting from) the anchor's value. Pure;
- *  `count` reflects only ids that resolve to a node. */
-export function selectionFields(doc: MindMapDoc, ids: Iterable<string>): SelectionFields {
+ *  `count` reflects only ids that resolve to a node. `ruleStyle` gives what the map's rules style a
+ *  topic with, below its own style. */
+export function selectionFields(
+  doc: MindMapDoc,
+  ids: Iterable<string>,
+  ruleStyle?: (id: string) => NodeStyle | undefined,
+): SelectionFields {
   const progress = new Set<number | undefined>();
   const priority = new Set<number | undefined>();
   const start = new Set<string | undefined>();
@@ -228,13 +233,13 @@ export function selectionFields(doc: MindMapDoc, ids: Iterable<string>): Selecti
     const node = findAnyNode(doc, id);
     if (!node) continue;
     count++;
-    const { style } = node;
+    const style = { ...ruleStyle?.(id), ...node.style };
     const isRoot = id === doc.root.id;
-    const geom = isGeometric(style?.shape);
+    const geom = isGeometric(style.shape);
     const byDefault =
       isRoot || (mains.has(id) && resolveLevelBox({ isRoot, geom, depth: 1, style }).filledMain);
     if (byDefault) boldByDefault = true;
-    if (!isBoldTopic(style?.fontWeight, byDefault)) bold = false;
+    if (!isBoldTopic(style.fontWeight, byDefault)) bold = false;
     progress.add(node.task?.progress);
     priority.add(nodePriority(node));
     start.add(node.task?.start);

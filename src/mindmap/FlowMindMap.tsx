@@ -47,6 +47,7 @@ import { setSavedViews } from "../savedViews";
 import { getBranches, setBranches } from "../store/branchClipboard";
 import { todayISO } from "../taskDate";
 import { useIsMobile } from "../useIsMobile";
+import { useToday } from "../useToday";
 import {
   type CanvasSession,
   type DocSnapshot,
@@ -2277,8 +2278,9 @@ function FlowInner({
   // live doc too, so a bulk edit re-fires and collapses "Mixed" → the just-applied uniform value.
   const onSelectionFieldsRef = useLatestRef(onSelectionFields);
   useEffect(() => {
-    onSelectionFieldsRef.current?.(selectionFields(renderDoc, selectedIds));
-  }, [selectedIds, renderDoc]);
+    const drawn = new Map((getNodes() as TopicNodeT[]).map((n) => [n.id, n.data.condStyle]));
+    onSelectionFieldsRef.current?.(selectionFields(renderDoc, selectedIds, (id) => drawn.get(id)));
+  }, [selectedIds, renderDoc, getNodes]);
 
   // Markers/tags-on-all-vs-some summary for tri-state bulk chips. Keyed on the live doc too, so a
   // bulk toggle re-fires and a value flips between "all" and "some" as topics gain/lose it.
@@ -2289,6 +2291,15 @@ function FlowInner({
       tags: selectionTags(renderDoc, selectedIds),
     });
   }, [selectedIds, renderDoc]);
+
+  // Rules on overdue topics give another look the next day.
+  const today = useToday();
+  const drawnOn = useRef(today);
+  useEffect(() => {
+    if (drawnOn.current === today) return;
+    drawnOn.current = today;
+    sync(docRef.current);
+  }, [today, sync]);
 
   // Re-layout on a live layout-kind change (initial mount is already laid out).
   const firstRun = useRef(true);
@@ -3691,9 +3702,9 @@ function FlowInner({
               onToggleCollapse={(id) => apply(toggleCollapse(docRef.current, id))}
               canCollapse={selectedId !== drilledRoot()}
               onOpenNote={editingApi.openNote}
-              onSetPriority={(id, p) => apply(setPriority(docRef.current, id, p))}
-              onSetGroupMarker={(id, group, marker) =>
-                apply(setGroupMarker(docRef.current, id, group, marker))
+              onSetPriority={(p) => withSelectedAll((doc, id) => setPriority(doc, id, p))}
+              onSetGroupMarker={(group, marker) =>
+                withSelectedAll((doc, id) => setGroupMarker(doc, id, group, marker))
               }
               onStartLink={(id) => {
                 setLinkingFrom(id);

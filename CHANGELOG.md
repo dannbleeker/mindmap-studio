@@ -489,6 +489,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The legend in exported pictures has the theme's colours, as on the canvas.
 - The Bold button is on for main topics, which are drawn bold, and turns it off.
 - A conditional rule refused in view-only mode stays in the form.
+- The ⚑ rows in a topic's action bar set every selected topic, as they do in the Info panel.
+- A picture from **Fill image…** shows on a topic with a shape, cut to its outline, on the canvas and in exports.
+- A picture fill is as bright in an export as on the canvas; only the text over it gets a shadow.
+- The note editor's Link and Image say when an address can't be used, and keep it to correct. Spaces are fine.
+- The Bold button is right for a main topic that a rule or tag colour fills.
+- Rules and the Power Filter on overdue topics follow the date in an app left open past midnight.
+- In high contrast every dialog has an edge, also prompts, Paste, About and Search all maps.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

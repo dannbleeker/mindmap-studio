@@ -136,7 +136,6 @@ import {
 } from "./store/settingsFile";
 import { useTabPresence } from "./store/tabCoordination";
 import { setTagColor, tagColor } from "./tagColors";
-import { todayISO } from "./taskDate";
 import { buildTemplate } from "./templates";
 import { controlStyle, inputStyle, timeAgo } from "./ui";
 import { dropUrlParam } from "./urlParam";
@@ -147,6 +146,7 @@ import { useIsMobile } from "./useIsMobile";
 import { useMapExports } from "./useMapExports";
 import { useReducedMotion } from "./useReducedMotion";
 import { useTheme } from "./useTheme";
+import { useToday } from "./useToday";
 
 // DEV-only verification hooks the headless render harness reads off `window` (set in a DEV effect below).
 // Declared here so the effect can assign them without an `as unknown as` cast on `window`.
@@ -483,6 +483,7 @@ export function App() {
   // plain primitives/arrays (the individual filter fields), so a fresh `filter.criteria` object each
   // render doesn't needlessly recompute — only an actual field change does.
   const { text, markers, tags, due, priority, completion, relDir, relType } = filter;
+  const today = useToday();
   const filterHits = useMemo(() => {
     const criteria: FilterCriteria = {
       text,
@@ -495,8 +496,20 @@ export function App() {
       relType: (relType as FilterCriteria["relType"]) || undefined,
     };
     if (!panels.filterOpen || !isFilterActive(criteria)) return null;
-    return filterResult(liveDoc, criteria, todayISO());
-  }, [panels.filterOpen, text, markers, tags, due, priority, completion, relDir, relType, liveDoc]);
+    return filterResult(liveDoc, criteria, today);
+  }, [
+    panels.filterOpen,
+    text,
+    markers,
+    tags,
+    due,
+    priority,
+    completion,
+    relDir,
+    relType,
+    liveDoc,
+    today,
+  ]);
   // Focus / isolate-branch: session-only, reuses the Power Filter's dim pipeline. Focus wins over
   // the filter as the dim source; both fall back to "no dimming".
   // The full selected node (for the Info panel's tags / markers / link state); `selected` only
@@ -2558,7 +2571,7 @@ export function App() {
                   onClose: () => panels.setAgendaOpen(false),
                   node: (
                     <Suspense fallback={null}>
-                      <AgendaPanel doc={liveDoc} today={todayISO()} onPick={showTopic} />
+                      <AgendaPanel doc={liveDoc} today={today} onPick={showTopic} />
                     </Suspense>
                   ),
                 });
@@ -3153,7 +3166,6 @@ export function App() {
         }}
         ariaLabel={t("search.title")}
         style={{
-          boxShadow: "0 10px 40px rgba(0,0,0,0.25)",
           padding: "18px 20px",
           maxWidth: 520,
           width: "calc(100% - 32px)",
@@ -3203,7 +3215,6 @@ export function App() {
         onClose={() => setAboutOpen(false)}
         ariaLabel={t("cmd.about")}
         style={{
-          boxShadow: "0 10px 40px rgba(0,0,0,0.25)",
           padding: "22px 24px",
           maxWidth: 440,
           width: "calc(100% - 32px)",
@@ -3411,8 +3422,7 @@ export function App() {
         />
       </OnceOpened>
 
-      {/* Paste text → map — controlled <Dialog>; focus the textarea on open. (No drop shadow here —
-          the original Paste dialog had none, so cancel the shared base shadow.) */}
+      {/* Paste text → map — controlled <Dialog>; focus the textarea on open. */}
       <Dialog
         open={paste.open}
         onClose={() => paste.setOpen(false)}

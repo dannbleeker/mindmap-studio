@@ -122,10 +122,11 @@ export function NodePopover({
   /** False for the top topic of a drilled-in branch, which is always shown open. */
   canCollapse: boolean;
   onOpenNote: (id: string) => void;
-  /** The ⚑ categories panel: set / clear the topic's priority (keeping a 1️⃣–9️⃣ marker in step)… */
-  onSetPriority: (id: string, priority: number | undefined) => void;
-  /** …and its Status / Mood / Vote marker. */
-  onSetGroupMarker: (id: string, group: string, marker: string | undefined) => void;
+  /** The ⚑ categories panel: set / clear the priority of every selected topic (keeping a 1️⃣–9️⃣ marker
+   *  in step)… */
+  onSetPriority: (priority: number | undefined) => void;
+  /** …and their Status / Mood / Vote marker. */
+  onSetGroupMarker: (group: string, marker: string | undefined) => void;
   onStartLink: (id: string) => void;
   onMore: (id: string) => void;
 }) {
@@ -206,9 +207,9 @@ export function NodePopover({
             <CategoryPicker
               compact
               priority={priority}
-              onPriority={(p) => onSetPriority(sid, p)}
+              onPriority={onSetPriority}
               active={sel?.icons}
-              onMarker={(group, marker) => onSetGroupMarker(sid, group, marker)}
+              onMarker={onSetGroupMarker}
             />
           </div>
         ) : null}

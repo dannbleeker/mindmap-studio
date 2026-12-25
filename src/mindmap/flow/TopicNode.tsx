@@ -40,7 +40,7 @@ import { MARKER_DND_TYPE } from "../contract";
 import "./messages"; // registers the canvas catalogue into this (lazy) chunk
 import { useEditing } from "./editing";
 import { handleEditorKeyDown } from "./editorKeys";
-import { EXPORT_TAG_ATTR, EXPORT_TOPIC_ATTR } from "./exportMeasure";
+import { EXPORT_CHIPS_ATTR, EXPORT_TAG_ATTR, EXPORT_TOPIC_ATTR } from "./exportMeasure";
 import { borderWidth, matchBorderColor } from "./geometry";
 import {
   type LinkCandidate,
@@ -1328,6 +1328,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         ) : null}
         {progress || due || attachmentCount || priority ? (
           <div
+            {...{ [EXPORT_CHIPS_ATTR]: "" }}
             style={{
               marginTop: 4,
               display: "flex",

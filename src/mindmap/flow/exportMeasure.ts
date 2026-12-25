@@ -8,10 +8,18 @@ export const EXPORT_TOPIC_ATTR = "data-export-topic";
 /** The marker on each tag chip of a topic (TopicNode). */
 export const EXPORT_TAG_ATTR = "data-export-tag";
 
+/** The marker on the row of a topic's task chips (TopicNode): priority, progress, date, attachments. */
+export const EXPORT_CHIPS_ATTR = "data-export-chips";
+
 /** The widths of a topic's tag chips as drawn, or undefined when they aren't laid out. */
-export function tagWidths(node: Element): number[] | undefined {
+export const tagWidths = (node: Element) => widthsOf(node, `[${EXPORT_TAG_ATTR}]`);
+
+/** The same for its task chips. */
+export const chipWidths = (node: Element) => widthsOf(node, `[${EXPORT_CHIPS_ATTR}] > *`);
+
+function widthsOf(node: Element, chips: string): number[] | undefined {
   const widths = Array.from(
-    node.querySelectorAll<HTMLElement>(`[${EXPORT_TAG_ATTR}]`),
+    node.querySelectorAll<HTMLElement>(chips),
     (chip) => chip.offsetWidth, // not the client rect, which the zoom scales
   );
   return widths.every((w) => w > 0) ? widths : undefined;

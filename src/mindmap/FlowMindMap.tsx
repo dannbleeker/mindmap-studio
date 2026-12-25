@@ -83,7 +83,7 @@ import { buildFlowState } from "./flow/buildFlowState";
 import { canvasOwnsKey } from "./flow/canvasOwnsKey";
 import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
-import { EXPORT_TOPIC_ATTR, labelLines, tagWidths } from "./flow/exportMeasure";
+import { EXPORT_TOPIC_ATTR, chipWidths, labelLines, tagWidths } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg, drawnRects, mapBounds } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
 import {
@@ -2878,7 +2878,7 @@ function FlowInner({
         const rects = new Map<string, NodeRect>();
         // Labels break in the export where the browser broke them (#187).
         const labels = new Map<string, Element>();
-        const tags = new Map<string, number[]>();
+        const widths = new Map<string, Pick<NodeRect, "tagWidths" | "chipWidths">>();
         const drawn = relay
           ? []
           : flowStore.getState().domNode?.querySelectorAll(".react-flow__node");
@@ -2886,8 +2886,7 @@ function FlowInner({
           const id = node.getAttribute("data-id");
           const label = node.querySelector(`[${EXPORT_TOPIC_ATTR}]`);
           if (id && label) labels.set(id, label);
-          const widths = tagWidths(node);
-          if (id && widths) tags.set(id, widths);
+          if (id) widths.set(id, { tagWidths: tagWidths(node), chipWidths: chipWidths(node) });
         }
         const range = document.createRange();
         for (const n of relay ? wholeMapNodes() : getNodes()) {
@@ -2904,7 +2903,7 @@ function FlowInner({
               : unwrapped
                 ? d.topic.split("\n")
                 : undefined,
-            tagWidths: tags.get(n.id),
+            ...widths.get(n.id),
             x: n.position.x,
             y: n.position.y,
             w: n.measured?.width ?? 0,

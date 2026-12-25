@@ -1353,6 +1353,22 @@ describe("what the canvas shows is in the export", () => {
     expect(rows()).toBe(2); // not drawn: estimated
   });
 
+  it("keeps the task chips on one row where the canvas has them on one", () => {
+    const d = map({}, { task: { priority: 1, progress: 0.5, due: "2027-01-05" } });
+    const chipTops = (chipWidths?: number[]) => {
+      const at = new Map([
+        ["r", box(0, 0)],
+        ["a", { ...box(200, 0, 137, 50), chipWidths }],
+      ]);
+      const svg = buildFlowSvg(d, at, palette, cssVar);
+      return new Set([...svg.matchAll(/y="([\d.-]+)"[^>]*height="16" rx="5"/g)].map((m) => m[1]))
+        .size;
+    };
+    expect(chipTops([32, 16, 53])).toBe(1);
+    expect(chipTops([32, 16, 80])).toBe(2);
+    expect(chipTops([32])).toBe(chipTops()); // not those of this topic: estimated
+  });
+
   it("draws every tag, wrapped within the topic and clear of its chips", () => {
     const tags = ["alpha", "beta", "a longer tag"];
     const d = map({}, { tags, task: { priority: 1 } });

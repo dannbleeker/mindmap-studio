@@ -67,8 +67,12 @@ import type { FlowEdge, TopicNode } from "./types";
 // export matches the screen, and it carries arrow + boundary *labels* (which a foreignObject-
 // based export drops).
 
-/** A node's on-screen box, the lines its label was drawn in and the widths of its tags, the export's input. */
-export type NodeRect = Rect & { labelLines?: string[]; tagWidths?: number[] };
+/** A node's on-screen box, the lines its label was drawn in and the widths of its tags and task chips, the export's input. */
+export type NodeRect = Rect & {
+  labelLines?: string[];
+  tagWidths?: number[];
+  chipWidths?: number[];
+};
 
 // Exporter-specific spacing: text/image insets inside a node box, and the viewBox margin.
 const PAD = 12;
@@ -835,15 +839,18 @@ export function buildFlowSvg(
     const chips: { x: number; row: number; draw: (x: number, y: number) => string[] }[] = [];
     let chipX = 0;
     let chipRows = 0;
-    const addChip = (w: number, draw: (x: number, y: number) => string[]) => {
+    const chipCount = [d.priority, d.progress, d.due, d.attachmentCount].filter(Boolean).length;
+    const drawnChips = r.chipWidths?.length === chipCount ? r.chipWidths : [];
+    const addChip = (guess: number, draw: (x: number, y: number, w: number) => string[]) => {
+      const w = drawnChips[chips.length] ?? guess;
       // A box is often just as wide as its chips: a few px of doubt mustn't start a row the canvas lacks.
       if (chipX > 0 && chipX + w > contentW + 4) chipX = 0;
       if (chipX === 0) chipRows += 1;
-      chips.push({ x: chipX, row: chipRows - 1, draw });
+      chips.push({ x: chipX, row: chipRows - 1, draw: (x, y) => draw(x, y, w) });
       chipX += w + 6;
     };
-    const chipSvg = (w: number, bg: string, ink: string, label: string, inset = 5, bold = "") =>
-      addChip(w, (x, y) => [
+    const chipSvg = (guess: number, bg: string, ink: string, label: string, inset = 5, bold = "") =>
+      addChip(guess, (x, y, w) => [
         `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="16" rx="5" fill="${bg}"/>`,
         `<text x="${r2(x + inset)}" y="${r2(y + 12)}" font-family="sans-serif" font-size="10.5"${bold} fill="${ink}">${esc(label)}</text>`,
       ]);

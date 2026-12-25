@@ -5,7 +5,7 @@ MindManager. Your maps live in your browser (IndexedDB) and on disk; there are n
 and no telemetry.
 
 This guide covers everything in the toolbar, top to bottom. For what changed recently see
-[`CHANGELOG.md`](CHANGELOG.md); for how the project is built see [`README.md`](README.md).
+[`CHANGELOG.md`](https://github.com/dannbleeker/mindmap-studio/blob/main/CHANGELOG.md); for how the project is built see [`README.md`](https://github.com/dannbleeker/mindmap-studio/blob/main/README.md).
 
 ---
 
@@ -862,7 +862,7 @@ front whenever the file is briefly behind your latest edit; if you try to close 
 file changes, the browser warns you first. The link is remembered, so reopening the app reconnects the
 map to its file.
 
-**If the file changes on disk** while you're working (edited elsewhere, or synced in), the app
+**If the file changes on disk** while you're working or while the app is closed (edited elsewhere, or synced in), the app
 notices: background autosave-to-file **pauses** with a warning rather than overwriting, and an
 explicit **Save** asks first — *"File changed on disk … Overwrite it with this version?"* — with
 your map safe in the library either way.

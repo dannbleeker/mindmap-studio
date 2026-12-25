@@ -178,6 +178,22 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Command palette finds commands by an emoji in the label; Find & Replace and topic replace treat a plain replacement literally (`$&`, `$$`); MindMup sibling order tolerates non-numeric keys; Mermaid import skips `::icon` / `:::class` lines.
 - Map card node count uses the plural catalogue key; Kanban columns no longer flicker while dragging;
   the marker bar exposes a "mixed" state.
+- Linked files: a file that changed elsewhere is no longer overwritten after a reload, and the ● for unsaved
+  changes survives one. It also shows after a rename on Start or a restored backup. Opening a copy of a linked
+  file again opens the copy's own map instead of adding another to the library.
+- Two tabs: leaving a map you didn't edit no longer replaces what another tab saved, and both can add to the inbox.
+- Back and Forward (`Alt+←/→`) work across maps in both directions.
+- Box-selected topics can be clicked, right-clicked and dragged. A topic the filter hides is no longer selected,
+  so Delete can't take it. A click on another topic counts even when ending the edit moves that topic away.
+- Selecting text while renaming in the Outline no longer moves the topic. Align and Distribute include topics
+  that were never moved. In a branch you drilled into, the top topic no longer offers a fold that does nothing.
+- Quick add keeps the nesting when the first pasted line is indented, and picking a `#tag` leaves no space behind.
+- Notes: 🔗 Link changes only the note, and text dropped in from elsewhere comes in plain.
+- Replacing by pattern in notes never damages a picture stored in one.
+- Lines that end the old Mac way, or have a Unicode separator in them, are no longer dropped on paste and import.
+- Very long words, runs of spaces, and small files made to unpack into huge ones no longer freeze the app.
+- A pill-shaped topic is a pill in exported pictures too. Entries without an id in a hand-made file get the same
+  one each time, so opening the file no longer looks like an edit.
 
 ### Changed
 - Security: `parse5` pinned to >=8.1.1 (GHSA-wp8c-jm64-5g84, tests only); the mail action in the book

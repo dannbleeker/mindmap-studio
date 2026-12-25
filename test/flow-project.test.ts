@@ -398,3 +398,17 @@ describe("flow project — roll-up source title (I11)", () => {
     expect(nodes.find((n) => n.id === "m")?.data.rollupTitle).toBeUndefined(); // …but no title resolved
   });
 });
+
+describe("flow project — fishbone lines", () => {
+  it("draws the bones as ribbons, whatever the map's line style", () => {
+    const { edges } = project(
+      { ...doc, meta: { connectorStyle: "elbow" } },
+      undefined,
+      false,
+      "fishbone",
+    );
+    const style = (target: string) => edges.find((e) => e.target === target)?.data?.connectorStyle;
+    expect(style("a")).toBe("elbow");
+    expect(style("a1")).toBeUndefined();
+  });
+});

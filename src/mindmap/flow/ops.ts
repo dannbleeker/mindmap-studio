@@ -953,6 +953,22 @@ function shiftClear(doc: MindMapDoc, branch: MapNode): void {
   });
 }
 
+/** Take the free-canvas positions off these branches. */
+export function forgetPlaces(doc: MindMapDoc, ids: string[]): MindMapDoc {
+  if (ids.length === 0) return doc;
+  const next = copyOf(doc);
+  for (const id of ids) {
+    const top = findAnyNode(next, id);
+    if (top) clearPlaces(top);
+  }
+  return next;
+}
+
+const clearPlaces = (top: MapNode): void =>
+  walkTree(top, (n) => {
+    n.pos = undefined;
+  });
+
 export type Box = { x: number; y: number; w: number; h: number };
 
 /** Free-canvas mode: put a branch with its top topic at `at`, or below that until nothing it shows covers one
@@ -968,10 +984,7 @@ export function placeBranch(
   const top = findAnyNode(next, id);
   if (!top) return doc;
   // What lies under a top topic without a place of its own has one from elsewhere: it is laid out anew.
-  if (!top.pos)
-    walkTree(top, (n) => {
-      n.pos = undefined;
-    });
+  if (!top.pos) clearPlaces(top);
   const from = top.pos ?? at;
   top.pos = { ...from };
   const boxes: Box[] = [];

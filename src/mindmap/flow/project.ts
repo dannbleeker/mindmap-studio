@@ -248,7 +248,9 @@ export function project(
           branchColor: nodeColor,
           crosslink: false,
           elbow: isOrg(edgeLayout),
-          connectorStyle,
+          // The bones of a fishbone are stepped: only the ribbon finds its way around the names between.
+          connectorStyle:
+            edgeLayout === "fishbone" && parentId !== doc.root.id ? undefined : connectorStyle,
           branchGrowth,
           fanCount: parentFan,
           dash: node.lineDash,

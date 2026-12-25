@@ -138,6 +138,7 @@ import {
   findAnyNode,
   findNode,
   findParent,
+  forgetPlaces,
   groupBranch,
   groupNodes,
   groupSummary,
@@ -1008,7 +1009,20 @@ function FlowInner({
       clips: MapNode[],
       point?: { x: number; y: number },
     ): OpResult => {
-      if (!pasted.doc.meta?.freeform) return pasted;
+      const siblings = parentId
+        ? findAnyNode(pasted.doc, parentId)?.children
+        : pasted.doc.floatingTopics;
+      const copies = (siblings ?? []).slice(-clips.length);
+      // A copy of a topic here stays near it. The id alone doesn't tell: many maps have a "root".
+      const isHere = ({ id, topic, pos }: MapNode) => {
+        const here = findAnyNode(docRef.current, id);
+        return here?.topic === topic && here.pos?.x === pos?.x && here.pos?.y === pos?.y;
+      };
+      if (!pasted.doc.meta?.freeform) {
+        // Its places in the other map mean nothing here once Free layout is turned on.
+        const strangers = copies.filter((_, i) => !isHere(clips[i])).map((n) => n.id);
+        return { ...pasted, doc: forgetPlaces(pasted.doc, strangers) };
+      }
       const boxes = mapBoxes();
       const beside = boxes.find((b) => b.id === parentId);
       const at = point ?? (beside && { x: beside.x + beside.w + 48, y: beside.y });
@@ -1018,21 +1032,12 @@ function FlowInner({
         w: sizes.get(id)?.width ?? DEFAULT_SIZE.width,
         h: sizes.get(id)?.height ?? DEFAULT_SIZE.height,
       });
-      const siblings = parentId
-        ? findAnyNode(pasted.doc, parentId)?.children
-        : pasted.doc.floatingTopics;
-      const copies = (siblings ?? []).slice(-clips.length);
       if (beside && !point) {
         const parent = findAnyNode(pasted.doc, beside.id);
         const fresh = copies.map((n) => n.id);
         boxes.push(...openingBoxes(parent, fresh, boxes, at.x, at.y));
       }
       let doc = pasted.doc;
-      // A copy of a topic here stays near it. The id alone doesn't tell: many maps have a "root".
-      const isHere = ({ id, topic, pos }: MapNode) => {
-        const here = findAnyNode(docRef.current, id);
-        return here?.topic === topic && here.pos?.x === pos?.x && here.pos?.y === pos?.y;
-      };
       const hasSpot = (n: MapNode): boolean => !!n.pos || n.children.some(hasSpot);
       for (const [i, copy] of copies.entries())
         if (point || (hasSpot(copy) && !isHere(clips[i])))
@@ -1614,6 +1619,7 @@ function FlowInner({
   };
 
   const selectNothing = () => {
+    if (linkingFromRef.current) onHintRef.current?.("");
     setLinkingFrom(null);
     selectOnly(null);
     fireSelect(null);
@@ -3533,6 +3539,7 @@ function FlowInner({
             onNodeClick={(ev, node) => {
               // In "Link to…" mode, the next click on a *different* node completes the relationship —
               // silently (no modal), then opens the new line's label for inline editing.
+              if (linkingFrom) onHintRef.current?.("");
               if (linkingFrom && node.id !== linkingFrom) {
                 setLinkingFrom(null);
                 relate(linkingFrom, node.id);

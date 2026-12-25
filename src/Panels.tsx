@@ -821,6 +821,17 @@ export function OutlinePanel({
     drop: { id: string; where: "before" | "child" | "after" } | null;
   } | null>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Without this, the browser takes the moving finger for a scroll and ends the drag. React listens
+  // passively, where preventDefault does nothing.
+  const treeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const tree = treeRef.current;
+    const keep = (e: TouchEvent) => {
+      if (touchDrag.current?.dragging) e.preventDefault();
+    };
+    tree?.addEventListener("touchmove", keep, { passive: false });
+    return () => tree?.removeEventListener("touchmove", keep);
+  }, []);
   const cancelTouchDrag = () => {
     if (pressTimer.current) clearTimeout(pressTimer.current);
     pressTimer.current = null;
@@ -1024,6 +1035,7 @@ export function OutlinePanel({
       {/* The Outline panel is the screen-reader-primary tree (UI-5). Keyboard nav (arrows/Home/End/
           Enter) is handled here on the container; focus rides the roving treeitem rows below. */}
       <div
+        ref={treeRef}
         role="tree"
         aria-label={t("panel.outlineTree")}
         onKeyDown={onTreeKeyDown}
@@ -1061,7 +1073,7 @@ export function OutlinePanel({
               draggable={canDrag && !isEditing}
               // Touch drag-reorder (A6) — long-press to pick up, slide, lift to drop (mouse ignores these
               // and uses the HTML5 handlers below).
-              onPointerDown={(e) => onRowPointerDown(e, row.id, canDrag)}
+              onPointerDown={(e) => onRowPointerDown(e, row.id, canDrag && !isEditing)}
               onPointerMove={onRowPointerMove}
               onPointerUp={onRowPointerUp}
               onPointerCancel={cancelTouchDrag}

@@ -75,6 +75,17 @@ describe("Outline touch drag-reorder (A6)", () => {
     expect(onMove).toHaveBeenCalledWith("a", "c", "before");
   });
 
+  it("keeps the browser from scrolling once a row is picked up, and not before", () => {
+    vi.useFakeTimers();
+    const { row } = renderOutline();
+    const scrolls = () =>
+      row("a").dispatchEvent(new Event("touchmove", { bubbles: true, cancelable: true }));
+    pointer(row("a"), "pointerdown");
+    expect(scrolls()).toBe(true);
+    vi.advanceTimersByTime(400);
+    expect(scrolls()).toBe(false);
+  });
+
   it("ignores a mouse pointer (the HTML5 drag path handles the mouse)", () => {
     vi.useFakeTimers();
     const { onMove, row } = renderOutline();

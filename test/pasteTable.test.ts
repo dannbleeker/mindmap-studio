@@ -146,3 +146,20 @@ describe("quoted CSV cells", () => {
     ]);
   });
 });
+
+describe("lists as Word puts them on the clipboard", () => {
+  it.each([
+    "•\tFirst\r\n•\tSecond",
+    "1.\tFirst\n2.\tSecond",
+    "o\tFirst\n§\tSecond",
+    "· First\n▪ Second",
+  ])("reads %j as topics, not as a table", (text) => {
+    expect(parsePaste(text).map((n) => [n.topic, n.children.length])).toEqual([
+      ["First", 0],
+      ["Second", 0],
+    ]);
+  });
+  it("still reads a table whose rows are numbered", () => {
+    expect(parseTable("1.\tAnn\tNorth\n2.\tBo\tSouth")?.[1]).toEqual(["2.", "Bo", "South"]);
+  });
+});

@@ -18,13 +18,13 @@ function nextId(): string {
 
 const CODE_SLOT = "\uE000";
 
-/** `text` without its markdown emphasis. Not the signs in "2 * 3 * 4", nor the ones in A__B__C. */
+/** `text` without its markdown emphasis. Not the signs in "2 * 3 * 4" or "2*3*4", nor the ones in A__B__C. */
 const dropEmphasis = (text: string): string =>
   text
-    .replace(/(^|[^*])\*(?![\s*])([^*]*[^*\s])\*(?!\*)/g, "$1$2") // first, as it can sit inside bold
+    .replace(/(^|[^\p{L}\p{N}*])\*(?![\s*])([^*]*[^*\s])\*(?![\p{L}\p{N}*])/gu, "$1$2") // first, as it can sit inside bold
     .replace(/\*\*(?!\s)([^*]*[^*\s])\*\*/g, "$1")
     .replace(/(^|[^\p{L}\p{N}_/])__(?!\s)([^_]*[^_\s])__(?![\p{L}\p{N}_/])/gu, "$1$2")
-    .replace(/\*(?!\s)([^*]*[^*\s])\*/g, "$1");
+    .replace(/(^|[^\p{L}\p{N}])\*(?!\s)([^*]*[^*\s])\*(?![\p{L}\p{N}])/gu, "$1$2");
 
 // Inline-markdown shorthand on a single outline line (after the heading/list marker is stripped):
 //   - `[ ] task` / `[x] done`  → a task at 0% / 100% (the leading `- ` was already removed upstream)
@@ -78,7 +78,7 @@ export function parseOutline(text: string): MapNode[] {
     } else {
       const indent = indentStr.replace(/\t/g, "  ").length;
       key = 100 + indent; // list/plain lines always sit below any heading
-      body = body.replace(/^([-*+•‣◦]|\d+[.)])(?:\s+|$)/, "").trim();
+      body = body.replace(/^(?:([-*+•‣◦·▪]|\d+[.)])(?:\s+|$)|[o§]\t+)/, "").trim();
     }
     if (!body) continue;
 

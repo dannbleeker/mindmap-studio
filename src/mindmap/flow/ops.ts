@@ -825,11 +825,11 @@ export function setNote(doc: MindMapDoc, id: string, note: string): OpResult {
 }
 
 /** Deep-clone subtrees with fresh ids (so grafted/pasted nodes never collide with existing ones). Links
- *  between their topics lead to the copies. */
-function reIdAll(nodes: MapNode[]): MapNode[] {
+ *  between their topics lead to the copies, for others see `relinkTopics`. */
+function reIdAll(nodes: MapNode[], elsewhere?: (id: string) => string): MapNode[] {
   const ids = new Map<string, string>();
   const copies = nodes.map((n) => reId(n, ids));
-  relinkTopics(copies, (id) => ids.get(id));
+  relinkTopics(copies, (id) => ids.get(id), elsewhere);
   return copies;
 }
 
@@ -899,7 +899,7 @@ export function newMapFromBranch(doc: MindMapDoc, id: string): MindMapDoc | null
     schemaVersion: doc.schemaVersion,
     id: makeId(),
     title: node.topic || "Untitled map",
-    root: reIdAll([node])[0],
+    root: reIdAll([node], (other) => `#map=${doc.id}&node=${other}`)[0],
   };
 }
 
@@ -2219,7 +2219,11 @@ export function applyRollups(
     if (pulled(n)) {
       const ids = new Map<string, string>();
       n.children = (sources.get(n.rollup as string) ?? []).map((c) => mirror(c, n.id, ids));
-      relinkTopics(n.children, (id) => ids.get(id));
+      relinkTopics(
+        n.children,
+        (id) => ids.get(id),
+        (id) => `#map=${n.rollup}&node=${id}`,
+      );
       n.collapsed = false;
       count += 1;
       return; // the pulled subtree is owned by the roll-up — don't recurse into it

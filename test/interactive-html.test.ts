@@ -162,3 +162,15 @@ describe("buildInteractiveHtml", () => {
     expect(html).toContain('href="https://x.test/p.png"');
   });
 });
+
+describe("links typed without https", () => {
+  it("lead to the site, and unsafe ones nowhere", () => {
+    const at = (hyperlink: string) =>
+      buildInteractiveHtml({
+        ...doc,
+        root: { id: "r", topic: "R", hyperlink, children: [] },
+      }).includes('class="link" href=');
+    expect(at("www.example.com")).toBe(true);
+    expect(at("javascript:alert(1)")).toBe(false);
+  });
+});

@@ -192,3 +192,14 @@ describe("handleMapAction", () => {
     });
   });
 });
+
+describe("duplicating a map whose central topic isn't its title", () => {
+  it("leaves the central topic as it is", async () => {
+    const doc = docOf("own", "Map 1");
+    doc.root.topic = "Product launch";
+    await saveMap(doc);
+    await handleMapAction("duplicate", entryOf("own", "Map 1"), ctx);
+    const copy = (await getAllMaps()).find((m) => m.id !== "own" && m.title.includes("Map 1"));
+    expect(copy?.root.topic).toBe("Product launch");
+  });
+});

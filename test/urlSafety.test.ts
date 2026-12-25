@@ -61,3 +61,14 @@ describe("withScheme", () => {
       expect(withScheme(url)).toBe(url);
   });
 });
+
+describe("withScheme on hosts inside a network", () => {
+  it.each([
+    ["localhost:3000/x", "http://localhost:3000/x"],
+    ["my_site.example.com", "https://my_site.example.com"],
+    ["example.com./a", "https://example.com./a"],
+    ["localhostess", "localhostess"],
+  ])("%s", (typed, url) => {
+    expect(withScheme(typed)).toBe(url);
+  });
+});

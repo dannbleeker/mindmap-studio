@@ -70,3 +70,11 @@ describe("buildDocx", () => {
     expect(Buffer.from(buildDocx(doc)).equals(Buffer.from(buildDocx(doc)))).toBe(true);
   });
 });
+
+describe("the heading of a Word outline", () => {
+  it("is the central topic, also when the map is titled something else", () => {
+    const xml = strFromU8(unzipSync(buildDocx({ ...doc, title: "Map 1" }))["word/document.xml"]);
+    expect(xml).toContain("Plan");
+    expect(xml).not.toContain("Map 1");
+  });
+});

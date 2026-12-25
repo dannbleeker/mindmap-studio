@@ -284,3 +284,15 @@ describe("xmind: links between topics", () => {
     expect(b.hyperlink).toBe("#map=other");
   });
 });
+
+describe("a workbook with several sheets", () => {
+  it("says how many were left out", () => {
+    const sheet = (title: string) => ({ title, rootTopic: { title } });
+    const warnings: string[] = [];
+    expect(fromXmind(makeXmind([sheet("A"), sheet("B"), sheet("C")]), warnings).title).toBe("A");
+    expect(warnings).toEqual(["Only the first sheet was imported: the file has 2 more."]);
+    const none: string[] = [];
+    fromXmind(makeXmind([sheet("A")]), none);
+    expect(none).toEqual([]);
+  });
+});

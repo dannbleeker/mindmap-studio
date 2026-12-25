@@ -37,7 +37,9 @@ export async function handleMapAction(
     case "duplicate": {
       const copy: MindMapDoc = { ...structuredClone(doc), id: crypto.randomUUID() };
       copy.title = `${doc.title} (copy)`;
-      copy.root = { ...copy.root, topic: copy.title, topicRich: undefined };
+      // The central topic usually is the title. An imported map can have one of its own, which stays.
+      if (doc.root.topic === doc.title)
+        copy.root = { ...copy.root, topic: copy.title, topicRich: undefined };
       await saveMap(copy);
       ctx.onLibraryChange();
       return;

@@ -102,10 +102,9 @@ export async function parseImport(
   }
   if (name.endsWith(".xmind")) {
     const { fromXmind } = await import("./xmind");
-    return {
-      doc: fromXmind(new Uint8Array(await file.arrayBuffer())),
-      warnings: [await lossyNote("xmind")],
-    };
+    const warnings: string[] = [];
+    const doc = fromXmind(new Uint8Array(await file.arrayBuffer()), warnings);
+    return { doc, warnings: [...warnings, await lossyNote("xmind")] };
   }
   if (name.endsWith(".smmx")) {
     const { fromSmmx } = await import("./smmx");

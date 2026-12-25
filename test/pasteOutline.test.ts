@@ -136,3 +136,11 @@ describe("parseOutline: lines that aren't topics", () => {
     ]);
   });
 });
+
+describe("stars that are not emphasis", () => {
+  it("keeps the ones in a product, a file pattern and code", () => {
+    for (const text of ["2*3*4", "30*40*50 cm", "file_*.txt and *.md", "f(*args, **kwargs)"])
+      expect(parseMdShorthand(text).topic).toBe(text);
+    expect(parseMdShorthand("(*really*) **so**").topic).toBe("(really) so");
+  });
+});

@@ -64,7 +64,7 @@ function noteParagraphs(note: string, indentTwips: number): string[] {
 
 function bodyXml(doc: MindMapDoc): string {
   const out: string[] = [];
-  const title = doc.title || doc.root.topic || "Mind map";
+  const title = doc.root.topic || doc.title || "Mind map";
   out.push(paragraph(run(title, { bold: true, sizeHalfPt: 36 }))); // 18pt title
   if (doc.root.note?.trim()) out.push(...noteParagraphs(doc.root.note, TWIPS_PER_LEVEL));
 

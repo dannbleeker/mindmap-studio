@@ -15,6 +15,8 @@ export function toMarkdown(doc: MindMapDoc, numbers?: ReadonlyMap<string, string
   // note→topic conversion) would split the line — and re-import drops the orphaned continuation, since
   // it isn't a bullet. Collapse any whitespace run (incl. newlines) to one space so the tree round-trips.
   const inline = (s: string) => s.replace(/\s+/g, " ").trim();
+  // A topic of dashes or stars alone would read as a horizontal rule.
+  const item = (s: string) => inline(s).replace(/^[-*_](?=[-*_ ]*$)/, "\\$&");
   const lines = [`# ${inline(doc.root.topic)}`];
   const prefix = (id: string) => {
     const n = numbers?.get(id);
@@ -22,7 +24,7 @@ export function toMarkdown(doc: MindMapDoc, numbers?: ReadonlyMap<string, string
   };
   const walk = (node: MapNode, depth: number) => {
     for (const child of node.children) {
-      lines.push(`${"  ".repeat(depth)}- ${prefix(child.id)}${inline(child.topic)}`);
+      lines.push(`${"  ".repeat(depth)}- ${prefix(child.id)}${item(child.topic)}`);
       walk(child, depth + 1);
     }
   };
@@ -112,7 +114,11 @@ export function fromMarkdown(md: string): MindMapDoc {
     if (!bullet || isRule(raw)) continue;
 
     const indent = indentOf(raw);
-    const node: MapNode = { id: nextId(), topic: bullet[2].trim(), children: [] };
+    const node: MapNode = {
+      id: nextId(),
+      topic: bullet[2].trim().replace(/^\\(?=[-*_]+[-*_ ]*$)/, ""),
+      children: [],
+    };
     while (bullets.length > 0 && bullets[bullets.length - 1].indent >= indent) bullets.pop();
     (bullets[bullets.length - 1]?.node ?? section).children.push(node);
     bullets.push({ node, indent });

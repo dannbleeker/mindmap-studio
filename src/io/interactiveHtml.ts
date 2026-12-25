@@ -23,6 +23,7 @@ import { renderNote } from "../noteFormat";
 // topic containing "</script>" survives as text rather than closing the embedded data block.
 import { escapeHtmlScriptSafe as escapeHtml } from "./htmlEscape";
 import { singleTree } from "./singleTree";
+import { withScheme } from "./urlSafety";
 
 // One outline row: the topic plus (when present) a note and a hyperlink, then
 // its children nested inside a <ul>. A node with children gets a toggle button;
@@ -35,10 +36,10 @@ function nodeHtml(node: MapNode): string {
     ? `<button type="button" class="toggle" aria-label="${escapeHtml(t("io.html.toggleChildren"))}">▾</button>`
     : `<span class="bullet" aria-hidden="true">•</span>`;
   // Only http(s)/mailto links are emitted; renderNote/escapeHtml neutralise the rest.
-  const link =
-    node.hyperlink && /^(?:https?:|mailto:)/i.test(node.hyperlink.trim())
-      ? ` <a class="link" href="${escapeHtml(node.hyperlink.trim())}" target="_blank" rel="noopener noreferrer">↗</a>`
-      : "";
+  const url = withScheme(node.hyperlink?.trim() ?? "");
+  const link = /^(?:https?:|mailto:)/i.test(url)
+    ? ` <a class="link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">↗</a>`
+    : "";
   const note = node.note?.trim() ? `<div class="note">${renderNote(node.note)}</div>` : "";
   const children = hasKids
     ? `<ul class="children">${node.children.map(nodeHtml).join("")}</ul>`

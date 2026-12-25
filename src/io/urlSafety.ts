@@ -28,9 +28,11 @@ export function isDangerousUrl(url: string): boolean {
 /** A web or mail address typed without its scheme ("www.example.com/page", "me@example.com") with it: a
  *  browser would look for it inside the app otherwise. Anything else as it is. */
 export function withScheme(url: string): string {
-  const host = /^(?:([^\s@:/?#]+)@)?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?::\d+)?(?:[/?#]|$)/u.exec(
-    url.trim(),
-  );
+  if (/^localhost(?::\d+)?(?:[/?#]|$)/i.test(url.trim())) return `http://${url.trim()}`;
+  const host =
+    /^(?:([^\s@:/?#]+)@)?[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+\.?(?::\d+)?(?:[/?#]|$)/u.exec(
+      url.trim(),
+    );
   if (!host) return url;
   return `${host[1] ? "mailto:" : "https://"}${url.trim()}`;
 }

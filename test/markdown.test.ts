@@ -187,3 +187,14 @@ describe("fromMarkdown with other line endings", () => {
     expect([root.topic, ...root.children.map((c) => c.topic)]).toEqual(["Plan", "One more", "Two"]);
   });
 });
+
+describe("a topic of dashes or stars alone", () => {
+  it.each(["---", "***", "_ _ _", "-"])(
+    "%s survives a round trip with what is below it",
+    (topic) => {
+      const root = node("r", "R", [node("a", "A"), node("b", topic, [node("c", "child")])]);
+      const back = fromMarkdown(toMarkdown({ schemaVersion: 1, id: "d", title: "R", root })).root;
+      expect(shape(back)).toEqual(shape(root));
+    },
+  );
+});

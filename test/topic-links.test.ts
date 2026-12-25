@@ -53,19 +53,22 @@ describe("links between topics", () => {
     expect(before).toEqual(doc()); // an export leaves the map alone
   });
 
-  it("lead to the copies in a copied branch, and outside it to where they did", () => {
+  it("lead to the copies in a copied branch, and outside it to the topic itself", () => {
     const [plan] = doc().root.children;
-    const check = (copy: typeof plan) => {
+    const check = (copy: typeof plan, outside: string) => {
       const [a, b] = copy.children;
       expect(b.id).not.toBe("b");
       expect(a.hyperlink).toBe(`#node=${b.id}`);
       expect(a.note).toBe(`see [B](#node=${b.id})`);
-      expect(b.hyperlink).toBe("#node=r");
+      expect(b.hyperlink).toBe(outside);
     };
-    check((newMapFromBranch(doc(), "plan") as MindMapDoc).root);
-    check(addSubtree(doc(), "r", [plan]).doc.root.children[1]);
+    check((newMapFromBranch(doc(), "plan") as MindMapDoc).root, "#map=d&node=r");
+    check(addSubtree(doc(), "r", [plan]).doc.root.children[1], "#node=r");
     const rollup = doc();
     rollup.root.children = [{ id: "h", topic: "H", rollup: "m", children: [] }];
-    check(applyRollups(rollup, new Map([["m", [plan]]])).doc.root.children[0].children[0]);
+    check(
+      applyRollups(rollup, new Map([["m", [plan]]])).doc.root.children[0].children[0],
+      "#map=m&node=r",
+    );
   });
 });

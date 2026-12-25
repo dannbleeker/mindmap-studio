@@ -339,7 +339,7 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   return node;
 }
 
-function fromXmindXml(xmlBytes: Uint8Array): MindMapDoc {
+function fromXmindXml(xmlBytes: Uint8Array, only: (sheets: Json[]) => Json): MindMapDoc {
   let xmlText = strFromU8(xmlBytes);
   // Normalise xlink:href → href so fast-xml-parser sees a plain attribute name.
   // The xlink namespace declaration is harmless after this substitution.
@@ -351,7 +351,7 @@ function fromXmindXml(xmlBytes: Uint8Array): MindMapDoc {
   const xmapContent = tree?.["xmap-content"];
   if (!xmapContent) throw new Error(t("io.err.xmindNoRootElement"));
 
-  const sheet = asList(xmapContent?.sheet)[0];
+  const sheet = only(asList(xmapContent?.sheet));
   if (!sheet) throw new Error(t("io.err.xmindNoSheet"));
 
   const rootTopicEl = asList(sheet?.topic)[0];
@@ -366,7 +366,11 @@ function fromXmindXml(xmlBytes: Uint8Array): MindMapDoc {
   );
   const floating = asList(detachedContainer?.topic).map((t: Json) => xmlTopicToNode(t, idMap));
 
-  relinkTopics([root, ...floating], (id) => idMap.get(id), true);
+  relinkTopics(
+    [root, ...floating],
+    (id) => idMap.get(id),
+    () => undefined,
+  );
 
   // Cross-links: <relationships><relationship end1="id" end2="id"><title>…</title></relationship>
   const links = asList(sheet?.relationships?.relationship)
@@ -410,7 +414,12 @@ function fromXmindXml(xmlBytes: Uint8Array): MindMapDoc {
 
 // --------------------------------------------------------------------------
 
-export function fromXmind(bytes: Uint8Array): MindMapDoc {
+/** The first sheet of an XMind file. `warnings` gets a note when there are more. */
+export function fromXmind(bytes: Uint8Array, warnings: string[] = []): MindMapDoc {
+  const only = (sheets: Json[]): Json => {
+    if (sheets.length > 1) warnings.push(t("io.warn.xmindSheets", { n: sheets.length - 1 }));
+    return sheets[0];
+  };
   xmId = 0;
   const files = unzipOrThrow(bytes, ".xmind");
 
@@ -418,14 +427,18 @@ export function fromXmind(bytes: Uint8Array): MindMapDoc {
   const content = files["content.json"];
   if (content) {
     const sheets = JSON.parse(strFromU8(content));
-    const sheet = Array.isArray(sheets) ? sheets[0] : sheets;
+    const sheet = only(asList(sheets));
     const rootTopic = sheet?.rootTopic;
     if (!rootTopic) throw new Error(t("io.err.xmindNoRootTopic"));
     const idMap = new Map<string, string>();
     const root = topicToNode(rootTopic, idMap);
     // Detached topics hang off the root in XMind's model but are top-level in ours.
     const floating = asList(rootTopic?.children?.detached).map((t: Json) => topicToNode(t, idMap));
-    relinkTopics([root, ...floating], (id) => idMap.get(id), true);
+    relinkTopics(
+      [root, ...floating],
+      (id) => idMap.get(id),
+      () => undefined,
+    );
     const links = relationshipsToLinks(sheet, idMap);
     const title = String(sheet?.title || root.topic || "Imported XMind map");
     return {
@@ -442,7 +455,7 @@ export function fromXmind(bytes: Uint8Array): MindMapDoc {
   // Legacy XMind (pre-2020): fall back to content.xml.
   const xmlContent = files["content.xml"];
   if (xmlContent) {
-    return fromXmindXml(xmlContent);
+    return fromXmindXml(xmlContent, only);
   }
 
   throw new Error(t("io.err.xmindUnsupported"));

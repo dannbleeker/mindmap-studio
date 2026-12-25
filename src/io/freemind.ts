@@ -97,7 +97,11 @@ export function fromFreemind(text: string): MindMapDoc {
   };
 
   const root = toNode(rootEl);
-  relinkTopics([root], (id) => ids.get(id), true);
+  relinkTopics(
+    [root],
+    (id) => ids.get(id),
+    () => undefined,
+  );
   const title = root.topic || "Imported map";
   return {
     schemaVersion: 1,

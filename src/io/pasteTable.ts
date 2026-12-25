@@ -43,11 +43,16 @@ function splitRows(text: string, delim: string): string[][] {
   }
 }
 
+const LIST_TAB = /^[^\S\n]*(?:[-*+•‣◦·▪§o]|\d+[.)])\t+/gm;
+
 /** Rows × cells from a pasted table block, or null when it doesn't look tabular. Prefers TAB (how
  *  spreadsheets copy). Commas are also how prose is written, so they count only over several unindented,
  *  unbulleted lines that all have the same ≥2 columns. */
 export function parseTable(text: string): string[][] | null {
   const block = text.replace(/\r\n?/g, "\n");
+  // Word and others put a tab after a list's bullet or number: that one separates no columns.
+  const unlisted = block.replace(LIST_TAB, "");
+  if (unlisted !== block && !/\S\t/.test(unlisted)) return null;
   // Interior tab = a column separator (a leading-indent tab, for outlines, has only whitespace before).
   if (/\S\t/.test(block)) {
     const rows = splitRows(block, "\t");

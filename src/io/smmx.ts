@@ -85,7 +85,11 @@ export function fromSmmx(bytes: Uint8Array): MindMapDoc {
   }
   const root = roots[0] ?? { id: "sm-root", topic: t("io.title.importedSimpleMind"), children: [] };
   const floatingTopics = roots.slice(1);
-  relinkTopics(roots, (id) => byId.get(id)?.node.id, true);
+  relinkTopics(
+    roots,
+    (id) => byId.get(id)?.node.id,
+    () => undefined,
+  );
 
   // Relations -> cross-links (only those whose endpoints both exist).
   const links: CrossLink[] = [];

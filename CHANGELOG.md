@@ -6,6 +6,8 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- In Guided walk, a note link to a topic of the same map moves the walk there, in either link form.
+- In Free layout, a topic marked with a "/" command before it is named still grows away from its parent.
 - The licence links on the Notices page open the licences.
 - In Free layout, a topic made with a "/" command and then moved stays put when it is renamed.
 - A copied topic link still works after "Skip to content" was used.

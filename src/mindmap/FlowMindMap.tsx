@@ -1081,8 +1081,9 @@ function FlowInner({
     [mapBoxes, wholeMapNodes],
   );
   // In free-canvas mode a new topic gets a place of its own beside its parent, below what is there already.
-  // The new topic that got its place to the left of its parent, until its text is done.
-  const leftOfParentRef = useRef<string | null>(null);
+  // The new topic that got its place to the left of its parent, with that place and the parent's, until its
+  // text is done. Once either has been moved, the topic stays where it is.
+  const leftOfParentRef = useRef<{ id: string; x: number; from: number } | null>(null);
   const withSpot = useCallback(
     (added: OpResult): OpResult => {
       const id = added.selectId;
@@ -1113,7 +1114,7 @@ function FlowInner({
         n.y < y + DEFAULT_SIZE.height + 8 &&
         n.y + n.h + 8 > y;
       for (let hit = boxes.find(inTheWay); hit; hit = boxes.find(inTheWay)) y = hit.y + hit.h + 16;
-      leftOfParentRef.current = left ? id : null;
+      leftOfParentRef.current = left ? { id, x, from: beside.x } : null;
       return { ...added, doc: setNodePos(added.doc, id, x, y).doc };
     },
     [mapBoxes],
@@ -1126,12 +1127,14 @@ function FlowInner({
       const result = setTopicRich(doc, id, rich, plain);
       const node = findAnyNode(doc, id);
       const parent = findParent(doc, id);
-      if (id !== leftOfParentRef.current || !node?.pos || !parent) return result;
+      const placed = leftOfParentRef.current;
+      if (id !== placed?.id || node?.pos?.x !== placed.x || !parent) return result;
       const boxes = mapBoxes();
       const beside = boxes.find((b) => b.id === parent.id);
       const own = boxes.find((b) => b.id === id);
-      if (!beside || !own) return result;
+      if (beside?.x !== placed.from || !own) return result;
       const x = beside.x - FREE_GAP - own.w;
+      placed.x = x;
       return { ...result, doc: setNodePos(result.doc, id, x, node.pos.y).doc };
     },
     [mapBoxes],
@@ -1858,10 +1861,14 @@ function FlowInner({
         if (!n || n.hidden) return;
         // One to the left of its parent grows away from it as it is typed, as it will be placed. Drawn only:
         // the place in the map is set with the text.
-        if (editingId === leftOfParentRef.current) {
+        const placed = leftOfParentRef.current;
+        if (
+          editingId === placed?.id &&
+          findAnyNode(docRef.current, editingId)?.pos?.x === placed.x
+        ) {
           const parent = findParent(docRef.current, editingId);
           const beside = mapBoxes().find((b) => b.id === parent?.id);
-          if (beside) {
+          if (beside?.x === placed.from) {
             const at = beside.x - FREE_GAP - (n.measured?.width ?? DEFAULT_SIZE.width);
             n = { ...n, position: { x: at, y: n.position.y } };
             const { position } = n;
@@ -2139,7 +2146,6 @@ function FlowInner({
         setEditingId(null);
         setEditSeed(null);
         justAddedRef.current = null;
-        leftOfParentRef.current = null; // its naming is over
         switch (commandId) {
           case "child":
             apply(addChild(d, id), true);

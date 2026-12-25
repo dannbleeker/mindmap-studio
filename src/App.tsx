@@ -91,6 +91,7 @@ import { NavHistory, type NavPoint } from "./navHistory";
 import {
   backlinksFor,
   crossMapBacklinksFor,
+  inMap,
   mapOutlineRows,
   markerTagIndex,
   outgoingLinksFor,
@@ -2902,8 +2903,8 @@ export function App() {
                     topic={guidedWalk.node.topic}
                     note={guidedWalk.node.note}
                     onOpenLink={(href) => {
-                      const link = classifyLink(href);
-                      if (link.kind !== "node" || !guidedWalk.goTo(link.id)) followInAppLink(href);
+                      const id = inMap(classifyLink(href), liveDocRef.current.id);
+                      if (!id || !guidedWalk.goTo(id)) followInAppLink(href);
                     }}
                     onPrev={() => guidedWalk.step(-1)}
                     onNext={() => guidedWalk.step(1)}

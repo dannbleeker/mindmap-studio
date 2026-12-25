@@ -244,7 +244,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
   // Build (text, depth, indent, italic) rows — skip empty paragraphs.
   const names = styleNames(files);
   const rows: ParaRow[] = [];
-  let bodyDepth = 0; // where plain text goes: under the heading it follows
+  let bodyDepth = 0; // where plain text goes: under the heading it follows, or beside the first ones
   for (const markup of rawParas) {
     const text = paraText(markup).trim();
     if (!text) continue;
@@ -254,6 +254,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     const indent = paraIndent(p);
     const sd = styleDepth(style);
     if (sd >= 0) bodyDepth = sd + 1;
+    else if (rows.length > 0) bodyDepth ||= 1;
     const list = listLevel(p);
     const level = list >= 0 ? list : Math.round(indent / TWIPS_PER_LEVEL);
     const depth = sd >= 0 ? sd : bodyDepth + level;

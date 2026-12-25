@@ -948,7 +948,7 @@ For getting ideas down quickly, three header tools:
 | `.opml` | OPML outline (Freeplane, OmniOutliner, Workflowy, …) |
 | `.mm` | FreeMind / Freeplane map — topics, links, folded state, and notes (Freeplane's details lead the note) |
 | `.mmd` / `.mermaid` | Mermaid `mindmap` text (any node shape; hierarchy by indentation) |
-| `.xmind` | XMind — topics, notes, web links, labels→tags, callouts (modern `content.json` **and** legacy `content.xml`) |
+| `.xmind` | XMind — topics, notes, web links, labels→tags, callouts, summary topics as plain ones (modern `content.json` **and** legacy `content.xml`) |
 | `.smmx` | SimpleMind — topic tree, notes, web links, and relations→cross-links |
 | `.itmz` | iThoughts — topic tree, notes, web links, relationships→cross-links, floating topics |
 | `.mind` | MindMeister — topic tree, notes, and web links from `map.json` |

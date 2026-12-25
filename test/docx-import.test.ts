@@ -303,4 +303,10 @@ describe("fromDocx – chapters without a title", () => {
   it("takes a single one as the centre", () => {
     expect(outline(["Heading1", "Plan"], ["Heading2", "1"], ["Heading2", "2"]).topic).toBe("Plan");
   });
+
+  it("keeps plain lines before the first one beside them", () => {
+    const root = outline(["", "Report"], ["", "By Ann"], ["Heading1", "Intro"], ["", "text"]);
+    expect(root.children.map((c) => c.topic)).toEqual(["By Ann", "Intro"]);
+    expect(root.children[1].children.map((c) => c.topic)).toEqual(["text"]);
+  });
 });

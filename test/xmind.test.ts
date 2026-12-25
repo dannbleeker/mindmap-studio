@@ -335,3 +335,27 @@ describe("the old XML format", () => {
     expect(links?.map((l) => [l.from, l.to])).toEqual([[risks.id, budget.id]]);
   });
 });
+
+describe("summary topics", () => {
+  it("come in after the others, with what is in them", () => {
+    const summary = [
+      {
+        title: "So",
+        notes: { plain: { content: "why" } },
+        children: { attached: [{ title: "x" }] },
+      },
+    ];
+    const rootTopic = { title: "R", children: { attached: [{ title: "A" }], summary } };
+    const zip = zipSync({ "content.json": strToU8(JSON.stringify([{ rootTopic }])) });
+    const { children } = fromXmind(zip).root;
+    expect(children.map((c) => c.topic)).toEqual(["A", "So"]);
+    expect([children[1].note, children[1].children[0].topic]).toEqual(["why", "x"]);
+  });
+
+  it("come in from the old XML format too", () => {
+    const xml =
+      '<xmap-content><sheet><topic><title>R</title><children><topics type="summary"><topic><title>So</title></topic></topics></children></topic></sheet></xmap-content>';
+    const doc = fromXmind(zipSync({ "content.xml": strToU8(xml) }));
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["So"]);
+  });
+});

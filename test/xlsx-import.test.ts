@@ -371,10 +371,24 @@ describe("fromXlsx – files from other writers", () => {
       "1.50",
       "0.30000000000000004",
       "007",
+      "7.0000000000000007E-2",
+      "1E-3",
+      "1.2E-8",
+      "-1.5E+3",
     ];
     const sheet = `<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row>${values.map((v, i) => row(i + 2, v)).join("")}</sheetData></worksheet>`;
     const topics = fromXlsx(makeXlsx(sheet)).root.children.map((c) => c.topic);
-    expect(topics).toEqual(["2.3", "1.1", "1.50", "0.3", "007"]);
+    expect(topics).toEqual([
+      "2.3",
+      "1.1",
+      "1.50",
+      "0.3",
+      "007",
+      "0.07",
+      "0.001",
+      "0.000000012",
+      "-1500",
+    ]);
   });
 
   it("keeps every column after the topic, as lines of the note", () => {

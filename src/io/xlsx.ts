@@ -191,14 +191,12 @@ function cellValue(c: Xml, sharedStrings: string[]): string {
   // Fallback: plain <v> (numbers, untyped strings from some exporters)
   const v = tText(c?.v);
   if (type === "b" && v) return Number(v) ? "TRUE" : "FALSE";
-  // Excel stores 2.3 as 2.2999999999999998, and shows no more than 15 digits.
-  if (
-    (!type || type === "n") &&
-    /^-?\d*\.\d+$/.test(v) &&
-    v.replace(/^-?0*\.?0*|\./g, "").length > 15
-  )
-    return String(Number(Number(v).toPrecision(15)));
-  return v;
+  if (type && type !== "n") return v;
+  // Excel stores 2.3 as 2.2999999999999998 and 0.07 as 7.0000000000000007E-2. It shows 15 digits at most.
+  const long = /^-?\d*\.\d+$/.test(v) && v.replace(/^-?0*\.?0*|\./g, "").length > 15;
+  if (!long && !/^-?\d*\.?\d+e[+-]?\d+$/i.test(v)) return v;
+  const n = Number(Number(v).toPrecision(15));
+  return n !== 0 && Math.abs(n) < 1e-6 ? n.toFixed(20).replace(/\.?0+$/, "") : String(n);
 }
 
 // Module-level counter so generated ids are unique within a session.

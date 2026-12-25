@@ -251,8 +251,9 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   const node: MapNode = {
     id: `xm${xmId}`,
     topic: String(t?.title ?? "").trim(),
-    children: (Array.isArray(t?.children?.attached) ? t.children.attached : []).map((c: Json) =>
-      topicToNode(c, idMap),
+    // What a summary bracket says is a topic too, with all a topic has.
+    children: [...asList<Json>(t?.children?.attached), ...asList<Json>(t?.children?.summary)].map(
+      (c) => topicToNode(c, idMap),
     ),
   };
   if (idMap && typeof t?.id === "string" && t.id) idMap.set(t.id, node.id);
@@ -313,8 +314,11 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
 
   // Attached children live at: children → topics[@_type="attached"] → topic[]
   const childTopicsContainers = asList(t?.children?.topics);
-  const attachedContainer = childTopicsContainers.find((tp: Json) => tp?.["@_type"] === "attached");
-  const children = asList(attachedContainer?.topic).map((c: Json) => xmlTopicToNode(c, idMap));
+  const below = (type: string) =>
+    asList(childTopicsContainers.find((tp: Json) => tp?.["@_type"] === type)?.topic);
+  const children = [...below("attached"), ...below("summary")].map((c: Json) =>
+    xmlTopicToNode(c, idMap),
+  );
 
   const node: MapNode = { id, topic, children };
   if (idMap && typeof t?.["@_id"] === "string" && t["@_id"]) idMap.set(t["@_id"], node.id);
@@ -348,8 +352,7 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
     .filter(Boolean);
   if (markerRefs.length > 0) node.icons = markerRefs;
 
-  const callouts = childTopicsContainers.find((tp: Json) => tp?.["@_type"] === "callout");
-  node.callouts = calloutsFrom(node.id, asList(callouts?.topic).map(xmlTitle));
+  node.callouts = calloutsFrom(node.id, below("callout").map(xmlTitle));
 
   return node;
 }

@@ -58,6 +58,12 @@ describe("parseImport — extension routing", () => {
     );
   });
 
+  it("leaves out where another library kept the map", async () => {
+    const native = { ...nativeDoc("N"), meta: { pinned: true, folderId: "f", accent: "#112233" } };
+    const { doc } = await parseImport(file("m.json", JSON.stringify(native)), stubMmap(native));
+    expect(doc.meta).toEqual({ accent: "#112233" });
+  });
+
   it("routes OPML (.opml) to the opml parser (not the .mmap fallback)", async () => {
     const opml =
       '<?xml version="1.0"?><opml version="2.0"><head><title>O</title></head><body><outline text="A"></outline></body></opml>';

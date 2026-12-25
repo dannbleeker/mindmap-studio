@@ -35,6 +35,18 @@ describe("fromMermaid empty topics", () => {
 });
 
 describe("fromMermaid decorators", () => {
+  it("reads ids in any script, and leaves out comments and the end of a code block", () => {
+    const text =
+      '```mermaid\nmindmap\n  root((Plan)) %% main\n    øl[Øl og mad]\n    n.1["50 %% off"]\n    Foo (bar)\n```\nAfter';
+    const { root } = fromMermaid(text);
+    expect([root.topic, ...root.children.map((c) => c.topic)]).toEqual([
+      "Plan",
+      "Øl og mad",
+      "50 %% off",
+      "Foo (bar)",
+    ]);
+  });
+
   it("ignores ::icon(…) / :::class lines instead of importing them as topics", () => {
     const doc = fromMermaid(
       "mindmap\n  root((R))\n    A\n    ::icon(fa fa-book)\n    B\n    :::urgent\n",

@@ -80,7 +80,10 @@ export async function parseImport(
   importMmap: () => Promise<typeof import("../import/mmap")>,
 ): Promise<{ doc: MindMapDoc; warnings: string[] }> {
   const { doc, warnings } = await parseByName(file, importMmap);
-  return { doc: normalizeDoc(doc), warnings };
+  const next = normalizeDoc(doc);
+  // Where someone else's library kept it isn't the file's to say.
+  const { pinned, folderId, ...meta } = next.meta ?? {};
+  return { doc: { ...next, meta }, warnings };
 }
 
 async function parseByName(

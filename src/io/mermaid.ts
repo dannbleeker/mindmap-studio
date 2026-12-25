@@ -37,15 +37,28 @@ export function toMermaid(doc: MindMapDoc): string {
 // Unwrap a node line's shape + quotes to its plain text. Handles ((circle)), {{hexagon}}, ))bang((, )cloud(,
 // [square], (round) and a leading optional id, then strips surrounding quotes and decodes
 // the entities: HTML's, and Mermaid's own (#quot; and #35;).
+const ID = '^[^\\s()[\\]{}"]*'; // in any script
+const SHAPES = [
+  "\\(\\(([\\s\\S]*)\\)\\)$",
+  "\\{\\{([\\s\\S]*)\\}\\}$",
+  "\\)\\)([\\s\\S]*)\\(\\($", // ))bang((
+  "\\)([\\s\\S]*)\\($", // )cloud(
+  "\\[([\\s\\S]*)\\]$",
+  "\\(([\\s\\S]*)\\)$",
+].map((shape) => new RegExp(ID + shape));
+
+function matchShape(text: string): RegExpExecArray | null {
+  for (const shape of SHAPES) {
+    const match = shape.exec(text);
+    if (match) return match;
+  }
+  return null;
+}
+
 function parseNodeText(line: string): string {
   const t = line.trim();
-  const shape =
-    t.match(/^[\w-]*\(\(([\s\S]*)\)\)$/) ||
-    t.match(/^[\w-]*\{\{([\s\S]*)\}\}$/) ||
-    t.match(/^[\w-]*\)\)([\s\S]*)\(\($/) || // ))bang((
-    t.match(/^[\w-]*\)([\s\S]*)\($/) || // )cloud(
-    t.match(/^[\w-]*\[([\s\S]*)\]$/) ||
-    t.match(/^[\w-]*\(([\s\S]*)\)$/);
+  // A comment may follow the shape.
+  const shape = matchShape(t) ?? matchShape(t.replace(/\s%%.*$/, "").trim());
   let inner = shape ? shape[1] : t;
   inner = inner.trim().replace(/^"([\s\S]*)"$/, "$1");
   // A "`Markdown string`": its emphasis is formatting, not text.
@@ -88,6 +101,7 @@ export function fromMermaid(text: string): MindMapDoc {
     }
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith("%%")) continue; // blank / comment
+    if (/^`{3,}$/.test(trimmed)) break; // the end of the code block it was copied with
     if (trimmed.startsWith("::")) continue; // ::icon(…) / :::class decorators belong to the previous node
     // An empty topic (`root(("")))`, `[""]`) is still a node: skipping it shifted the first child
     // into the root and re-parented the empty node's children.

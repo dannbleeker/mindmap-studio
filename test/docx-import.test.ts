@@ -288,3 +288,19 @@ describe("fromDocx structure of ordinary Word files", () => {
     expect(read(styledPara("Title", "R") + toc + styledPara("Heading1", "Intro"))).toBe("R[Intro]");
   });
 });
+
+describe("fromDocx – chapters without a title", () => {
+  const outline = (...rows: [string, string][]) =>
+    fromDocx(makeDocx(wrapDoc(rows.map(([style, text]) => styledPara(style, text)).join("")))).root;
+
+  it("keeps them side by side", () => {
+    const root = outline(["Heading1", "Ch 1"], ["Heading2", "1.1"], ["Heading1", "Ch 2"]);
+    expect(root.topic).toBe("Imported outline");
+    expect(root.children.map((c) => c.topic)).toEqual(["Ch 1", "Ch 2"]);
+    expect(root.children[0].children.map((c) => c.topic)).toEqual(["1.1"]);
+  });
+
+  it("takes a single one as the centre", () => {
+    expect(outline(["Heading1", "Plan"], ["Heading2", "1"], ["Heading2", "2"]).topic).toBe("Plan");
+  });
+});

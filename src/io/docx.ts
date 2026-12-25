@@ -213,6 +213,7 @@ interface ParaRow {
   depth: number;
   indent: number; // raw twip indent — used for note detection
   italic: boolean;
+  heading: boolean;
 }
 
 export function fromDocx(bytes: Uint8Array): MindMapDoc {
@@ -256,7 +257,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     const list = listLevel(p);
     const level = list >= 0 ? list : Math.round(indent / TWIPS_PER_LEVEL);
     const depth = sd >= 0 ? sd : bodyDepth + level;
-    rows.push({ text, depth, indent, italic: isAllItalic(p) });
+    rows.push({ text, depth, indent, italic: isAllItalic(p), heading: sd >= 0 });
   }
 
   if (rows.length === 0) throw new Error(t("io.err.docxNoParagraphs"));
@@ -269,6 +270,11 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     depth: number;
     indent: number; // raw twip indent of the node paragraph
   }
+
+  // Chapters side by side, without a title above them, get one: the first isn't the others' parent.
+  const [first] = rows;
+  if (first.heading && rows.some((r, i) => i > 0 && r.heading && r.depth <= first.depth))
+    rows.unshift({ ...first, text: t("io.title.importedOutline"), depth: -1 });
 
   const rootRow = rows[0];
   const root: MapNode = {

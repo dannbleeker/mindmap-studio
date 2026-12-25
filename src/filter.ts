@@ -188,6 +188,7 @@ export function filterToDoc(
     summaries: (doc.summaries ?? []).filter((s) => s.nodeIds.every((id) => lit.has(id))),
     floatingTopics: (doc.floatingTopics ?? []).filter((f) => lit.has(f.id)).map(prune),
   });
+  if (out.meta) out.meta.pinned = undefined; // the pin is the source map's
   // A link to a topic left behind opens the map it is in.
   relinkTopics(
     [out.root, ...(out.floatingTopics ?? [])],

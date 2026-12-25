@@ -252,7 +252,8 @@ function ShapeLayer({
     (e: ReactPointerEvent, shape: CanvasShape, mode: "move" | Corner) => {
       if (e.button !== 0 || !e.isPrimary) return; // the main button, or the first finger
       e.stopPropagation();
-      e.preventDefault();
+      e.preventDefault(); // which also keeps the focus where it is, so end an edit by hand
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       onSelect(shape.id);
       drag.current = {
         id: shape.id,

@@ -742,7 +742,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             : underlineLeaf
               ? { borderBottom: `2px solid ${branchColor}` }
               : { border: filledMain ? "none" : `1.5px solid ${branchColor}` }),
-          borderRadius: style?.borderRadius ?? (underlineLeaf ? 0 : "11px"),
+          borderRadius: underlineLeaf ? 0 : (style?.borderRadius ?? "11px"),
           padding: underlineLeaf ? "3px 8px 4px" : "6px 12px",
           // Per-topic wrap width enables mid-word breaking when a width is set; the width cap itself is
           // applied on the outer box below (a flat `maxWidth` here was clobbered by the 320 hard cap).
@@ -791,7 +791,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                   : "0 6px 18px rgba(40,30,16,0.20)"
               : // At rest the cards are flat — unless the topic opts into a raised drop shadow (#4),
                 // which IS a persisted style and so also renders in the export (canvas == export).
-                style?.shadow
+                style?.shadow && !underlineLeaf
                 ? TOPIC_SHADOW_CSS
                 : "none",
         // Hover lift + a pointer cursor signal "you can click/edit me" (#5); selection keeps the ring.

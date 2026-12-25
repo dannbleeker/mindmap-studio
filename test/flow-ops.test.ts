@@ -2394,3 +2394,71 @@ describe("flow ops — aligning topics in free layout", () => {
     expect(alignNodes(d, ["a", "b"], "left", sizes).doc).toBe(d);
   });
 });
+
+describe("round 11: bulk edits, roll-ups and references", () => {
+  const wide = (n: number): MindMapDoc => ({
+    schemaVersion: 1,
+    id: "m",
+    title: "R",
+    root: {
+      id: "r",
+      topic: "R",
+      children: Array.from({ length: n }, (_, i) => ({ id: `k${i}`, topic: "T", children: [] })),
+    },
+  });
+
+  it("edits thousands of selected topics without copying the map for each", () => {
+    const d = wide(3000);
+    const ids = d.root.children.map((c) => c.id);
+    const start = performance.now();
+    const iconed = bulkToggleIcon(d, ids, "star").doc;
+    const tagged = bulkToggleTag(iconed, ids, "x").doc;
+    expect(tagged.root.children.every((c) => c.icons?.[0] === "star" && c.tags?.[0] === "x")).toBe(
+      true,
+    );
+    expect(deleteNodes(tagged, ids)).toMatchObject({
+      removed: 3000,
+      doc: { root: { children: [] } },
+    });
+    expect(performance.now() - start).toBeLessThan(3000);
+    expect(d).toEqual(wide(3000)); // the original is left alone
+  });
+
+  it("keeps what is drawn to a pulled-in topic when the roll-up is refreshed", () => {
+    const pull = (doc: MindMapDoc, ...topics: string[]) =>
+      applyRollups(
+        doc,
+        new Map([["m1", topics.map((id) => ({ id, topic: id.toUpperCase(), children: [] }))]]),
+      ).doc;
+    let d = pull(setRollup(base(), "b", "m1").doc, "s1", "s2");
+    const [one, two] = findNode(d, "b")?.children.map((c) => c.id) ?? [];
+    d = addLink(addLink(d, "a", one, "").doc, "a", two, "").doc;
+    d = pull(d, "s1", "s3");
+    expect(findNode(d, "b")?.children[0].id).toBe(one);
+    expect(d.links?.map((l) => l.to)).toEqual(["b", one]); // s2 is gone, and its link with it
+  });
+
+  it("gives a topic dragged out of a roll-up and the refreshed one different ids", () => {
+    const sources = new Map([["m1", [{ id: "s1", topic: "S", children: [] }]]]);
+    let d = applyRollups(setRollup(base(), "b", "m1").doc, sources).doc;
+    const id = findNode(d, "b")?.children[0].id as string;
+    d = applyRollups(reparent(d, id, "a").doc, sources).doc;
+    expect(findParent(d, id)?.id).toBe("a");
+    expect(findNode(d, "b")?.children[0].id).not.toBe(id);
+  });
+
+  it("deleteTag takes the tag out of a saved view's filter", () => {
+    const d = base();
+    const criteria = { tags: ["x", "y"] } as never;
+    d.meta = { savedViews: [{ id: "v", name: "V", createdAt: 0, criteria } as never] };
+    expect(deleteTag(d, "x").doc.meta?.savedViews?.[0].criteria?.tags).toEqual(["y"]);
+  });
+
+  it("shiftDates leaves text that isn't a date alone", () => {
+    const d = setDue(setStart(base(), "a", "soon").doc, "a", "2026-06-20").doc;
+    expect(findNode(shiftDates(d, 1, "a").doc, "a")?.task).toMatchObject({
+      start: "soon",
+      due: "2026-06-21",
+    });
+  });
+});

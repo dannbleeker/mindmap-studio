@@ -4,6 +4,13 @@ import { widthUnits, wrapText } from "../src/mindmap/flow/text";
 // Shared word-wrap used by the exporter + the layout estimate so a long label stays inside its box
 // (canvas == export) and the reserved height matches the wrapped line count.
 describe("wrapText", () => {
+  it("doesn't cut an accent or a joined emoji from its letter", () => {
+    for (const glyph of ["e\u0301", "\u{1f469}\u200d\u{1f4bb}", "\u{1f44d}\u{1f3fd}"])
+      for (let width = 20; width < 60; width += 3)
+        for (const line of wrapText(glyph.repeat(12), width, 16))
+          expect(line.replaceAll(glyph, "")).toBe("");
+  });
+
   it("keeps short text on one line", () => {
     expect(wrapText("Hi there", 200, 16)).toEqual(["Hi there"]);
   });

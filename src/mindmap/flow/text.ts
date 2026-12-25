@@ -66,22 +66,27 @@ export function estimateTextWidth(text: string, fontSize: number): number {
   return widthUnits(text) * fontSize * NARROW_EM;
 }
 
+/** Whether `ch` belongs to the character before it: an accent or vowel sign, or a part of an emoji. */
+const joins = (ch: string): boolean => /^(?:\p{M}|\u200d|\p{Emoji_Modifier})/u.test(ch);
+
 /** `word` cut into the longest pieces (whole code points) fitting `maxUnits`, each at least one glyph.
- *  Never splits a surrogate pair. */
+ *  Never splits a surrogate pair, or a character from its marks. */
 function splitWord(word: string, maxUnits: number): string[] {
   const pieces: string[] = [];
   let units = 0;
   let start = 0;
   let end = 0;
+  let before = "";
   for (const ch of word) {
     const own = emAdvance(ch.codePointAt(0) ?? 0) / NARROW_EM;
-    if (end > start && units + own > maxUnits) {
+    if (end > start && units + own > maxUnits && !joins(ch) && before !== "\u200d") {
       pieces.push(word.slice(start, end));
       start = end;
       units = 0;
     }
     units += own;
     end += ch.length;
+    before = ch;
   }
   pieces.push(word.slice(start));
   return pieces;

@@ -224,6 +224,38 @@ export function selectionFields(doc: MindMapDoc, ids: Iterable<string>): Selecti
   };
 }
 
+/** The central topic of the copy that a running `batch` works on: its edits all go into that one copy. */
+let batchRoot: MapNode | null = null;
+
+/** The copy of `doc` for an edit to change and return. */
+const copyOf = (doc: MindMapDoc): MindMapDoc =>
+  batchRoot && doc.root === batchRoot ? { ...doc } : structuredClone(doc);
+
+/** Many edits as one, on one copy of the map: copying a big map for each topic of a big selection takes
+ *  seconds. `edits` gets the copy and returns the result of the last edit, or the copy itself for none. */
+function batch(doc: MindMapDoc, edits: (copy: MindMapDoc) => MindMapDoc): MindMapDoc {
+  const copy = structuredClone(doc);
+  batchRoot = copy.root;
+  try {
+    const next = edits(copy);
+    return next === copy ? doc : next;
+  } finally {
+    batchRoot = null;
+  }
+}
+
+/** Every topic by its id, the first holder of one. */
+function topicsById(doc: MindMapDoc): Map<string, MapNode> {
+  const byId = new Map<string, MapNode>();
+  const walk = (n: MapNode) => {
+    if (!byId.has(n.id)) byId.set(n.id, n);
+    n.children.forEach(walk);
+  };
+  walk(doc.root);
+  doc.floatingTopics?.forEach(walk);
+  return byId;
+}
+
 /** Partition a string-set field (icons/tags) across a selection into the values present on EVERY
  *  resolved node (`all`) vs only SOME (`some`, excluding `all`). Drives the inspector's tri-state
  *  bulk markers/tags. Pure + deterministic (sorted); ids that don't resolve are skipped. */
@@ -233,9 +265,10 @@ function selectionSets(
   pick: (n: MapNode) => string[] | undefined,
 ): { all: string[]; some: string[] } {
   let resolved = 0;
+  const byId = topicsById(doc);
   const count = new Map<string, number>();
   for (const id of ids) {
-    const node = findAnyNode(doc, id);
+    const node = byId.get(id);
     if (!node) continue;
     resolved++;
     for (const v of new Set(pick(node) ?? [])) count.set(v, (count.get(v) ?? 0) + 1);
@@ -274,36 +307,25 @@ export function selectionTags(
  *  from all; otherwise add it to every node that lacks it. Folds the single-node toggleIcon (so the
  *  cleared-to-undefined + timestamp invariants hold) into ONE new doc — a single undo step. */
 export function bulkToggleIcon(doc: MindMapDoc, ids: Iterable<string>, icon: string): OpResult {
-  const idList = [...ids].filter((id) => findAnyNode(doc, id));
-  if (idList.length === 0) return { doc };
-  const allHave = idList.every((id) => (findAnyNode(doc, id)?.icons ?? []).includes(icon));
-  let next = doc;
-  for (const id of idList) {
-    const has = (findAnyNode(next, id)?.icons ?? []).includes(icon);
-    // remove-from-all → toggle the nodes that have it; add-to-all → toggle the nodes that lack it.
-    if (allHave ? has : !has) next = toggleIcon(next, id, icon).doc;
-  }
-  return next === doc ? { doc } : { doc: next };
+  const byId = topicsById(doc);
+  const idList = [...new Set(ids)].filter((id) => byId.has(id));
+  const has = (id: string) => (byId.get(id)?.icons ?? []).includes(icon);
+  const allHave = idList.every(has);
+  // remove-from-all → toggle the nodes that have it; add-to-all → toggle the nodes that lack it.
+  const change = allHave ? idList : idList.filter((id) => !has(id));
+  return applyAcrossIds(doc, change, (d, id) => toggleIcon(d, id, icon));
 }
 
 /** Tri-state bulk tag toggle (same semantics as bulkToggleIcon), folding setTags per node. */
 export function bulkToggleTag(doc: MindMapDoc, ids: Iterable<string>, tag: string): OpResult {
-  const idList = [...ids].filter((id) => findAnyNode(doc, id));
-  if (idList.length === 0) return { doc };
-  const allHave = idList.every((id) => (findAnyNode(doc, id)?.tags ?? []).includes(tag));
-  let next = doc;
-  for (const id of idList) {
-    const cur = findAnyNode(next, id)?.tags ?? [];
-    const has = cur.includes(tag);
-    if (allHave && has)
-      next = setTags(
-        next,
-        id,
-        cur.filter((t) => t !== tag),
-      ).doc;
-    else if (!allHave && !has) next = setTags(next, id, [...cur, tag]).doc;
-  }
-  return next === doc ? { doc } : { doc: next };
+  const byId = topicsById(doc);
+  const idList = [...new Set(ids)].filter((id) => byId.has(id));
+  const tagsOf = (id: string) => byId.get(id)?.tags ?? [];
+  const allHave = idList.every((id) => tagsOf(id).includes(tag));
+  const change = allHave ? idList : idList.filter((id) => !tagsOf(id).includes(tag));
+  return applyAcrossIds(doc, change, (d, id) =>
+    setTags(d, id, allHave ? tagsOf(id).filter((t) => t !== tag) : [...tagsOf(id), tag]),
+  );
 }
 
 // --- structural edits ------------------------------------------------------
@@ -348,7 +370,7 @@ function locateSib(doc: MindMapDoc, id: string): SibLoc | null {
 /** Add an empty sibling after `id` (the root gets a child, having no sibling). Floating-aware: the
  *  sibling of a top-level floating topic is a new floating topic. */
 export function addSibling(doc: MindMapDoc, id: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const loc = locateSib(next, id);
   if (!loc) return { doc };
   if (!loc.container) return addChild(doc, id); // the root has no siblings
@@ -360,7 +382,7 @@ export function addSibling(doc: MindMapDoc, id: string): OpResult {
 
 /** Append an empty child to `id` and expand it (works on a floating topic too). */
 export function addChild(doc: MindMapDoc, id: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   const child: MapNode = { id: makeId(), topic: "", children: [] };
@@ -374,7 +396,7 @@ export function addChild(doc: MindMapDoc, id: string): OpResult {
  *  promotes it to its own top-level floating topic. No-op for the root, a top-level floating topic, or
  *  a direct child of the root (nowhere higher to go). */
 export function outdent(doc: MindMapDoc, id: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const loc = locateSib(next, id);
   if (!loc || !loc.parent || !loc.container) return { doc };
   const grand = locateSib(next, loc.parent.id);
@@ -387,7 +409,7 @@ export function outdent(doc: MindMapDoc, id: string): OpResult {
 /** Move `id` under its previous sibling (no-op if it's the first child). Floating-aware: a top-level
  *  floating topic indents under the previous floating topic. */
 export function indent(doc: MindMapDoc, id: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const loc = locateSib(next, id);
   if (!loc || !loc.container || loc.index === 0) return { doc };
   const prev = loc.container[loc.index - 1];
@@ -424,7 +446,7 @@ export function outdentSelection(doc: MindMapDoc, ids: Iterable<string>): OpResu
 
 /** Swap `id` with its previous/next sibling (reorder among siblings). No-op at an end. Floating-aware. */
 export function moveSibling(doc: MindMapDoc, id: string, dir: "up" | "down"): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const loc = locateSib(next, id);
   if (!loc || !loc.container) return { doc };
   const sibs = loc.container;
@@ -441,7 +463,7 @@ export type SortKey = "alpha" | "priority" | "due" | "progress";
 export function sortChildren(doc: MindMapDoc, id: string, by: SortKey): OpResult {
   const probe = findAnyNode(doc, id);
   if (!probe || probe.children.length < 2) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   const rank = (c: MapNode): number | string => {
@@ -484,7 +506,7 @@ export function maximalBranchIds(doc: MindMapDoc, ids: string[]): string[] {
 export function deleteNode(doc: MindMapDoc, id: string): OpResult {
   const probe = locateSib(doc, id);
   if (!probe || !probe.container) return { doc }; // can't delete the root
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const loc = locateSib(next, id);
   if (!loc || !loc.container) return { doc };
   const container = loc.container;
@@ -500,20 +522,25 @@ export function deleteNode(doc: MindMapDoc, id: string): OpResult {
     for (const c of n.children) collect(c);
   };
   collect(loc.node);
-  if (next.links) next.links = next.links.filter((l) => !removed.has(l.from) && !removed.has(l.to));
+  dropReferences(next, removed);
+  return { doc: next, selectId };
+}
+
+/** Take the topics in `gone` out of the relationships, boundaries and summaries of `next`, in place. */
+function dropReferences(next: MindMapDoc, gone: Set<string>): void {
+  if (next.links) next.links = next.links.filter((l) => !gone.has(l.from) && !gone.has(l.to));
   if (next.boundaries) {
     const kept = next.boundaries
-      .map((b) => ({ ...b, nodeIds: b.nodeIds.filter((nid) => !removed.has(nid)) }))
+      .map((b) => ({ ...b, nodeIds: b.nodeIds.filter((nid) => !gone.has(nid)) }))
       .filter((b) => b.nodeIds.length > 0);
     next.boundaries = kept.length > 0 ? kept : undefined;
   }
   if (next.summaries) {
     const kept = next.summaries
-      .map((s) => ({ ...s, nodeIds: s.nodeIds.filter((nid) => !removed.has(nid)) }))
+      .map((s) => ({ ...s, nodeIds: s.nodeIds.filter((nid) => !gone.has(nid)) }))
       .filter((s) => s.nodeIds.length > 0);
     next.summaries = kept.length > 0 ? kept : undefined;
   }
-  return { doc: next, selectId };
 }
 
 /** Delete every node in `ids` (and their subtrees) as ONE edit. A node that's a descendant of another
@@ -521,26 +548,21 @@ export function deleteNode(doc: MindMapDoc, id: string): OpResult {
  *  together with one of its children counts (and re-selects) once. The root is never deleted. Returns
  *  the new doc, a surviving node to select, and how many top-level topics were removed. */
 export function deleteNodes(doc: MindMapDoc, ids: string[]): OpResult & { removed: number } {
-  // Drop the central root up front: it can't be deleted, so it must not absorb its (every) descendant
-  // out of the set — selecting root + a child should still delete the child.
-  const present = ids
-    .map((id) => ({ id, node: findAnyNode(doc, id) }))
-    .filter((x): x is { id: string; node: MapNode } => x.node !== null && x.id !== doc.root.id);
-  // Keep only ids whose subtree isn't already covered by another selected id.
-  const maximal = present.filter(
-    (x) => !present.some((y) => y.id !== x.id && isDescendant(y.node, x.id)),
-  );
-  let next = doc;
+  // Only ids whose subtree isn't already covered by another selected id. The central root can't be
+  // deleted, so it doesn't absorb its (every) descendant: root + a child still deletes the child.
   let removed = 0;
   let selectId: string | undefined;
-  for (const { id } of maximal) {
-    const r = deleteNode(next, id);
-    if (r.doc !== next) {
-      next = r.doc;
+  const next = batch(doc, (copy) => {
+    let d = copy;
+    for (const id of maximalBranchIds(doc, ids)) {
+      const r = deleteNode(d, id);
+      if (r.doc === d) continue;
+      d = r.doc;
       removed += 1;
       selectId = r.selectId;
     }
-  }
+    return d;
+  });
   // A neighbour we picked may itself have been removed by a later id — fall back to the root.
   if (selectId && !findAnyNode(next, selectId)) selectId = next.root.id;
   return { doc: next, selectId, removed };
@@ -582,7 +604,7 @@ export function reparent(
   index?: number,
 ): OpResult {
   if (id === newParentId) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const src = locateRemovable(next, id);
   const destParent = findAnyNode(next, newParentId);
   if (!src || !destParent) return { doc };
@@ -608,7 +630,7 @@ export function moveInTree(
   where: "before" | "after" | "child",
 ): OpResult {
   if (dragId === targetId) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const src = locateRemovable(next, dragId);
   if (!src) return { doc }; // missing, or the root itself (not reparentable)
   if (isDescendant(src.node, targetId)) return { doc }; // would create a cycle
@@ -672,16 +694,20 @@ export function applyAcrossIds(
   ids: Iterable<string>,
   op: (d: MindMapDoc, id: string) => OpResult,
 ): OpResult {
-  let next = doc;
-  for (const id of ids) next = op(next, id).doc;
-  return next === doc ? { doc } : { doc: next };
+  return {
+    doc: batch(doc, (copy) => {
+      let next = copy;
+      for (const id of ids) next = op(next, id).doc;
+      return next;
+    }),
+  };
 }
 
 // --- content edits ---------------------------------------------------------
 
 /** Set a node's topic text (renaming the root also updates the doc title). */
 export function setTopic(doc: MindMapDoc, id: string, topic: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   // The formatted version is what the canvas draws, so a plain rename must drop the old one.
@@ -703,7 +729,7 @@ export function setTopicRich(
   rich: string | undefined,
   plain: string,
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   node.topic = plain;
@@ -713,9 +739,24 @@ export function setTopicRich(
   return { doc: next };
 }
 
+/** Open every folded topic above `id`, so that it is drawn. Same doc if none is. */
+export function unfoldTo(doc: MindMapDoc, id: string): MindMapDoc {
+  const next = copyOf(doc);
+  let changed = false;
+  const walk = (n: MapNode): boolean => {
+    if (n.id === id) return true;
+    if (!n.children.some(walk)) return false;
+    if (n.collapsed) changed = true;
+    n.collapsed = false;
+    return true;
+  };
+  [next.root, ...(next.floatingTopics ?? [])].some(walk);
+  return changed ? next : doc;
+}
+
 /** Toggle a node's collapsed state (no-op for a leaf). */
 export function toggleCollapse(doc: MindMapDoc, id: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node || node.children.length === 0) return { doc };
   node.collapsed = !node.collapsed;
@@ -732,7 +773,7 @@ export function toggleLocked(doc: MindMapDoc, id: string): OpResult {
 
 /** Collapse (false) or expand (true) every branch below the root. */
 export function setAllExpanded(doc: MindMapDoc, expanded: boolean): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   walkTree(next.root, (node, depth) => {
     if (depth > 0 && node.children.length > 0) node.collapsed = !expanded;
   });
@@ -749,7 +790,7 @@ export function isolateBranch(doc: MindMapDoc, id: string): OpResult {
   const topId = path.ancestors[1]?.id ?? id;
   // Every ancestor below the root + the node itself must be expanded so `id` is visible.
   const reveal = new Set([...path.ancestors.slice(1).map((a) => a.id), id]);
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   for (const child of next.root.children) {
     child.collapsed = child.id === topId ? undefined : true;
   }
@@ -764,7 +805,7 @@ export function isolateBranch(doc: MindMapDoc, id: string): OpResult {
  *  reveal more tiers — MindManager's "detail level" control. `level` is clamped to ≥ 1. */
 export function setExpandedToLevel(doc: MindMapDoc, level: number): OpResult {
   const lvl = Math.max(1, Math.trunc(level));
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   walkTree(next.root, (node, depth) => {
     if (depth > 0 && node.children.length > 0) node.collapsed = depth >= lvl;
   });
@@ -773,7 +814,7 @@ export function setExpandedToLevel(doc: MindMapDoc, level: number): OpResult {
 
 /** Set the note on a node (empty or whitespace-only clears it). */
 export function setNote(doc: MindMapDoc, id: string, note: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   // A blank or whitespace-only note is "no note" — clear it so the 📝 indicator disappears
@@ -825,7 +866,7 @@ function shiftClear(doc: MindMapDoc, branch: MapNode): void {
  *  The nodes are re-id'd, so the same parsed forest can be pasted repeatedly without id clashes. */
 export function addSubtree(doc: MindMapDoc, parentId: string, nodes: MapNode[]): OpResult {
   if (nodes.length === 0) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const parent = findAnyNode(next, parentId);
   if (!parent) return { doc };
   const grafted = nodes.map(reId);
@@ -888,7 +929,7 @@ export function subtreeExportDoc(doc: MindMapDoc, id: string): MindMapDoc | null
  *  drop it in as a floating topic. Always inserts — the cross-map branch paste. Re-ids so the same
  *  clipboard branch can be pasted repeatedly (and across maps) without id clashes. */
 export function pasteBranch(doc: MindMapDoc, parentId: string | null, node: MapNode): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const fresh = reId(node);
   shiftClear(next, fresh);
   if (parentId) {
@@ -911,7 +952,7 @@ export function addFloatingTopic(
   hyperlink?: string,
   pos?: { x: number; y: number },
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node: MapNode = {
     id: makeId(),
     topic,
@@ -951,7 +992,7 @@ export function addStickyNote(
   text = "Note",
   color: StickyNoteColor = "amber",
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const n = (next.floatingTopics ?? []).length;
   const node: MapNode = {
     id: makeId(),
@@ -972,7 +1013,7 @@ export function addStickyNote(
 export function detachBranch(doc: MindMapDoc, id: string): OpResult {
   if (id === doc.root.id) return { doc };
   if ((doc.floatingTopics ?? []).some((f) => f.id === id)) return { doc }; // already floating
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const src = locateRemovable(next, id);
   if (!src) return { doc };
   src.remove();
@@ -987,7 +1028,7 @@ export function detachBranch(doc: MindMapDoc, id: string): OpResult {
 
 /** Replace a node's tags (an empty array clears them). */
 export function setTags(doc: MindMapDoc, id: string, tags: string[]): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id); // reach floating topics too (single + bulk tag toggles)
   if (!node) return { doc };
   node.tags = tags.length > 0 ? tags : undefined;
@@ -997,7 +1038,7 @@ export function setTags(doc: MindMapDoc, id: string, tags: string[]): OpResult {
 
 /** Replace a node's markers/icons (an empty array clears them) — the board's drag-to-set-marker drop. */
 export function setIcons(doc: MindMapDoc, id: string, icons: string[]): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   node.icons = icons.length > 0 ? icons : undefined;
@@ -1039,7 +1080,7 @@ export function setGroupMarker(
 export function renameTag(doc: MindMapDoc, from: string, to: string): OpResult {
   const next = to.trim();
   if (!next || next === from) return { doc };
-  const copy = structuredClone(doc);
+  const copy = copyOf(doc);
   let changed = false;
   const walk = (n: MapNode) => {
     if (n.tags?.includes(from)) {
@@ -1063,7 +1104,7 @@ export function renameTag(doc: MindMapDoc, from: string, to: string): OpResult {
 
 /** Remove a tag from every node in the map (central tree + floating topics). Same doc if unused. */
 export function deleteTag(doc: MindMapDoc, tag: string): OpResult {
-  const copy = structuredClone(doc);
+  const copy = copyOf(doc);
   let changed = false;
   const walk = (n: MapNode) => {
     if (n.tags?.includes(tag)) {
@@ -1076,6 +1117,11 @@ export function deleteTag(doc: MindMapDoc, tag: string): OpResult {
   };
   walk(copy.root);
   for (const f of copy.floatingTopics ?? []) walk(f);
+  for (const v of copy.meta?.savedViews ?? [])
+    if (v.criteria?.tags.includes(tag)) {
+      v.criteria.tags = v.criteria.tags.filter((t) => t !== tag);
+      changed = true;
+    }
   if (!changed) return { doc };
   copy.rules = dropTagColor(copy.rules, tag);
   return { doc: copy };
@@ -1084,7 +1130,7 @@ export function deleteTag(doc: MindMapDoc, tag: string): OpResult {
 /** Merge a patch into a node's TaskInfo; a key set to undefined/"" is dropped, and the whole `task`
  *  object falls away once it carries nothing — so clearing the last field stops it being a task. */
 function patchTask(doc: MindMapDoc, id: string, patch: Partial<TaskInfo>): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   const merged: TaskInfo = {};
@@ -1137,14 +1183,17 @@ export function shiftDates(doc: MindMapDoc, days: number, scopeId?: string): OpR
   if (days === 0) return { doc };
   const scope = scopeId ? findAnyNode(doc, scopeId) : doc.root;
   if (!scope) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const scopeNode = scopeId ? findAnyNode(next, scopeId) : next.root;
   if (!scopeNode) return { doc };
   let changed = 0;
   const shift = (n: MapNode) => {
     if (n.task && (n.task.start || n.task.due)) {
-      if (n.task.start) n.task.start = addDaysISO(n.task.start, days);
-      if (n.task.due) n.task.due = addDaysISO(n.task.due, days);
+      // Text that isn't a date, from a hand-made file, stays as it is.
+      const moved = (date: string) =>
+        /^\d{4}-\d{2}-\d{2}/.test(date) ? addDaysISO(date, days) : date;
+      if (n.task.start) n.task.start = moved(n.task.start);
+      if (n.task.due) n.task.due = moved(n.task.due);
       touch(n, opsClock());
       changed += 1;
     }
@@ -1159,7 +1208,7 @@ export function shiftDates(doc: MindMapDoc, days: number, scopeId?: string): OpR
 
 /** Replace the map's conditional-formatting rules (an empty array clears them). */
 export function setRules(doc: MindMapDoc, rules: ConditionalRule[]): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.rules = rules.length > 0 ? rules : undefined;
   return { doc: next };
 }
@@ -1167,21 +1216,21 @@ export function setRules(doc: MindMapDoc, rules: ConditionalRule[]): OpResult {
 /** Replace the custom presentation deck (`meta.slides`); an empty array clears it back to the auto
  *  walk-through. */
 export function setSlides(doc: MindMapDoc, slides: SlideRef[]): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, slides: slides.length > 0 ? slides : undefined };
   return { doc: next };
 }
 
 /** Set the per-map canvas background colour ("" clears it back to the theme default). */
 export function setBackground(doc: MindMapDoc, color: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, background: color || undefined };
   return { doc: next };
 }
 
 /** Set the map-wide accent colour (default stroke for relationships + boundaries); "" clears it. */
 export function setAccentColor(doc: MindMapDoc, color: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, accentColor: color || undefined };
   return { doc: next };
 }
@@ -1189,35 +1238,35 @@ export function setAccentColor(doc: MindMapDoc, color: string): OpResult {
 /** Set the per-map canvas background image (a data: URL); "" clears it. The image draws behind
  *  everything, on top of any background colour. */
 export function setBackgroundImage(doc: MindMapDoc, url: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, backgroundImage: url || undefined };
   return { doc: next };
 }
 
 /** Toggle line-jumps: draw a hop where two relationship lines cross (false clears the flag). */
 export function setLineJumps(doc: MindMapDoc, on: boolean): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, lineJumps: on || undefined };
   return { doc: next };
 }
 
 /** Toggle the map legend (markers / tags / rules overlay + export); false clears the flag. */
 export function setLegend(doc: MindMapDoc, on: boolean): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, legend: on || undefined };
   return { doc: next };
 }
 
 /** Toggle the on-canvas relationship type pills (meta.showLinkTypes); false clears the flag. */
 export function setShowLinkTypes(doc: MindMapDoc, on: boolean): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, showLinkTypes: on || undefined };
   return { doc: next };
 }
 
 /** Set the map's outline-numbering scheme; "decimal" (the default) clears the override. */
 export function setNumberStyle(doc: MindMapDoc, style: NumberStyle): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, numberStyle: style === "decimal" ? undefined : style };
   return { doc: next };
 }
@@ -1227,28 +1276,28 @@ export function setConnectorStyle(
   doc: MindMapDoc,
   style: "organic" | "curved" | "elbow" | "straight",
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, connectorStyle: style === "organic" ? undefined : style };
   return { doc: next };
 }
 
 /** Set the map-wide branch growth weight ("regular" clears it back to the historical default widths). */
 export function setBranchGrowth(doc: MindMapDoc, growth: BranchGrowth): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, branchGrowth: growth === "regular" ? undefined : growth };
   return { doc: next };
 }
 
 /** Set the map-wide base font family ("" / undefined clears it back to the canvas default). */
 export function setFontFamily(doc: MindMapDoc, family: string | undefined): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, fontFamily: family?.trim() || undefined };
   return { doc: next };
 }
 
 /** Set the map-wide font-size scale; "comfortable" (the default) clears the override. */
 export function setFontScale(doc: MindMapDoc, scale: FontScale): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, fontScale: scale === "comfortable" ? undefined : scale };
   return { doc: next };
 }
@@ -1256,7 +1305,7 @@ export function setFontScale(doc: MindMapDoc, scale: FontScale): OpResult {
 /** Set a node's per-branch connector colour ("" clears it back to the auto-palette). Inherited by the
  *  node's subtree at render time. */
 export function setBranchColor(doc: MindMapDoc, id: string, color: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   node.branchColor = color || undefined;
@@ -1269,7 +1318,7 @@ export function setBranchColor(doc: MindMapDoc, id: string, color: string): OpRe
  *  per-branch palette. No-op when `colors` is empty. */
 export function assignBranchColors(doc: MindMapDoc, colors: string[]): OpResult {
   if (colors.length === 0) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.root.children.forEach((child, i) => {
     child.branchColor = colors[i % colors.length];
   });
@@ -1282,7 +1331,7 @@ export function setLineDash(
   id: string,
   dash: "solid" | "dashed" | "dotted",
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   node.lineDash = dash === "solid" ? undefined : dash;
@@ -1292,7 +1341,7 @@ export function setLineDash(
 
 /** Set a node's hyperlink ("" clears it). */
 export function setHyperlink(doc: MindMapDoc, id: string, url: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   // Drop a script-bearing scheme at the store boundary (mirrors the import + canvas-sync guards) so a
@@ -1307,7 +1356,7 @@ export function setHyperlink(doc: MindMapDoc, id: string, url: string): OpResult
 export function addHyperlink(doc: MindMapDoc, id: string, url: string): OpResult {
   const trimmed = url.trim();
   if (!trimmed || isDangerousUrl(trimmed)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   const existing = node.hyperlinks ?? [];
@@ -1320,7 +1369,7 @@ export function addHyperlink(doc: MindMapDoc, id: string, url: string): OpResult
 /** Remove the additional hyperlink at `index` from a node's `hyperlinks` (drops the array when empty).
  *  No-op if the node/index isn't found. */
 export function removeHyperlink(doc: MindMapDoc, id: string, index: number): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node?.hyperlinks || index < 0 || index >= node.hyperlinks.length) return { doc };
   const rest = node.hyperlinks.filter((_, i) => i !== index);
@@ -1331,7 +1380,7 @@ export function removeHyperlink(doc: MindMapDoc, id: string, index: number): OpR
 
 /** Append a file attachment to a node. */
 export function addAttachment(doc: MindMapDoc, id: string, attachment: MapAttachment): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   node.attachments = [...(node.attachments ?? []), attachment];
@@ -1341,7 +1390,7 @@ export function addAttachment(doc: MindMapDoc, id: string, attachment: MapAttach
 
 /** Remove the attachment at `index` from a node (clearing the array when it empties). */
 export function removeAttachment(doc: MindMapDoc, id: string, index: number): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node?.attachments) return { doc };
   const kept = node.attachments.filter((_, i) => i !== index);
@@ -1352,7 +1401,7 @@ export function removeAttachment(doc: MindMapDoc, id: string, index: number): Op
 
 /** Set a node's image. */
 export function setImage(doc: MindMapDoc, id: string, image: MapImage): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   node.image = image;
@@ -1362,7 +1411,7 @@ export function setImage(doc: MindMapDoc, id: string, image: MapImage): OpResult
 
 /** Toggle a marker icon on a node. */
 export function toggleIcon(doc: MindMapDoc, id: string, icon: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   // findAnyNode (not locate(next.root)) so a floating topic's marker is toggled too — otherwise a
   // single or bulk toggle on a floating topic silently no-ops (the bulk op decides via findAnyNode).
   const node = findAnyNode(next, id);
@@ -1383,7 +1432,7 @@ export function toggleIcon(doc: MindMapDoc, id: string, icon: string): OpResult 
 
 /** Add a callout to a node (offset staggered by existing count so they don't stack). */
 export function addCallout(doc: MindMapDoc, nodeId: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, nodeId);
   if (!node) return { doc };
   const callouts = node.callouts ?? [];
@@ -1400,7 +1449,7 @@ export function setCalloutText(
   calloutId: string,
   text: string,
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, nodeId);
   const callout = node?.callouts?.find((c) => c.id === calloutId);
   if (!node || !callout || callout.text === text) return { doc };
@@ -1416,7 +1465,7 @@ export function setCalloutColor(
   calloutId: string,
   color: string,
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, nodeId);
   const callout = node?.callouts?.find((c) => c.id === calloutId);
   if (!node || !callout) return { doc };
@@ -1427,7 +1476,7 @@ export function setCalloutColor(
 
 /** Remove a callout (clearing the array when it empties). */
 export function deleteCallout(doc: MindMapDoc, nodeId: string, calloutId: string): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, nodeId);
   if (!node?.callouts) return { doc };
   const kept = node.callouts.filter((c) => c.id !== calloutId);
@@ -1444,7 +1493,7 @@ export function deleteCallout(doc: MindMapDoc, nodeId: string, calloutId: string
 export function addLink(doc: MindMapDoc, from: string, to: string, label?: string): OpResult {
   if (from === to || !findAnyNode(doc, from) || !findAnyNode(doc, to)) return { doc };
   if ((doc.links ?? []).some((l) => l.from === from && l.to === to)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const link: CrossLink = { id: makeId(), from, to, ...(label ? { label } : {}) };
   next.links = [...(next.links ?? []), link];
   return { doc: next };
@@ -1454,7 +1503,7 @@ export function addLink(doc: MindMapDoc, from: string, to: string, label?: strin
 export function setLinkLabel(doc: MindMapDoc, id: string, label: string): OpResult {
   const link = doc.links?.find((l) => l.id === id);
   if (!link || (link.label ?? "") === label) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.links = (next.links ?? []).map((l) => {
     if (l.id !== id) return l;
     const { label: _drop, ...rest } = l;
@@ -1467,7 +1516,7 @@ export function setLinkLabel(doc: MindMapDoc, id: string, label: string): OpResu
  *  target, today's look), so it's stored as the absence of the field to keep the .json lean. */
 export function setLinkArrow(doc: MindMapDoc, id: string, arrow: CrossLink["arrow"]): OpResult {
   if (!(doc.links ?? []).some((l) => l.id === id)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.links = (next.links ?? []).map((l) => {
     if (l.id !== id) return l;
     const { arrow: _drop, ...rest } = l;
@@ -1493,7 +1542,7 @@ export function setLinkStyle(
   },
 ): OpResult {
   if (!(doc.links ?? []).some((l) => l.id === id)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.links = (next.links ?? []).map((l) => {
     if (l.id !== id) return l;
     const merged = {
@@ -1529,7 +1578,7 @@ export function setLinkStyle(
 /** Remove a cross-link by id (clearing the array when it empties). */
 export function deleteLink(doc: MindMapDoc, id: string): OpResult {
   if (!(doc.links ?? []).some((l) => l.id === id)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const kept = (next.links ?? []).filter((l) => l.id !== id);
   next.links = kept.length > 0 ? kept : undefined;
   return { doc: next };
@@ -1541,7 +1590,7 @@ export function deleteLink(doc: MindMapDoc, id: string): OpResult {
 function addBoundaryForNodes(doc: MindMapDoc, nodeIds: string[]): OpResult {
   const ids = [...new Set(nodeIds)].filter((id) => findAnyNode(doc, id));
   if (ids.length === 0) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.boundaries = [...(next.boundaries ?? []), { id: makeId(), nodeIds: ids }];
   return { doc: next, selectId: ids[0] };
 }
@@ -1574,7 +1623,7 @@ export function groupSummary(doc: MindMapDoc, id: string): OpResult {
     for (const c of n.children) collect(c);
   };
   collect(node);
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.summaries = [...(next.summaries ?? []), { id: makeId(), nodeIds: ids, label: "Summary" }];
   return { doc: next, selectId: id };
 }
@@ -1583,7 +1632,7 @@ export function groupSummary(doc: MindMapDoc, id: string): OpResult {
 export function setSummaryLabel(doc: MindMapDoc, id: string, label: string): OpResult {
   const summary = doc.summaries?.find((s) => s.id === id);
   if (!summary || (summary.label ?? "") === label.trim()) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.summaries = (next.summaries ?? []).map((s) =>
     s.id === id ? { ...s, label: label.trim() || undefined } : s,
   );
@@ -1593,7 +1642,7 @@ export function setSummaryLabel(doc: MindMapDoc, id: string, label: string): OpR
 /** Remove a summary by id (clearing the array when it empties). */
 export function deleteSummary(doc: MindMapDoc, id: string): OpResult {
   if (!(doc.summaries ?? []).some((s) => s.id === id)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const kept = (next.summaries ?? []).filter((s) => s.id !== id);
   next.summaries = kept.length > 0 ? kept : undefined;
   return { doc: next };
@@ -1603,7 +1652,7 @@ export function deleteSummary(doc: MindMapDoc, id: string): OpResult {
 export function setBoundaryLabel(doc: MindMapDoc, id: string, label: string): OpResult {
   const boundary = doc.boundaries?.find((b) => b.id === id);
   if (!boundary || (boundary.label ?? "") === label.trim()) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.boundaries = (next.boundaries ?? []).map((b) =>
     b.id === id ? { ...b, label: label.trim() || undefined } : b,
   );
@@ -1613,7 +1662,7 @@ export function setBoundaryLabel(doc: MindMapDoc, id: string, label: string): Op
 /** Remove a boundary by id (clearing the array when it empties). */
 export function deleteBoundary(doc: MindMapDoc, id: string): OpResult {
   if (!(doc.boundaries ?? []).some((b) => b.id === id)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const kept = (next.boundaries ?? []).filter((b) => b.id !== id);
   next.boundaries = kept.length > 0 ? kept : undefined;
   return { doc: next };
@@ -1622,7 +1671,7 @@ export function deleteBoundary(doc: MindMapDoc, id: string): OpResult {
 /** Set (or clear, with "") a boundary's colour override by id. */
 export function setBoundaryColor(doc: MindMapDoc, id: string, color: string): OpResult {
   if (!(doc.boundaries ?? []).some((b) => b.id === id)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.boundaries = (next.boundaries ?? []).map((b) =>
     b.id === id ? { ...b, color: color || undefined } : b,
   );
@@ -1636,7 +1685,7 @@ export function setBoundaryShape(
   shape: NonNullable<Boundary["shape"]>,
 ): OpResult {
   if (!(doc.boundaries ?? []).some((b) => b.id === id)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.boundaries = (next.boundaries ?? []).map((b) => {
     if (b.id !== id) return b;
     const { shape: _drop, ...rest } = b;
@@ -1652,7 +1701,7 @@ export function setBoundaryDash(
   dash: NonNullable<Boundary["dash"]>,
 ): OpResult {
   if (!(doc.boundaries ?? []).some((b) => b.id === id)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.boundaries = (next.boundaries ?? []).map((b) => {
     if (b.id !== id) return b;
     const { dash: _drop, ...rest } = b;
@@ -1664,7 +1713,7 @@ export function setBoundaryDash(
 /** Set (or clear, with "") a summary's colour override by id. */
 export function setSummaryColor(doc: MindMapDoc, id: string, color: string): OpResult {
   if (!(doc.summaries ?? []).some((s) => s.id === id)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.summaries = (next.summaries ?? []).map((s) =>
     s.id === id ? { ...s, color: color || undefined } : s,
   );
@@ -1739,7 +1788,7 @@ export function replaceTopics(
   const re = () => new RegExp(pattern, flags);
   // A literal replacement must stay literal: String.replace would read "$&" / "$$" in it.
   const repl: string | (() => string) = scope.regex ? replacement : () => replacement;
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const now = opsClock();
   let count = 0;
   const walk = (n: MapNode) => {
@@ -1770,7 +1819,7 @@ export function replaceTopics(
 
 /** Merge a style patch into a node ("" / null clears a key; an empty style is dropped). */
 export function mergeStyle(doc: MindMapDoc, id: string, patch: Partial<NodeStyle>): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   const merged: Record<string, string | boolean> = { ...(node.style ?? {}) };
@@ -1789,7 +1838,7 @@ export function mergeStyle(doc: MindMapDoc, id: string, patch: Partial<NodeStyle
  *  to it and bump its modified timestamp, then return the new doc — or the SAME doc reference untouched
  *  when the id isn't found. The shared scaffold behind setNodePos / setNodeLayout / setRollup. */
 function mutateAnyNode(doc: MindMapDoc, id: string, fn: (node: MapNode) => void): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const walk = (n: MapNode): boolean => {
     if (n.id === id) {
       fn(n);
@@ -1826,7 +1875,7 @@ export function setNodePositions(
 ): OpResult {
   if (positions.length === 0) return { doc };
   const byId = new Map(positions.map((p) => [p.id, p]));
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const now = opsClock();
   const visit = (n: MapNode) => {
     const p = byId.get(n.id);
@@ -1876,7 +1925,7 @@ export function alignNodes(
   mode: AlignMode,
   sizes: NodeSizes,
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const boxes = arrangeBoxes(next, ids, sizes);
   if (boxes.length < 2) return { doc };
   const minX = Math.min(...boxes.map((b) => b.x));
@@ -1905,7 +1954,7 @@ export function distributeNodes(
   axis: "h" | "v",
   sizes: NodeSizes,
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const boxes = arrangeBoxes(next, ids, sizes);
   if (boxes.length < 3) return { doc };
   const centre = (b: ArrangeBox) => (axis === "h" ? b.x + b.w / 2 : b.y + b.h / 2);
@@ -1925,7 +1974,7 @@ export function distributeNodes(
 
 /** Set (or replace) the map's diagram backdrop. */
 export function setBackdrop(doc: MindMapDoc, kind: BackdropKind, rings?: number): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.backdrop = rings !== undefined ? { kind, rings } : { kind };
   return { doc: next };
 }
@@ -1934,7 +1983,7 @@ export function setBackdrop(doc: MindMapDoc, kind: BackdropKind, rings?: number)
 export function setBackdropRings(doc: MindMapDoc, delta: number): OpResult {
   const b = doc.backdrop;
   if (!b || b.kind === "venn2" || b.kind === "venn3") return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   if (next.backdrop) next.backdrop.rings = Math.max(2, Math.min(6, (b.rings ?? 3) + delta));
   return { doc: next };
 }
@@ -1942,7 +1991,7 @@ export function setBackdropRings(doc: MindMapDoc, delta: number): OpResult {
 /** Remove the diagram backdrop. */
 export function clearBackdrop(doc: MindMapDoc): OpResult {
   if (!doc.backdrop) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.backdrop = undefined;
   return { doc: next };
 }
@@ -1950,7 +1999,7 @@ export function clearBackdrop(doc: MindMapDoc): OpResult {
 /** Set (or clear, with "") the diagram backdrop's colour override; no-op if there's no backdrop. */
 export function setBackdropColor(doc: MindMapDoc, color: string): OpResult {
   if (!doc.backdrop) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   if (next.backdrop) next.backdrop.color = color || undefined;
   return { doc: next };
 }
@@ -1973,7 +2022,7 @@ export function addShape(
   kind: CanvasShapeKind,
   pos?: { x: number; y: number },
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const size = SHAPE_DEFAULTS[kind];
   const centre = pos ?? { x: 0, y: 0 };
   const shape: CanvasShape = {
@@ -1992,7 +2041,7 @@ export function addShape(
 function mutateShape(doc: MindMapDoc, id: string, fn: (s: CanvasShape) => void): OpResult {
   const idx = (doc.shapes ?? []).findIndex((s) => s.id === id);
   if (idx < 0) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   const s = next.shapes?.[idx];
   if (s) fn(s);
   return { doc: next };
@@ -2052,7 +2101,7 @@ export function setShapeLabel(doc: MindMapDoc, id: string, label: string): OpRes
 /** Remove a shape by id. */
 export function deleteShape(doc: MindMapDoc, id: string): OpResult {
   if (!(doc.shapes ?? []).some((s) => s.id === id)) return { doc };
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.shapes = (next.shapes ?? []).filter((s) => s.id !== id);
   return { doc: next };
 }
@@ -2081,7 +2130,7 @@ export function setNodeSide(
 /** Balance the two-sided map: clear every main branch's pinned `side` so the auto-balancer (assignSides)
  *  redistributes them evenly by subtree weight. A no-op (same doc) when nothing is pinned. */
 export function balanceMap(doc: MindMapDoc): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   let changed = false;
   for (const child of next.root.children) {
     if (child.side !== undefined) {
@@ -2122,11 +2171,29 @@ export function applyRollups(
   doc: MindMapDoc,
   sources: Map<string, MapNode[]>,
 ): { doc: MindMapDoc; count: number } {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
+  const pulled = (n: MapNode) => !!n.rollup && sources.has(n.rollup);
+  // The topics outside the roll-ups, one dragged out of a roll-up among them: their ids are taken.
+  const taken = new Set<string>();
+  const own = (n: MapNode) => {
+    taken.add(n.id);
+    if (!pulled(n)) n.children.forEach(own);
+  };
+  own(next.root);
+  next.floatingTopics?.forEach(own);
+  // The same topic gets the same id at each refresh, so what is drawn to it or around it stays.
+  const mirror = (n: MapNode, under: string): MapNode => {
+    const copy = { ...reId({ ...n, children: [] }) };
+    const id = `${under}~${n.id}`;
+    if (!taken.has(id)) copy.id = id;
+    taken.add(copy.id);
+    copy.children = n.children.map((c) => mirror(c, under));
+    return copy;
+  };
   let count = 0;
   const walk = (n: MapNode) => {
-    if (n.rollup && sources.has(n.rollup)) {
-      n.children = (sources.get(n.rollup) ?? []).map(reId);
+    if (pulled(n)) {
+      n.children = (sources.get(n.rollup as string) ?? []).map((c) => mirror(c, n.id));
       n.collapsed = false;
       count += 1;
       return; // the pulled subtree is owned by the roll-up — don't recurse into it
@@ -2135,7 +2202,37 @@ export function applyRollups(
   };
   walk(next.root);
   for (const f of next.floatingTopics ?? []) walk(f);
+  const gone = [...topicsById(doc).keys()].filter((id) => !taken.has(id));
+  if (gone.length > 0) dropReferences(next, new Set(gone));
   return { doc: count > 0 ? next : doc, count };
+}
+
+/** Before `moving` are given a position in free-canvas mode: a topic without one is drawn in a stack beside
+ *  its parent, so taking one out would shift the rest. Those that would shift get the position they are
+ *  drawn at. What hangs under a topic that moves goes along with it. */
+export function pinDrawn(
+  doc: MindMapDoc,
+  drawn: Map<string, { x: number; y: number }>,
+  moving: Iterable<string>,
+): MindMapDoc {
+  const next = copyOf(doc);
+  const moved = new Set(moving);
+  let changed = false;
+  // Returns whether the stack changes: one leaves it, or takes up less of it.
+  const walk = (stack: MapNode[]): boolean => {
+    const leaves = (n: MapNode) => moved.has(n.id) && !n.locked;
+    const shifts = stack.map((n) => (walk(n.children) || leaves(n)) && !n.pos).some(Boolean);
+    if (shifts)
+      for (const n of stack) {
+        const at = drawn.get(n.id);
+        if (n.pos || !at || leaves(n)) continue;
+        n.pos = { x: at.x, y: at.y };
+        changed = true;
+      }
+    return shifts;
+  };
+  walk([next.root, ...(next.floatingTopics ?? [])]);
+  return changed ? next : doc;
 }
 
 /** Toggle free-canvas mode. When enabling with a positions map, seed each node's `pos` from it so
@@ -2145,7 +2242,7 @@ export function setFreeform(
   on: boolean,
   positions?: Map<string, { x: number; y: number }>,
 ): OpResult {
-  const next = structuredClone(doc);
+  const next = copyOf(doc);
   next.meta = { ...next.meta, freeform: on || undefined };
   if (on && positions) {
     const seed = (n: MapNode): void => {

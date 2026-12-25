@@ -1965,3 +1965,79 @@ describe("round 10: what is selected", () => {
     expect(added.map((n) => n.children.length)).toEqual([1, 0]);
   });
 });
+
+describe("round 11: filtered, drilled in, folded and other selections", () => {
+  const press = (init: KeyboardEventInit) => run(() => fireEvent.keyDown(document, init));
+  const last = (onChange: { mock: { lastCall?: unknown[] } }) =>
+    onChange.mock.lastCall?.[0] as MindMapDoc;
+
+  it("shows a new topic for typing, though the filter doesn't match it", () => {
+    const { container } = mount(baseDoc(), {
+      hideUnmatched: true,
+      litIds: new Set(["root", "a", "a1"]),
+    });
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    press({ key: "Tab" });
+    expect(container.querySelector("[contenteditable=true]")).not.toBeNull();
+    expect(container.querySelector('.react-flow__node[data-id="b"]')).toBeNull();
+  });
+
+  it("opens the folded branch of a topic that is jumped to", () => {
+    const d = baseDoc();
+    d.root.children[0].collapsed = true;
+    const { h, onChange, onSelect } = mount(d);
+    run(() => h.focusNode("a1"));
+    expect(findAnyNode(last(onChange), "a")?.collapsed).toBe(false);
+    expect((onSelect.mock.lastCall?.[0] as { id: string }).id).toBe("a1");
+  });
+
+  it("says why it can't jump to a topic outside the branch drilled into, or one filtered out", () => {
+    const onHint = vi.fn();
+    const drilled = mount(baseDoc(), { drillId: "a", onHint });
+    run(() => drilled.h.focusNode("b"));
+    expect(onHint).toHaveBeenLastCalledWith(expect.stringMatching(/outside the branch/));
+    const litIds = new Set(["root", "a"]);
+    const filtered = mount(baseDoc(), { hideUnmatched: true, litIds, onHint });
+    run(() => filtered.h.focusNode("b"));
+    expect(onHint).toHaveBeenLastCalledWith(expect.stringMatching(/filter hides/));
+  });
+
+  it("deletes a selected background shape with the Delete key", () => {
+    const d = baseDoc();
+    d.shapes = [{ id: "s", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 90, h: 60 } }];
+    const { container, onChange } = mount(d);
+    const shape = container.querySelector("svg:has(title) rect") as Element;
+    const down = new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 });
+    Object.assign(down, { isPrimary: true, pointerId: 1 });
+    run(() => shape.dispatchEvent(down));
+    run(() => window.dispatchEvent(new Event("pointercancel")));
+    press({ key: "Delete" });
+    expect(last(onChange).shapes ?? []).toEqual([]);
+  });
+
+  it("edits the topic that was double-clicked, when ending an edit moved it away", () => {
+    const { container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    press({ key: "F2" });
+    const pane = container.querySelector(".react-flow__pane") as Element;
+    run(() => fireEvent.pointerDown(nodeEl(container, "a"), { button: 0 }));
+    run(() => fireEvent.click(pane));
+    run(() => fireEvent.click(pane));
+    run(() => fireEvent.doubleClick(pane));
+    expect(nodeEl(container, "a").querySelector("[contenteditable=true]")).not.toBeNull();
+    expect(onChange).not.toHaveBeenCalled(); // no new floating topic
+  });
+
+  it("keeps the other topics where they are drawn when one is moved in free layout", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 0, y: 0 };
+    const { container, onChange } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    press({ key: "ArrowDown", ctrlKey: true });
+    const moved = last(onChange);
+    expect(findAnyNode(moved, "a")?.pos).toBeDefined();
+    expect(findAnyNode(moved, "b")?.pos).toBeDefined(); // it was stacked under "a"
+    expect(findAnyNode(moved, "a1")?.pos).toBeUndefined(); // it goes along with "a"
+  });
+});

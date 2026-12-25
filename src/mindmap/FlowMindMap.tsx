@@ -107,6 +107,7 @@ import {
   addStickyNote,
   addSubtree,
   alignNodes,
+  applyAcrossIds,
   assignBranchColors,
   balanceMap,
   bulkToggleIcon,
@@ -142,6 +143,7 @@ import {
   outdent,
   outdentSelection,
   pasteBranch,
+  pinDrawn,
   removeAttachment,
   removeHyperlink,
   renameTag,
@@ -208,6 +210,7 @@ import {
   toggleCollapse,
   toggleIcon,
   toggleLocked,
+  unfoldTo,
   viewDoc,
 } from "./flow/ops";
 import type { NodeSizes } from "./flow/ops";
@@ -539,6 +542,7 @@ function FlowInner({
   const selectedOverlayRef = useLatestRef(selectedOverlay);
   const onSelectOverlayRef = useLatestRef(onSelectOverlay);
   const editingRef = useLatestRef(editingId);
+  const selectedShapeIdRef = useLatestRef(selectedShapeId);
   // The id of the node just created via an add-and-edit (Tab/Enter/＋), so leaving it empty (Escape or
   // click-away) can discard it instead of stranding a blank node — MindManager-style. Cleared on commit.
   const justAddedRef = useRef<string | null>(null);
@@ -833,7 +837,10 @@ function FlowInner({
         }
         // Track the key for the next click; a non-keyed apply clears it, breaking the coalesce chain.
         coalesceRef.current = coalesceKey !== undefined ? { key: coalesceKey, at: now } : null;
-        if (edit) addedRef.current = { before: docRef.current, after: result.doc, history };
+        if (edit) {
+          addedRef.current = { before: docRef.current, after: result.doc, history };
+          editingRef.current = result.selectId ?? null; // so that a filter doesn't hide it from the start
+        }
         sync(result.doc, result.selectId, animate);
         onChangeRef.current?.(result.doc);
       }
@@ -924,6 +931,23 @@ function FlowInner({
         : live;
     return new Map(nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y }]));
   }, [getNodes]);
+  // Free-canvas mode: put `ids` somewhere else, and nothing but those.
+  const applyPlaced = useCallback(
+    (ids: Iterable<string>, op: (doc: MindMapDoc) => OpResult, coalesceKey?: string): boolean => {
+      const drawn = new Map(getNodes().map((n) => [n.id, n.position]));
+      const doc = docRef.current.meta?.freeform
+        ? pinDrawn(docRef.current, drawn, ids)
+        : docRef.current;
+      const result = op(doc);
+      return apply(
+        result.doc === doc ? { doc: docRef.current } : result,
+        false,
+        false,
+        coalesceKey,
+      );
+    },
+    [apply, getNodes],
+  );
   // Set / clear a main branch's pinned side. Back to Auto forgets where it was last drawn, so it is
   // balanced against the others rather than staying where the pin held it.
   const applySide = useCallback(
@@ -1077,9 +1101,9 @@ function FlowInner({
         dragId,
         subtreeIds(findAnyNode(docRef.current, dragId)),
         dropPos,
-        docRef.current.root.id,
+        drilledRoot() ?? docRef.current.root.id,
       ),
-    [getNodes],
+    [getNodes, drilledRoot],
   );
 
   // Live drop-target highlight while dragging (skipped in free-canvas mode, where a drag just moves
@@ -1164,31 +1188,32 @@ function FlowInner({
               return { id, x: n.position.x, y: n.position.y };
             })
             .filter((p): p is { id: string; x: number; y: number } => p !== null);
-          if (positions.length > 0) apply(setNodePositions(docRef.current, positions));
+          if (positions.length > 0) applyPlaced(ids, (doc) => setNodePositions(doc, positions));
           return;
         }
         // A locked node is draggable:false so this rarely fires, but guard the write anyway.
         if (findAnyNode(docRef.current, dragId)?.locked) return;
         const snap = snapFor(dragId, dropPos);
-        apply(setNodePos(docRef.current, dragId, snap.x, snap.y));
+        applyPlaced([dragId], (doc) => setNodePos(doc, dragId, snap.x, snap.y));
         return;
       }
       // Tree mode: nest as a child (centre) or reorder as a sibling before/after the target (edges).
       const t = findDropTarget(dragId, dropPos);
+      const sel = selectedIdsRef.current;
+      const group = sel.size > 1 && sel.has(dragId);
       if (!t) {
         // Shift+drop on empty canvas DETACHES the branch to a floating topic (MindManager's
         // drag-out-to-detach) instead of snapping back; a plain empty drop still snaps back.
         if (mods?.shift && dragId !== docRef.current.root.id) {
-          const d = detachBranch(docRef.current, dragId);
-          if (d.doc !== docRef.current && applyInView(d)) return;
+          const ids = group ? orderedBranches(docRef.current, sel) : [dragId];
+          const d = applyAcrossIds(docRef.current, ids, detachBranch);
+          if (d.doc !== docRef.current && applyInView(d, ids)) return;
         }
         sync(docRef.current); // no valid target → snap back to the computed layout
         return;
       }
       // Ctrl/⌘+drop COPIES the branch (fresh ids) as a child of the target instead of moving it —
       // the original stays put (the re-layout after apply snaps it back to its computed position).
-      const sel = selectedIdsRef.current;
-      const group = sel.size > 1 && sel.has(dragId);
       if (mods?.ctrl && dragId !== docRef.current.root.id) {
         const nodes = (group ? orderedBranches(docRef.current, sel) : [dragId])
           .map((id) => findAnyNode(docRef.current, id))
@@ -1203,15 +1228,16 @@ function FlowInner({
       const r = group
         ? moveSelectionInTree(docRef.current, [...sel], dragId, t.id, t.where)
         : moveInTree(docRef.current, dragId, t.id, t.where);
-      if (r.doc !== docRef.current) apply(r);
-      else sync(docRef.current); // snap back to the computed layout
+      const moved = r.doc !== docRef.current && applyInView(r, group ? [...sel] : [dragId]);
+      if (!moved) sync(docRef.current); // snap back to the computed layout
     },
-    [applyInView, apply, sync, findDropTarget, snapFor, getNodes],
+    [applyInView, applyPlaced, apply, sync, findDropTarget, snapFor, getNodes],
   );
 
   // Pressing on a topic ends the edit in another one, which can lay the map out anew and move the
   // pressed topic away before the button is up. The click is still meant for the topic that was pressed.
   const pressedRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const movedAway = useRef<{ id: string; at: number } | null>(null);
   const notePress = (e: ReactPointerEvent) => {
     const el = e.target as Element;
     const id = el.closest(".react-flow__node")?.getAttribute("data-id");
@@ -1229,6 +1255,16 @@ function FlowInner({
     clearOtherSelections();
     selectOnly(pressed.id);
     fireSelect(pressed.id);
+    movedAway.current = { id: pressed.id, at: e.timeStamp };
+  };
+  // The second click of a double-click on such a topic falls where it was: on the bare canvas, or on
+  // whatever is there now.
+  const doubleClickPressed = (e: ReactMouseEvent) => {
+    const moved = movedAway.current;
+    movedAway.current = null;
+    if (!moved || e.timeStamp - moved.at > 1000 || !findAnyNode(docRef.current, moved.id)) return;
+    e.stopPropagation();
+    startEdit(moved.id);
   };
   // React Flow drops a drag when a second finger comes down, without saying so: put the topic back once the
   // last finger is up. A drag that did end has been handled by the time the timer runs.
@@ -1247,14 +1283,10 @@ function FlowInner({
     [sync],
   );
 
-  // Centre + select a node by id (shared by the imperative handle and the in-map jump links).
-  const focusNodeById = useCallback(
+  const centre = useCallback(
     (id: string) => {
       const n = getNodes().find((m) => m.id === id);
       if (!n) return;
-      clearOtherSelections();
-      selectOnly(id);
-      fireSelect(id);
       const w = n.measured?.width ?? 0;
       const h = n.measured?.height ?? 0;
       setCenter(n.position.x + w / 2, n.position.y + h / 2, {
@@ -1262,7 +1294,34 @@ function FlowInner({
         duration: reducedMotionRef.current ? 0 : motion.dur.fit,
       });
     },
-    [getNodes, fireSelect, setCenter, selectOnly, clearOtherSelections],
+    [getNodes, setCenter],
+  );
+  // Centre + select a node by id (shared by the imperative handle and the in-map jump links).
+  const focusNodeById = useCallback(
+    (id: string) => {
+      const n = getNodes().find((m) => m.id === id);
+      if (!n) {
+        if (!findAnyNode(docRef.current, id)) return;
+        if (!findAnyNode(viewDoc(docRef.current, drillIdRef.current), id)) {
+          onHintRef.current?.(t("canvas.hint.outsideBranch"));
+          return;
+        }
+        // In a folded branch: open it, and go there once the topic is drawn and measured.
+        clearOtherSelections();
+        apply({ doc: unfoldTo(docRef.current, id), selectId: id });
+        requestAnimationFrame(() => requestAnimationFrame(() => centre(id)));
+        return;
+      }
+      if (n.hidden) {
+        onHintRef.current?.(t("canvas.hint.filteredOut"));
+        return;
+      }
+      clearOtherSelections();
+      selectOnly(id);
+      fireSelect(id);
+      centre(id);
+    },
+    [getNodes, centre, fireSelect, apply, selectOnly, clearOtherSelections],
   );
 
   // Cinematic framing: animate the camera to fit a node's whole SUBTREE (zoom + pan), the building
@@ -1950,8 +2009,11 @@ function FlowInner({
             const STEP = 10;
             const dx = intent.dir === "left" ? -STEP : intent.dir === "right" ? STEP : 0;
             const dy = intent.dir === "up" ? -STEP : intent.dir === "down" ? STEP : 0;
-            const to = setNodePos(docRef.current, intent.id, base.x + dx, base.y + dy);
-            apply(to, false, false, `nudge:${intent.id}`); // a held key is one step to undo
+            applyPlaced(
+              [intent.id],
+              (doc) => setNodePos(doc, intent.id, base.x + dx, base.y + dy),
+              `nudge:${intent.id}`, // a held key is one step to undo
+            );
           }
           break;
         }
@@ -2070,6 +2132,7 @@ function FlowInner({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [
+    applyPlaced,
     applyInView,
     relate,
     hiddenIds,
@@ -2187,20 +2250,41 @@ function FlowInner({
     return ok;
   }, [withSelectedOverlay, clearOverlaySelection]);
 
-  // Keyboard delete for overlays. keyIntent only fires for node selections (and node selection is
-  // cleared while an overlay is selected), so a boundary/summary/callout needs its own Delete listener.
+  const deleteSelectedLink = useCallback((): boolean => {
+    const ok = withSelectedLink((doc, id) => deleteLink(doc, id));
+    if (ok) {
+      setSelectedEdgeId(null);
+      onSelectEdgeRef.current?.(null);
+    }
+    return ok;
+  }, [withSelectedLink]);
+
+  const deleteSelectedShape = useCallback((): void => {
+    const id = selectedShapeIdRef.current;
+    if (id && apply(deleteShape(docRef.current, id))) setSelectedShapeId(null);
+  }, [apply]);
+
+  // Keyboard delete for what isn't a topic. keyIntent only fires for node selections (and node selection
+  // is cleared while anything else is selected), so the others need their own Delete listener.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Delete" && e.key !== "Backspace") return;
-      if (!selectedOverlayRef.current || editingRef.current || !canvasOwnsKey(e)) return;
+      const remove = selectedOverlayRef.current
+        ? deleteSelectedOverlay
+        : selectedEdgeIdRef.current
+          ? deleteSelectedLink
+          : selectedShapeIdRef.current
+            ? deleteSelectedShape
+            : null;
+      if (!remove || editingRef.current || !canvasOwnsKey(e)) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       e.preventDefault();
-      deleteSelectedOverlay();
+      remove();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [deleteSelectedOverlay]);
+  }, [deleteSelectedOverlay, deleteSelectedLink, deleteSelectedShape]);
 
   // Select an overlay (clears node + edge first — mutually exclusive), then resolve + fire.
   const selectOverlay = useCallback(
@@ -2419,9 +2503,13 @@ function FlowInner({
       },
       shuffleBranchColors: () => apply(assignBranchColors(docRef.current, paletteRef.current)),
       alignSelection: (mode) =>
-        apply(alignNodes(docRef.current, selectedIdsRef.current, mode, measuredSizes())),
+        applyPlaced(selectedIdsRef.current, (doc) =>
+          alignNodes(doc, selectedIdsRef.current, mode, measuredSizes()),
+        ),
       distributeSelection: (axis) =>
-        apply(distributeNodes(docRef.current, selectedIdsRef.current, axis, measuredSizes())),
+        applyPlaced(selectedIdsRef.current, (doc) =>
+          distributeNodes(doc, selectedIdsRef.current, axis, measuredSizes()),
+        ),
       toggleLocked: (id) => apply(toggleLocked(docRef.current, id)),
       setSelectedHyperlink: (url) =>
         withSelected((id) => apply(setHyperlink(docRef.current, id, url))),
@@ -2574,14 +2662,7 @@ function FlowInner({
       setLinkLabel: (label) => withSelectedLink((doc, id) => setLinkLabel(doc, id, label)),
       setLinkArrow: (arrow) => withSelectedLink((doc, id) => setLinkArrow(doc, id, arrow)),
       setLinkStyle: (patch) => withSelectedLink((doc, id) => setLinkStyle(doc, id, patch)),
-      deleteLink: () => {
-        const ok = withSelectedLink((doc, id) => deleteLink(doc, id));
-        if (ok) {
-          setSelectedEdgeId(null);
-          onSelectEdgeRef.current?.(null);
-        }
-        return ok;
-      },
+      deleteLink: deleteSelectedLink,
       // Overlay (boundary / summary / callout) edits — applied to the selected overlay by kind.
       setOverlayLabel: (label) =>
         withSelectedOverlay((sel) => OVERLAY_OPS[sel.kind].label(docRef.current, sel, label)),
@@ -2610,6 +2691,8 @@ function FlowInner({
       setBackdropColor: (color) => apply(setBackdropColor(docRef.current, color)),
     }),
     [
+      applyPlaced,
+      deleteSelectedLink,
       applyInView,
       drilledRoot,
       refuseDrilled,
@@ -2738,6 +2821,7 @@ function FlowInner({
           }}
           onPointerDownCapture={notePress}
           onClickCapture={clickPressed}
+          onDoubleClickCapture={doubleClickPressed}
           onTouchEndCapture={handleTouchEnd}
           onTouchCancelCapture={handleTouchEnd}
           // Double-click the empty canvas to drop a new floating topic and edit it straight away (#6).
@@ -2924,10 +3008,7 @@ function FlowInner({
               onResize={(id, x, y, w, h) => apply(setShapeRect(docRef.current, id, x, y, w, h))}
               onColor={(id, c) => apply(setShapeColor(docRef.current, id, c))}
               onKind={(id, k) => apply(setShapeKind(docRef.current, id, k))}
-              onDelete={(id) => {
-                apply(deleteShape(docRef.current, id));
-                setSelectedShapeId(null);
-              }}
+              onDelete={deleteSelectedShape}
             />
             <BraceConnectors braces={braces} />
             <Boundaries

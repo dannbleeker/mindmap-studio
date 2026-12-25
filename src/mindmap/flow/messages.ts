@@ -85,6 +85,9 @@ export const CANVAS_EN = {
     "Linking — click or arrow to a target, Enter to link, Esc to cancel.",
   "canvas.hint.leavesBranch":
     "That would take the topic out of the branch you're looking at. Show the whole map first.",
+  "canvas.hint.outsideBranch":
+    "That topic is outside the branch you're looking at. Show the whole map first.",
+  "canvas.hint.filteredOut": "The filter hides that topic. Clear the filter to see it.",
   "canvas.hint.shownOnWholeMap": "Added. You'll see it when you show the whole map again.",
   "canvas.hint.wholeMapOnly":
     "Shapes and backdrops belong to the whole map. Show the whole map first.",

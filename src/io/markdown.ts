@@ -34,6 +34,15 @@ function nextId(): string {
   return `md${mdId}`;
 }
 
+const indentOf = (line: string): number =>
+  (line.match(/^\s*/)?.[0] ?? "").replace(/\t/g, "    ").length;
+
+/** Only a bare fence of the same character, at least as long, closes a code block. */
+function closesFence(line: string, fence: string): boolean {
+  const close = line.match(/^\s*(`{3,}|~{3,})\s*$/)?.[1];
+  return !!close && close[0] === fence[0] && close.length >= fence.length;
+}
+
 export function fromMarkdown(md: string): MindMapDoc {
   mdId = 0;
   const root: MapNode = { id: "root", topic: "Untitled map", children: [] };
@@ -49,16 +58,24 @@ export function fromMarkdown(md: string): MindMapDoc {
   let bullets: { node: MapNode; indent: number }[] = [];
   let fence: string | null = null; // the open code fence's marker
 
-  for (const raw of md.split(/\r?\n/)) {
+  const lines = md.split(/\r?\n/);
+  for (const [i, raw] of lines.entries()) {
     // A fenced code block's lines are code: a "# comment" in one is not a heading.
     if (fence) {
       // Closed only by a bare fence of the same character, at least as long.
-      const close = raw.match(/^\s*(`{3,}|~{3,})\s*$/)?.[1];
-      if (close && close[0] === fence[0] && close.length >= fence.length) fence = null;
+      if (closesFence(raw, fence)) fence = null;
       continue;
     }
     // (A backtick in what follows a ``` makes the line inline code, not a fence.)
     fence = raw.match(/^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}(?=[^`]*$)|~{3,})/)?.[1] ?? null;
+    // On a bullet it is a code block only if it closes within that item. If not it is a topic that starts
+    // with those characters, and taking it for a fence would drop every topic after it.
+    if (fence && /^\s*[-*+\d]/.test(raw)) {
+      const item = indentOf(raw);
+      const end = lines.findIndex((l, j) => j > i && l.trim() !== "" && indentOf(l) <= item);
+      const own = lines.slice(i + 1, end < 0 ? undefined : end);
+      if (!own.some((l) => closesFence(l, fence as string))) fence = null;
+    }
     if (fence || !raw.trim()) continue;
 
     const heading = raw.match(/^(#{1,6})\s+(.*)$/);
@@ -89,7 +106,7 @@ export function fromMarkdown(md: string): MindMapDoc {
     const bullet = raw.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/);
     if (!bullet) continue;
 
-    const indent = bullet[1].replace(/\t/g, "    ").length;
+    const indent = indentOf(raw);
     const node: MapNode = { id: nextId(), topic: bullet[2].trim(), children: [] };
     while (bullets.length > 0 && bullets[bullets.length - 1].indent >= indent) bullets.pop();
     (bullets[bullets.length - 1]?.node ?? section).children.push(node);

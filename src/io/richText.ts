@@ -25,6 +25,13 @@ const ALLOWED_STYLE = new Set([
 
 const NBSP = String.fromCharCode(160);
 
+// Pasted blocks are unwrapped, but each starts a line of its own: without the break their words would run
+// together. A private-use character marks the edges until the markup is put together.
+const BLOCK = /^(?:P|DIV|H[1-6]|LI|UL|OL|DL|DT|DD|PRE|BLOCKQUOTE|TABLE|TR|SECTION|ARTICLE|HR)$/;
+const EDGE = "\uE000";
+
+const isBlock = (n: Node | null): boolean => !!n && BLOCK.test(n.nodeName);
+
 function escapeText(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -58,13 +65,20 @@ function cleanStyle(style: string): string {
 }
 
 function cleanNode(node: Node): string {
-  if (node.nodeType === 3) return escapeText(node.textContent ?? ""); // text
+  if (node.nodeType === 3) {
+    const text = (node.textContent ?? "").replaceAll(EDGE, "");
+    // Not the line breaks between the blocks in the source.
+    if (!/\S/.test(text) && (isBlock(node.previousSibling) || isBlock(node.nextSibling))) return "";
+    return escapeText(text);
+  }
   if (node.nodeType !== 1) return ""; // drop comments / others
   const el = node as Element;
   const tag = el.tagName.toUpperCase();
   if (DROP_TAGS.has(tag)) return ""; // drop script/style/etc. with their content
   const inner = Array.from(el.childNodes).map(cleanNode).join("");
   if (tag === "BR") return "<br>";
+  if (BLOCK.test(tag)) return `${EDGE}${inner}${EDGE}`;
+  if (/^T[DH]$/.test(tag)) return `${inner} `;
   if (!ALLOWED_TAGS.has(tag)) return inner; // unwrap a disallowed element, keep its text
   const styleAttr = el.getAttribute("style");
   const style = styleAttr ? cleanStyle(styleAttr) : "";
@@ -77,14 +91,19 @@ function cleanNode(node: Node): string {
 /** Return a safe inline-HTML subset of `html` (allowlisted tags + style; scripts/handlers gone). */
 export function sanitizeRich(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
-  return Array.from(doc.body.childNodes).map(cleanNode).join("");
+  return Array.from(doc.body.childNodes)
+    .map(cleanNode)
+    .join("")
+    .replace(/^\uE000+| *\uE000+$/g, "")
+    .replace(/ *(?:<br>)?\uE000+/g, "<br>");
 }
 
 /** The plain-text equivalent of a rich-text fragment (for the `topic` fallback). */
 export function richToPlain(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const br of Array.from(doc.querySelectorAll("br"))) br.replaceWith("\n");
   // Contenteditable inserts non-breaking spaces; normalise them to plain spaces.
-  return (doc.body.textContent ?? "").split(NBSP).join(" ");
+  return (doc.body.textContent ?? "").split(NBSP).join(" ").replace(/\n+$/, "");
 }
 
 /** True if sanitised HTML carries any real inline formatting (else the plain topic suffices). */

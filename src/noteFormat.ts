@@ -27,11 +27,17 @@ function escapeHtml(s: string): string {
 const SLOT_OPEN = "\uE000";
 const SLOT_CLOSE = "\uE001";
 const ESCAPED_PIPE = "\uE002";
+/** A line break within a code block, out of reach of the clean-ups on the rest of a serialised note. */
+const CODE_BREAK = "\uE003";
 
 // What a URL may hold. Its own parentheses count when they pair up, as in …/wiki/Mind_(map); one that
 // opens and never closes is plain text.
-const URL_REST = String.raw`(?:[^()\s]|\([^()\s]*\)|\((?![^()\s]*\)))+`;
-const IMAGE_URL = String.raw`https?:\/\/${URL_REST}|data:image\/${URL_REST}`;
+// The lengths are capped (an inlined picture's apart, which has no such ambiguity): each `[` or `(` starts a
+// new search, and unbounded ones over a long line of them would hang the app.
+const URL_REST = String.raw`(?:[^()\s]|\([^()\s]*\)|\((?![^()\s]*\))){1,2048}`;
+const DATA_IMAGE = String.raw`data:image\/(?:[^()\s]|\([^()\s]*\))+`;
+const IMAGE_URL = String.raw`https?:\/\/${URL_REST}|${DATA_IMAGE}`;
+const ALT = String.raw`[^\]]{0,1000}`;
 // One pass over everything that carries verbatim text or an attribute, leftmost match first:
 //   `code` · ![alt](url) · [label](http(s) or mailto url) · [label](#node=… / #map=…)
 // Only http(s), mailto, data:image and in-app targets match, so no javascript:/other-scheme injection. A link
@@ -39,8 +45,9 @@ const IMAGE_URL = String.raw`https?:\/\/${URL_REST}|data:image\/${URL_REST}`;
 const TOKEN = new RegExp(
   [
     "`([^`]+)`",
-    String.raw`!\[([^\]]*)\]\((${IMAGE_URL})\)`,
-    String.raw`\[((?:\[[^[\]]*\]|[^[\]])+)\]\((https?:\/\/${URL_REST}|mailto:${URL_REST}|#(?:node|map)=${URL_REST})\)`,
+    String.raw`!\[(${ALT})\]\((${IMAGE_URL})\)`,
+    // An inlined picture in the label counts as one unit, so that its length doesn't use up the cap.
+    String.raw`\[((?:!\[${ALT}\]\(${DATA_IMAGE}\)|(?!!\[${ALT}\]\(data:image)(?:\[[^[\]]{0,1000}\]|[^[\]])){1,2000})\]\((https?:\/\/${URL_REST}|mailto:${URL_REST}|#(?:node|map)=${URL_REST})\)`,
   ].join("|"),
   "g",
 );
@@ -105,7 +112,7 @@ function tableCells(line: string, inline: (s: string) => string): string[] {
 
 export function renderNote(md: string): string {
   const inline = (s: string) => inlineHtml(s);
-  const lines = escapeHtml(md.replace(/[\uE000-\uE002]/g, "")).split(/\r?\n/);
+  const lines = escapeHtml(md.replace(/[\uE000-\uE003]/g, "")).split(/\r?\n/);
   const out: string[] = [];
   let listType: "ul" | "ol" | null = null;
   const closeList = () => {
@@ -265,7 +272,7 @@ function serializeTable(table: Element): string {
       .map((c) =>
         serializeChildren(c)
           .trim()
-          .replace(/\s*\n\s*/g, " ")
+          .replace(/\s*[\n\uE003]\s*/g, " ")
           .replace(/\|/g, "\\|"),
       );
   const header = cellsOf(rows[0]);
@@ -295,7 +302,7 @@ function serializeNode(node: Node): string {
     // Longer than any fence in the code itself, which would otherwise end the block early.
     const longest = Math.max(2, ...[...text.matchAll(/^\s*(`+)/gm)].map((m) => m[1].length));
     const fence = "`".repeat(longest + 1);
-    return `${fence}${lang}\n${text}\n${fence}\n\n`;
+    return `${`${fence}${lang}\n${text}\n${fence}`.replaceAll("\n", CODE_BREAK)}\n\n`;
   }
   const inner = serializeChildren(el);
   switch (el.tagName.toLowerCase()) {
@@ -346,5 +353,6 @@ export function htmlToNote(html: string): string {
     .replace(/[ \t]+\n/g, "\n") // trailing spaces before a newline
     .replace(/\n{3,}/g, "\n\n") // collapse blank-line runs
     .replace(/^\n+/, "")
-    .trimEnd();
+    .trimEnd()
+    .replaceAll(CODE_BREAK, "\n");
 }

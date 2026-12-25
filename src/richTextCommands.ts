@@ -29,6 +29,18 @@ const isBlockEl = (n: Node): boolean =>
 const isStructure = (n: Node): boolean =>
   n.nodeType === 1 && /^(ul|ol|table|hr)$/i.test((n as HTMLElement).tagName);
 
+/** The markup each command has to recognise as its own: a rendered note has <strong> where the command
+ *  makes <b>. */
+const FAMILY: Record<InlineTag, string> = {
+  b: "b,strong",
+  i: "i,em",
+  u: "u",
+  s: "s,del,strike",
+};
+
+/** A placeholder for a picture on a server: one thing, though it is drawn with text in it. */
+const PICTURE = "[data-img]";
+
 const isLineBreak = (n: Node): boolean => n.nodeName === "BR";
 
 /** The live selection range, but only when it sits inside `root` (so a command can't reach out of the
@@ -83,18 +95,15 @@ function unwrap(el: HTMLElement): void {
 /** The covered leaves (text, pictures) as runs that share a line: the same block, list item or cell, with
  *  no line break between them. Text nodes the range only partly covers are split at its ends. */
 function coveredLines(range: Range): Node[][] {
-  const { startContainer, startOffset, endContainer, endOffset } = range;
-  let common = range.commonAncestorContainer;
+  // A live range: it follows the splits, whichever node its ends are in.
+  const covered = range.cloneRange();
+  let common = covered.commonAncestorContainer;
   if (common.nodeType === 3 && common.parentNode) common = common.parentNode;
-  if (endContainer.nodeType === 3) (endContainer as Text).splitText(endOffset);
-  let first: Node | null = null;
-  if (startContainer.nodeType === 3 && startOffset > 0)
-    first = (startContainer as Text).splitText(startOffset);
-  const last = first && startContainer === endContainer ? first : endContainer;
-  const covered = document.createRange();
-  if (first) covered.setStart(first, 0);
-  else covered.setStart(startContainer, startOffset);
-  covered.setEnd(last, last.nodeType === 3 ? (last.textContent ?? "").length : endOffset);
+  common = (common as Element).closest(PICTURE)?.parentNode ?? common;
+  if (covered.endContainer.nodeType === 3)
+    (covered.endContainer as Text).splitText(covered.endOffset);
+  if (covered.startContainer.nodeType === 3 && covered.startOffset > 0)
+    (covered.startContainer as Text).splitText(covered.startOffset);
 
   const runs: Node[][] = [];
   let run: Node[] = [];
@@ -107,7 +116,9 @@ function coveredLines(range: Range): Node[][] {
   const walker = document.createTreeWalker(common, NodeFilter.SHOW_ALL);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (isLineBreak(n)) flush();
-    if (n.nodeName !== "IMG" && (n.nodeType !== 3 || !n.textContent)) continue;
+    const picture = n.nodeType === 1 && (n as Element).matches(`img,${PICTURE}`);
+    if (!picture && (n.nodeType !== 3 || !n.textContent)) continue;
+    if (n.parentElement?.closest(PICTURE)) continue; // comes along with its picture
     // Not `intersectsNode`, which also counts a text node the range only touches at its edge.
     const leaf = document.createRange();
     leaf.selectNodeContents(n);
@@ -136,9 +147,14 @@ function wrapRange(range: Range, make: () => HTMLElement): HTMLElement[] {
     const el = make();
     el.appendChild(part.extractContents());
     part.insertNode(el);
-    // Extracting the whole of a formatted run leaves its tag behind, empty.
+    // Extracting the whole of a formatted run leaves its tags behind, empty.
     for (const side of [el.previousElementSibling, el.nextElementSibling])
-      if (side && /^(B|STRONG|I|EM|U|S|A|MARK|CODE|SPAN)$/.test(side.tagName) && !side.firstChild)
+      if (
+        side &&
+        /^(B|STRONG|I|EM|U|S|DEL|STRIKE|A|MARK|CODE|SPAN)$/.test(side.tagName) &&
+        !side.textContent &&
+        !side.querySelector("img,br")
+      )
         side.remove();
     return el;
   });
@@ -174,7 +190,7 @@ function coveredTextNodes(range: Range, root: HTMLElement): Text[] {
 export function toggleInline(root: HTMLElement, tag: InlineTag): void {
   const range = rangeWithin(root);
   if (!range || range.collapsed) return;
-  const isTag = (el: HTMLElement) => el.tagName.toLowerCase() === tag;
+  const isTag = (el: HTMLElement) => el.matches(FAMILY[tag]);
   // Checking only `commonAncestorContainer` is NOT enough: select all of `<b>word</b>` and the common
   // ancestor is the editor root, not the <b> — which silently double-wrapped instead of toggling off.
   const covered = coveredTextNodes(range, root);
@@ -187,7 +203,8 @@ export function toggleInline(root: HTMLElement, tag: InlineTag): void {
   // Formatting a partly-formatted selection nests the same tag inside the new one. Harmless to render
   // and to serialise, but it would pile up over repeated use — flatten it.
   for (const el of made)
-    for (const nested of Array.from(el.querySelectorAll(tag))) unwrap(nested as HTMLElement);
+    for (const nested of Array.from(el.querySelectorAll(FAMILY[tag])))
+      unwrap(nested as HTMLElement);
 }
 
 /** Colour the selection, mirroring `execCommand("foreColor", …)`. A `<span style="color:…">` is what
@@ -234,11 +251,23 @@ export function insertText(root: HTMLElement, text: string): void {
  *  range because the URL prompt drops the live selection. */
 export function createLink(range: Range, url: string): void {
   if (range.collapsed) return;
-  wrapRange(range, () => {
+  // Links don't nest: within one this is its new address, and those it takes in become part of it.
+  const isLink = `a:not(${PICTURE})`;
+  const common = range.commonAncestorContainer;
+  const within = (common.nodeType === 1 ? (common as Element) : common.parentElement)?.closest(
+    isLink,
+  );
+  if (within) {
+    (within as HTMLAnchorElement).href = url;
+    return;
+  }
+  const made = wrapRange(range, () => {
     const a = document.createElement("a");
     a.href = url;
     return a;
   });
+  for (const el of made)
+    for (const nested of Array.from(el.querySelectorAll(isLink))) unwrap(nested as HTMLElement);
 }
 
 /** Retag the block containing the selection, mirroring `execCommand("formatBlock", …)`.

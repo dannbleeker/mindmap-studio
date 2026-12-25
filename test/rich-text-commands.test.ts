@@ -472,3 +472,58 @@ describe("selections across lines", () => {
     expect(note()).toBe("- a\n- b");
   });
 });
+
+describe("rendered notes", () => {
+  const show = (md: string) => {
+    root.innerHTML = renderNote(md);
+  };
+  const md = () => htmlToNote(root.innerHTML);
+
+  it.each([
+    ["b", "**a**"],
+    ["i", "*a*"],
+    ["s", "~~a~~"],
+  ] as const)("switches %s off again after the note was rendered", (tag, text) => {
+    show(text);
+    selectAll();
+    toggleInline(root, tag);
+    expect(md()).toBe("a");
+  });
+
+  it("treats a picture on a server as one thing", () => {
+    const pic = "![cat](https://x.test/c.png)";
+    show(`see ${pic} here`);
+    selectAll();
+    toggleInline(root, "b");
+    expect(md()).toBe(`**see ${pic} here**`);
+
+    show(`[${pic}](https://y.test/)`);
+    selectAll();
+    toggleInline(root, "b");
+    expect(md().split(pic)).toHaveLength(2);
+  });
+
+  it("covers the whole selection when its end sits in the parent of the text", () => {
+    root.innerHTML = "hello";
+    const text = root.firstChild as Text;
+    const sel = window.getSelection();
+    const r = document.createRange();
+    r.setStart(text, 2);
+    r.setEnd(root, 1);
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+    toggleInline(root, "b");
+    expect(md()).toBe("he**llo**");
+  });
+
+  it("doesn't nest links", () => {
+    show("a [b](https://old.test/) c");
+    selectAll();
+    createLink(rangeWithin(root) as Range, "https://new.test/");
+    expect(md()).toBe("[a b c](https://new.test/)");
+    selectSubstring("b");
+    createLink(rangeWithin(root) as Range, "https://third.test/");
+    expect(root.querySelectorAll("a a")).toHaveLength(0);
+    expect(md()).toBe("[a b c](https://third.test/)");
+  });
+});

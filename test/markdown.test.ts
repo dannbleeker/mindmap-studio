@@ -167,3 +167,16 @@ describe("fromMarkdown code in a list item", () => {
     expect(root.children.map((c) => c.topic)).toEqual(["a", "b"]);
   });
 });
+
+describe("a topic that starts like a code fence", () => {
+  it("doesn't swallow the topics after it", () => {
+    const { root } = fromMarkdown("# T\n- ~~~ wavy\n- next\n  - ```\n- last\n");
+    expect(root.children.map((c) => c.topic)).toEqual(["~~~ wavy", "next", "last"]);
+    expect(root.children[1].children.map((c) => c.topic)).toEqual(["```"]);
+  });
+
+  it("is still a code block when it closes within the item", () => {
+    const { root } = fromMarkdown("# T\n- ```js\n  # not a heading\n\n  ```\n- next\n");
+    expect(root.children.map((c) => c.topic)).toEqual(["next"]);
+  });
+});

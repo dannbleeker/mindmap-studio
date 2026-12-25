@@ -167,14 +167,12 @@ function cellValue(c: Xml, sharedStrings: string[]): string {
   }
   if (type === "s") {
     // <c t="s"><v>index</v></c>
-    const idx = Number(c?.v);
-    return Number.isFinite(idx) ? (sharedStrings[idx] ?? "") : "";
+    return sharedStrings[Number(tText(c?.v) || "NaN")] ?? "";
   }
   // Fallback: plain <v> (numbers, untyped strings from some exporters)
-  const v = c?.v;
-  if (v == null) return "";
-  if (type === "b") return Number(v) ? "TRUE" : "FALSE";
-  return String(v);
+  const v = tText(c?.v);
+  if (type === "b" && v) return Number(v) ? "TRUE" : "FALSE";
+  return v;
 }
 
 // Module-level counter so generated ids are unique within a session.

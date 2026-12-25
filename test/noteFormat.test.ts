@@ -307,3 +307,32 @@ describe("notes survive an edit", () => {
     expect(Date.now() - start).toBeLessThan(1500);
   });
 });
+
+describe("code blocks and long lines", () => {
+  it("keeps blank lines and trailing spaces inside a code block", () => {
+    const md = "a\n\n```js\nx  \n\n\n\ny\n```\n\nb";
+    expect(htmlToNote(renderNote(md))).toBe(md);
+  });
+
+  it("renders a long run of opening brackets without hanging", () => {
+    const start = performance.now();
+    for (const unit of [
+      "[",
+      "![",
+      "[a](https://x/(",
+      "![](data:image/",
+      "**a",
+      "[![a](data:image/x)",
+    ])
+      renderNote(unit.repeat(20_000));
+    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+
+  it("still shows a large inlined picture, linked or not", () => {
+    const src = `data:image/png;base64,${"A".repeat(200_000)}`;
+    expect(renderNote(`![p](${src})`)).toContain(`<img src="${src}"`);
+    expect(renderNote(`[![p](${src})](https://x.test/)`)).toMatch(
+      /<a href="https:\/\/x\.test\/"[^>]*><img/,
+    );
+  });
+});

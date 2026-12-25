@@ -91,3 +91,11 @@ describe("markmap without frontmatter", () => {
     expect(doc.root.children.map((c) => c.topic)).toEqual(["a", "b"]);
   });
 });
+
+describe("a rule at the top", () => {
+  it("is not taken for frontmatter, which would drop everything up to the next one", () => {
+    const doc = fromMarkmap("---\n\n# Title\n\n- one\n\n---\n\n- two\n");
+    expect(doc.root.topic).toBe("Title");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["one", "two"]);
+  });
+});

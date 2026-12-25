@@ -300,3 +300,13 @@ describe("fromXlsx – booleans", () => {
     expect(JSON.stringify(root)).toMatch(/"TRUE".*"FALSE"/);
   });
 });
+
+describe("fromXlsx – values with attributes", () => {
+  it("reads the text of a <v> that carries one", () => {
+    const sheet =
+      '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v xml:space="preserve">0</v></c></row>' +
+      '<row r="2"><c r="B2" t="str"><v xml:space="preserve">Child</v></c></row></sheetData></worksheet>';
+    const { root } = fromXlsx(makeXlsx(sheet, "<sst><si><t>Root</t></si></sst>"));
+    expect([root.topic, root.children[0].topic]).toEqual(["Root", "Child"]);
+  });
+});

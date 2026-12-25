@@ -4082,7 +4082,7 @@ export function NotesPanel({
   };
   // Append a markdown block (image / table) to the note and re-render. Done at the markdown layer
   // rather than via execCommand so it works reliably (no native table command) and round-trips through
-  // renderNote/htmlToNote — a freshly inserted block renders immediately as an image/table.
+  // renderNote/htmlToNote — a freshly inserted block renders immediately as a table or picture (one on a server, as a link to it).
   const appendBlock = (snippet: string) => {
     const cur = ref.current ? htmlToNote(ref.current.innerHTML) : value;
     const sep = cur ? (cur.endsWith("\n") ? "\n" : "\n\n") : "";

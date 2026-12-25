@@ -78,3 +78,23 @@ describe("setTopicRich op", () => {
     expect(setTopicRich(doc, "r", undefined, "Renamed").doc.title).toBe("Renamed");
   });
 });
+
+describe("blocks pasted into a topic", () => {
+  it("become lines instead of running together", () => {
+    const clean = sanitizeRich(
+      "<h2>One</h2>\n<p>two <b>three</b></p>\n<ul><li>a</li><li>b</li></ul>",
+    );
+    expect(clean).toBe("One<br>two <b>three</b><br>a<br>b");
+    expect(richToPlain(clean)).toBe("One\ntwo three\na\nb");
+  });
+
+  it("keep an empty line, and drop the break a browser adds at the end", () => {
+    expect(richToPlain(sanitizeRich("a<div><br></div><div>b</div>"))).toBe("a\n\nb");
+    expect(richToPlain("a<br>")).toBe("a");
+  });
+
+  it("separate table cells", () => {
+    const table = "<table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table>";
+    expect(richToPlain(sanitizeRich(table))).toBe("a b\nc");
+  });
+});

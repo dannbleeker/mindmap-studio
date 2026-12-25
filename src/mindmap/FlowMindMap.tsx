@@ -931,6 +931,13 @@ function FlowInner({
     }
   }, []);
 
+  /** For a field on the canvas that the inspector's sheet would cover: the sheet closes with the selection. */
+  const uncover = useCallback(() => {
+    if (!infoIsSheet()) return;
+    clearEdgeSelection();
+    clearOverlaySelection();
+  }, [clearEdgeSelection, clearOverlaySelection]);
+
   // A topic selection excludes the other three kinds (edge, overlay, shape).
   const clearOtherSelections = useCallback(() => {
     clearEdgeSelection();
@@ -1098,12 +1105,16 @@ function FlowInner({
   // Apply a pure op: persist + re-render; optionally enter edit on the resulting node. False when View
   // mode turned it down, so a caller doesn't report (or clean up after) an edit that never happened.
   const tellIfHidden = useCallback(
-    (id: string) =>
+    (id: string, select = false) =>
       requestAnimationFrame(() => {
-        if (getNodes().find((n) => n.id === id)?.hidden)
-          onHintRef.current?.(t("canvas.hint.filteredOut"));
+        const node = getNodes().find((n) => n.id === id);
+        if (node?.hidden) onHintRef.current?.(t("canvas.hint.filteredOut"));
+        else if (node && select && !selectedRef.current) {
+          selectOnly(id);
+          fireSelect(id);
+        }
       }),
-    [getNodes],
+    [getNodes, selectOnly, fireSelect],
   );
 
   const apply = useCallback(
@@ -1116,7 +1127,7 @@ function FlowInner({
         : added && isFilteredOut(added)
           ? { ...given, selectId: null }
           : given;
-      if (added && result !== given) tellIfHidden(added);
+      if (added && result !== given) tellIfHidden(added, true);
       // View mode: every canvas edit funnels through here — let folds through, drop the rest whole
       // (including its selection, which may name a node the blocked op would have created).
       if (
@@ -1647,9 +1658,9 @@ function FlowInner({
     fireSelectEdge(id);
   };
 
-  /** Type a relationship's label on its line. The inspector's sheet would cover the field: it closes with the selection. */
+  /** Type a relationship's label on its line. */
   const labelLink = (id: string) => {
-    if (infoIsSheet()) clearEdgeSelection();
+    uncover();
     setEditingLinkId(id);
   };
 
@@ -1731,8 +1742,8 @@ function FlowInner({
   };
   const handleTouchStart = (e: React.TouchEvent) => {
     const landed = e.changedTouches[0]?.target;
-    const onTopic = landed instanceof Element && landed.closest(".react-flow__node.nopan");
-    if (e.touches.length === 2 && (onTopic || pinch.current))
+    const onItem = landed instanceof Element && landed.closest(".nopan");
+    if (e.touches.length === 2 && (onItem || pinch.current))
       pinch.current = { at: getViewport(), ...fingers(e) };
   };
   const handleTouchMove = (e: React.TouchEvent) => {
@@ -3753,6 +3764,7 @@ function FlowInner({
               kind={kind}
               onCommitLabel={handleCommitSummaryLabel}
               allowEdit={allowEdit}
+              onEdit={uncover}
               selectedId={selectedOverlay?.kind === "summary" ? selectedOverlay.id : null}
               onSelect={handleSelectSummaryOverlay}
               onContextMenu={(e, id) => openOverlayMenu(e, { kind: "summary", id })}
@@ -3761,6 +3773,7 @@ function FlowInner({
               items={calloutItems}
               onCommit={handleCommitCallout}
               allowEdit={allowEdit}
+              onEdit={uncover}
               onDelete={handleDeleteCallout}
               selectedId={selectedOverlay?.kind === "callout" ? selectedOverlay.id : null}
               onSelect={handleSelectCallout}

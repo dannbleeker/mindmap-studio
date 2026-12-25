@@ -523,6 +523,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The PDF of the book names the buttons that it can't draw.
 - "New map from this topic" takes along the branch's own relationships, boundaries, summaries and the map's rules.
 - Turning on Free layout, or exporting a deck, while drilled into a branch keeps every branch on its side of the map.
+- An edit made less than half a second before the page is reloaded is no longer lost.
+- Dates no longer show a day early after the computer moves to another time zone with the app open.
+- Pasting one table row that contains a word such as "Name" adds a topic instead of doing nothing.
+- XMind and MindManager imports give a topic each marker and tag once.
+- On a touch screen, typing in a callout or summary isn't hidden by the inspector, a pinch works on them too, and a
+  shape's toolbar keeps its size and stays on the screen.
+- With "Hide non-matches" on, a duplicate that matches the filter is selected, as it is without the filter.
 - Ctrl/⌘+C after a Shift+drag over topics copies those topics, not text of the page that got selected with them.
 - On a phone, "Edit label" of a relationship no longer opens the field behind the bottom sheet.
 - Find and "All maps" find a topic by its own text when that has a typed arrow or double dash (`->`, `--force`).

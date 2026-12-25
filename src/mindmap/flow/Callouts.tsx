@@ -89,6 +89,7 @@ function Callouts({
   onCommit,
   onDelete,
   allowEdit,
+  onEdit,
   selectedId,
   onSelect,
   onContextMenu,
@@ -98,6 +99,8 @@ function Callouts({
   onDelete: (nodeId: string, calloutId: string) => void;
   /** False when the map can't be edited right now (it tells the user why). */
   allowEdit: () => boolean;
+  /** The text is about to be typed on the canvas. */
+  onEdit?: () => void;
   selectedId?: string | null;
   onSelect?: (nodeId: string, calloutId: string) => void;
   /** Right-click a callout → open its context menu (recolour / delete). */
@@ -208,7 +211,13 @@ function Callouts({
                   >
                     ×
                   </button>
-                  <span onDoubleClick={() => allowEdit() && setEditingId(callout.id)}>
+                  <span
+                    onDoubleClick={() => {
+                      if (!allowEdit()) return;
+                      onEdit?.();
+                      setEditingId(callout.id);
+                    }}
+                  >
                     {callout.text || "…"}
                   </span>
                 </>

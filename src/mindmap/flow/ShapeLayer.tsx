@@ -2,7 +2,9 @@ import { t } from "../../i18n/registry";
 import "./messages";
 import { ViewportPortal, useReactFlow, useStore } from "@xyflow/react";
 import {
+  type CSSProperties,
   type ReactElement,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   memo,
   useCallback,
@@ -193,6 +195,39 @@ function FingerArea({ cx, cy, most }: { cx: number; cy: number; most: number }) 
   const zoom = useStore((s) => s.transform[2]);
   const size = Math.max(12, Math.min(36 / zoom, most * 0.6));
   return <rect x={cx - size / 2} y={cy - size / 2} width={size} height={size} fill="transparent" />;
+}
+
+/** Holds the toolbar above a shape: the same size at any zoom, and inside the canvas from left to right. */
+function ToolbarBox({
+  at,
+  style,
+  children,
+}: { at: Box; style: CSSProperties; children: ReactNode }) {
+  const [panX, , zoom] = useStore((s) => s.transform);
+  const canvas = useStore((s) => s.width);
+  const [width, setWidth] = useState(0);
+  const measure = useCallback((el: HTMLDivElement | null) => setWidth(el?.offsetWidth ?? 0), []);
+  const x = at.x * zoom + panX;
+  const inside = Math.max(8, Math.min(x, canvas - width - 8));
+  return (
+    <div
+      ref={measure}
+      style={{
+        ...style,
+        position: "absolute",
+        left: at.x + (inside - x) / zoom,
+        top: at.y,
+        width: "max-content",
+        maxWidth: canvas - 16,
+        flexWrap: "wrap",
+        transform: `scale(${1 / zoom}) translateY(calc(-100% - 8px))`,
+        transformOrigin: "0 0",
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </div>
+  );
 }
 
 function ShapeLayer({
@@ -426,11 +461,9 @@ function ShapeLayer({
       {/* Inline toolbar for the selected shape (recolour / change kind / delete), pinned above it in
           flow space so it rides the pan/zoom. */}
       {selected && selBox && !readOnly ? (
-        <div
+        <ToolbarBox
+          at={selBox}
           style={{
-            position: "absolute",
-            left: selBox.x,
-            top: selBox.y - 42,
             display: "flex",
             alignItems: "center",
             gap: 4,
@@ -442,7 +475,6 @@ function ShapeLayer({
             pointerEvents: "all",
             whiteSpace: "nowrap",
           }}
-          onPointerDown={(e) => e.stopPropagation()}
         >
           {COLORS.map((c) => (
             <button
@@ -512,7 +544,7 @@ function ShapeLayer({
           >
             ✕
           </button>
-        </div>
+        </ToolbarBox>
       ) : null}
     </ViewportPortal>
   );

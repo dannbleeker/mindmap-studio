@@ -89,6 +89,7 @@ function Summaries({
   kind,
   onCommitLabel,
   allowEdit,
+  onEdit,
   selectedId,
   onSelect,
   onContextMenu,
@@ -102,6 +103,8 @@ function Summaries({
   onCommitLabel: (id: string, label: string) => void;
   /** False when the map can't be edited right now (it tells the user why). */
   allowEdit: () => boolean;
+  /** The text is about to be typed on the canvas. */
+  onEdit?: () => void;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   /** Right-click a summary → open its context menu (recolour / delete). */
@@ -197,7 +200,11 @@ function Summaries({
                 title="Click to select · double-click to rename this summary"
                 onClick={() => onSelect?.(id)}
                 onContextMenu={(e) => onContextMenu?.(e, id)}
-                onDoubleClick={() => allowEdit() && setEditingId(id)}
+                onDoubleClick={() => {
+                  if (!allowEdit()) return;
+                  onEdit?.();
+                  setEditingId(id);
+                }}
                 style={{
                   ...chipPlacement,
                   cursor: "pointer",

@@ -39,6 +39,8 @@ export function useIdbAutosave({
   flushEditsRef.current = flushEdits;
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  // The doc the library was last given: when it is still the live one, there is nothing to write.
+  const savedDoc = useRef<MindMapDoc | null>(null);
   // Mirror of "the last IndexedDB save failed", readable from the beforeunload handler.
   const errored = useRef(false);
 
@@ -49,6 +51,7 @@ export function useIdbAutosave({
       setSaveState("saving");
       try {
         await saveMap(d);
+        savedDoc.current = d;
         // A save flushed while leaving a map can land after the next one opened: don't let it win.
         if (d.id === liveDocRef.current.id) await setLastOpened(d.id);
         await refreshMaps();
@@ -90,6 +93,15 @@ export function useIdbAutosave({
     void persist(liveDocRef.current, true);
   }, [cancelPendingSave, persist, liveDocRef]);
 
+  /** Save the live doc now, waiting for it. Rejects when that fails. An unchanged map is left alone: another
+   *  tab may have saved a newer copy of it. */
+  const saveLiveDoc = useCallback(async () => {
+    const live = liveDocRef.current;
+    if (savedDoc.current === live) return;
+    await saveMap(live);
+    savedDoc.current = live;
+  }, [liveDocRef]);
+
   // Warn before leaving with changes that aren't safely stored: a linked file that's behind
   // (dirtyRef), or an IndexedDB autosave that FAILED (quota / private mode — the edits live only in
   // this tab). A healthy library-only map autosaves, so it never blocks the unload.
@@ -117,5 +129,5 @@ export function useIdbAutosave({
     return () => document.removeEventListener("visibilitychange", onHidden);
   }, [flushPendingSave]);
 
-  return { persist, scheduleSave, flushPendingSave, cancelPendingSave, saveState };
+  return { persist, scheduleSave, saveLiveDoc, flushPendingSave, cancelPendingSave, saveState };
 }

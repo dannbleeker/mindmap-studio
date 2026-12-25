@@ -17,9 +17,12 @@ import { useLatestRef } from "../mindmap/flow/useLatestRef";
 import { contentOf } from "../model/content";
 import type { MindMapDoc } from "../model/types";
 import {
+  findMapByHandle,
+  loadFileState,
   loadMap,
   loadMapHandle,
   noteRecentFile,
+  saveFileState,
   saveMapHandle,
   saveVersion,
 } from "../store/mapStore";
@@ -80,27 +83,30 @@ export function useDiskFile({
   const fileSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // On-disk freshness per map: the file's lastModified the last time we read/wrote it. Lets a Save
   // detect that the file changed underneath us (edited elsewhere, Dropbox-synced) before overwriting.
-  // In-memory (per session) — re-opening a file re-establishes the baseline anyway.
+  // Kept beside the handle as well, so that a reload doesn't lose it.
   const lastMtime = useRef<Map<string, number>>(new Map());
   const conflictWarned = useRef<Set<string>>(new Set()); // ids we've already flagged during autosave
 
   // Stamp the on-disk file's lastModified as our baseline (after a read or a write we performed).
   const recordMtime = useCallback(async (id: string, handle: FileSystemFileHandle) => {
     try {
-      lastMtime.current.set(id, (await handle.getFile()).lastModified);
+      const mtime = (await handle.getFile()).lastModified;
+      lastMtime.current.set(id, mtime);
       conflictWarned.current.delete(id);
+      await saveFileState(id, { mtime });
     } catch {
       // best-effort — if we can't read the file, just don't track a baseline
     }
   }, []);
 
-  // True when the on-disk file is NEWER than the version we last read/wrote (an external change). No
-  // baseline ⇒ false (we can't tell, so we never block the first save).
+  // True when the on-disk file is NEWER than the version we last read/wrote (an external change), or
+  // when we don't know which that was: only the user can say if the file may be overwritten then.
   const diskChangedSince = useCallback(async (id: string, handle: FileSystemFileHandle) => {
-    const known = lastMtime.current.get(id);
-    if (known == null) return false;
+    const known =
+      lastMtime.current.get(id) ?? (await loadFileState(id).catch(() => null))?.mtime ?? null;
     try {
-      return (await handle.getFile()).lastModified > known;
+      const file = await handle.getFile();
+      return known == null ? file.size > 0 : file.lastModified > known;
     } catch {
       return false;
     }
@@ -136,7 +142,10 @@ export function useDiskFile({
       // library entry and file binding: give it its own id. The same file reopened keeps its id.
       const bound =
         handleCache.current.get(opened.id) ?? (await loadMapHandle(opened.id).catch(() => null));
-      if (bound && !(await isSameFile(bound, handle))) opened.id = crypto.randomUUID();
+      if (bound && !(await isSameFile(bound, handle)))
+        opened.id =
+          (await findMapByHandle((h) => h.isSameEntry(handle)).catch(() => null)) ??
+          crypto.randomUUID(); // the copy's own map, when it has been opened before
       // The library's copy of this map may hold edits that never reached the file: keep it as a version.
       // It is the latest once the editor is saved; the Start screen writes to it directly.
       if (liveDocRef.current.id === opened.id && !(await flushEditorRef.current())) return;

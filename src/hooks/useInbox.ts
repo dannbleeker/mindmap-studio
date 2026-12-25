@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { type InboxItem, getInbox, saveInbox } from "../store/mapStore";
+import { type InboxItem, getInbox, updateInbox } from "../store/mapStore";
 
 // Quick-capture inbox state: a map-independent "Unfiled" bucket loaded from IndexedDB once, then
-// kept in sync on every mutation. Persistence is fire-and-forget (best-effort, like the rest of the
-// local-first store) so the UI never blocks on a write. Newest-first order is maintained by add().
+// kept in sync on every mutation. Persistence is best-effort, like the rest of the local-first store: a
+// change shows at once, then what is stored with it, which another tab may have added to. Newest-first order is maintained by add().
 export interface UseInbox {
   items: InboxItem[];
   /** Capture a snippet (trimmed; a blank string is ignored). No-op on whitespace-only input. */
@@ -17,7 +17,7 @@ export interface UseInbox {
 export function useInbox(): UseInbox {
   const [items, setItems] = useState<InboxItem[]>([]);
 
-  // Load once on mount. A later external write (unlikely — single-tab) isn't watched.
+  // Load once on mount. What another tab adds later shows up with the next change here.
   useEffect(() => {
     let live = true;
     void getInbox().then((loaded) => {
@@ -29,32 +29,28 @@ export function useInbox(): UseInbox {
   }, []);
 
   // One writer: every mutation goes through this so persistence can't drift from state.
-  const commit = useCallback((next: InboxItem[]) => {
-    setItems(next);
-    void saveInbox(next);
+  const commit = useCallback((change: (items: InboxItem[]) => InboxItem[]) => {
+    setItems(change);
+    void updateInbox(change).then(setItems, () => {});
   }, []);
 
-  const add = useCallback((text: string) => {
-    const t = text.trim();
-    if (!t) return;
-    const item: InboxItem = { id: crypto.randomUUID(), text: t, ts: Date.now() };
-    // Prepend — newest first, matching getInbox's sort.
-    setItems((prev) => {
-      const next = [item, ...prev];
-      void saveInbox(next);
-      return next;
-    });
-  }, []);
+  const add = useCallback(
+    (text: string) => {
+      const t = text.trim();
+      if (!t) return;
+      const item: InboxItem = { id: crypto.randomUUID(), text: t, ts: Date.now() };
+      // Prepend — newest first, matching getInbox's sort.
+      commit((items) => [item, ...items]);
+    },
+    [commit],
+  );
 
-  const remove = useCallback((id: string) => {
-    setItems((prev) => {
-      const next = prev.filter((i) => i.id !== id);
-      void saveInbox(next);
-      return next;
-    });
-  }, []);
+  const remove = useCallback(
+    (id: string) => commit((items) => items.filter((i) => i.id !== id)),
+    [commit],
+  );
 
-  const clear = useCallback(() => commit([]), [commit]);
+  const clear = useCallback(() => commit(() => []), [commit]);
 
   return { items, add, remove, clear };
 }

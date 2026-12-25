@@ -199,3 +199,18 @@ describe("useIdbAutosave — leaving the page", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("useIdbAutosave — saving on the way out", () => {
+  it("leaves a map that wasn't edited alone, and rejects when an edited one can't be saved", async () => {
+    const { result, deps } = setup();
+    await act(() => result.current.persist(deps.liveDocRef.current));
+    mocked.saveMap.mockClear();
+    await result.current.saveLiveDoc();
+    expect(mocked.saveMap).not.toHaveBeenCalled();
+    deps.liveDocRef.current = doc();
+    mocked.saveMap.mockRejectedValueOnce(new Error("full"));
+    await expect(result.current.saveLiveDoc()).rejects.toThrow("full");
+    await result.current.saveLiveDoc();
+    expect(mocked.saveMap).toHaveBeenCalledTimes(2);
+  });
+});

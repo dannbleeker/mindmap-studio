@@ -7,6 +7,7 @@ import {
   deleteFolder,
   deleteMap,
   emptyTrash,
+  findMapByHandle,
   findMapReferences,
   getAllMaps,
   getFolders,
@@ -17,19 +18,22 @@ import {
   listMaps,
   listRecentFiles,
   listTrashedMaps,
+  loadFileState,
   loadMap,
   loadMapHandle,
+  markFileStale,
   moveMapToFolder,
   noteRecentFile,
   renameFolder,
   restoreMapFromTrash,
-  saveInbox,
+  saveFileState,
   saveMap,
   saveMapHandle,
   saveVersion,
   setLastOpened,
   setMapPinned,
   softDeleteMap,
+  updateInbox,
 } from "../src/store/mapStore";
 
 const docOf = (id: string, title: string): MindMapDoc => ({
@@ -90,7 +94,7 @@ describe("mapStore", () => {
   });
 
   it("round-trips the quick-capture inbox, newest first", async () => {
-    await saveInbox([
+    await updateInbox(() => [
       { id: "a", text: "older", ts: 100 },
       { id: "b", text: "newer", ts: 200 },
     ]);
@@ -99,9 +103,9 @@ describe("mapStore", () => {
   });
 
   it("tolerates a non-array inbox payload (returns [])", async () => {
-    await saveInbox([{ id: "x", text: "keep", ts: 1 }]);
+    await updateInbox(() => [{ id: "x", text: "keep", ts: 1 }]);
     // A non-array shape under the same meta key must degrade to empty, not throw.
-    await saveInbox(42 as never);
+    await updateInbox(() => 42 as never);
     expect(await getInbox()).toEqual([]);
   });
 
@@ -410,5 +414,22 @@ describe("pinning a map", () => {
     const before = (await loadMap("pin-me"))?.meta?.updatedAt;
     await setMapPinned("pin-me", true);
     expect((await loadMap("pin-me"))?.meta).toMatchObject({ pinned: true, updatedAt: before });
+  });
+});
+
+describe("a map and its disk file", () => {
+  const handle = { name: "a.mmst" } as FileSystemFileHandle;
+
+  it("remembers whether the file is behind, until the map is deleted", async () => {
+    await markFileStale("no-file");
+    expect(await loadFileState("no-file")).toEqual({});
+    await saveMapHandle("filed", handle);
+    await saveFileState("filed", { mtime: 5 });
+    await markFileStale("filed");
+    expect(await loadFileState("filed")).toEqual({ mtime: 5, behind: true });
+    expect(await findMapByHandle(async (h) => h.name === "a.mmst")).toBe("filed");
+    await deleteMap("filed");
+    expect(await loadFileState("filed")).toEqual({});
+    expect(await findMapByHandle(async () => true)).toBeNull();
   });
 });

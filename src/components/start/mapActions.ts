@@ -1,7 +1,7 @@
 import { downloadBlob } from "../../io/download";
 import { safeFileStem } from "../../io/fileName";
 import type { MindMapDoc } from "../../model/types";
-import { loadMap, saveMap, setMapPinned } from "../../store/mapStore";
+import { loadMap, markFileStale, saveMap, setMapPinned } from "../../store/mapStore";
 import type { MapEntry } from "./MapCard";
 import type { StartContext } from "./types";
 
@@ -61,4 +61,5 @@ export async function renameMapTitle(id: string, title: string): Promise<void> {
   doc.title = name;
   doc.root = { ...doc.root, topic: name, topicRich: undefined };
   await saveMap(doc);
+  await markFileStale(id);
 }

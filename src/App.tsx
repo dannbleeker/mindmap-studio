@@ -129,9 +129,12 @@ import {
   getTabSession,
   listMaps,
   listRecentFiles,
+  loadFileState,
   loadMap,
   loadMapHandle,
+  markFileStale,
   restoreMapFromTrash,
+  saveFileState,
   saveFolders,
   saveMap,
   saveVersion,
@@ -257,6 +260,7 @@ export function App() {
   // answer, so switching away and back doesn't make an unsaved file look saved.
   const dirtyMaps = useRef<Set<string>>(new Set());
   const setMapDirty = useCallback((id: string, behind: boolean) => {
+    if (!behind || !dirtyMaps.current.has(id)) void saveFileState(id, { behind }).catch(() => {});
     if (behind) dirtyMaps.current.add(id);
     else dirtyMaps.current.delete(id);
     if (id === liveDocRef.current.id) setDirty(behind);
@@ -800,13 +804,14 @@ export function App() {
 
   // IndexedDB autosave (debounced write-through + the tab-close flush / beforeunload guards) — its own
   // hook. Wired after useVersionHistory (persist feeds maybeSnapshot) and before load (load calls it).
-  const { persist, scheduleSave, flushPendingSave, cancelPendingSave, saveState } = useIdbAutosave({
-    liveDocRef,
-    dirtyRef,
-    refreshMaps,
-    maybeSnapshot,
-    flushEdits: () => flushNoteRef.current(),
-  });
+  const { persist, scheduleSave, saveLiveDoc, flushPendingSave, cancelPendingSave, saveState } =
+    useIdbAutosave({
+      liveDocRef,
+      dirtyRef,
+      refreshMaps,
+      maybeSnapshot,
+      flushEdits: () => flushNoteRef.current(),
+    });
   // The disk-file layer is wired after `load` (it calls it), so these reach it through refs.
   const markFileBehindRef = useRef<() => void>(() => {});
   const flushFileSaveRef = useRef<() => void>(() => {});
@@ -833,6 +838,7 @@ export function App() {
       } else {
         flushPendingSave();
         flushFileSaveRef.current();
+        setSelected(null); // or Back would record the outgoing map's topic as visited in this one
       }
       if (prev && prev.id !== next.id && mapRef.current) {
         const session = mapRef.current.getSession();
@@ -930,6 +936,7 @@ export function App() {
   // Reconnect the active map to its disk file (if any) when it changes: resolve the handle from the
   // in-memory cache or IndexedDB and show its name. `handle.name` needs no permission, so the title
   // bar fills in without a prompt; reading/writing re-checks permission on demand.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restoreRev/view re-run it when the same map is loaded again.
   useEffect(() => {
     let cancelled = false;
     setDirty(dirtyMaps.current.has(doc.id));
@@ -939,12 +946,15 @@ export function App() {
         handle = await loadMapHandle(doc.id).catch(() => null);
         if (handle) handleCache.current.set(doc.id, handle);
       }
+      // Also what an earlier session left unsaved, or a change made on Start.
+      if (handle && (await loadFileState(doc.id).catch(() => null))?.behind && !cancelled)
+        setMapDirty(doc.id, true);
       if (!cancelled) setFileName(handle?.name ?? null);
     })();
     return () => {
       cancelled = true;
     };
-  }, [doc.id, handleCache]);
+  }, [doc.id, restoreRev, view, handleCache, setMapDirty]);
 
   // Reflect the linked file + unsaved-to-disk state in the tab/window title (a ● marks unsaved file
   // changes — the in-app library is always saved). Plain "MindMap Studio" when no file is bound.
@@ -1073,6 +1083,7 @@ export function App() {
             }
             if (have && contentOf(have) !== contentOf(m)) await saveVersion(have, Date.now());
             await saveMap(m, m.meta?.updatedAt);
+            await markFileStale(m.id);
             restored.push(m);
           }
           const kept = lib.length - restored.length;
@@ -1185,13 +1196,13 @@ export function App() {
   // and report false: the caller must stay put, or `load()` would replace the only copy of the edits.
   const flushLiveMap = useCallback(async (): Promise<boolean> => {
     try {
-      await saveMap(liveDocRef.current);
+      await saveLiveDoc();
       return true;
     } catch {
       showHint(t("hint.saveFailedStay"));
       return false;
     }
-  }, [showHint]);
+  }, [saveLiveDoc, showHint]);
 
   const switchMap = useCallback(
     async (id: string) => {

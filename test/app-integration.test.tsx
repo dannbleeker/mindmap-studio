@@ -417,6 +417,8 @@ describe("App (integration)", () => {
     await flush();
     await openEditor(user, container);
     const saveSpy = vi.spyOn(mapStore, "saveMap").mockRejectedValue(new Error("quota"));
+    // A map that the library already holds as it is needs no saving, so change it.
+    await user.type(screen.getByLabelText("Quick add topic"), "An edit{Enter}");
     await user.click(screen.getByLabelText("Back to Start"));
     await flush();
     // Navigation was aborted (the only copy of the edits is still on screen) and the user is told.

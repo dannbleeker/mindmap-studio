@@ -88,13 +88,22 @@ export interface MapSummary {
   folderName?: string;
 }
 
+/** Whether two maps hold the same. One too large to compare counts as changed: it must still be saved. */
+function sameContent(a: MindMapDoc, b: MindMapDoc): boolean {
+  try {
+    return contentOf(a) === contentOf(b);
+  } catch {
+    return false;
+  }
+}
+
 /** Save a map, stamped (on a copy) with when it was last edited, which Recent groups by and a backup is
  *  judged against: now, or what it was when nothing changed, as when a map is only opened. A map restored
  *  from a backup brings its own `updatedAt`. */
 export async function saveMap(doc: MindMapDoc, updatedAt?: number): Promise<void> {
   const tx = (await db()).transaction("maps", "readwrite");
   const have: MindMapDoc | undefined = await tx.store.get(doc.id);
-  const same = have?.meta?.updatedAt !== undefined && contentOf(have) === contentOf(doc);
+  const same = have?.meta?.updatedAt !== undefined && sameContent(have, doc);
   const stamp = updatedAt ?? (same ? have.meta?.updatedAt : Date.now());
   await tx.store.put({ ...doc, meta: { ...doc.meta, updatedAt: stamp } }, doc.id);
   await tx.done;
@@ -167,6 +176,49 @@ export async function loadMapHandle(id: string): Promise<FileSystemFileHandle | 
 
 export async function deleteMapHandle(id: string): Promise<void> {
   await (await db()).delete("handles", id);
+  await (await db()).delete("meta", fileStateKey(id));
+}
+
+/** The map whose disk file `isThis` says it is, if one is bound to it. */
+export async function findMapByHandle(
+  isThis: (handle: FileSystemFileHandle) => Promise<boolean>,
+): Promise<string | null> {
+  const [ids, handles] = await Promise.all([
+    (await db()).getAllKeys("handles"),
+    (await db()).getAll("handles"),
+  ]);
+  for (const [i, handle] of handles.entries()) if (await isThis(handle)) return ids[i];
+  return null;
+}
+
+/** How a map stands against its disk file, kept across reloads beside the handle. */
+export interface FileState {
+  /** The file's lastModified when this app last read or wrote it: a later one was changed elsewhere. */
+  mtime?: number;
+  /** The map has edits that the file doesn't. */
+  behind?: boolean;
+}
+
+const fileStateKey = (id: string): string => `file:${id}`;
+
+export async function loadFileState(id: string): Promise<FileState> {
+  const raw = await (await db()).get("meta", fileStateKey(id));
+  return raw ? (JSON.parse(raw) as FileState) : {};
+}
+
+export async function saveFileState(id: string, patch: FileState): Promise<void> {
+  const tx = (await db()).transaction("meta", "readwrite");
+  const raw = await tx.store.get(fileStateKey(id));
+  await tx.store.put(
+    JSON.stringify({ ...(raw ? JSON.parse(raw) : {}), ...patch }),
+    fileStateKey(id),
+  );
+  await tx.done;
+}
+
+/** A map was changed outside the editor: its disk file, if it has one, is now behind. */
+export async function markFileStale(id: string): Promise<void> {
+  if (await loadMapHandle(id)) await saveFileState(id, { behind: true });
 }
 
 // --- recent disk files (Open Recent) ---------------------------------------
@@ -309,7 +361,10 @@ const INBOX_KEY = "inbox";
 
 /** The quick-capture inbox, newest first. Tolerates a missing/corrupt entry (returns []). */
 export async function getInbox(): Promise<InboxItem[]> {
-  const raw = await (await db()).get("meta", INBOX_KEY);
+  return parseInbox(await (await db()).get("meta", INBOX_KEY));
+}
+
+function parseInbox(raw: string | undefined): InboxItem[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as InboxItem[];
@@ -322,9 +377,15 @@ export async function getInbox(): Promise<InboxItem[]> {
   }
 }
 
-/** Persist the whole inbox (the hook writes the full list on every change). */
-export async function saveInbox(items: InboxItem[]): Promise<void> {
-  await (await db()).put("meta", JSON.stringify(items), INBOX_KEY);
+/** Change the inbox as it is now, which another tab may have added to; returns the result. */
+export async function updateInbox(
+  change: (items: InboxItem[]) => InboxItem[],
+): Promise<InboxItem[]> {
+  const tx = (await db()).transaction("meta", "readwrite");
+  const next = change(parseInbox(await tx.store.get(INBOX_KEY)));
+  await tx.store.put(JSON.stringify(next), INBOX_KEY);
+  await tx.done;
+  return next;
 }
 
 // --- library folders (C2) --------------------------------------------------

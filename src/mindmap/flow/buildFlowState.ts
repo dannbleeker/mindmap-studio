@@ -85,7 +85,10 @@ export function buildFlowState(args: BuildFlowStateArgs): {
       : null),
     position: pos.get(n.id) ?? { x: 0, y: 0 },
     selected: selectedIds.has(n.id),
-    ...(hideUnmatched && litIds && !litIds.has(n.id) ? { hidden: true } : {}),
+    // A hidden node isn't measured again: without the size it had, the next layout would go by an estimate.
+    ...(hideUnmatched && litIds && !litIds.has(n.id)
+      ? { hidden: true, measured: measuredById.get(n.id)?.measured ?? undefined }
+      : {}),
     data:
       litIds || highlightIds
         ? {

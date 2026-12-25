@@ -109,6 +109,12 @@ describe("buildFlowState", () => {
     expect(dim.nodes.every((n) => !n.hidden)).toBe(true);
   });
 
+  it("keeps the size of a topic it hides, for the layouts after this one", () => {
+    const measured: MeasuredNode[] = [{ id: "b", measured: { width: 77, height: 33 } }];
+    const { nodes } = build({ litIds: new Set(["r", "a"]), hideUnmatched: true, measured });
+    expect(nodes.find((n) => n.id === "b")?.measured).toEqual({ width: 77, height: 33 });
+  });
+
   it("flags Find results with `matched`; no matched key when there's no active search", () => {
     const found = build({ highlightIds: new Set(["a", "a1"]) });
     const byId = new Map(found.nodes.map((n) => [n.id, n]));

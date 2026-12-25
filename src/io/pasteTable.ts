@@ -44,7 +44,7 @@ function splitRows(text: string, delim: string): string[][] {
   }
 }
 
-const LIST_TAB = /^[^\S\n]*(?:[-*+•‣◦·▪§o]|\d+[.)])\t+/gm;
+const LIST_TAB = /^[^\S\n]*(?:[-*+•‣◦·▪§o]|(?:\d+(?:\.\d+)*|[a-z]|[ivx]+)[.)])\t+/gim;
 
 /** Rows × cells from a pasted table block, or null when it doesn't look tabular. Prefers TAB (how
  *  spreadsheets copy). Commas are also how prose is written, so they count only over several unindented,

@@ -39,7 +39,7 @@ const DECK_CSS = `
   #stage { flex: 1; overflow: auto; cursor: pointer; }
   .slide { display: none; flex-direction: column; justify-content: center;
     min-height: 100%; max-width: 1000px; margin: 0 auto; width: 100%;
-    padding: 48px clamp(24px, 8vw, 120px); }
+    padding: 48px clamp(24px, 8vw, 120px); overflow-wrap: anywhere; }
   .slide h1 { font-size: clamp(28px, 5vw, 48px); margin: 0 0 0.4em; color: #fff; }
   /* Live-map slide (item 1): the branch rendered as its own SVG fills the slide body, framed to its
      bounds. Falls back to the bullet outline when no canvas image was captured at export time. */

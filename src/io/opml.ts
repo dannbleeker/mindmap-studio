@@ -54,7 +54,7 @@ export function fromOpml(text: string): MindMapDoc {
   const rawTitle = opml.head?.title;
   // A tag with attributes comes back as an object.
   const titleText = typeof rawTitle === "object" ? rawTitle?.["#text"] : rawTitle;
-  const title = String(titleText || t("io.title.importedOutline"));
+  const title = titleText ? String(titleText) : "";
   const toNode = (o: Xml): MapNode => {
     opmlId += 1;
     const node: MapNode = {
@@ -70,7 +70,9 @@ export function fromOpml(text: string): MindMapDoc {
   const tops = asList(opml.body.outline);
   // One top-level outline becomes the root; several get wrapped under a title root.
   const root =
-    tops.length === 1 ? toNode(tops[0]) : { id: "root", topic: title, children: tops.map(toNode) };
+    tops.length === 1
+      ? toNode(tops[0])
+      : { id: "root", topic: title || t("io.title.importedOutline"), children: tops.map(toNode) };
 
   return {
     schemaVersion: 1,

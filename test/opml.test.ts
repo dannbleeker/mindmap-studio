@@ -48,6 +48,11 @@ describe("opml I/O", () => {
     expect(result.root.children.map((c) => c.topic)).toEqual(["One", "Two"]);
   });
 
+  it("names a file without a title after its only top topic", () => {
+    const result = fromOpml('<opml version="2.0"><body><outline text="Trip"/></body></opml>');
+    expect(result.title).toBe("Trip");
+  });
+
   it("rejects non-OPML input", () => {
     expect(() => fromOpml("<html><body>nope</body></html>")).toThrow(/Not an OPML/);
   });

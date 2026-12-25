@@ -65,7 +65,7 @@ export function parseOutline(text: string): MapNode[] {
   const stack: { node: MapNode; key: number }[] = [];
 
   for (const raw of splitLines(text)) {
-    if (!raw.trim() || isRule(raw)) continue;
+    if (!raw.trim() || isRule(raw) || /^\s*={2,}\s*$/.test(raw)) continue; // also a heading's underline
     const m = raw.match(/^(\s*)(.*)$/);
     const indentStr = m?.[1] ?? "";
     let body = (m?.[2] ?? "").trim();
@@ -78,7 +78,12 @@ export function parseOutline(text: string): MapNode[] {
     } else {
       const indent = indentStr.replace(/\t/g, "  ").length;
       key = 100 + indent; // list/plain lines always sit below any heading
-      body = body.replace(/^(?:([-*+•‣◦·▪]|\d+[.)])(?:\s+|$)|[o§]\t+)/, "").trim();
+      body = body
+        .replace(
+          /^(?:([-*+•‣◦·▪]|\d+[.)])(?:\s+|$)|[o§]\t+|(?:\d+(?:\.\d+)*|[a-z]|[ivx]+)[.)]\t+)/i,
+          "",
+        )
+        .trim();
     }
     if (!body) continue;
 

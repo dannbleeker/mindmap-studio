@@ -159,6 +159,12 @@ describe("lists as Word puts them on the clipboard", () => {
       ["Second", 0],
     ]);
   });
+  it.each(["a.\tScope\nb)\tCost", "1.1.\tScope\n1.2.\tCost", "ii.\tScope\niii.\tCost"])(
+    "reads the markers of %j",
+    (text) => {
+      expect(parsePaste(text).map((n) => n.topic)).toEqual(["Scope", "Cost"]);
+    },
+  );
   it("still reads a table whose rows are numbered", () => {
     expect(parseTable("1.\tAnn\tNorth\n2.\tBo\tSouth")?.[1]).toEqual(["2.", "Bo", "South"]);
   });

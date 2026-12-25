@@ -128,6 +128,10 @@ describe("parseOutline: lines that aren't topics", () => {
     expect(topics("- one\n- \n- [ ]\n[x]\n---\n* * *\n- two")).toEqual(["one", "two"]);
   });
 
+  it("skips the line under a heading", () => {
+    expect(topics("Plan\n=====\n- one")).toEqual(["Plan", "one"]);
+  });
+
   it("drops italics inside bold", () => {
     expect(topics("**Step *one* now**\n***both***\n2 * 3 * 4")).toEqual([
       "Step one now",

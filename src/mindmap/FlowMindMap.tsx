@@ -1877,7 +1877,7 @@ function FlowInner({
           const parent = findParent(docRef.current, editingId);
           const beside = mapBoxes().find((b) => b.id === parent?.id);
           if (beside?.x === placed.from) at = beside.x - FREE_GAP - own;
-        } else if (!docRef.current.meta?.freeform && n.data.tipLeft) {
+        } else if (!docRef.current.meta?.freeform && n.data.tipLeft && !n.data.isRoot) {
           if (editRightRef.current?.id !== editingId)
             editRightRef.current = { id: editingId, right: n.position.x + own };
           at = editRightRef.current.right - own;

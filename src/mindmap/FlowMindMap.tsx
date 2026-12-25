@@ -1051,6 +1051,15 @@ function FlowInner({
   );
   // Apply a pure op: persist + re-render; optionally enter edit on the resulting node. False when View
   // mode turned it down, so a caller doesn't report (or clean up after) an edit that never happened.
+  const tellIfHidden = useCallback(
+    (id: string) =>
+      requestAnimationFrame(() => {
+        if (getNodes().find((n) => n.id === id)?.hidden)
+          onHintRef.current?.(t("canvas.hint.filteredOut"));
+      }),
+    [getNodes],
+  );
+
   const apply = useCallback(
     (given: OpResult, edit = false, animate = false, coalesceKey?: string): boolean => {
       // What the filter hides can't be selected (React Flow would go round in circles), so say where a new
@@ -1061,11 +1070,7 @@ function FlowInner({
         : added && isFilteredOut(added)
           ? { ...given, selectId: null }
           : given;
-      if (added && result !== given)
-        requestAnimationFrame(() => {
-          if (getNodes().find((n) => n.id === added)?.hidden)
-            onHintRef.current?.(t("canvas.hint.filteredOut"));
-        });
+      if (added && result !== given) tellIfHidden(added);
       // View mode: every canvas edit funnels through here — let folds through, drop the rest whole
       // (including its selection, which may name a node the blocked op would have created).
       if (
@@ -1136,7 +1141,7 @@ function FlowInner({
       selectOnly,
       clearOtherSelections,
       reportHistory,
-      getNodes,
+      tellIfHidden,
       isFilteredOut,
       settled,
       withSpot,
@@ -1837,6 +1842,7 @@ function FlowInner({
         const n = findAnyNode(docRef.current, id);
         if (changed(n, rich, plain))
           apply(setTopicRich(docRef.current, id, rich, plain), false, false, `name:${id}`);
+        tellIfHidden(id);
       },
       commitEdit: (id: string, html: string) => {
         setEditingId(null);
@@ -1856,6 +1862,7 @@ function FlowInner({
         const n = id ? findAnyNode(docRef.current, id) : null;
         if (changed(n, rich, plain))
           apply(setTopicRich(docRef.current, id, rich, plain), false, false, `name:${id}`);
+        if (wasJustAdded) tellIfHidden(id);
       },
       saveEdit: (id: string, html: string) => {
         const { rich, plain } = parse(html);
@@ -1869,6 +1876,7 @@ function FlowInner({
       },
       commitAndAdd: (id: string, html: string, what: "sibling" | "child") => {
         const { rich, plain } = parse(html);
+        if (id === justAddedRef.current && plain.trim()) tellIfHidden(id);
         // A step of its own: a new topic left empty is dropped together with its undo step.
         if (changed(findAnyNode(docRef.current, id), rich, plain))
           apply(setTopicRich(docRef.current, id, rich, plain), false, false, `name:${id}`);
@@ -2025,6 +2033,7 @@ function FlowInner({
       spellcheck,
     };
   }, [
+    tellIfHidden,
     newSibling,
     clearOtherSelections,
     editingId,

@@ -418,8 +418,11 @@ export function App() {
   // Live Find-result set → a highlight ring on every matching topic (the canvas reads `highlightIds`).
   // Recomputed as you type or edit; null when the Find box is empty.
   const searchMatchIds = useMemo(
-    () => (query.trim() ? new Set(findDocMatches(liveDoc, query)) : null),
-    [query, liveDoc],
+    () =>
+      query.trim()
+        ? new Set(findDocMatches(liveDoc, query, undefined, { regex: useRegex, matchCase }))
+        : null,
+    [query, liveDoc, useRegex, matchCase],
   );
 
   function changeLayout(value: LayoutKind) {
@@ -2369,6 +2372,7 @@ export function App() {
             </span>
             <button
               type="button"
+              data-to-map
               onClick={() => setFocus(null)}
               style={{ ...controlStyle, padding: "1px 8px", fontSize: 12, flexShrink: 0 }}
             >
@@ -2760,18 +2764,18 @@ export function App() {
                 }}
                 onDropFilesOnNode={async (id, files) => {
                   // An image becomes the topic's picture (first image wins); everything else attaches.
-                  try {
-                    let usedImage = false;
-                    for (const file of files) {
+                  let usedImage = false;
+                  for (const file of files) {
+                    try {
                       if (!usedImage && file.type.startsWith("image/")) {
                         mapRef.current?.setNodeImage(id, await fileToMapImage(file));
                         usedImage = true;
                       } else {
                         mapRef.current?.addNodeAttachment(id, await fileToAttachment(file));
                       }
+                    } catch (err) {
+                      showHint(err instanceof Error ? err.message : t("hint.fileFailed"));
                     }
-                  } catch (err) {
-                    showHint(err instanceof Error ? err.message : t("hint.fileFailed"));
                   }
                 }}
                 onExportBranch={(id) => setBranchExportId(id)}

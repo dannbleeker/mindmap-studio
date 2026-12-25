@@ -2628,3 +2628,13 @@ it("sees that a map says the same, whenever its topics were touched", () => {
   expect(sameContent(d, { ...d, root: { ...root, icons: ["flag"] } })).toBe(false);
   expect(sameContent(d, { ...d, root: { ...root, icons: [] } })).toBe(false);
 });
+
+it("takes a fold that was never set for an open one", () => {
+  const d: MindMapDoc = { schemaVersion: 1, id: "d", title: "R", root: leaf0() };
+  expect(sameContent(d, { ...d, root: { ...leaf0(), collapsed: false } })).toBe(true);
+  expect(sameContent(d, { ...d, root: { ...leaf0(), collapsed: true } })).toBe(false);
+});
+
+function leaf0(): MapNode {
+  return { id: "r", topic: "R", children: [] };
+}

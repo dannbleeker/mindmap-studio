@@ -1,3 +1,4 @@
+import { findPattern } from "../../findPattern";
 import { compareText } from "../../i18n/registry";
 import { markerGroupOf, toggleMarkerInList } from "../../icons";
 import { isDangerousUrl, withScheme } from "../../io/urlSafety";
@@ -72,7 +73,8 @@ function touch(n: MapNode, t: number): void {
 
 /** Whether two values of a map say the same, apart from when a topic was last touched. */
 export function sameContent(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
+  // A switch that is off reads the same as one that was never set.
+  if (Object.is(a === false ? undefined : a, b === false ? undefined : b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
@@ -1920,20 +1922,12 @@ export function replaceTopics(
   scope: { topics?: boolean; notes?: boolean; regex?: boolean; matchCase?: boolean } = {},
 ): { doc: MindMapDoc; count: number } {
   if (!query) return { doc, count: 0 };
+  // A malformed pattern → count -1 so the UI can say "invalid regex" instead of silently doing nothing.
+  const pattern = findPattern(query, scope);
+  if (!pattern) return { doc, count: -1 };
   // Default to topics (back-compat); callers opt into notes.
   const inTopics = scope.topics ?? true;
   const inNotes = scope.notes ?? false;
-  // `regex` treats the query as a pattern (else it's a literal — special chars escaped); `matchCase`
-  // drops the case-insensitive flag. A malformed pattern → count -1 so the UI can say "invalid regex"
-  // instead of silently doing nothing.
-  const pattern = scope.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const flags = `g${scope.matchCase ? "" : "i"}`;
-  try {
-    new RegExp(pattern, flags);
-  } catch {
-    return { doc, count: -1 };
-  }
-  const re = () => new RegExp(pattern, flags);
   // A literal replacement must stay literal: String.replace would read "$&" / "$$" in it.
   const repl: string | (() => string) = scope.regex ? replacement : () => replacement;
   const next = copyOf(doc);
@@ -1942,7 +1936,7 @@ export function replaceTopics(
   const walk = (n: MapNode) => {
     const before = count;
     if (inTopics) {
-      const replaced = n.topic.replace(re(), repl as string);
+      const replaced = n.topic.replace(pattern, repl as string);
       if (replaced !== n.topic) {
         n.topic = replaced;
         n.topicRich = undefined; // the canvas draws this in preference: it would still show the old text
@@ -1950,7 +1944,7 @@ export function replaceTopics(
       }
     }
     if (inNotes && n.note) {
-      const replaced = replaceProse(n.note, re(), repl);
+      const replaced = replaceProse(n.note, pattern, repl);
       if (replaced !== n.note) {
         n.note = replaced;
         count += 1;

@@ -955,7 +955,7 @@ export const CORE_EN = {
   // Two blocks of help text that prettier had wrapped across source lines. They are ONE message each —
   // rewriting only the tail would have left half the sentence hardcoded.
   "panel.autoSaveNote":
-    "Auto-saves are throttled (~3 min); the last {n} are kept. Use “Save version now” to pin an important state.",
+    "Saved about every 3 min while you edit; the last {n} versions are kept. To keep a state for good, duplicate or export the map.",
   "panel.conditionalStylesHelp":
     "Auto-style topics by tag, marker, completion, due date, priority, text, or attachment — and optionally auto-apply a marker or branch colour. Manual styling still wins.",
 

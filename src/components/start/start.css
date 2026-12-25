@@ -503,6 +503,10 @@
   gap: 8px;
   align-items: stretch;
 }
+.st-capture-row .st-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .st-try {
   margin-top: 12px;
   display: flex;

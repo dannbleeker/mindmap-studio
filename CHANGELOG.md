@@ -363,6 +363,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Pasted code with very many blank lines, a Markdown list of unclosed code blocks, a crafted Workflowy file or
   table, and topics placed absurdly far apart no longer freeze the app.
 - The question before deleting a map wraps a long map name.
+- Find follows **Aa** and **`.*`** too, so it shows what Replace all is about to change.
+- A Markdown code block left open inside a list item ends with that item. The topics after it were dropped.
+- Dropping several files on a topic adds the ones that can be read, also after one that can't.
+- A new topic that the filter hides says so when you typed its name on the canvas, too.
+- The History panel no longer says that saving a version keeps it for good.
+- Maps with very many boundaries or summaries open faster, and typing in a very long note is quicker.
+- "Grow the map" on the start screen stays on one line.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

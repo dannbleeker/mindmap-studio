@@ -368,6 +368,7 @@ function TBtn({
   ghost,
   primary,
   disabled,
+  keepFocus,
   onClick,
 }: {
   icon?: EditorIconName;
@@ -378,6 +379,8 @@ function TBtn({
   ghost?: boolean;
   primary?: boolean;
   disabled?: boolean;
+  /** Leave the focus in the editor that has it, for the action to deal with. */
+  keepFocus?: boolean;
   onClick?: () => void;
 }) {
   const cls = [
@@ -397,6 +400,7 @@ function TBtn({
       aria-label={text ? undefined : label}
       aria-pressed={active}
       disabled={disabled}
+      onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
       onClick={onClick}
     >
       {icon && <EditorIcon name={icon} size={17} />}
@@ -523,6 +527,7 @@ export function Toolbar({
           icon="undo"
           label={t("toolbar.undo")}
           disabled={!history.canUndo || modes.viewOnly}
+          keepFocus
           onClick={history.undo}
         />
         <TBtn

@@ -54,7 +54,7 @@ import { type FilterCriteria, filterResult, filterToDoc, focusSet, isFilterActiv
 import { clampIndex, togglePlay } from "./historyPlayback";
 import { useClipboardImagePaste } from "./hooks/useClipboardImagePaste";
 import { useCommandPaletteHotkey } from "./hooks/useCommandPaletteHotkey";
-import { useDiskFile } from "./hooks/useDiskFile";
+import { isSameFile, useDiskFile } from "./hooks/useDiskFile";
 import { useFocusHotkey } from "./hooks/useFocusHotkey";
 import { useFormatPainter } from "./hooks/useFormatPainter";
 import { useFullscreen } from "./hooks/useFullscreen";
@@ -949,9 +949,13 @@ export function App() {
     let cancelled = false;
     setDirty(dirtyMaps.current.has(doc.id));
     (async () => {
+      const loaded = fileStateOf.current !== doc;
       let handle = handleCache.current.get(doc.id) ?? null;
-      if (!handle) {
-        handle = await loadMapHandle(doc.id).catch(() => null);
+      if (!handle || loaded) {
+        // Another tab can have saved the map as another file since.
+        const stored = await loadMapHandle(doc.id).catch(() => null);
+        if (stored && !(handle && (await isSameFile(handle, stored)))) handle = stored;
+        if (cancelled) return;
         if (handle) handleCache.current.set(doc.id, handle);
       }
       const state = handle && (await loadFileState(doc.id).catch(() => null));
@@ -961,7 +965,6 @@ export function App() {
       // Also what an earlier session or another tab left unsaved, or a change made on Start.
       if (state.behind) setMapDirty(doc.id, true);
       // Another tab can have saved this map to its file since we last had it open.
-      const loaded = fileStateOf.current !== doc;
       fileStateOf.current = doc;
       if (!loaded) return;
       if (state.mtime !== undefined) lastMtime.current.set(doc.id, state.mtime);
@@ -1227,19 +1230,23 @@ export function App() {
   const switchMap = useCallback(
     async (id: string) => {
       if (id === liveDocRef.current.id) return;
-      const next = (await flushLiveMap()) ? await loadMap(id).catch(() => null) : null;
+      const next = (await flushLiveMap()) ? await loadMap(id).catch(() => undefined) : undefined;
       if (next && !next.meta?.trashedAt) {
         load(next);
         return;
       }
       // A map in the Trash can still have a link or a tab, but edits to it would go when it's emptied.
       if (next) showHint(t("hint.mapInTrash"));
+      else if (next === null) {
+        showHint(t("hint.mapGone")); // deleted for good, in another tab perhaps
+        closeTab(id);
+      }
       // Still on the same map: forget the topic a cross-map jump wanted, or the next map opened would
       // try to focus it (and back/forward would stop recording).
       pendingFocus.current = null;
       pendingNav.current = null;
     },
-    [load, flushLiveMap, showHint],
+    [load, flushLiveMap, closeTab, showHint],
   );
 
   // Open a doc from the start screen in the editor (optionally applying its layout), and switch view.
@@ -1261,6 +1268,7 @@ export function App() {
   // Return to the start screen, flushing the current map first so Recent reflects the latest edit.
   async function goHome() {
     if (!(await flushLiveMap())) return;
+    flushFileSaveRef.current(); // or it could write over what the Start screen changes
     setDoc(liveDocRef.current); // the canvas unmounts: should it come back, it comes back current
     setPlayback(null);
     setView("start");
@@ -1910,7 +1918,7 @@ export function App() {
             action: {
               label: t("cmd.undo"),
               run: async () => {
-                if (liveDocRef.current.id === mapId) {
+                if (liveDocRef.current.id === mapId && mapRef.current) {
                   savedViews.add(v.name, {
                     viewport: v.viewport,
                     drillId: v.drillId,
@@ -1918,7 +1926,7 @@ export function App() {
                   });
                   return;
                 }
-                // Another map is open by now: put the view back on the one it was deleted from.
+                // Another map or the Start screen is open by now: put the view back on the one it was deleted from.
                 const from = await loadMap(mapId).catch(() => null);
                 if (from)
                   await saveMap(setSavedViews(from, addView(from.meta?.savedViews ?? [], v)))
@@ -2517,6 +2525,7 @@ export function App() {
                 hideUnmatched={!playback && filter.hide && panels.filterOpen}
                 highlightIds={playback ? null : searchMatchIds}
                 drillId={playback ? null : drillId}
+                revealId={playback ? null : guidedWalk.node?.id}
                 libraryMaps={maps.map((m) => ({ id: m.id, title: m.title }))}
                 reducedMotion={reducedMotion}
                 activeView={panels.boardOpen ? "board" : panels.outlineOpen ? "outline" : "map"}

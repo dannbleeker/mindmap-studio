@@ -54,7 +54,10 @@ interface Options {
 
 /** Whether two handles point at the same file on disk. When the browser can't tell, assume yes: that
  *  keeps the pre-existing behaviour (reopening a file must not mint a new library map each time). */
-async function isSameFile(a: FileSystemFileHandle, b: FileSystemFileHandle): Promise<boolean> {
+export async function isSameFile(
+  a: FileSystemFileHandle,
+  b: FileSystemFileHandle,
+): Promise<boolean> {
   if (a === b) return true;
   try {
     return await a.isSameEntry(b);
@@ -116,7 +119,10 @@ export function useDiskFile({
   const markWritten = useCallback(
     (written: MindMapDoc) => {
       const live = liveDocRef.current;
-      setDirty(written.id, live.id === written.id && live !== written);
+      // The same map can also have been loaded again since, as another object.
+      const behind =
+        live.id === written.id && live !== written && contentOf(live) !== contentOf(written);
+      setDirty(written.id, behind);
     },
     [liveDocRef, setDirty],
   );

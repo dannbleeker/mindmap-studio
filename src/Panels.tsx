@@ -1116,11 +1116,17 @@ export function OutlinePanel({
                     else if (e.key === "Enter") {
                       e.preventDefault();
                       if (rapid) commitThen("sibling");
-                      else commitEdit();
+                      else {
+                        commitEdit();
+                        focusRow(row.id);
+                      }
                     } else if (e.key === "Tab" && rapid) {
                       e.preventDefault();
                       commitThen(e.shiftKey ? "outdent" : "child");
-                    } else if (e.key === "Escape") setEditId(null);
+                    } else if (e.key === "Escape") {
+                      setEditId(null);
+                      focusRow(row.id);
+                    }
                   }}
                   aria-label={t("panel.renameTopic")}
                   style={{ ...inputStyle, flex: 1, margin: "1px 6px", padding: "2px 6px" }}

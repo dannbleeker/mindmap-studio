@@ -652,6 +652,7 @@ export const CORE_EN = {
   "hint.viewOnlyBlocked": "Read-only — unlock (🔒) to edit",
   "hint.playbackBlocked": "Exit playback to edit.",
   "hint.mapInTrash": "That map is in the Trash. Restore it first.",
+  "hint.mapGone": "That map no longer exists.",
   "hint.undoStale": "The map has changed since. Use Undo instead.",
   "hint.keptAsVersion": ". The copy from your library is in History.",
   "hint.viewDeleted": 'Deleted view "{name}".',

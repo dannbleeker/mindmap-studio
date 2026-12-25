@@ -255,7 +255,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
   add("drill-in", t("cmd.drill-in"), "view", () => canvas.drillIn(), !!sel);
   // Export the selected branch (B4) — only for a non-leaf, non-root topic (a lone topic has nothing
   // to scope; the whole-map export already covers it).
-  const selNode = sel ? findAnyNode(map.liveDoc, sel.id) : null;
+  const selNode = sel ? findAnyNode(map.shownDoc, sel.id) : null;
   add(
     "export-branch",
     t("cmd.export-branch"),
@@ -263,7 +263,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
     () => {
       if (sel) canvas.exportBranch(sel.id);
     },
-    !!selNode && selNode.id !== map.liveDoc.root.id && selNode.children.length > 0,
+    !!selNode && selNode.id !== map.shownDoc.root.id && selNode.children.length > 0,
   );
   // Arrange (free-canvas only) — needs 2+ selected to align, 3+ to distribute.
   const canAlign = canvas.freeform && canvas.selectedCount >= 2;

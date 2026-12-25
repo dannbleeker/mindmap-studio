@@ -1,3 +1,5 @@
+import { t } from "../../i18n/registry";
+import "./messages";
 import { downloadBlob } from "../../io/download";
 import { safeFileStem } from "../../io/fileName";
 import { contentOf } from "../../model/content";
@@ -15,6 +17,19 @@ function download(doc: MindMapDoc): void {
   downloadBlob(blob, `${name}.json`);
 }
 
+/** Awaits a change to the library, tells the user when it couldn't be stored, and has the list read anew. */
+export async function change(
+  ctx: Pick<StartContext, "showHint" | "onLibraryChange">,
+  work: Promise<unknown>,
+): Promise<void> {
+  try {
+    await work;
+  } catch {
+    ctx.showHint?.(t("start.notStored"));
+  }
+  ctx.onLibraryChange();
+}
+
 export async function handleMapAction(
   action: string,
   entry: MapEntry,
@@ -30,16 +45,10 @@ export async function handleMapAction(
       // Hand off to the themed rename dialog (StartScreen owns it) instead of a raw window.prompt.
       ctx.requestRename?.(entry.id, doc.title);
       return;
-    case "pin": {
-      await setMapPinned(entry.id, !doc.meta?.pinned);
-      ctx.onLibraryChange();
-      return;
-    }
-    case "duplicate": {
-      await saveMap(duplicateOf(doc));
-      ctx.onLibraryChange();
-      return;
-    }
+    case "pin":
+      return change(ctx, setMapPinned(entry.id, !doc.meta?.pinned));
+    case "duplicate":
+      return change(ctx, saveMap(duplicateOf(doc)));
     case "move":
       ctx.requestMove?.(entry.id, doc.title);
       return;

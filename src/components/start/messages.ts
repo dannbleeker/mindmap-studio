@@ -18,6 +18,7 @@ import { type Catalogue, registerMessages } from "../../i18n/registry";
 export const START_EN = {
   "start.heroSub":
     "Capture a thought, paste an outline, or open a blank canvas — it all becomes a map you own.",
+  "start.notStored": "That couldn't be stored. The browser's storage may be full.",
   "start.moveMapToTrashConfirm":
     "Move “{name}” to the Trash? You can restore it from Trash until you empty it.",
   // Straight ampersand, not the HTML entity: t() returns a plain string React ESCAPES rather than

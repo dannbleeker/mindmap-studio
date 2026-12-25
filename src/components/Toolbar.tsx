@@ -156,6 +156,8 @@ export interface ToolbarPanels {
 export interface ToolbarMap {
   doc: MindMapDoc;
   liveDoc: MindMapDoc;
+  /** What is on the canvas: `liveDoc`, or the older version being played back. */
+  shownDoc: MindMapDoc;
   maps: MapSummary[];
   mapOptions: MapSummary[];
   switchMap: (id: string) => void;

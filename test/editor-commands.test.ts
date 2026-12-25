@@ -119,6 +119,7 @@ function mkProps(selected: SelectedNode | null = null): ToolbarProps {
     map: {
       doc,
       liveDoc: doc,
+      shownDoc: doc,
       maps: [],
       mapOptions: [],
       switchMap: vi.fn(),

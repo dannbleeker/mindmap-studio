@@ -3,6 +3,7 @@ import { t } from "../../../i18n/registry";
 import "../messages";
 import { deleteMap, emptyTrash, restoreMapFromTrash } from "../../../store/mapStore";
 import { DeleteDialog } from "../MapDialogs";
+import { change } from "../mapActions";
 import type { StartContext } from "../types";
 import { useTrashMaps } from "../useLibrary";
 
@@ -15,14 +16,11 @@ export function Trash({ ctx }: { ctx: StartContext }) {
   /** What is about to be deleted for good: one map, or all of them. */
   const [doomed, setDoomed] = useState<{ id: string; title: string } | "all" | null>(null);
   const restore = async (id: string) => {
-    await restoreMapFromTrash(id);
-    ctx.onLibraryChange();
+    await change(ctx, restoreMapFromTrash(id));
   };
   const purge = async () => {
     setDoomed(null);
-    if (doomed === "all") await emptyTrash();
-    else if (doomed) await deleteMap(doomed.id);
-    ctx.onLibraryChange();
+    if (doomed) await change(ctx, doomed === "all" ? emptyTrash() : deleteMap(doomed.id));
   };
 
   return (

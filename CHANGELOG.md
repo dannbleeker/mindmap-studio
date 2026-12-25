@@ -425,6 +425,15 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The Esc shortcut is described as what it does.
 - "Balance map" explains why it is off in a free layout.
 - Importing a type of file that isn't supported says that, and so does a library backup among other files.
+- While an older version is on screen, "Duplicate map", "New map from this topic" and "Export selected branch" use
+  that version, not the current one.
+- After a button took itself away or became disabled, Tab goes on to the next control instead of adding a topic,
+  and the marker popover keeps the keyboard focus.
+- The start screen says so when renaming, deleting, moving, pinning or duplicating a map couldn't be stored.
+- Pinching zooms when one finger lands on empty canvas and the next on a topic.
+- Branch lines reach star, parallelogram and trapezoid topics, on the canvas and in exports.
+- Ctrl+Shift+Up/Down on the top topic of the branch drilled into no longer reorders the map out of sight.
+- Formatting in a note that ends in a space is kept, and more lists of amounts paste as topics ("$1,200 - $1,500").
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

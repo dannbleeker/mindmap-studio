@@ -99,6 +99,7 @@ function setup(
   const map = {
     doc,
     liveDoc: doc,
+    shownDoc: doc,
     maps: [
       { id: "m1", title: "Map One" },
       { id: "m2", title: "Map Two" },

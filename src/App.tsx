@@ -1411,7 +1411,7 @@ export function App() {
 
   function duplicateMap() {
     flushNoteRef.current();
-    void openNew(duplicateOf(liveDocRef.current));
+    void openNew(duplicateOf(shownDoc()));
   }
 
   // "New map from this topic": copy the selected branch out into a fresh standalone library map and
@@ -1423,7 +1423,7 @@ export function App() {
       showHint(t("hint.selectTopicToPromote"));
       return;
     }
-    const fresh = newMapFromBranch(liveDocRef.current, id);
+    const fresh = newMapFromBranch(shownDoc(), id);
     if (!fresh) {
       showHint(t("hint.pickBranchToPromote"));
       return;
@@ -1927,6 +1927,7 @@ export function App() {
     map: {
       doc,
       liveDoc,
+      shownDoc: playback ? playback.snaps[playback.index].doc : liveDoc,
       maps,
       mapOptions,
       switchMap,
@@ -2201,6 +2202,7 @@ export function App() {
             onOpen={openFromStart}
             onImportFiles={importFromStart}
             onCheckForUpdates={checkForUpdates}
+            showHint={showHint}
           />
         </Suspense>
         {/* The toast surface must render on Start too, or the PWA "Refresh now" prompt (and any
@@ -3287,7 +3289,7 @@ export function App() {
           <BranchExportDialog
             nodeId={branchExportId}
             mapRef={mapRef}
-            getDoc={() => liveDocRef.current}
+            getDoc={shownDoc}
             numbered={() => panels.numbered}
             showHint={showHint}
             onClose={() => setBranchExportId(null)}

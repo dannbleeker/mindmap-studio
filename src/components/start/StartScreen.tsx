@@ -40,6 +40,7 @@ export function StartScreen({
   onOpen,
   onImportFiles,
   onCheckForUpdates,
+  showHint,
   maps,
 }: {
   /** Resolved app appearance (Phase 8) — drives the Start chrome independently of the canvas theme. */
@@ -48,6 +49,7 @@ export function StartScreen({
   onOpen: (doc: MindMapDoc, layout?: string) => void;
   onImportFiles: (files: File[]) => void;
   onCheckForUpdates?: () => void;
+  showHint?: (text: string) => void;
   /** The app's own library listing: a new one means the library changed from outside this screen. */
   maps: unknown[];
 }) {
@@ -93,9 +95,10 @@ export function StartScreen({
       requestDelete: (id, title) => setPending({ kind: "delete", id, title }),
       requestMove: (id, title) => setPending({ kind: "move", id, title }),
       onCheckForUpdates,
+      showHint,
       showNewHere,
     }),
-    [onOpen, onImportFiles, rev, onCheckForUpdates, showNewHere],
+    [onOpen, onImportFiles, rev, onCheckForUpdates, showHint, showNewHere],
   );
 
   return (
@@ -133,6 +136,7 @@ export function StartScreen({
         pending={pending}
         onClose={() => setPending(null)}
         onDone={() => setRev((r) => r + 1)}
+        showHint={showHint}
       />
     </div>
   );

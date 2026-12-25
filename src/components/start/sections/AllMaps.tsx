@@ -10,7 +10,7 @@ import { timeAgo } from "../../../ui";
 import { Dialog } from "../../Dialog";
 import { MapCard, type MapEntry } from "../MapCard";
 import { SURFACE } from "../MapDialogs";
-import { handleMapAction } from "../mapActions";
+import { change, handleMapAction } from "../mapActions";
 import type { StartContext } from "../types";
 import { useFolders, useLibrary } from "../useLibrary";
 import { EmptyMaps } from "./EmptyMaps";
@@ -57,17 +57,14 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
   const submitName = async () => {
     const name = namePrompt?.value ?? "";
     if (!name.trim()) return;
-    if (namePrompt?.id) await renameFolder(namePrompt.id, name);
-    else await createFolder(name);
+    await change(ctx, namePrompt?.id ? renameFolder(namePrompt.id, name) : createFolder(name));
     setNamePrompt(null);
-    ctx.onLibraryChange();
   };
 
   const removeFolder = async () => {
     if (!openFolder) return;
-    await deleteFolder(openFolder.id);
+    await change(ctx, deleteFolder(openFolder.id));
     setFolderId(null);
-    ctx.onLibraryChange();
   };
 
   return (

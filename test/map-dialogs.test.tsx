@@ -44,6 +44,25 @@ describe("MapDialogs", () => {
     expect(onDone).toHaveBeenCalled();
   });
 
+  it("closes and says so when the change couldn't be stored", async () => {
+    await saveMap(docOf("m9", "Old"));
+    const [onClose, showHint] = [vi.fn(), vi.fn()];
+    render(
+      <MapDialogs
+        pending={{ kind: "delete", id: "m9", title: "Old" }}
+        onClose={onClose}
+        onDone={vi.fn()}
+        showHint={showHint}
+      />,
+    );
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await u.click(screen.getByRole("button", { name: /move to trash/i }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(showHint).toHaveBeenCalledWith(expect.stringContaining("couldn't be stored"));
+  });
+
   it("moves a map to the Trash through the themed confirm (recoverable, not destroyed)", async () => {
     await saveMap(docOf("m2", "Doomed"));
     const onClose = vi.fn();

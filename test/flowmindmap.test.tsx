@@ -2114,7 +2114,26 @@ describe("round 11: filtered, drilled in, folded and other selections", () => {
     const moved = last(onChange);
     expect(findAnyNode(moved, "a")?.pos).toBeDefined();
     expect(findAnyNode(moved, "b")?.pos).toBeDefined(); // it was stacked under "a"
-    expect(findAnyNode(moved, "a1")?.pos).toBeUndefined(); // it goes along with "a"
+    // Every topic keeps its place, also what hangs under the one that moved.
+    expect(findAnyNode(moved, "a1")?.pos).toBeDefined();
+  });
+});
+
+describe("round 45: quick-added topics in free layout", () => {
+  it("gives each a place of its own, which adding more does not change", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 0, y: 0 };
+    const { h, container, onChange } = mount(d);
+    const now = () => onChange.mock.lastCall?.[0] as MindMapDoc;
+    run(() => h.quickAdd("One"));
+    const placeOf = (topic: string) => now().root.children.find((n) => n.topic === topic)?.pos;
+    const one = placeOf("One");
+    expect(one).toBeDefined();
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    run(() => h.quickAdd("Under a"));
+    run(() => h.quickAdd("Under a too"));
+    expect(placeOf("One")).toEqual(one);
   });
 });
 

@@ -134,6 +134,7 @@ import {
   groupBranch,
   groupNodes,
   groupSummary,
+  hasUnplaced,
   indent,
   indentSelection,
   isolateBranch,
@@ -265,6 +266,9 @@ function withLiveFlags(target: TopicNodeT, shown: TopicNodeT): TopicNodeT {
 }
 
 /** The relationships, boundaries and summaries of a map: what isn't drawn while drilled into a branch. */
+const positionsOf = (nodes: Pick<TopicNodeT, "id" | "position">[]) =>
+  new Map(nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y }]));
+
 const countOverlays = (d: MindMapDoc): number =>
   (d.links?.length ?? 0) + (d.boundaries?.length ?? 0) + (d.summaries?.length ?? 0);
 
@@ -613,6 +617,52 @@ function FlowInner({
     [],
   );
 
+  // Where every topic sits, to seed free-canvas mode from. Drilled in, the canvas holds one branch laid
+  // out as if it were the map, so the whole map is laid out afresh instead.
+  const wholeMapNodes = useCallback(
+    (full = docRef.current, live: TopicNodeT[] = []): TopicNodeT[] => {
+      const { nodes } = buildFlowState({
+        doc: full,
+        palette: paletteRef.current,
+        numbered: numberedRef.current,
+        kind: full.meta?.freeform ? "freeform" : directionRef.current,
+        measured: live, // none when drilled in: the sizes on the canvas are those of topics a few levels nearer to the centre
+        selectedIds: new Set<string>(),
+        selectedEdgeId: null,
+        litIds: litIdsRef.current,
+        hideUnmatched: hideUnmatchedRef.current,
+      });
+      const guess = estimateSizeOf(nodes);
+      return nodes.map((n) => ({ ...n, measured: guess(n.id) }));
+    },
+    [],
+  );
+  const wholeMapPositions = useCallback(() => {
+    const drilled = drillIdRef.current && !docRef.current.meta?.freeform;
+    const nodes = drilled ? wholeMapNodes() : getNodes();
+    return positionsOf(nodes);
+  }, [getNodes, wholeMapNodes]);
+  // Where the topics were when a drag began: by the end of it, what was dragged is drawn at its new place.
+  const dragFrom = useRef<Map<string, { x: number; y: number }> | null>(null);
+  // Free-canvas mode: a topic without a position of its own is drawn in a stack that any edit could shift. So
+  // an edit gives each the place it is drawn at, and a new one the place it gets in the stack.
+  const settled = useCallback(
+    (doc: MindMapDoc): MindMapDoc => {
+      if (!doc.meta?.freeform || !hasUnplaced(doc)) return doc;
+      const live = getNodes() as TopicNodeT[];
+      const drilled = drillIdRef.current !== null;
+      const drawn = new Map([
+        ...(drilled ? positionsOf(wholeMapNodes()) : []),
+        ...(dragFrom.current ?? positionsOf(live)),
+      ]);
+      const kept = pinDrawn(doc, drawn);
+      return hasUnplaced(kept)
+        ? pinDrawn(kept, positionsOf(wholeMapNodes(kept, drilled ? [] : live)))
+        : kept;
+    },
+    [getNodes, wholeMapNodes],
+  );
+  const drillPlaces = useRef<{ id: string; at: ReturnType<typeof positionsOf> } | null>(null);
   // Re-project + re-layout from a doc (with measured sizes when available, else estimated).
   const sync = useCallback(
     (newDoc: MindMapDoc, nextSelected?: string | null, animate = false) => {
@@ -624,7 +674,18 @@ function FlowInner({
       docRef.current = newDoc;
       // The view is re-rooted when drilled (pure transform); docRef stays the FULL doc so every edit,
       // undo, and onChange still operate on the whole map. Overlays read renderDoc, so it's the view.
-      const shown = viewDoc(newDoc, drillIdRef.current);
+      let shown = viewDoc(newDoc, drillIdRef.current);
+      const live = getNodes();
+      // A branch is shown where its topics are on the whole map, also those without a position of their own.
+      if (shown !== newDoc && newDoc.meta?.freeform && hasUnplaced(shown)) {
+        const id = shown.root.id;
+        if (drillPlaces.current?.id !== id)
+          drillPlaces.current = {
+            id,
+            at: new Map([...positionsOf(wholeMapNodes(newDoc)), ...positionsOf(live)]),
+          };
+        shown = viewDoc(pinDrawn(newDoc, drillPlaces.current.at), id);
+      } else if (shown === newDoc) drillPlaces.current = null;
       const view = revealIdRef.current ? unfoldTo(shown, revealIdRef.current) : shown;
       setRenderDoc(view);
       // A structural op passes its result node as the next anchor → selection collapses to it. A
@@ -639,7 +700,6 @@ function FlowInner({
       // The whole model→canvas transform (project → layout → attachSide/attachBow → selection/dimming
       // flags) is the pure, unit-tested buildFlowState(); sync() only owns the React side effects.
       // Existing main branches keep the side they were last drawn on (#184); only new ones are balanced.
-      const live = getNodes();
       laidOutRef.current = new Map(live.map((n) => [n.id, n.measured]));
       const { nodes, edges } = buildFlowState({
         doc: withSideHint(view, sideHintRef.current),
@@ -707,7 +767,7 @@ function FlowInner({
       layoutStart.current = null;
       layoutRaf.current = requestAnimationFrame(tick);
     },
-    [getNodes, setNodes, setEdges],
+    [getNodes, setNodes, setEdges, wholeMapNodes],
   );
 
   // Re-project + refit when the drill target changes (enter / exit / switch). Skips the initial mount
@@ -944,12 +1004,13 @@ function FlowInner({
         return false;
       }
       if (result.doc !== docRef.current) {
+        const doc = settled(result.doc);
         // Coalesce repeated same-key edits within a short window into one undo step (S4): on a matching
         // key inside COALESCE_MS, skip pushing a snapshot (the pre-spree doc is already on top of `past`).
         const now = Date.now();
         const history = historyRef.current;
-        const drilled = viewDoc(result.doc, drillIdRef.current) !== result.doc;
-        if (drilled && countOverlays(result.doc) > countOverlays(docRef.current))
+        const drilled = viewDoc(doc, drillIdRef.current) !== doc;
+        if (drilled && countOverlays(doc) > countOverlays(docRef.current))
           onHintRef.current?.(t("canvas.hint.shownOnWholeMap"));
         const prevCoalesce = coalesceRef.current;
         const coalesce =
@@ -972,11 +1033,11 @@ function FlowInner({
           : Math.max(now, (coalesce && prevCoalesce.at) || 0);
         coalesceRef.current = key !== undefined ? { key, at } : null;
         if (edit) {
-          addedRef.current = { before: docRef.current, after: result.doc, history };
+          addedRef.current = { before: docRef.current, after: doc, history };
           editingRef.current = result.selectId ?? null; // so that a filter doesn't hide it from the start
         }
-        sync(result.doc, result.selectId, animate);
-        onChangeRef.current?.(result.doc);
+        sync(doc, result.selectId, animate);
+        onChangeRef.current?.(doc);
         // The panel about a selected line or overlay shows it as it is now.
         if (selectedEdgeIdRef.current) fireSelectEdge(selectedEdgeIdRef.current);
         if (selectedOverlayRef.current) fireSelectOverlay(selectedOverlayRef.current);
@@ -1001,6 +1062,7 @@ function FlowInner({
       reportHistory,
       getNodes,
       isFilteredOut,
+      settled,
       withSpot,
       fireSelectEdge,
       fireSelectOverlay,
@@ -1063,75 +1125,33 @@ function FlowInner({
     },
     [apply, drilledRoot],
   );
-  // Where every topic sits, to seed free-canvas mode from. Drilled in, the canvas holds one branch laid
-  // out as if it were the map, so the whole map is laid out afresh instead.
-  const wholeMapNodes = useCallback((): TopicNodeT[] => {
-    const full = docRef.current;
-    const { nodes } = buildFlowState({
-      doc: full,
-      palette: paletteRef.current,
-      numbered: numberedRef.current,
-      kind: full.meta?.freeform ? "freeform" : directionRef.current,
-      measured: [], // the sizes on the canvas are those of topics a few levels nearer to the centre
-      selectedIds: new Set<string>(),
-      selectedEdgeId: null,
-      litIds: litIdsRef.current,
-      hideUnmatched: hideUnmatchedRef.current,
-    });
-    const guess = estimateSizeOf(nodes);
-    return nodes.map((n) => ({ ...n, measured: guess(n.id) }));
-  }, []);
-  const wholeMapPositions = useCallback(() => {
-    const drilled = drillIdRef.current && !docRef.current.meta?.freeform;
-    const nodes = drilled ? wholeMapNodes() : getNodes();
-    return new Map(nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y }]));
-  }, [getNodes, wholeMapNodes]);
-  // Free-canvas mode: put `ids` somewhere else, and nothing but those.
-  const placed = useCallback(
-    (ids: Iterable<string>): MindMapDoc =>
-      docRef.current.meta?.freeform
-        ? pinDrawn(docRef.current, new Map(getNodes().map((n) => [n.id, n.position])), ids)
-        : docRef.current,
-    [getNodes],
-  );
-  // Free-canvas mode: put `ids` elsewhere in the tree, with every other topic staying where it is drawn.
-  const reordered = useCallback(
-    (ids: Iterable<string>, op: (doc: MindMapDoc) => OpResult): OpResult => {
-      const doc = placed(ids);
-      const result = op(doc);
-      return result.doc === doc ? { doc: docRef.current } : result;
-    },
-    [placed],
-  );
-  // Where the topics were when a drag began: by the end of it, what was dragged is drawn at its new place.
-  const dragFrom = useRef<Map<string, { x: number; y: number }> | null>(null);
   const applyPlaced = useCallback(
     (ids: Iterable<string>, op: (doc: MindMapDoc) => OpResult, coalesceKey?: string): boolean => {
       const moving = [...ids];
-      const doc = placed(moving);
-      const drawn = dragFrom.current ?? new Map(getNodes().map((n) => [n.id, n.position]));
+      const doc = docRef.current;
+      const drawn = dragFrom.current ?? positionsOf(getNodes());
       const result = op(doc);
       return apply(
         result.doc === doc
-          ? { doc: docRef.current }
+          ? result
           : { ...result, doc: carryFolded(doc, result.doc, moving, drawn) },
         false,
         false,
         coalesceKey,
       );
     },
-    [apply, getNodes, placed],
+    [apply, getNodes],
   );
   // Detach a branch. In free-canvas mode it stays where it is drawn, and so do the others.
   const detach = useCallback(
     (id: string): OpResult => {
-      const doc = placed([id]);
+      const doc = docRef.current;
       const at = getNodes().find((n) => n.id === id)?.position;
       const pinned = doc.meta?.freeform && at && !findAnyNode(doc, id)?.pos;
       const r = detachBranch(pinned ? setNodePos(doc, id, at.x, at.y).doc : doc, id);
       return r.selectId ? r : { doc: docRef.current };
     },
-    [placed, getNodes],
+    [getNodes],
   );
   // Set / clear a main branch's pinned side. Back to Auto forgets where it was last drawn, so it is
   // balanced against the others rather than staying where the pin held it.
@@ -2276,7 +2296,7 @@ function FlowInner({
   const deleteNodeWithUndo = useCallback(
     (id: string) => {
       const node = findAnyNode(docRef.current, id);
-      const doc = placed([id]);
+      const doc = docRef.current;
       const r = selectShown(deleteNode(doc, id));
       if (r.doc === doc) {
         // No-op: the central topic can't be deleted. Tell the user why nothing happened (a missing
@@ -2288,7 +2308,7 @@ function FlowInner({
       if (!apply(r)) return;
       onDeleteRef.current?.(node?.topic?.trim() || "topic", node ? countDescendants(node) : 0);
     },
-    [apply, placed, selectShown],
+    [apply, selectShown],
   );
 
   // Delete the WHOLE selection (every selected node's branch) as one undoable edit — the Delete key
@@ -2302,7 +2322,7 @@ function FlowInner({
       deleteNodeWithUndo(list[0]);
       return true;
     }
-    const doc = placed(list);
+    const doc = docRef.current;
     const r = selectShown(deleteNodes(doc, list));
     if (r.doc === doc) {
       // Every selected id was the root / already gone (e.g. only the central topic was selected).
@@ -2313,7 +2333,7 @@ function FlowInner({
     if (!apply(r)) return true;
     onDeleteRef.current?.(`${r.removed} topic${r.removed === 1 ? "" : "s"}`, 0);
     return true;
-  }, [apply, deleteNodeWithUndo, placed, selectShown]);
+  }, [apply, deleteNodeWithUndo, selectShown]);
 
   // Keyboard tree-building (when a node is selected and we're not inline-editing or in a field). The
   // pure key→intent mapping lives in flow/keyIntent.ts; here we only wire the listener + dispatch.
@@ -2453,18 +2473,14 @@ function FlowInner({
         // not just the anchor — so multi-select restructuring matches multi-select Delete.
         case "outdent": {
           const ids = selectedIdsRef.current;
-          if (ids.size > 1)
-            applyInView(
-              reordered(ids, (doc) => outdentSelection(doc, ids)),
-              [...ids],
-            );
-          else applyInView(reordered([intent.id], (doc) => outdent(doc, intent.id)));
+          if (ids.size > 1) applyInView(outdentSelection(docRef.current, ids), [...ids]);
+          else applyInView(outdent(docRef.current, intent.id));
           break;
         }
         case "indent": {
           const ids = selectedIdsRef.current;
-          if (ids.size > 1) apply(reordered(ids, (doc) => indentSelection(doc, ids)));
-          else apply(reordered([intent.id], (doc) => indent(doc, intent.id)));
+          if (ids.size > 1) apply(indentSelection(docRef.current, ids));
+          else apply(indent(docRef.current, intent.id));
           break;
         }
         case "moveUp":
@@ -2550,7 +2566,6 @@ function FlowInner({
   }, [
     passable,
     applyPlaced,
-    reordered,
     applyInView,
     relate,
     hiddenIds,
@@ -2983,9 +2998,9 @@ function FlowInner({
       renameMap: (title) => apply({ doc: withTitle(docRef.current, title) }),
       renameNode: (id, topic) => apply(setTopic(docRef.current, id, topic)),
       indentNode: (id, dir) =>
-        apply(reordered([id], (doc) => (dir === "in" ? indent(doc, id) : outdent(doc, id)))),
+        apply(dir === "in" ? indent(docRef.current, id) : outdent(docRef.current, id)),
       moveOutlineNode: (dragId, targetId, where) =>
-        apply(reordered([dragId], (doc) => moveInTree(doc, dragId, targetId, where))),
+        apply(moveInTree(docRef.current, dragId, targetId, where)),
       addOutlineChild: (id) => {
         const res = addChild(docRef.current, id);
         return res.selectId && apply(res) ? res.selectId : null;
@@ -3126,7 +3141,6 @@ function FlowInner({
     [
       fireSelect,
       applyPlaced,
-      reordered,
       deleteSelectedLink,
       applyInView,
       detach,
@@ -3393,7 +3407,7 @@ function FlowInner({
             }}
             onNodeDrag={(_, node) => handleDrag(node.id, node.position)}
             onNodeDragStart={() => {
-              dragFrom.current = new Map(getNodes().map((n) => [n.id, n.position]));
+              dragFrom.current = positionsOf(getNodes());
             }}
             onNodeDragStop={(e, node) => {
               handleDragStop(node.id, node.position, {

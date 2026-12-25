@@ -11,6 +11,7 @@ import { buildFlowSvg } from "../src/mindmap/flow/exportSvg";
 import {
   addShape,
   deleteShape,
+  hasUnplaced,
   pinDrawn,
   setShapeColor,
   setShapeKind,
@@ -241,16 +242,17 @@ describe("smart containers — capture + move (item 22)", () => {
     expect(doc.root.children[0].children[0].pos).toEqual({ x: 90 + 50, y: 150 + 60 });
   });
 
-  it("moving a topic pins every other one where it is drawn, but not what hangs under it", () => {
+  it("gives each topic without a position the one it is drawn at", () => {
     const d = docWithNodes();
     const [a, b] = d.root.children;
     b.pos = undefined;
     a.children = [{ id: "a1", topic: "under", children: [] }];
     const drawn = new Map(["a", "a1", "b"].map((id, i) => [id, { x: i, y: i }]));
-    const [a2, b2] = pinDrawn(d, drawn, ["a"]).root.children;
+    expect(hasUnplaced(d)).toBe(true);
+    const [a2, b2] = pinDrawn(d, drawn).root.children;
     expect(b2.pos).toEqual({ x: 2, y: 2 });
     expect(a2.pos).toEqual({ x: 80, y: 80 });
-    expect(a2.children[0].pos).toBeUndefined();
+    expect(a2.children[0].pos).toEqual({ x: 1, y: 1 });
   });
 
   it("a plain (non-container) shape moves alone, capturing nothing", () => {

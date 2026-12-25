@@ -2305,29 +2305,29 @@ export function applyRollups(
   return { doc: count > 0 ? regroup(doc, next) : doc, count };
 }
 
-/** Before `moving` are given a position in free-canvas mode: a topic without one is drawn in a stack beside
- *  its parent, clear of what is there, so any move could shift it. Every other topic gets the position it is
- *  drawn at. What hangs under a topic that moves goes along with it. */
+/** Whether a topic that shows (not folded away) has no position of its own. */
+export function hasUnplaced(doc: MindMapDoc): boolean {
+  const check = (n: MapNode): boolean => !n.pos || (!n.collapsed && n.children.some(check));
+  return [doc.root, ...(doc.floatingTopics ?? [])].some(check);
+}
+
+/** Free-canvas mode: every topic without a position gets the one it is `drawn` at. */
 export function pinDrawn(
   doc: MindMapDoc,
   drawn: Map<string, { x: number; y: number }>,
-  moving: Iterable<string>,
 ): MindMapDoc {
   const next = copyOf(doc);
-  const moved = new Set(moving);
   let changed = false;
-  const walk = (stack: MapNode[]): void => {
-    for (const n of stack) {
-      if (moved.has(n.id) && !n.locked) continue;
-      const at = drawn.get(n.id);
-      if (!n.pos && at) {
-        n.pos = { x: at.x, y: at.y };
-        changed = true;
-      }
-      walk(n.children);
+  const walk = (n: MapNode): void => {
+    const at = drawn.get(n.id);
+    if (!n.pos && at) {
+      n.pos = { x: at.x, y: at.y };
+      changed = true;
     }
+    n.children.forEach(walk);
   };
-  walk([next.root, ...(next.floatingTopics ?? [])]);
+  walk(next.root);
+  next.floatingTopics?.forEach(walk);
   return changed ? next : doc;
 }
 

@@ -5,6 +5,18 @@
 /** The marker on the element that holds a topic's text alone (TopicNode), without number and marks. */
 export const EXPORT_TOPIC_ATTR = "data-export-topic";
 
+/** The marker on each tag chip of a topic (TopicNode). */
+export const EXPORT_TAG_ATTR = "data-export-tag";
+
+/** The widths of a topic's tag chips as drawn, or undefined when they aren't laid out. */
+export function tagWidths(node: Element): number[] | undefined {
+  const widths = Array.from(
+    node.querySelectorAll<HTMLElement>(`[${EXPORT_TAG_ATTR}]`),
+    (chip) => chip.offsetWidth, // not the client rect, which the zoom scales
+  );
+  return widths.every((w) => w > 0) ? widths : undefined;
+}
+
 /** The lines of a topic label as the browser drew them, or undefined when it isn't laid out. The outline
  *  number (its own span) is left out. `range` is reused across calls (one Range per export). Lines are
  *  told apart by their top: fragments on one line can differ by a pixel or two (an emoji's fallback font),

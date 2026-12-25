@@ -488,7 +488,7 @@ function layoutGrid(ctx: Ctx, opts?: { singleRow?: boolean }): void {
 // --- freeform / whiteboard (each node at its own `pos`; the user owns positions) -------
 // `pos` is top-left (matching React Flow's node.position), so it's stored verbatim — no centre
 // conversion. A node added after entering freeform has no `pos` yet: fall back to an offset beside
-// its parent (siblings stacked down), or a cascade for a parentless (floating) root. Nodes are in
+// its parent (siblings stacked down), or a cascade for a parentless (floating) root, below what is there. Nodes are in
 // tree order (parents before children), so a parent is always positioned before its children.
 function layoutFreeform(ctx: Ctx): void {
   const { nodes, branchChildren, size, positions } = ctx;
@@ -503,6 +503,20 @@ function layoutFreeform(ctx: Ctx): void {
         .filter((k) => !ctx.byId.get(k)?.data.pos)
         .reduce((sum, k) => sum + rowsOf(k), 0),
     );
+  const taken: { x: number; y: number; width: number; height: number }[] = [];
+  for (const n of nodes) if (n.data.pos) taken.push({ ...n.data.pos, ...size(n.id) });
+  const placeFree = (id: string, x: number, y: number): void => {
+    const box = { x, y, ...size(id) };
+    const inTheWay = (b: typeof box) =>
+      b.x < box.x + box.width &&
+      b.x + b.width > box.x &&
+      b.y < box.y + box.height + 8 &&
+      b.y + b.height + 8 > box.y;
+    for (let hit = taken.find(inTheWay); hit; hit = taken.find(inTheWay))
+      box.y = hit.y + hit.height + 8;
+    taken.push(box);
+    positions.set(id, { x: box.x, y: box.y });
+  };
   let cascade = 0;
   for (const n of nodes) {
     const p = n.data.pos;
@@ -515,9 +529,9 @@ function layoutFreeform(ctx: Ctx): void {
     if (parent && pp) {
       const k = rowsUsed.get(parent) ?? 0;
       rowsUsed.set(parent, k + rowsOf(n.id));
-      positions.set(n.id, { x: pp.x + size(parent).width + 48, y: pp.y + k * 56 });
+      placeFree(n.id, pp.x + size(parent).width + 48, pp.y + k * 56);
     } else {
-      positions.set(n.id, { x: cascade * 60, y: cascade * 60 });
+      placeFree(n.id, cascade * 60, cascade * 60);
       cascade += 1;
     }
   }

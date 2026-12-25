@@ -80,7 +80,7 @@ import { buildFlowState } from "./flow/buildFlowState";
 import { canvasOwnsKey } from "./flow/canvasOwnsKey";
 import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
-import { EXPORT_TOPIC_ATTR, labelLines } from "./flow/exportMeasure";
+import { EXPORT_TOPIC_ATTR, labelLines, tagWidths } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
 import {
@@ -2618,11 +2618,14 @@ function FlowInner({
         const rects = new Map<string, NodeRect>();
         // Labels break in the export where the browser broke them (#187).
         const labels = new Map<string, Element>();
+        const tags = new Map<string, number[]>();
         for (const node of flowStore.getState().domNode?.querySelectorAll(".react-flow__node") ??
           []) {
           const id = node.getAttribute("data-id");
           const label = node.querySelector(`[${EXPORT_TOPIC_ATTR}]`);
           if (id && label) labels.set(id, label);
+          const widths = tagWidths(node);
+          if (id && widths) tags.set(id, widths);
         }
         const range = document.createRange();
         for (const n of getNodes()) {
@@ -2639,6 +2642,7 @@ function FlowInner({
               : unwrapped
                 ? d.topic.split("\n")
                 : undefined,
+            tagWidths: tags.get(n.id),
             x: n.position.x,
             y: n.position.y,
             w: n.measured?.width ?? 0,

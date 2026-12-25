@@ -36,7 +36,7 @@ import { MARKER_DND_TYPE } from "../contract";
 import "./messages"; // registers the canvas catalogue into this (lazy) chunk
 import { useEditing } from "./editing";
 import { handleEditorKeyDown } from "./editorKeys";
-import { EXPORT_TOPIC_ATTR } from "./exportMeasure";
+import { EXPORT_TAG_ATTR, EXPORT_TOPIC_ATTR } from "./exportMeasure";
 import { matchBorderColor } from "./geometry";
 import {
   type LinkCandidate,
@@ -1347,7 +1347,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         {tags?.length ? (
           <div style={{ marginTop: 4, display: "flex", gap: 4, flexWrap: "wrap" }}>
             {tags.map((t) => (
-              <span key={t} style={chipStyle}>
+              <span key={t} style={chipStyle} {...{ [EXPORT_TAG_ATTR]: "" }}>
                 {t}
               </span>
             ))}

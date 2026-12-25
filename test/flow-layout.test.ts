@@ -192,6 +192,7 @@ describe("flow layout (alternate kinds)", () => {
         children: [
           { id: "a", topic: "A", pos: { x: 300, y: 140 }, children: [] },
           { id: "b", topic: "B", children: [] }, // no pos → fallback beside the root
+          { id: "c", topic: "C", children: [] },
         ],
       },
     };
@@ -199,8 +200,9 @@ describe("flow layout (alternate kinds)", () => {
     const pos = computeLayout(p.nodes, p.edges, size, "freeform");
     expect(pos.get("r")).toEqual({ x: 100, y: 100 }); // verbatim pos (top-left)
     expect(pos.get("a")).toEqual({ x: 300, y: 140 });
-    // b lacks pos → beside its parent: root x(100) + width(100) + 48 = 248, same y
-    expect(pos.get("b")).toEqual({ x: 248, y: 100 });
+    // b and c lack pos → beside their parent: root x(100) + width(100) + 48 = 248, below a and each other
+    expect(pos.get("b")).toEqual({ x: 248, y: 188 });
+    expect(pos.get("c")).toEqual({ x: 248, y: 236 });
   });
 
   it("grid tiles the root's branches and keeps each branch's subtree below it", () => {

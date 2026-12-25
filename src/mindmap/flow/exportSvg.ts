@@ -57,8 +57,8 @@ import type { FlowEdge, TopicNode } from "./types";
 // export matches the screen, and it carries arrow + boundary *labels* (which a foreignObject-
 // based export drops).
 
-/** A node's on-screen box and the lines its label was drawn in, the export's input. */
-export type NodeRect = Rect & { labelLines?: string[] };
+/** A node's on-screen box, the lines its label was drawn in and the widths of its tags, the export's input. */
+export type NodeRect = Rect & { labelLines?: string[]; tagWidths?: number[] };
 
 // Exporter-specific spacing: text/image insets inside a node box, and the viewBox margin.
 const PAD = 12;
@@ -786,16 +786,17 @@ export function buildFlowSvg(
     if (markers.length) {
       const stride = 16;
       const rowW = markers.length * stride - 2;
+      const top = d.image && imageUrl ? textTop : textTop + (underlineLeaf ? 3 : 6); // the box's padding
       let mx = r.x + r.w / 2 - rowW / 2;
       for (const ic of markers) {
         const url = markerImage(ic);
         if (url) {
           parts.push(
-            `<image x="${r2(mx)}" y="${r2(textTop)}" width="14" height="14" href="${esc(url)}"/>`,
+            `<image x="${r2(mx)}" y="${r2(top)}" width="14" height="14" href="${esc(url)}"/>`,
           );
         } else {
           parts.push(
-            `<text x="${r2(mx + 7)}" y="${r2(textTop + 12)}" font-family="sans-serif" font-size="13" text-anchor="middle">${esc(ic)}</text>`,
+            `<text x="${r2(mx + 7)}" y="${r2(top + 12)}" font-family="sans-serif" font-size="13" text-anchor="middle">${esc(ic)}</text>`,
           );
         }
         mx += stride;
@@ -824,9 +825,12 @@ export function buildFlowSvg(
     const tags: { tag: string; x: number; w: number; row: number }[] = [];
     let tagX = 0;
     let tagRow = 0;
-    for (const tag of d.tags ?? []) {
-      const w = Math.min(contentW, widthUnits(tag) * 5.5 + 12);
-      if (tagX > 0 && tagX + w > contentW) {
+    const guessed = (d.tags ?? []).map((tag) => widthUnits(tag) * 5.5 + 12);
+    const tagWidths = r.tagWidths?.length === guessed.length ? r.tagWidths : guessed;
+    for (const [i, tag] of (d.tags ?? []).entries()) {
+      const w = Math.min(contentW, tagWidths[i]);
+      // The browser gives whole pixels, so a few of them mustn't start a row the canvas lacks.
+      if (tagX > 0 && tagX + w > contentW + (r.tagWidths ? 4 : 0)) {
         tagX = 0;
         tagRow += 1;
       }

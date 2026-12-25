@@ -1302,6 +1302,22 @@ describe("what the canvas shows is in the export", () => {
     ...over,
   });
 
+  it("breaks the tags into rows by their drawn widths", () => {
+    const d = map({}, { tags: ["illustration", "little"] });
+    const rows = (tagWidths?: number[]) => {
+      const at = new Map([
+        ["r", box(0, 0)],
+        ["a", { ...box(200, 0, 124, 50), tagWidths }],
+      ]);
+      const svg = buildFlowSvg(d, at, palette, cssVar);
+      return new Set([...svg.matchAll(/y="([\d.-]+)"[^>]*height="15" rx="6"/g)].map((m) => m[1]))
+        .size;
+    };
+    expect(rows([63, 34])).toBe(1); // 101 px in a box with room for 100: whole pixels
+    expect(rows([90, 34])).toBe(2);
+    expect(rows()).toBe(2); // not drawn: estimated
+  });
+
   it("draws every tag, wrapped within the topic and clear of its chips", () => {
     const tags = ["alpha", "beta", "a longer tag"];
     const d = map({}, { tags, task: { priority: 1 } });

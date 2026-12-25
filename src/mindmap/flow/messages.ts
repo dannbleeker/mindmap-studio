@@ -26,8 +26,6 @@ export const CANVAS_EN = {
   "canvas.addMarkerNamed": "Add marker {marker}",
   "canvas.removeMarkerNamed": "Remove marker {marker}",
   // Inline rich-text toolbar (shown while editing a topic)
-  "canvas.format.bold": "Bold (Ctrl/⌘+B)",
-  "canvas.format.italic": "Italic (Ctrl/⌘+I)",
   "canvas.format.underline": "Underline (Ctrl/⌘+U)",
   "canvas.format.textColour": "Text colour {colour}",
 

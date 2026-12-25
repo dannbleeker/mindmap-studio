@@ -149,7 +149,7 @@ export function FilterPanel({
             value={relDir}
             onChange={(e) => onRelDir(e.target.value as RelDir | "")}
             aria-label={t("panel.filterByRelationship")}
-            style={{ width: "auto", flex: 1 }}
+            style={{ width: "auto", flex: 1, minWidth: 0 }}
           >
             <option value="">{t("panel.anyOff")}</option>
             <option value="out">{t("panel.outgoing")}</option>
@@ -161,7 +161,7 @@ export function FilterPanel({
             onChange={(e) => onRelType(e.target.value)}
             aria-label={t("panel.filterByRelationshipType")}
             disabled={relDir === ""}
-            style={{ width: "auto", flex: 1 }}
+            style={{ width: "auto", flex: 1, minWidth: 0 }}
           >
             <option value="">{t("panel.anyType")}</option>
             <option value="relates-to">{t("panel.relates")}</option>
@@ -296,7 +296,7 @@ export function FilterPanel({
               }}
               placeholder={t("panel.nameFilterPlaceholder")}
               aria-label={t("panel.saveFilterName")}
-              style={{ width: "auto", flex: 1 }}
+              style={{ width: "auto", flex: 1, minWidth: 0 }}
             />
             <Button
               disabled={!saveName.trim()}

@@ -418,6 +418,10 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
             width: "100%",
           }}
         >
+          {/* The focus stays on the overlay, so a screen reader is told which slide is on. */}
+          <div className="mm-sr-only" aria-live="polite">
+            {index + 1} / {slides.length}: {named(slide.heading)}
+          </div>
           {/* Centred by its margins: unlike centred content, a long slide keeps its top within reach. */}
           <div style={{ margin: "auto 0", overflowWrap: "anywhere" }}>
             <h1 style={{ fontSize: "clamp(28px, 5vw, 48px)", margin: "0 0 0.4em", color: "#fff" }}>

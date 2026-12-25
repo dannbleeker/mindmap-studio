@@ -1711,7 +1711,7 @@ export function InboxPanel({
           }}
           placeholder={t("panel.inboxPlaceholder")}
           aria-label={t("panel.captureToInbox")}
-          style={{ width: "auto", flex: 1 }}
+          style={{ width: "auto", flex: 1, minWidth: 0 }}
         />
         <Button onClick={capture} disabled={!draft.trim()} style={{ padding: "2px 8px" }}>
           {t("common.add")}

@@ -285,7 +285,7 @@ export function StylesPanel({
               setValue(""); // it was picked for the other kind
             }}
             aria-label={t("panel.ruleCondition")}
-            style={{ width: "auto", flex: 1 }}
+            style={{ width: "auto", flex: 1, minWidth: 0 }}
           >
             {conditionKindOptions}
           </Select>
@@ -320,7 +320,7 @@ export function StylesPanel({
                   updateAlso(i, { kind: e.target.value as RuleConditionKind, value: "" })
                 }
                 aria-label={t("panel.andCondition")}
-                style={{ width: "auto", flex: 1 }}
+                style={{ width: "auto", flex: 1, minWidth: 0 }}
               >
                 {conditionKindOptions}
               </Select>
@@ -359,7 +359,7 @@ export function StylesPanel({
             value={actionIcon}
             onChange={(e) => setActionIcon(e.target.value)}
             aria-label={t("panel.ruleActionMarker")}
-            style={{ width: "auto", flex: 1 }}
+            style={{ width: "auto", flex: 1, minWidth: 0 }}
           >
             <option value="">{t("panel.noMarker")}</option>
             {markers.map((m) => (
@@ -419,7 +419,7 @@ export function StylesPanel({
             }}
             placeholder={t("panel.nameThisStylePlaceholder")}
             aria-label={t("panel.nameThisStyle")}
-            style={{ width: "auto", flex: 1 }}
+            style={{ width: "auto", flex: 1, minWidth: 0 }}
           />
           <Button onClick={saveStyle} style={{ fontSize: fontSize.sm }}>
             {t("common.save")}

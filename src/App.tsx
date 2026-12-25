@@ -1785,7 +1785,10 @@ export function App() {
   const followInAppLink = useCallback(
     (url: string) => {
       const link = classifyLink(url);
-      if (link.kind !== "external") setBoardOpen(false);
+      if (link.kind !== "external") {
+        setBoardOpen(false);
+        if (isMobile) closeMobileSheets(panels); // the topic is under them
+      }
       if (link.kind === "node") mapRef.current?.focusNode(link.id);
       else if (link.kind === "map") {
         // If the target IS the current map, focus directly — switchMap early-returns on the same id,
@@ -1800,7 +1803,7 @@ export function App() {
         window.open(link.url, "_blank", "noopener,noreferrer");
       }
     },
-    [switchMap, setBoardOpen],
+    [switchMap, setBoardOpen, isMobile, panels],
   );
 
   // Record each focused-topic location (map + node) into the back/forward history, so Alt+←/→ can
@@ -2527,7 +2530,14 @@ export function App() {
                   label: PANEL_LABELS.maps.tab,
                   onClose: () => panels.setMapsOpen(false),
                   node: (
-                    <MapsPanel maps={maps} currentId={doc.id} onOpen={(id) => void switchMap(id)} />
+                    <MapsPanel
+                      maps={maps}
+                      currentId={doc.id}
+                      onOpen={(id) => {
+                        if (isMobile) dismissSheets();
+                        void switchMap(id);
+                      }}
+                    />
                   ),
                 });
               if (panels.inboxOpen)
@@ -3027,6 +3037,7 @@ export function App() {
                 onFollowBacklink={showTopic}
                 crossMapBacklinks={crossMapBacklinks}
                 onFollowCrossMapBacklink={(mapId, nodeId) => {
+                  if (isMobile) dismissSheets();
                   pendingFocus.current = nodeId;
                   void switchMap(mapId);
                 }}

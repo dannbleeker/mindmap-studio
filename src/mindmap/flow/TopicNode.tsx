@@ -253,7 +253,8 @@ function RichEditToolbar({ editRef }: { editRef: RefObject<HTMLDivElement | null
     >
       <button
         type="button"
-        title={t("canvas.format.bold")}
+        title={t("panel.rt.bold")}
+        aria-label={t("panel.rt.bold")}
         onMouseDown={stop}
         onClick={() => fmt("b")}
         style={{ ...btn, fontWeight: 800 }}
@@ -262,7 +263,8 @@ function RichEditToolbar({ editRef }: { editRef: RefObject<HTMLDivElement | null
       </button>
       <button
         type="button"
-        title={t("canvas.format.italic")}
+        title={t("panel.rt.italic")}
+        aria-label={t("panel.rt.italic")}
         onMouseDown={stop}
         onClick={() => fmt("i")}
         style={{ ...btn, fontStyle: "italic" }}
@@ -272,6 +274,7 @@ function RichEditToolbar({ editRef }: { editRef: RefObject<HTMLDivElement | null
       <button
         type="button"
         title={t("canvas.format.underline")}
+        aria-label={t("canvas.format.underline")}
         onMouseDown={stop}
         onClick={() => fmt("u")}
         style={{ ...btn, textDecoration: "underline" }}

@@ -136,7 +136,7 @@ describe("useClipboardImagePaste", () => {
     pasteText("Some topic");
     await flush();
     expect(showHint).toHaveBeenCalledWith(
-      "Select a topic first to paste text under it (or use Paste text → map).",
+      "Select a topic first to paste text under it (or use Paste text → topics).",
     );
   });
 

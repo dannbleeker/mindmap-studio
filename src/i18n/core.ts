@@ -1022,8 +1022,8 @@ export const CORE_EN = {
 
   // Rich-text toolbar. The KEY names in the tooltips (Ctrl+B) stay inside the message: a locale may
   // write the modifier differently, and splitting them would make the tooltip unassemblable.
-  "panel.rt.bold": "Bold (Ctrl+B)",
-  "panel.rt.italic": "Italic (Ctrl+I)",
+  "panel.rt.bold": "Bold (Ctrl/⌘+B)",
+  "panel.rt.italic": "Italic (Ctrl/⌘+I)",
   "panel.rt.strikethrough": "Strikethrough",
   "panel.rt.bulletList": "Bulleted list",
   "panel.rt.numberedList": "Numbered list",
@@ -1289,7 +1289,7 @@ export const CORE_EN = {
   "app.selectATopicFirstThen": "Select a topic first, then paste an image.",
   "app.couldnTPasteThatImage": "Couldn't paste that image.",
   "app.selectATopicFirstTo":
-    "Select a topic first to paste text under it (or use Paste text → map).",
+    "Select a topic first to paste text under it (or use Paste text → topics).",
   "app.selectATopicFirstThen2": "Select a topic first, then Copy format.",
   "app.formatCopiedSelectTopicS": "Format copied — select topic(s) and Paste format.",
   "app.thatTopicHasNoCustom": "That topic has no custom format to copy.",

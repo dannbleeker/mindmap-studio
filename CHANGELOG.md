@@ -350,9 +350,14 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The picker for a topic in a linked map shows the one that is linked, and can go back to the whole map.
 - In Free layout, a branch pasted from another map lands beside the topic it is pasted under, or where the canvas was
   clicked, clear of other topics. Topics typed one after another in the Outline no longer overlap on the map.
-- Crafted Markdown, Excel and note files, and pasted tables, can no longer freeze the app for minutes.
+- Crafted map, Markdown, Excel and note files, and pasted tables, can no longer freeze the app for minutes.
 - On the start screen each page opens at its top, and long names stay within their rows, dialogs and folders. Search
   results wrap long names.
+- A key pressed again after its button went away, such as Enter on a tag or on Undo, no longer adds, renames or deletes
+  a topic. Escape or a click on the map goes back to it.
+- On a phone, following a link or picking a map closes the panel over it. On a tablet the Inbox shows its Add button.
+- Presenting tells a screen reader which slide is on.
+- In Free layout, a branch pasted on a folded topic, and topics with task details, no longer cover others.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

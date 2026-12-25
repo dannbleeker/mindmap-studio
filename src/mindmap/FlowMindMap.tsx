@@ -135,6 +135,7 @@ import {
   moveSelectionInTree,
   moveSibling,
   nextSelectionId,
+  nodePath,
   orderedBranches,
   outdent,
   outdentSelection,
@@ -508,7 +509,11 @@ function FlowInner({
   // click-away) can discard it instead of stranding a blank node — MindManager-style. Cleared on commit.
   const justAddedRef = useRef<string | null>(null);
   // The map on both sides of the edit that added it.
-  const addedRef = useRef<{ before: MindMapDoc; after: MindMapDoc } | null>(null);
+  const addedRef = useRef<{
+    before: MindMapDoc;
+    after: MindMapDoc;
+    history: History<DocSnapshot>;
+  } | null>(null);
   // Set to a node id by runSlashCommand: the editor is about to unmount and its blur would otherwise
   // commit/discard the "/query" buffer, clobbering the command's effect. This makes the next
   // commit/cancel for that id a no-op. Self-clears when consumed; also reset on entering a fresh edit.
@@ -537,6 +542,8 @@ function FlowInner({
   // Layout-transition tween bookkeeping (#16): the in-flight rAF id + the loop's start timestamp.
   const layoutRaf = useRef<number | null>(null);
   const layoutStart = useRef<number | null>(null);
+  // The size each topic had when it was last laid out; none for one not measured by then.
+  const laidOutRef = useRef<Map<string, TopicNodeT["measured"]>>(new Map());
   // The side each main branch was last drawn on (#184): fed back into every render so an edit doesn't
   // re-balance existing branches across the root. Session-only by design; see withSideHint.
   const sideHintRef = useRef<SideHint>(new Map());
@@ -573,12 +580,14 @@ function FlowInner({
       // The whole model→canvas transform (project → layout → attachSide/attachBow → selection/dimming
       // flags) is the pure, unit-tested buildFlowState(); sync() only owns the React side effects.
       // Existing main branches keep the side they were last drawn on (#184); only new ones are balanced.
+      const live = getNodes();
+      laidOutRef.current = new Map(live.map((n) => [n.id, n.measured]));
       const { nodes, edges } = buildFlowState({
         doc: withSideHint(view, sideHintRef.current),
         palette: paletteRef.current,
         numbered: numberedRef.current,
         kind,
-        measured: getNodes(),
+        measured: live,
         selectedIds: selectedIdsRef.current,
         selectedEdgeId: selectedEdgeIdRef.current,
         litIds: litIdsRef.current,
@@ -759,6 +768,7 @@ function FlowInner({
         // Coalesce repeated same-key edits within a short window into one undo step (S4): on a matching
         // key inside COALESCE_MS, skip pushing a snapshot (the pre-spree doc is already on top of `past`).
         const now = Date.now();
+        const history = historyRef.current;
         const prevCoalesce = coalesceRef.current;
         const coalesce =
           coalesceKey !== undefined &&
@@ -774,7 +784,7 @@ function FlowInner({
         }
         // Track the key for the next click; a non-keyed apply clears it, breaking the coalesce chain.
         coalesceRef.current = coalesceKey !== undefined ? { key: coalesceKey, at: now } : null;
-        if (edit) addedRef.current = { before: docRef.current, after: result.doc };
+        if (edit) addedRef.current = { before: docRef.current, after: result.doc, history };
         sync(result.doc, result.selectId, animate);
         onChangeRef.current?.(result.doc);
       }
@@ -813,10 +823,29 @@ function FlowInner({
       if (!id) return added;
       let { doc } = topic ? setTopic(added.doc, id, topic) : added;
       if (link) doc = setHyperlink(doc, id, link).doc;
+      if (at && doc.meta?.freeform) doc = setNodePos(doc, id, at.x, at.y).doc;
       return { doc, selectId: id };
     },
     [drilledRoot],
   );
+  // Draw a relationship, silently, and open its label for typing on the line. Drilled in, relationships
+  // aren't drawn, so there is no line to type on.
+  const relate = useCallback(
+    (from: string, to: string) => {
+      const r = addLink(docRef.current, from, to, "");
+      if (r.doc === docRef.current || !apply(r)) return;
+      const created = (r.doc.links ?? []).find((l) => l.from === from && l.to === to);
+      if (drilledRoot()) onHintRef.current?.(t("canvas.hint.shownOnWholeMap"));
+      else if (created) setEditingLinkId(created.id);
+    },
+    [apply, drilledRoot],
+  );
+  // Shapes and backdrops aren't drawn while drilled in, and adding one re-lays out the whole map.
+  const refuseDrilled = useCallback((): boolean => {
+    if (!drilledRoot()) return false;
+    onHintRef.current?.(t("canvas.hint.wholeMapOnly"));
+    return true;
+  }, [drilledRoot]);
   // For the edits that put a topic elsewhere in the map: not to where it would vanish from the canvas.
   const applyInView = useCallback(
     (result: OpResult, moved = result.selectId ? [result.selectId] : []): boolean => {
@@ -957,13 +986,14 @@ function FlowInner({
       )
         return false;
       // Adding it may have opened its folded parent: with nothing else changed, go back to before.
-      const added = addedRef.current;
-      const r: OpResult =
-        added?.after === docRef.current ? { doc: added.before } : deleteNode(docRef.current, id);
+      const added = addedRef.current?.after === docRef.current ? addedRef.current : null;
+      const r: OpResult = added ? { doc: added.before } : deleteNode(docRef.current, id);
       if (r.doc === docRef.current) return false; // couldn't remove (shouldn't happen for a non-root)
       const past = historyRef.current.past;
       const anchor = past.length > 0 ? past[past.length - 1].anchor : (r.selectId ?? null);
-      if (past.length > 0)
+      if (added)
+        historyRef.current = added.history; // with whatever could be redone
+      else if (past.length > 0)
         historyRef.current = { past: past.slice(0, -1), future: historyRef.current.future };
       reportHistory();
       sync(r.doc, anchor);
@@ -1213,6 +1243,15 @@ function FlowInner({
         if (wasJustAdded && !plain.trim() && discardJustAdded(id)) return;
         const n = id ? findAnyNode(docRef.current, id) : null;
         if (changed(n, rich, plain)) apply(setTopicRich(docRef.current, id, rich, plain));
+      },
+      saveEdit: (id: string, html: string) => {
+        const { rich, plain } = parse(html);
+        if (!plain.trim() || !changed(findAnyNode(docRef.current, id), rich, plain)) return;
+        const added = addedRef.current;
+        const justAdded = added?.after === docRef.current;
+        // Still the same new topic: cleared and left empty after this, it goes without a trace as well.
+        if (apply(setTopicRich(docRef.current, id, rich, plain)) && added && justAdded)
+          added.after = docRef.current;
       },
       commitAndAdd: (id: string, html: string, what: "sibling" | "child") => {
         const { rich, plain } = parse(html);
@@ -1610,14 +1649,47 @@ function FlowInner({
     sync(docRef.current);
   }, [initialized, sync]);
 
+  // A topic's size is known only once it is drawn: a picture dropped on it, or an unfolded branch, was
+  // laid out from a guess. Lay out again when the real size differs, or it would cover its neighbours.
+  // Free layout places topics by hand. A big map measures them as they scroll into view: one never
+  // measured before doesn't count there, or the map would shift under the reader.
+  useEffect(() => {
+    if (!refined.current || editingId || layoutRaf.current != null) return;
+    if (docRef.current.meta?.freeform || nodes.some((n) => n.dragging)) return;
+    const big = shouldVirtualize(nodes.length);
+    const stale = nodes.some((n) => {
+      const { width, height } = n.measured ?? {};
+      if (!width || !height) return false;
+      const used = laidOutRef.current.get(n.id);
+      if (!used?.width || !used.height) return !big;
+      return Math.abs(used.width - width) > 1 || Math.abs(used.height - height) > 1;
+    });
+    if (stale) sync(docRef.current, undefined, true);
+  }, [nodes, editingId, sync]);
+
   // Delete a node and its branch immediately — no blocking "Are you sure?" modal (#9). The delete is
   // a normal undoable edit, and App turns the onDelete report into a "… deleted — Undo" toast wired
   // to undo(), so it's always reversible. Shared by the keyboard Delete, the context menu, and the
   // on-node popover. A no-op (deleting the root / a missing node) reports nothing.
+  // It leaves the next topic selected, or the nearest one above that isn't filtered out: another Delete
+  // must not take something the user can't see.
+  const hiddenIds = useCallback(
+    () => new Set(getNodes().flatMap((n) => (n.hidden ? [n.id] : []))),
+    [getNodes],
+  );
+  const selectShown = useCallback(
+    <R extends OpResult>(r: R): R => {
+      const hidden = hiddenIds();
+      if (!r.selectId || !hidden.has(r.selectId)) return r;
+      const above = nodePath(r.doc, r.selectId)?.ancestors.reverse() ?? [];
+      return { ...r, selectId: above.find((n) => !hidden.has(n.id))?.id ?? null };
+    },
+    [hiddenIds],
+  );
   const deleteNodeWithUndo = useCallback(
     (id: string) => {
       const node = findAnyNode(docRef.current, id);
-      const r = deleteNode(docRef.current, id);
+      const r = selectShown(deleteNode(docRef.current, id));
       if (r.doc === docRef.current) {
         // No-op: the central topic can't be deleted. Tell the user why nothing happened (a missing
         // node — already gone — is silent; only the root case reaches here with a live node).
@@ -1628,7 +1700,7 @@ function FlowInner({
       if (!apply(r)) return;
       onDeleteRef.current?.(node?.topic?.trim() || "topic", node ? countDescendants(node) : 0);
     },
-    [apply],
+    [apply, selectShown],
   );
 
   // Delete the WHOLE selection (every selected node's branch) as one undoable edit — the Delete key
@@ -1642,7 +1714,7 @@ function FlowInner({
       deleteNodeWithUndo(list[0]);
       return true;
     }
-    const r = deleteNodes(docRef.current, list);
+    const r = selectShown(deleteNodes(docRef.current, list));
     if (r.doc === docRef.current) {
       // Every selected id was the root / already gone (e.g. only the central topic was selected).
       if (list.includes(docRef.current.root.id))
@@ -1652,7 +1724,7 @@ function FlowInner({
     if (!apply(r)) return true;
     onDeleteRef.current?.(`${r.removed} topic${r.removed === 1 ? "" : "s"}`, 0);
     return true;
-  }, [apply, deleteNodeWithUndo]);
+  }, [apply, deleteNodeWithUndo, selectShown]);
 
   // Keyboard tree-building (when a node is selected and we're not inline-editing or in a field). The
   // pure key→intent mapping lives in flow/keyIntent.ts; here we only wire the listener + dispatch.
@@ -1737,18 +1809,7 @@ function FlowInner({
           break;
         case "completeLink": {
           const from = linkingFromRef.current;
-          if (from && from !== intent.id) {
-            // Same silent-create + inline-label flow as the mouse paths: draw the relationship,
-            // then open its label editor on the line (type to label, Escape keeps it unlabelled).
-            const r = addLink(docRef.current, from, intent.id);
-            if (r.doc !== docRef.current) {
-              apply(r);
-              const created = (r.doc.links ?? []).find(
-                (l) => l.from === from && l.to === intent.id,
-              );
-              if (created) setEditingLinkId(created.id);
-            }
-          }
+          if (from && from !== intent.id) relate(from, intent.id);
           setLinkingFrom(null);
           break;
         }
@@ -1827,7 +1888,13 @@ function FlowInner({
           startEdit(intent.id, intent.seed);
           break;
         case "selectDir": {
-          const next = nextSelectionId(docRef.current, intent.id, intent.dir);
+          const hidden = hiddenIds();
+          const next = nextSelectionId(
+            viewDoc(docRef.current, drillIdRef.current),
+            intent.id,
+            intent.dir,
+            (id) => !hidden.has(id),
+          );
           if (next) focusNodeById(next);
           break;
         }
@@ -1877,6 +1944,8 @@ function FlowInner({
     return () => document.removeEventListener("keydown", onKey);
   }, [
     applyInView,
+    relate,
+    hiddenIds,
     newSibling,
     apply,
     undoAction,
@@ -2102,8 +2171,9 @@ function FlowInner({
             h: n.measured?.height ?? 0,
           });
         }
-        // Not on the canvas (in a folded branch, or outside the one drilled into): there is no picture.
-        if (!getNodes().some((n) => n.id === (rootId ?? shown.root.id))) return null;
+        // Not on the canvas (folded away, filtered out, or outside the branch drilled into): no picture.
+        // The whole map can do without its central topic, when only floating ones pass the filter.
+        if (rootId ? !rects.has(rootId) : rects.size === 0) return null;
         const cssVar = (themeRef.current ?? mindManagerTheme).cssVar;
         const svg = buildFlowSvg(
           // Same sides as the canvas, so connectors leave each branch on the side it's drawn on.
@@ -2180,6 +2250,7 @@ function FlowInner({
         }
       },
       setBackdrop: (kind) => {
+        if (refuseDrilled()) return;
         // Add the frame and switch to free-canvas mode so topics drag into its regions (one undo).
         const positions = wholeMapPositions();
         const withBackdrop = setBackdrop(docRef.current, kind).doc;
@@ -2188,6 +2259,7 @@ function FlowInner({
       setBackdropRings: (delta) => apply(setBackdropRings(docRef.current, delta)),
       clearBackdrop: () => apply(clearBackdrop(docRef.current)),
       addShape: (kind) => {
+        if (refuseDrilled()) return false;
         // Drop the shape at the viewport centre + switch to free-canvas mode (preserving node
         // positions), in one undo step, then select it so its inline toolbar shows.
         const pane = document.querySelector(".react-flow__pane");
@@ -2197,8 +2269,9 @@ function FlowInner({
           : { x: 0, y: 0 };
         const positions = wholeMapPositions();
         const res = addShape(docRef.current, kind, centre);
-        apply({ doc: setFreeform(res.doc, true, positions).doc });
+        if (!apply({ doc: setFreeform(res.doc, true, positions).doc })) return false;
         if (res.selectId) selectShape(res.selectId);
+        return true;
       },
       // Keyed, so dragging in a colour picker or the wrap slider is one undo step (S4).
       setSelectedStyle: (patch) =>
@@ -2346,7 +2419,7 @@ function FlowInner({
       quickAdd: (text) => {
         const t = text.trim();
         if (!t) return false;
-        const parentId = selectedRef.current ?? docRef.current.root.id;
+        const parentId = selectedRef.current ?? drilledRoot() ?? docRef.current.root.id;
         // Burst capture: a pasted MULTI-line outline becomes a whole subtree (indentation/headings →
         // nesting) in one undo step. A single line is captured verbatim — parseOutline would strip a
         // leading bullet/number/heading from a lone topic (e.g. "1. Intro" → "Intro"). addSubtree re-ids.
@@ -2406,6 +2479,7 @@ function FlowInner({
     [
       applyInView,
       drilledRoot,
+      refuseDrilled,
       newFreeTopic,
       fitView,
       wholeMapPositions,
@@ -2574,16 +2648,7 @@ function FlowInner({
               // Drag-to-relate drops onto a target node: draw the relationship immediately (no modal)
               // and open its label for INLINE editing on the line — type to label it, Escape/click-away
               // keeps it unlabelled. MindManager's frictionless-linking behaviour.
-              if (c.source && c.target && c.source !== c.target) {
-                const r = addLink(docRef.current, c.source, c.target, "");
-                if (r.doc !== docRef.current) {
-                  apply(r);
-                  const created = (r.doc.links ?? []).find(
-                    (l) => l.from === c.source && l.to === c.target,
-                  );
-                  if (created) setEditingLinkId(created.id);
-                }
-              }
+              if (c.source && c.target && c.source !== c.target) relate(c.source, c.target);
             }}
             deleteKeyCode={null}
             // Keyboard is owned end-to-end by the app's custom keymap (keyIntent.ts on a document
@@ -2621,16 +2686,8 @@ function FlowInner({
               // In "Link to…" mode, the next click on a *different* node completes the relationship —
               // silently (no modal), then opens the new line's label for inline editing.
               if (linkingFrom && node.id !== linkingFrom) {
-                const from = linkingFrom;
                 setLinkingFrom(null);
-                const r = addLink(docRef.current, from, node.id, "");
-                if (r.doc !== docRef.current) {
-                  apply(r);
-                  const created = (r.doc.links ?? []).find(
-                    (l) => l.from === from && l.to === node.id,
-                  );
-                  if (created) setEditingLinkId(created.id);
-                }
+                relate(linkingFrom, node.id);
                 return;
               }
               setLinkingFrom(null);

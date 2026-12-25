@@ -1786,4 +1786,63 @@ describe("round 5: drilled in, read-only and filtered", () => {
     expect(svg).toContain("Alpha");
     expect(svg).not.toContain("Beta");
   });
+
+  it("Ctrl+S in a topic's editor saves the text and leaves the editor as it is", () => {
+    const { container, onChange } = mount(baseDoc());
+    run(() =>
+      fireEvent.doubleClick(within(nodeEl(container, "a") as HTMLElement).getByText("Alpha")),
+    );
+    const editor = () => nodeEl(container, "a").querySelector("span.nodrag") as HTMLElement;
+    const before = editor();
+    before.textContent = "Typed";
+    run(() => fireEvent.keyDown(before, { key: "s", ctrlKey: true }));
+    expect(findAnyNode(onChange.mock.lastCall?.[0], "a")?.topic).toBe("Typed");
+    expect(editor()).toBe(before);
+    expect(before.textContent).toBe("Typed");
+  });
+
+  it("keeps Redo when a new topic is dropped again without a word", () => {
+    const onHistory = vi.fn();
+    const { h, container } = mount(baseDoc(), { onHistory });
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    run(() => h.quickAdd("x"));
+    run(() => h.undo());
+    expect(onHistory).toHaveBeenLastCalledWith(false, true);
+    run(() => fireEvent.keyDown(document, { key: "Tab" }));
+    const editor = container.querySelector("span.nodrag") as HTMLElement;
+    run(() => fireEvent.keyDown(editor, { key: "Escape" }));
+    expect(onHistory).toHaveBeenLastCalledWith(false, true);
+  });
+
+  it("drilled into a branch, quick add lands there and shapes are refused", () => {
+    const onHint = vi.fn();
+    const { h, onChange } = mount(baseDoc(), { drillId: "a", onHint });
+    run(() => h.quickAdd("Quick"));
+    const kids = findAnyNode(onChange.mock.lastCall?.[0], "a")?.children;
+    expect(kids?.at(-1)?.topic).toBe("Quick");
+    onChange.mockClear();
+    let added = true;
+    run(() => {
+      added = h.addShape("rect");
+    });
+    expect(added).toBe(false);
+    expect(onHint).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("draws no picture for a topic the filter hides", () => {
+    const { h } = mount(baseDoc(), { litIds: new Set(["root", "a"]), hideUnmatched: true });
+    expect(h.exportSvg("b")).toBeNull();
+    expect(h.exportSvg("a")).not.toBeNull();
+  });
+
+  it("selects a topic that is shown after a delete, not one the filter hides", () => {
+    const d = baseDoc();
+    d.root.children.push({ id: "c", topic: "Gamma", children: [] });
+    const onSelect = vi.fn();
+    const { h } = mount(d, { litIds: new Set(["root", "c"]), hideUnmatched: true, onSelect });
+    run(() => h.focusNode("c"));
+    run(() => fireEvent.keyDown(document, { key: "Delete" }));
+    expect(onSelect.mock.lastCall?.[0]?.id).toBe("root");
+  });
 });

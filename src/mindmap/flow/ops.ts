@@ -168,20 +168,26 @@ export type SelectDir = "up" | "down" | "left" | "right";
 /** The id selection should move to from `id` in a logical tree direction (arrow-key nav): left =
  *  parent, right = first child (unless collapsed), up = previous sibling, down = next sibling. Null
  *  when there's no target (root has no parent, a leaf / collapsed node no child, the ends of a sibling
- *  row). Central-tree only. Pure. */
-export function nextSelectionId(doc: MindMapDoc, id: string, dir: SelectDir): string | null {
+ *  row). Topics that `shown` turns down (the filter hides them) are stepped over. Central-tree only. Pure. */
+export function nextSelectionId(
+  doc: MindMapDoc,
+  id: string,
+  dir: SelectDir,
+  shown: (id: string) => boolean = () => true,
+): string | null {
   const loc = locate(doc.root, id);
   if (!loc) return null;
   const { node, parent, index } = loc;
+  const first = (nodes: MapNode[]) => nodes.find((n) => shown(n.id))?.id ?? null;
   switch (dir) {
     case "left":
       return parent ? parent.id : null;
     case "right":
-      return !node.collapsed && node.children.length > 0 ? node.children[0].id : null;
+      return node.collapsed ? null : first(node.children);
     case "up":
-      return parent && index > 0 ? parent.children[index - 1].id : null;
+      return parent ? first(parent.children.slice(0, index).reverse()) : null;
     case "down":
-      return parent && index < parent.children.length - 1 ? parent.children[index + 1].id : null;
+      return parent ? first(parent.children.slice(index + 1)) : null;
     default:
       return null;
   }

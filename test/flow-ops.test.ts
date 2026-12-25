@@ -633,6 +633,13 @@ describe("flow ops — content", () => {
     expect(nextSelectionId(d, "ghost", "left")).toBeNull(); // unknown id
   });
 
+  it("nextSelectionId steps over topics that aren't shown", () => {
+    const d = base();
+    const without = (hidden: string) => (id: string) => id !== hidden;
+    expect(nextSelectionId(d, "a", "right", without("a1"))).toBe("a2");
+    expect(nextSelectionId(d, "a", "down", without("b"))).toBeNull();
+  });
+
   it("nextSelectionId does not descend into a collapsed node", () => {
     const d = base();
     const a = findNode(d, "a");

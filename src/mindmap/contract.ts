@@ -154,8 +154,9 @@ export interface MindMapHandle {
    *  topics can be dragged into its regions. */
   setBackdrop: (kind: BackdropKind) => void;
   /** Add a free background shape / smart container (rect / ellipse / arrow / chevron / swimlane /
-   *  matrix) at the viewport centre, switch to free-canvas mode, and select it (Tier 4 items 23 + 22). */
-  addShape: (kind: CanvasShapeKind) => void;
+   *  matrix) at the viewport centre, switch to free-canvas mode, and select it (Tier 4 items 23 + 22).
+   *  False if the canvas turned it down. */
+  addShape: (kind: CanvasShapeKind) => boolean;
   /** Add/remove a ring or stage on the current onion/funnel backdrop (no-op for venn). */
   setBackdropRings: (delta: number) => void;
   /** Remove the map's diagram backdrop. */

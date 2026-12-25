@@ -17,11 +17,11 @@ import { Badge, DateChip } from "../../Badge";
 import { ProgressPie } from "../../ProgressPie";
 import { t } from "../../i18n/registry";
 import { markerImage } from "../../icons";
-import { sanitizeRich } from "../../io/richText";
+import { foldSourceBreaks, sanitizeRich } from "../../io/richText";
 import { priorityColor, priorityLabel } from "../../priority";
 import type { ProgressInfo } from "../../progress";
 import { toPercent } from "../../progress";
-import { type InlineTag, applyColor, toggleInline } from "../../richTextCommands";
+import { type InlineTag, applyColor, insertHtml, toggleInline } from "../../richTextCommands";
 import { isOverdue, taskInfoLine, todayISO } from "../../taskDate";
 import {
   WRAP_MAX,
@@ -603,11 +603,16 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
     [editing, id, tagTrigger],
   );
 
+  const seededRef = useRef(false);
   // On entering edit mode: seed the text, focus, and select all (uncontrolled — React must
   // not re-render over the user's keystrokes, so the text is set imperatively, once).
   useEffect(() => {
+    if (!isEditing) seededRef.current = false;
     if (!isEditing || !editRef.current) return;
     const el = editRef.current;
+    // Saving in the middle of typing changes the topic under the open editor, which already shows it.
+    if (seededRef.current && document.activeElement === el) return;
+    seededRef.current = true;
     // Type-to-edit seeds with the typed character (plain text); otherwise seed with the rich HTML so
     // existing formatting stays editable, else the plain topic.
     if (seed !== null) el.textContent = seed;
@@ -689,6 +694,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         fontWeight: 700,
         fontSize: style?.fontSize ?? 20 * fontScale,
         fontFamily: familyFor(style),
+        textDecoration: style?.textDecoration,
         textAlign: "center",
         border: style?.border ?? "none",
       }
@@ -1003,6 +1009,15 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                 onInput={syncMenus}
                 // Only if this key moved the caret or changed the text: a sync also puts the highlight
                 // back on the first row, which would undo the arrow key that just moved it.
+                onPaste={(e) => {
+                  // Line breaks here show, so the ones that only wrap the HTML source have to go. The
+                  // browser pastes anything else, as its own undo then covers it.
+                  const folded = foldSourceBreaks(e.clipboardData.getData("text/html"));
+                  if (folded === null || !editRef.current) return;
+                  e.preventDefault();
+                  insertHtml(editRef.current, sanitizeRich(folded));
+                  syncMenus();
+                }}
                 onKeyUp={(e) => {
                   if (menuState(e.currentTarget) !== syncedAt.current) syncMenus();
                 }}
@@ -1052,6 +1067,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                       if (editRef.current) toggleInline(editRef.current, tag);
                     },
                     commitAndAdd: (what) => editing?.commitAndAdd(id, html, what),
+                    save: () => editing?.saveEdit(id, html),
                     cancel: () => editing?.cancelEdit(html),
                   });
                 }}

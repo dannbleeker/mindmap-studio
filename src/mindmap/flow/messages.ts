@@ -85,6 +85,9 @@ export const CANVAS_EN = {
     "Linking — click or arrow to a target, Enter to link, Esc to cancel.",
   "canvas.hint.leavesBranch":
     "That would take the topic out of the branch you're looking at. Show the whole map first.",
+  "canvas.hint.shownOnWholeMap": "Added. You'll see it when you show the whole map again.",
+  "canvas.hint.wholeMapOnly":
+    "Shapes and backdrops belong to the whole map. Show the whole map first.",
   "canvas.hint.selectToDuplicate": "Select a topic to duplicate (not the central one).",
   "canvas.hint.branchDuplicated": "Branch duplicated.",
   "canvas.hint.nothingToPaste": "Nothing to paste — copy a branch first (Ctrl/⌘+C).",

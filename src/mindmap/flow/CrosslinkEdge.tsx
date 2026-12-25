@@ -92,7 +92,9 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
     if (!lineJumps) return null;
     const nodeBox = new Map<string, Box>();
     for (const n of nodes) nodeBox.set(n.id, boxOfNode(n));
-    const crosslinks = edges.filter((e) => (e.data as EdgeData | undefined)?.crosslink);
+    const crosslinks = edges.filter(
+      (e) => !e.hidden && (e.data as EdgeData | undefined)?.crosslink,
+    );
     const segs = collectSegments(crosslinks, nodeBox);
     const self = segs.find((seg) => seg.id === id);
     return self ? hopPath(self, segs) : null;

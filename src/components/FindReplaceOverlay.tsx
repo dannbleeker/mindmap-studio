@@ -138,12 +138,12 @@ export function FindReplaceOverlay({ find, onClose }: { find: ToolbarFind; onClo
           >
             ▴
           </button>
+          {/* The submit button: without one, Enter does nothing in a form with two fields. */}
           <button
-            type="button"
+            type="submit"
             className="mm-tbtn mm-tbtn-ghost"
             title={t("panel.nextMatchEnter")}
             aria-label={t("panel.nextMatch")}
-            onClick={find.findNext}
           >
             ▾
           </button>

@@ -168,7 +168,6 @@ function mkProps(selected: SelectedNode | null = null): ToolbarProps {
       activeId: null,
       goTo: vi.fn(),
       runSearch: vi.fn(),
-      findNext: vi.fn(),
       findPrev: vi.fn(),
       runReplace: vi.fn(),
     },

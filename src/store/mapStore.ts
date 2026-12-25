@@ -387,11 +387,22 @@ export async function deleteFolder(id: string): Promise<void> {
 /** File a map under a folder (or `null` to move it back to the top level). Doesn't bump the map's
  *  last-edited time — moving isn't a content edit. No-op if the map is missing. */
 export async function moveMapToFolder(mapId: string, folderId: string | null): Promise<void> {
+  await patchShelf(mapId, { folderId: folderId ?? undefined });
+}
+
+/** Pin or unpin a map. Not a content edit either. */
+export async function setMapPinned(mapId: string, pinned: boolean): Promise<void> {
+  await patchShelf(mapId, { pinned });
+}
+
+/** Change where the library keeps a map, leaving its last-edited time alone. */
+async function patchShelf(
+  mapId: string,
+  patch: Pick<NonNullable<MindMapDoc["meta"]>, "folderId" | "pinned">,
+): Promise<void> {
   const database = await db();
-  const doc = (await database.get("maps", mapId)) ?? null;
-  if (!doc) return;
-  const meta = { ...doc.meta, folderId: folderId ?? undefined };
-  await database.put("maps", { ...doc, meta }, mapId);
+  const doc = await database.get("maps", mapId);
+  if (doc) await database.put("maps", { ...doc, meta: { ...doc.meta, ...patch } }, mapId);
 }
 
 // --- version history -------------------------------------------------------

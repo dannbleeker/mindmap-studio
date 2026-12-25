@@ -215,7 +215,7 @@ describe("App (integration)", () => {
     const { container } = render(<App />);
     await flush();
     await openEditor(user, container);
-    await user.click(screen.getByRole("button", { name: /More/ }));
+    await user.click(screen.getByRole("button", { name: "More" }));
     await flush();
     const present = screen.queryByText("Present", { exact: true });
     if (present) {
@@ -234,7 +234,7 @@ describe("App (integration)", () => {
     await openEditor(user, container);
     // The import <input> lives in the More menu — open it so the input is mounted, then fire the
     // change directly (the real picker dialog can't open in jsdom).
-    await user.click(screen.getByRole("button", { name: /More/ }));
+    await user.click(screen.getByRole("button", { name: "More" }));
     await flush();
     const input = container.querySelector('input[accept*=".opml"]') as HTMLInputElement;
     expect(input).toBeTruthy();

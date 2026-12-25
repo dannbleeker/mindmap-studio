@@ -42,6 +42,8 @@ interface Options {
   importFiles: (files: File[]) => Promise<unknown>;
   /** Save the open map to the library, if the editor is showing. False if that failed (and it said so). */
   flushEditor: () => Promise<boolean>;
+  /** Write a topic or note that is still being typed to the live map. */
+  commitTyping: () => void;
   setError: (message: string | null) => void;
   showHint: (message: string) => void;
 }
@@ -76,10 +78,12 @@ export function useDiskFile({
   setDirty,
   importFiles,
   flushEditor,
+  commitTyping,
   setError,
   showHint,
 }: Options) {
   const flushEditorRef = useLatestRef(flushEditor);
+  const commitTypingRef = useLatestRef(commitTyping);
   // map id → FileSystemFileHandle, for maps opened from / saved to a file (mirrored in IndexedDB so it
   // survives a reload). Exposed so the boot-restore + edit-autosave paths can read/rebind it.
   const handleCache = useRef<Map<string, FileSystemFileHandle>>(new Map());
@@ -207,6 +211,7 @@ export function useDiskFile({
 
   // "Save As" — pick a destination, write it, and remember the handle for plain Saves afterwards.
   const saveFileAs = useCallback(async () => {
+    commitTypingRef.current();
     const d = liveDocRef.current;
     if (!supportsFileSystemAccess()) {
       downloadMapFile(d);
@@ -254,6 +259,7 @@ export function useDiskFile({
   // "Save" (Ctrl+S) — write back to the bound file with no dialog; first save (or no API) defers to
   // Save As / download. Prompts once for write permission if the browser dropped it this session.
   const saveFile = useCallback(async () => {
+    commitTypingRef.current();
     const d = liveDocRef.current;
     if (!supportsFileSystemAccess()) {
       downloadMapFile(d);

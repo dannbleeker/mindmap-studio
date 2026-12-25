@@ -20,14 +20,17 @@ export function useFind(mapRef: RefObject<MindMapHandle | null>, getDoc: () => M
 
   // The full match list (topic + breadcrumb + snippet), recomputed when the query changes — shared by
   // the next/prev cycler AND the overlay's "all matches" list, so the two can't disagree on order.
-  // Recomputed on query change; a live edit while the overlay is open is a rare edge we don't chase.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: getDoc is a stable ref-reader; keyed on query.
-  const matches = useMemo(() => findDocHits(getDoc(), query), [query]);
+  // The live doc is a new object after every edit and map switch, so the list never points at old topics.
+  const doc = getDoc();
+  const matches = useMemo(() => findDocHits(doc, query), [doc, query]);
 
-  // A new query starts the cycle fresh: drop the old highlight (its node may not even be a match now)
-  // so the next/prev step begins at the first/last hit rather than mid-list.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional reset-on-query-change; the body reads nothing.
-  useEffect(() => setActiveId(null), [query]);
+  // A new query or map starts the cycle fresh: drop the old highlight (its node may not even be a match
+  // now) and its "3/12", so the next/prev step begins at the first/last hit rather than mid-list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional reset; the body reads nothing.
+  useEffect(() => {
+    setActiveId(null);
+    setMatchInfo("");
+  }, [query, doc.id]);
 
   // Focus a match by index, updating the cursor + counter + active highlight. Shared by the cycler
   // (step) and a direct list pick (goTo).
@@ -47,13 +50,8 @@ export function useFind(mapRef: RefObject<MindMapHandle | null>, getDoc: () => M
       return;
     }
     const len = matches.length;
-    const i =
-      activeId !== null
-        ? (matches.findIndex((m) => m.nodeId === activeId) + dir + len) % len
-        : dir === 1
-          ? 0
-          : len - 1;
-    focusAt(i);
+    const at = matches.findIndex((m) => m.nodeId === activeId); // -1: none yet, or edited away
+    focusAt(at >= 0 ? (at + dir + len) % len : dir === 1 ? 0 : len - 1);
   }
 
   /** Jump straight to a specific match id (an "all matches" list click). */
@@ -66,7 +64,6 @@ export function useFind(mapRef: RefObject<MindMapHandle | null>, getDoc: () => M
     event.preventDefault();
     step(1);
   }
-  const findNext = () => step(1);
   const findPrev = () => step(-1);
 
   function runReplace() {
@@ -76,7 +73,8 @@ export function useFind(mapRef: RefObject<MindMapHandle | null>, getDoc: () => M
       regex: useRegex,
       matchCase,
     };
-    const n = mapRef.current?.replaceTopics(query, replaceWith, scope) ?? 0;
+    const n = mapRef.current?.replaceTopics(query, replaceWith, scope) ?? null;
+    if (n === null) return setMatchInfo(""); // turned down: the canvas has said why
     // -1 signals a malformed regex pattern (only possible when `regex` is on).
     setMatchInfo(n < 0 ? "invalid regex" : n > 0 ? `replaced ${n}` : "no matches");
   }
@@ -97,7 +95,6 @@ export function useFind(mapRef: RefObject<MindMapHandle | null>, getDoc: () => M
     activeId,
     goTo,
     runSearch,
-    findNext,
     findPrev,
     runReplace,
   };

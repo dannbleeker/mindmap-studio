@@ -56,6 +56,7 @@ function setup(d: MindMapDoc = doc()) {
     setDirty: vi.fn(),
     importFiles: vi.fn(async () => true),
     flushEditor: vi.fn(async () => true),
+    commitTyping: vi.fn(),
     setError: vi.fn(),
     showHint: vi.fn(),
   };
@@ -472,5 +473,21 @@ describe("useDiskFile — unsaved state and backups", () => {
     });
     expect(deps.importFiles).toHaveBeenCalledWith([file]);
     expect(deps.load).not.toHaveBeenCalled();
+  });
+});
+
+describe("useDiskFile — typing in progress", () => {
+  it("is written to the map before the file is", async () => {
+    const { result, deps } = setup();
+    const typed = { ...doc(), title: "Typed" };
+    deps.commitTyping.mockImplementation(() => {
+      deps.liveDocRef.current = typed;
+    });
+    result.current.handleCache.current.set("m1", fakeHandle());
+    await act(() => result.current.saveFile());
+    expect(mocked.writeMapToHandle).toHaveBeenLastCalledWith(expect.anything(), typed);
+    mocked.pickSaveHandle.mockResolvedValue(fakeHandle("b.mmst"));
+    await act(() => result.current.saveFileAs());
+    expect(deps.commitTyping).toHaveBeenCalledTimes(2);
   });
 });

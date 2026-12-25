@@ -1,7 +1,7 @@
 import { downloadBlob } from "../../io/download";
 import { safeFileStem } from "../../io/fileName";
 import type { MindMapDoc } from "../../model/types";
-import { loadMap, saveMap } from "../../store/mapStore";
+import { loadMap, saveMap, setMapPinned } from "../../store/mapStore";
 import type { MapEntry } from "./MapCard";
 import type { StartContext } from "./types";
 
@@ -29,8 +29,7 @@ export async function handleMapAction(
       ctx.requestRename?.(entry.id, doc.title);
       return;
     case "pin": {
-      doc.meta = { ...doc.meta, pinned: !doc.meta?.pinned };
-      await saveMap(doc);
+      await setMapPinned(entry.id, !doc.meta?.pinned);
       ctx.onLibraryChange();
       return;
     }

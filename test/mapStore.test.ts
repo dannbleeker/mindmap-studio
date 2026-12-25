@@ -28,6 +28,7 @@ import {
   saveMapHandle,
   saveVersion,
   setLastOpened,
+  setMapPinned,
   softDeleteMap,
 } from "../src/store/mapStore";
 
@@ -390,5 +391,14 @@ describe("mapStore — clearAllData", () => {
     expect((await getAllMaps()).length).toBeGreaterThan(0);
     await clearAllData();
     expect(await getAllMaps()).toEqual([]);
+  });
+});
+
+describe("pinning a map", () => {
+  it("leaves its last-edited time alone", async () => {
+    await saveMap(docOf("pin-me", "Pin"));
+    const before = (await loadMap("pin-me"))?.meta?.updatedAt;
+    await setMapPinned("pin-me", true);
+    expect((await loadMap("pin-me"))?.meta).toMatchObject({ pinned: true, updatedAt: before });
   });
 });

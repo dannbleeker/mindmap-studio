@@ -32,7 +32,7 @@ describe("editor dialogs", () => {
     // regression here surface as an unrelated-looking "button not found" in every test in this file.
     const dialog = document.querySelector("dialog");
     expect(dialog?.open).toBe(true);
-    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "Delete this relationship?" })).toBe(dialog);
     await act(async () => {
       screen.getByRole("button", { name: "Cancel" }).click();
     });
@@ -68,7 +68,7 @@ describe("editor dialogs", () => {
     await act(async () => {
       result = editorPrompt({ title: "Summary label", defaultValue: "Risks" });
     });
-    const input = screen.getByLabelText("Summary label") as HTMLInputElement;
+    const input = screen.getByRole("textbox", { name: "Summary label" }) as HTMLInputElement;
     expect(input.value).toBe("Risks"); // seeded from defaultValue
     await u.clear(input);
     await u.type(input, "Opportunities");
@@ -83,7 +83,7 @@ describe("editor dialogs", () => {
     await act(async () => {
       result = editorPrompt({ title: "Name this view" });
     });
-    screen.getByLabelText("Name this view");
+    screen.getByRole("textbox", { name: "Name this view" });
     await u.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await result).toBeNull();
   });

@@ -5,7 +5,7 @@
 // is tested in search.test; THIS file covers the hook's cursor + match-count state machine — the
 // part the overlay test only exercises via mocks.
 import { act, renderHook } from "@testing-library/react";
-import type { RefObject } from "react";
+import type { FormEvent, RefObject } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { MindMapHandle } from "../src/mindmap";
 import type { MindMapDoc } from "../src/model/types";
@@ -26,6 +26,9 @@ const doc: MindMapDoc = {
   },
 };
 
+// Enter in the Find box, or its Next button.
+const submit = { preventDefault: () => {} } as FormEvent;
+
 function setup() {
   const focusNode = vi.fn();
   const mapRef = { current: { focusNode } } as unknown as RefObject<MindMapHandle | null>;
@@ -37,11 +40,11 @@ describe("useFind — cycling", () => {
   it("steps forward through matches and wraps, focusing each on the canvas", () => {
     const { result, focusNode } = setup();
     act(() => result.current.setQuery("ap")); // matches "apple", "apricot"
-    act(() => result.current.findNext());
+    act(() => result.current.runSearch(submit));
     expect(result.current.matchInfo).toBe("1/2");
-    act(() => result.current.findNext());
+    act(() => result.current.runSearch(submit));
     expect(result.current.matchInfo).toBe("2/2");
-    act(() => result.current.findNext()); // wraps to the first
+    act(() => result.current.runSearch(submit)); // wraps to the first
     expect(result.current.matchInfo).toBe("1/2");
     expect(focusNode).toHaveBeenCalledTimes(3);
     expect(focusNode).toHaveBeenLastCalledWith("a");
@@ -60,10 +63,10 @@ describe("useFind — cycling", () => {
   it("reports 'no matches' / empty for a non-matching / blank query", () => {
     const { result } = setup();
     act(() => result.current.setQuery("zzz"));
-    act(() => result.current.findNext());
+    act(() => result.current.runSearch(submit));
     expect(result.current.matchInfo).toBe("no matches");
     act(() => result.current.setQuery(""));
-    act(() => result.current.findNext());
+    act(() => result.current.runSearch(submit));
     expect(result.current.matchInfo).toBe("");
   });
 
@@ -96,9 +99,38 @@ describe("useFind — match list + jump", () => {
   it("tracks activeId as the cycler advances, and clears it on a new query", () => {
     const { result } = setup();
     act(() => result.current.setQuery("ap"));
-    act(() => result.current.findNext());
+    act(() => result.current.runSearch(submit));
     expect(result.current.activeId).toBe("a");
     act(() => result.current.setQuery("ban")); // a new query drops the stale highlight
     expect(result.current.activeId).toBeNull();
+  });
+});
+
+describe("useFind — the map behind it", () => {
+  it("finds in the map as it is now, and starts over on another one", () => {
+    let live = doc;
+    const mapRef = { current: { focusNode: vi.fn() } } as unknown as RefObject<MindMapHandle>;
+    const { result, rerender } = renderHook(() => useFind(mapRef, () => live));
+    act(() => result.current.setQuery("ap"));
+    act(() => result.current.goTo("b"));
+    live = { ...doc, root: { ...doc.root, children: [doc.root.children[0]] } };
+    rerender();
+    expect(result.current.matches.map((m) => m.nodeId)).toEqual(["a"]);
+    act(() => result.current.findPrev()); // the current match is gone
+    expect(result.current.activeId).toBe("a");
+    live = { ...doc, id: "other" };
+    rerender();
+    expect(result.current.activeId).toBeNull();
+    expect(result.current.matchInfo).toBe("");
+  });
+
+  it("claims nothing when the map turned the replacement down", () => {
+    const mapRef = {
+      current: { replaceTopics: () => null },
+    } as unknown as RefObject<MindMapHandle>;
+    const { result } = renderHook(() => useFind(mapRef, () => doc));
+    act(() => result.current.setQuery("ap"));
+    act(() => result.current.runReplace());
+    expect(result.current.matchInfo).toBe("");
   });
 });

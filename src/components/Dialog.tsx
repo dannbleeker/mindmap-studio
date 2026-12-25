@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useId, useRef } from "react";
 import { Button } from "../design/primitives";
 import { radius, space, typeScale } from "../design/tokens";
 
@@ -46,6 +46,7 @@ const DIALOG_BASE: CSSProperties = {
 
 export function Dialog({ open, onClose, onOpen, title, ariaLabel, style, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: fire only on the open/close transition, not when a parent passes a fresh onOpen closure each render (matches the old per-`open` effects).
   useEffect(() => {
@@ -69,6 +70,7 @@ export function Dialog({ open, onClose, onOpen, title, ariaLabel, style, childre
     <dialog
       ref={ref}
       aria-label={ariaLabel}
+      aria-labelledby={title != null && !ariaLabel ? titleId : undefined}
       onClose={onClose}
       onClick={(e) => {
         if (e.target !== e.currentTarget) return;
@@ -88,7 +90,9 @@ export function Dialog({ open, onClose, onOpen, title, ariaLabel, style, childre
             marginBottom: space.xl,
           }}
         >
-          <strong style={{ ...typeScale.title, flex: 1 }}>{title}</strong>
+          <strong id={titleId} style={{ ...typeScale.title, flex: 1 }}>
+            {title}
+          </strong>
           <Button onClick={onClose} aria-label="Close dialog">
             ✕
           </Button>

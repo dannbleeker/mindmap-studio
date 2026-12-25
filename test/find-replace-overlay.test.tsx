@@ -24,7 +24,6 @@ function makeFind(over: Partial<ToolbarFind> = {}): ToolbarFind {
     activeId: null,
     goTo: vi.fn(),
     runSearch: vi.fn((e: { preventDefault: () => void }) => e.preventDefault()),
-    findNext: vi.fn(),
     findPrev: vi.fn(),
     runReplace: vi.fn(),
     ...over,
@@ -37,8 +36,7 @@ describe("FindReplaceOverlay", () => {
     const find = makeFind();
     render(<FindReplaceOverlay find={find} onClose={vi.fn()} />);
     const input = screen.getByLabelText("Find node");
-    // The find row is a <form> with no submit button (implicit submit), so submit it directly.
-    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    await u.type(input, "{Enter}");
     expect(find.runSearch).toHaveBeenCalled();
     await u.click(screen.getByRole("button", { name: /replace all/i }));
     expect(find.runReplace).toHaveBeenCalled();
@@ -73,7 +71,7 @@ describe("FindReplaceOverlay", () => {
     const find = makeFind({ matchInfo: "2/5" });
     render(<FindReplaceOverlay find={find} onClose={vi.fn()} />);
     await u.click(screen.getByRole("button", { name: /next match/i }));
-    expect(find.findNext).toHaveBeenCalled();
+    expect(find.runSearch).toHaveBeenCalled();
     await u.click(screen.getByRole("button", { name: /previous match/i }));
     expect(find.findPrev).toHaveBeenCalled();
     // Shift+Enter in the query box steps backwards (plain Enter submits the form → next).

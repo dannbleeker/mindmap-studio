@@ -201,6 +201,10 @@ const ShortcutsDialog = lazy(() =>
   import("./components/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })),
 );
 
+/** Where and under what name the library has a map: what the Start screen can change. */
+const shelfOf = (d: MindMapDoc): string =>
+  JSON.stringify([d.title, d.meta?.folderId ?? null, !!d.meta?.pinned]);
+
 // How many recently-used document tabs keep their canvas session (viewport + undo/redo) cached for
 // lossless switching; beyond this the least-recently-used session is dropped (that tab reopens fresh).
 const MAX_SESSIONS = 5;
@@ -259,7 +263,7 @@ export function App() {
   const mapRef = useRef<MindMapHandle>(null);
   // Per-tab canvas sessions (viewport + undo/redo), captured on switch-away and restored on switch-back
   // so the recently-used tabs are lossless. An LRU Map capped at MAX_SESSIONS; one-shot on restore.
-  const sessionCache = useRef<Map<string, CanvasSession>>(new Map());
+  const sessionCache = useRef<Map<string, CanvasSession & { shelf: string }>>(new Map());
   // Flips true once the boot effect has decided the initial map/view, so the URL ?map= sync doesn't
   // write the pre-boot sampleDoc placeholder before boot has read the deep-link.
   const booted = useRef(false);
@@ -355,7 +359,6 @@ export function App() {
     activeId: findActiveId,
     goTo: findGoTo,
     runSearch,
-    findNext,
     findPrev,
     runReplace,
   } = useFind(mapRef, () => liveDocRef.current);
@@ -821,6 +824,7 @@ export function App() {
         const session = mapRef.current.getSession();
         sessionCache.current.delete(prev.id); // re-insert to bump LRU recency
         sessionCache.current.set(prev.id, {
+          shelf: shelfOf(prev),
           viewport: session.viewport,
           history: {
             past: session.history.past.slice(-CACHED_UNDO_DEPTH),
@@ -833,6 +837,9 @@ export function App() {
           sessionCache.current.delete(oldest);
         }
       }
+      // Renamed, pinned or filed from the Start screen since: undoing in it would undo that as well.
+      if (sessionCache.current.get(next.id)?.shelf !== shelfOf(next))
+        sessionCache.current.delete(next.id);
       liveDocRef.current = next;
       setLiveDoc(next);
       setPlayback(null); // it was playing the outgoing map's history
@@ -870,6 +877,13 @@ export function App() {
     setDirty: setMapDirty,
     importFiles: importFromStart,
     flushEditor: async () => view !== "editor" || (await flushLiveMap()),
+    // A shortcut can save in the middle of typing: a topic is written to the map when its editor loses
+    // the focus, a note a moment after the last key.
+    commitTyping: () => {
+      const el = document.activeElement;
+      if (el instanceof HTMLElement && el.isContentEditable && el.closest(".react-flow")) el.blur();
+      flushNoteRef.current();
+    },
     setError,
     showHint,
   });
@@ -941,6 +955,8 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const k = e.key.toLowerCase();
+      // Not behind a modal or the presentation.
+      if (k === "f" && (presentDoc || document.querySelector("dialog[open]"))) return;
       if (e.repeat && (k === "s" || k === "o")) {
         e.preventDefault(); // a held key must not stack up pickers or writes
         return;
@@ -966,7 +982,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, saveFile, saveFileAs, openFile]);
+  }, [view, presentDoc, saveFile, saveFileAs, openFile]);
 
   // File-association launch (installed PWA, Windows/ChromeOS): when the app is opened by double-clicking
   // a `.mmst`, the OS hands us file handles here. Registered once; see vite.config.ts `file_handlers`.
@@ -1752,7 +1768,6 @@ export function App() {
       activeId: findActiveId,
       goTo: findGoTo,
       runSearch,
-      findNext,
       findPrev,
       runReplace,
     },
@@ -2502,8 +2517,8 @@ export function App() {
                       label: t("cmd.undo"),
                       // Undo takes back the newest edit, which by now may be another one.
                       run: () =>
-                        liveDocRef.current === after
-                          ? mapRef.current?.undo()
+                        liveDocRef.current === after && mapRef.current
+                          ? mapRef.current.undo()
                           : showHint(t("hint.undoStale")),
                     },
                   });
@@ -3070,6 +3085,7 @@ export function App() {
             ) as HTMLTextAreaElement
           )?.focus()
         }
+        ariaLabel={t("cmd.paste-topics")}
         style={{ padding: 0, width: "min(560px, 92vw)" }}
       >
         <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>

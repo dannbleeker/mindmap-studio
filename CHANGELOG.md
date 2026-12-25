@@ -242,6 +242,25 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   italics inside bold. Search takes the curly quotes a phone types.
 - Text can be selected in the notes of an exported interactive page or slide deck without moving the page.
 - The map panel counts floating topics and puts a cleared title back, and importing a file that isn't a theme says so.
+- Background shapes really are behind the topics, so a topic on a swimlane can be clicked, renamed and dragged. The
+  grips of the selected shape stay in front.
+- Insert link: Enter in the address box no longer replaces the text that was selected in the note, `www.` addresses
+  work there, and dialogs give the focus back to where it was.
+- Opening a file from the desktop while the app starts opens that file, not the last map over it.
+- A long address without spaces wraps inside its topic. Exported pictures place a label as on screen when the topic
+  has a note, link or lock mark.
+- Bulleted and numbered lists copied from Word paste as topics instead of a table, and `2*3*4` keeps its stars.
+- Free layout: a topic added beside a floating one, or under a folded one, gets a place clear of the others. Tall
+  floating topics no longer overlap in the other layouts.
+- The panels about a line, boundary, summary or callout show what was changed on the canvas.
+- Hovering 📝 shows the note formatted and in full, with links that work.
+- Undo in the toolbar can be pressed again from the keyboard, and a read-only map can't be replaced by a version.
+- Saved filters and styles from two tabs no longer overwrite each other.
+- XMind files with several sheets say how many were left out. A Word export is headed by the central topic, and a
+  duplicated map keeps one that differs from the title.
+- Links to topics outside a roll-up or a branch saved as its own map open the map they are in.
+- Markdown keeps topics that are only dashes or stars. Links to `localhost` and to hosts with an `_` work.
+- The brainstorm timer keeps running across a visit to Start, and its menu closes on Escape or a click elsewhere.
 
 ### Changed
 - Security: `parse5` pinned to >=8.1.1 (GHSA-wp8c-jm64-5g84, tests only); the mail action in the book

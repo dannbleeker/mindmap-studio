@@ -73,9 +73,12 @@ export function fromMarkdown(md: string): MindMapDoc {
     // with those characters, and taking it for a fence would drop every topic after it.
     if (fence && /^\s*[-*+\d]/.test(raw)) {
       const item = indentOf(raw);
-      const end = lines.findIndex((l, j) => j > i && l.trim() !== "" && indentOf(l) <= item);
-      const own = lines.slice(i + 1, end < 0 ? undefined : end);
-      if (!own.some((l) => closesFence(l, fence as string))) fence = null;
+      let closed = false;
+      for (let j = i + 1; j < lines.length && !closed; j++) {
+        if (lines[j].trim() !== "" && indentOf(lines[j]) <= item) break; // the next item
+        closed = closesFence(lines[j], fence);
+      }
+      if (!closed) fence = null;
     }
     if (fence || !raw.trim()) continue;
 

@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { parseQuery } from "../src/queryParser";
 
 describe("parseQuery", () => {
+  it("takes only a whole digit for a priority", () => {
+    expect(parseQuery("priority:2").priority).toBe(2);
+    expect(parseQuery("priority:2,3").priority).toBeUndefined();
+    expect(parseQuery("p:2nd").priority).toBeUndefined();
+  });
+
   it("treats a plain query as a single non-scoped free-text term", () => {
     const p = parseQuery("market research");
     expect(p.scoped).toBe(false);

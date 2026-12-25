@@ -91,3 +91,14 @@ describe("FreeMind text fidelity", () => {
     expect(doc.root.note).toBe("007\none two three");
   });
 });
+
+describe("fromFreemind: links between topics", () => {
+  it("points them at the imported topics, and drops one that leads nowhere", () => {
+    const got = fromFreemind(
+      '<map><node ID="ID_1" TEXT="R"><node ID="ID_2" TEXT="A" LINK="#ID_3"/><node ID="ID_3" TEXT="B" LINK="#ID_9"/></node></map>',
+    );
+    const [a, b] = got.root.children;
+    expect(a.hyperlink).toBe(`#node=${b.id}`);
+    expect(b.hyperlink).toBeUndefined();
+  });
+});

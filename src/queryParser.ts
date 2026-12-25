@@ -94,10 +94,9 @@ export function parseQuery(query: string): ParsedQuery {
         break;
       case "priority":
       case "p": {
-        const n = Number.parseInt(value, 10);
-        if (n >= 1 && n <= 9) {
+        if (/^[1-9]$/.test(value)) {
           out.scoped = true;
-          out.priority = n;
+          out.priority = Number(value);
         } else asLiteral();
         break;
       }

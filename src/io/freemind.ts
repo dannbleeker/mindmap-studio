@@ -73,6 +73,8 @@ export function fromFreemind(text: string): MindMapDoc {
   const rootEl = asList(map?.node)[0];
   if (!map || !rootEl) throw new Error(t("io.err.notFreeMind"));
 
+  // FreeMind's id of a topic → ours, for the links between topics.
+  const ids = new Map<string, string>();
   const toNode = (o: Xml): MapNode => {
     fmId += 1;
     const node: MapNode = {
@@ -81,6 +83,7 @@ export function fromFreemind(text: string): MindMapDoc {
       topic: String(o?.["@_TEXT"] ?? "").trim() || richTextOf(o, "NODE"),
       children: asList(o?.node).map(toNode),
     };
+    if (o?.["@_ID"]) ids.set(String(o["@_ID"]), node.id);
     const link = o?.["@_LINK"];
     if (typeof link === "string" && link && !isDangerousUrl(link)) node.hyperlink = link;
     if (o?.["@_FOLDED"] === "true" || o?.["@_FOLDED"] === true) node.collapsed = true;
@@ -90,6 +93,14 @@ export function fromFreemind(text: string): MindMapDoc {
   };
 
   const root = toNode(rootEl);
+  const relink = (n: MapNode): void => {
+    if (n.hyperlink?.startsWith("#")) {
+      const id = ids.get(n.hyperlink.slice(1));
+      n.hyperlink = id && `#node=${id}`;
+    }
+    n.children.forEach(relink);
+  };
+  relink(root);
   const title = root.topic || "Imported map";
   return {
     schemaVersion: 1,

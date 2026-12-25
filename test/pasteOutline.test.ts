@@ -98,3 +98,15 @@ describe("parseOutline with other line endings", () => {
     expect(shape(parseOutline("- One\u2028more\n- Two"))).toEqual([leaf("One more"), leaf("Two")]);
   });
 });
+
+describe("parseMdShorthand: signs that aren't emphasis", () => {
+  it.each(["MY__VAR__NAME", "https://x.y/a__b__c", "2 ** 3 ** 4"])("leaves %s alone", (text) => {
+    expect(parseMdShorthand(text).topic).toBe(text);
+  });
+  it("takes a code span as it is, and still reads emphasis beside it", () => {
+    expect(parseMdShorthand("`__init__.py` is **bold** and __too__").topic).toBe(
+      "__init__.py is bold and too",
+    );
+    expect(parseMdShorthand("`**kw**`").topic).toBe("**kw**");
+  });
+});

@@ -16,6 +16,13 @@ function nextId(): string {
   return `p${pid}`;
 }
 
+/** `text` without its markdown emphasis. Not the signs in "2 * 3 * 4", nor the ones in A__B__C. */
+const dropEmphasis = (text: string): string =>
+  text
+    .replace(/\*\*(?!\s)([^*]*[^*\s])\*\*/g, "$1")
+    .replace(/(^|[^\p{L}\p{N}_/])__(?!\s)([^_]*[^_\s])__(?![\p{L}\p{N}_/])/gu, "$1$2")
+    .replace(/\*(?!\s)([^*]*[^*\s])\*/g, "$1");
+
 // Inline-markdown shorthand on a single outline line (after the heading/list marker is stripped):
 //   - `[ ] task` / `[x] done`  → a task at 0% / 100% (the leading `- ` was already removed upstream)
 //   - `[text](url)` spanning the whole line → topic text + a hyperlink (safe http(s)/mailto/tel only)
@@ -39,11 +46,11 @@ export function parseMdShorthand(body: string): {
     hyperlink = link[2];
     topic = link[1].trim();
   }
+  // Between code spans, which are taken as they are.
   topic = topic
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/__([^_]+)__/g, "$1")
-    .replace(/\*(?!\s)([^*]+?)(?<!\s)\*/g, "$1") // not the signs in "2 * 3 * 4"
-    .replace(/`([^`]+)`/g, "$1");
+    .split(/`([^`]+)`/)
+    .map((part, i) => (i % 2 ? part : dropEmphasis(part)))
+    .join("");
   return { topic, hyperlink, task };
 }
 

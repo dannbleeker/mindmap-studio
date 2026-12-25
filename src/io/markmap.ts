@@ -35,7 +35,9 @@ export function fromMarkmap(text: string): MindMapDoc {
 
   // Detect a leading frontmatter block: first non-empty line must be exactly `---`. A blank line after it
   // makes it a horizontal rule, with the next one further down closing nothing.
-  const trimmed = text.replace(/^[ \t]*\n/, "");
+  const trimmed = splitLines(text)
+    .join("\n")
+    .replace(/^[ \t]*\n/, "");
   if (/^---[ \t]*\r?\n(?![ \t]*\r?\n)/.test(trimmed)) {
     // Find the closing `---` on its own line.
     const rest = trimmed.slice(3);

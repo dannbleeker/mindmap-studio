@@ -14,7 +14,7 @@ import { splitLines } from "./lines";
 function escapeMermaid(t: string): string {
   // The ampersand of an existing entity is escaped too, or a topic reading `&quot;` comes back as `"`.
   return t
-    .replace(/\r?\n/g, " ")
+    .replace(/\r\n?|\n/g, " ")
     .replace(/&(?=(?:amp|quot|#\d+);)/g, "&amp;")
     .replace(/"/g, "&quot;");
 }

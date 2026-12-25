@@ -99,3 +99,10 @@ describe("a rule at the top", () => {
     expect(doc.root.children.map((c) => c.topic)).toEqual(["one", "two"]);
   });
 });
+
+describe("fromMarkmap: old Mac line ends", () => {
+  it("reads the front matter", () => {
+    const doc = fromMarkmap(MARKMAP_WITH_FRONTMATTER.replace(/\n/g, "\r"));
+    expect(doc.title).toBe("My Markmap");
+  });
+});

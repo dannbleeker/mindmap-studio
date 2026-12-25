@@ -886,6 +886,11 @@
   margin: 0 0 6px;
   padding-left: 20px;
 }
+/* A number typed by hand can be too long for the margin ("2024."), which would cut it off. */
+.mm-note-editor ol[start] {
+  padding-left: 0;
+  list-style-position: inside;
+}
 .mm-note-editor h1,
 .mm-note-editor h2,
 .mm-note-editor h3 {

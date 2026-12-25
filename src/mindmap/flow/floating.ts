@@ -2,7 +2,7 @@ import type { InternalNode } from "@xyflow/react";
 import type { BranchGrowth, NodeShape } from "../../model/types";
 import type { LayoutKind } from "../contract";
 import { isGeometric, shapePath } from "./shapes";
-import { estimateTextWidth, widthUnits } from "./text";
+import { estimateTextWidth, labelUnits } from "./text";
 import type { TopicData } from "./types";
 
 // Floating-edge geometry: connect a node's border to another's, on the ray between their
@@ -319,7 +319,7 @@ export function crosslinkBezier(
 }
 
 /** The width of a relationship label's backing, and of its type pill. */
-export const linkLabelWidth = (label: string): number => widthUnits(label) * 6.6 + 8;
+export const linkLabelWidth = (label: string): number => labelUnits(label) * 6.6 + 8;
 export const linkPillWidth = (type: string): number => estimateTextWidth(type, 10) + 12;
 
 /** Where the type pill goes: its spot on the curve, or right under the label when a short line has no room

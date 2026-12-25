@@ -38,7 +38,13 @@ export function toFreemind(doc: MindMapDoc): string {
     if (node.note) {
       const body = node.note
         .split(/\r?\n/)
-        .map((line) => `<p>${escapeXml(line)}</p>`)
+        .map((line) => {
+          // Spaces that indent or line up code: plain ones would be folded.
+          const kept = line.replace(/^[ \t]+| {2,}/g, (gap) =>
+            gap.replace(/\t/g, "  ").replace(/ /g, "\u00a0"),
+          );
+          return `<p>${escapeXml(kept)}</p>`;
+        })
         .join("");
       lines.push(
         `${pad}  <richcontent TYPE="NOTE"><html><head></head><body>${body}</body></html></richcontent>`,

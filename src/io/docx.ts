@@ -212,6 +212,7 @@ function nextId(): string {
 }
 
 interface ParaRow {
+  raw: string; // with the spaces it starts with
   text: string;
   depth: number;
   indent: number; // raw twip indent — used for note detection
@@ -249,7 +250,8 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
   const rows: ParaRow[] = [];
   let bodyDepth = 0; // where plain text goes: under the heading it follows, or beside the first ones
   for (const markup of rawParas) {
-    const text = paraText(markup).trim();
+    const raw = paraText(markup).trimEnd();
+    const text = raw.trim();
     if (!text) continue;
     const p = parseXml(`<p>${markup}</p>`)?.p;
     const style = styleName(p, names);
@@ -261,7 +263,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     const list = listLevel(p, style);
     const level = list >= 0 ? list : Math.round(indent / TWIPS_PER_LEVEL);
     const depth = sd >= 0 ? sd : bodyDepth + level;
-    rows.push({ text, depth, indent, italic: isAllItalic(p), heading: sd >= 0 });
+    rows.push({ text, raw, depth, indent, italic: isAllItalic(p), heading: sd >= 0 });
   }
 
   if (rows.length === 0) throw new Error(t("io.err.docxNoParagraphs"));
@@ -300,7 +302,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     const top = stack[stack.length - 1];
     if (row.italic && row.indent === top.indent + TWIPS_PER_LEVEL) {
       // Append to the current top node's note (multi-line notes get multiple paragraphs).
-      top.node.note = top.node.note ? `${top.node.note}\n${row.text}` : row.text;
+      top.node.note = top.node.note ? `${top.node.note}\n${row.raw}` : row.raw;
       continue;
     }
 

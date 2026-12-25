@@ -56,7 +56,7 @@ import {
   summaryLabel,
 } from "./style";
 import { placeSummaries } from "./summaryGeometry";
-import { estimateTextWidth, widthUnits, wrapText } from "./text";
+import { estimateTextWidth, labelUnits, widthUnits, wrapText } from "./text";
 import type { FlowEdge, TopicNode } from "./types";
 
 // Author a clean, standalone SVG of the map directly from the canonical model + the live
@@ -190,8 +190,8 @@ function collectCallouts(doc: MindMapDoc, rects: Map<string, NodeRect>): Callout
         const text = c.text || "…";
         // Wrap like the canvas bubble (max-width 180, padding 8, font 12) and grow the bubble height
         // to the wrapped line count — so a multi-line callout isn't clipped to one strip in the export.
-        const lines = wrapText(text, 164, 12);
-        const longest = Math.max(1, ...lines.map((l) => widthUnits(l)));
+        const lines = wrapText(text, (164 * widthUnits(text)) / labelUnits(text), 12);
+        const longest = Math.max(1, ...lines.map(labelUnits));
         out.push({
           ax: r.x + r.w,
           ay: r.y + r.h / 2,
@@ -497,12 +497,18 @@ export function buildFlowSvg(
   const minY = bounds.y;
   const maxX = bounds.x + bounds.w;
   const maxY = bounds.y + bounds.h;
-  // The legend sits in the top-left corner: all of it must fit, and none of it may cover a topic.
+  // The legend sits in the top-left corner: all of it must fit, and none of it may cover a topic or a name.
   const legendRows = doc.meta?.legend ? buildLegend(doc) : [];
   const legendBox = legendSize(legendRows);
   const legendRight = minX - EXPORT_MARGIN + LEGEND_INSET + legendBox.w;
   const legendBottom = minY - EXPORT_MARGIN + LEGEND_INSET + legendBox.h;
-  if ([...rects.values()].some((r) => r.x < legendRight && r.y < legendBottom) && legendRows.length)
+  const named = [
+    ...rects.values(),
+    ...boundaries.flatMap((b) => b.tab ?? []),
+    ...summaries.map((s) => s.label),
+    ...callouts,
+  ];
+  if (named.some((r) => r.x < legendRight && r.y < legendBottom) && legendRows.length)
     minX = Math.min(minX, minX - (legendBox.w + 2 * LEGEND_INSET - EXPORT_MARGIN));
   const vbX = minX - EXPORT_MARGIN;
   const vbY = minY - EXPORT_MARGIN;

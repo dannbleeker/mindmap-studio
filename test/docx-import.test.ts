@@ -330,3 +330,12 @@ describe("fromDocx – chapters without a title", () => {
     expect(root.children[0].children.map((c) => c.topic)).toEqual(["one a"]);
   });
 });
+
+describe("code in a note", () => {
+  it("keeps its indentation there and back", () => {
+    const note = "```\nif (a) {\n    go();  // now\n}\n```\n\nlast";
+    const root = { id: "r", topic: "R", note, children: [] };
+    const doc: MindMapDoc = { schemaVersion: 1, id: "d", title: "R", root };
+    expect(fromDocx(buildDocx(doc)).root.note).toBe(note.replace("\n\n", "\n")); // no empty lines
+  });
+});

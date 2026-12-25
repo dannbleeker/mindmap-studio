@@ -64,6 +64,11 @@ const DECK_CSS = `
   .speaker-notes p { margin: 0 0 0.5em; } .speaker-notes p:last-child { margin: 0; }
   .speaker-notes ul, .speaker-notes ol { margin: 0 0 0 18px; padding: 0; }
   .speaker-notes ul { list-style: disc; } .speaker-notes ol { list-style: decimal; }
+  .speaker-notes ol[start] { margin-left: 0; list-style-position: inside; }
+  .speaker-notes img { max-width: 100%; height: auto; }
+  .speaker-notes pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .speaker-notes table { border-collapse: collapse; }
+  .speaker-notes th, .speaker-notes td { border: 1px solid currentColor; padding: 2px 6px; }
   .speaker-notes h1, .speaker-notes h2, .speaker-notes h3 { font-size: 1em; margin: 0 0 0.3em; color: #fff; }
   .speaker-notes code { font-family: ui-monospace, monospace; }
 `;

@@ -132,3 +132,12 @@ describe("Freeplane's own rich content", () => {
     expect(root.note).toBe("Approved\n\n- one\n- two\n\npara & x");
   });
 });
+
+describe("code in a note", () => {
+  it("keeps its indentation there and back", () => {
+    const note = "```\nif (a) {\n    go();  // now\n}\n```\n\nlast";
+    const root = { id: "r", topic: "R", note, children: [] };
+    const doc: MindMapDoc = { schemaVersion: 1, id: "d", title: "R", root };
+    expect(fromFreemind(toFreemind(doc)).root.note).toBe(note);
+  });
+});

@@ -1,7 +1,7 @@
 import type { LayoutKind } from "../contract";
 import type { Rect } from "./geometry";
 import { summaryLabel } from "./style";
-import { widthUnits } from "./text";
+import { labelUnits } from "./text";
 
 // Where a summary's bracket goes. Shared by the canvas and the SVG export (canvas == export).
 
@@ -107,7 +107,7 @@ function placeOne(
   const root = rects.get(rootId);
   const rootCenter = root ? { x: root.x + root.w / 2, y: root.y + root.h / 2 } : { x: 0, y: 0 };
 
-  const labelW = widthUnits(label) * 7 + 12;
+  const labelW = labelUnits(label) * 7 + 12;
   const at = (side: SummarySide): SummaryPlace => {
     // Beyond the label of an inner summary on the same side.
     const past = { ...range };

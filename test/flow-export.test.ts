@@ -1134,6 +1134,25 @@ describe("flow exportSvg — map legend", () => {
     expect(out).toContain('fill="#fee2e2"'); // the rule's colour swatch
   });
 
+  it("stands beside a boundary's name, not on it", () => {
+    const root = {
+      id: "r",
+      topic: "R",
+      icons: ["⭐"],
+      children: [{ id: "a", topic: "A", children: [] }],
+    };
+    const d: MindMapDoc = { schemaVersion: 1, id: "lg", title: "L", meta: { legend: true }, root };
+    const low = new Map<string, NodeRect>([
+      ["r", { x: 300, y: 0, w: 120, h: 50 }],
+      ["a", { x: 0, y: 40, w: 120, h: 44 }],
+    ]);
+    const left = (boundaries: MindMapDoc["boundaries"]) =>
+      Number(buildFlowSvg({ ...d, boundaries }, low, palette, cssVar).match(/viewBox="(\S+)/)?.[1]);
+    expect(left([{ id: "b", nodeIds: ["a"], label: "Name" }])).toBeLessThan(
+      left([{ id: "b", nodeIds: ["a"] }]) - 50,
+    );
+  });
+
   it("omits the legend when meta.legend is unset", () => {
     expect(buildFlowSvg(doc, rects, palette, cssVar)).not.toContain(">Legend</text>");
   });

@@ -101,8 +101,9 @@ export function xhtmlToText(fragment: string): string {
   });
   return out
     .replace(/ *\t */g, " ")
-    .replace(/\u00a0/g, " ")
     .replace(/[ \n]+/g, (gap) => (gap.includes("\n") ? gap.replaceAll(" ", "") : gap))
+    .replace(/\u00a0/g, " ") // these are meant to stay
+    .replace(/^ +$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

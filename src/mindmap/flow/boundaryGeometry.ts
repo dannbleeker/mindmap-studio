@@ -1,7 +1,7 @@
 import type { Boundary } from "../../model/types";
 import type { Rect } from "./geometry";
 import { BOUNDARY_PAD, boundaryLabel } from "./style";
-import { widthUnits } from "./text";
+import { labelUnits } from "./text";
 
 // Where a boundary's box goes. Shared by the canvas and the SVG export (canvas == export).
 
@@ -53,7 +53,7 @@ export function boundaryBoxes(
     const label = boundaryLabel(boundaries[i].label);
     let tab: Rect | null = null;
     if (label) {
-      const w = widthUnits(label) * 6.6 + 14;
+      const w = labelUnits(label) * 6.6 + 14;
       const at = (tx: number, ty: number): Rect => ({ x: tx, y: ty, w, h: TAB_H });
       const taken = out.flatMap((b) => (b?.tab ? [b.tab] : []));
       for (const [id, r] of rects) if (!covered[i].has(id)) taken.push(r);

@@ -106,6 +106,11 @@ const CSS = `
   .note p { margin: 0 0 .4em; } .note p:last-child { margin: 0; }
   .note ul, .note ol { margin: 0 0 0 18px; padding: 0; }
   .note ul { list-style: disc; } .note ol { list-style: decimal; }
+  .note ol[start] { margin-left: 0; list-style-position: inside; }
+  .note img { max-width: 100%; height: auto; }
+  .note pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note table { border-collapse: collapse; }
+  .note th, .note td { border: 1px solid var(--line); padding: 2px 6px; }
   .note del { text-decoration: line-through; }
   .note h1, .note h2, .note h3 { font-size: 13px; margin: 0 0 .3em; color: var(--fg); }
   mark { background: var(--hit); color: inherit; border-radius: 3px; padding: 0 1px; }

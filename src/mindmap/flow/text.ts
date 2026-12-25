@@ -61,6 +61,14 @@ export function widthUnits(text: string): number {
   return units;
 }
 
+/** The same for a short label drawn in a box of its own size: capitals, m and w are wider than the average that
+ *  `widthUnits` takes, and a label can be all of them. */
+export function labelUnits(text: string): number {
+  const wide = text.match(/\p{Lu}|[mw]/gu)?.length ?? 0;
+  const widest = text.match(/[MW]/g)?.length ?? 0;
+  return widthUnits(text) + (wide + widest) / 4;
+}
+
 /** Estimated rendered width of `text` at `fontSize`, in px: the same estimate wrapText breaks on. */
 export function estimateTextWidth(text: string, fontSize: number): number {
   return widthUnits(text) * fontSize * NARROW_EM;

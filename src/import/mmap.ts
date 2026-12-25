@@ -67,6 +67,8 @@ interface ParseContext {
   files: Record<string, Uint8Array>;
   /** Callout topics lifted onto their parent (counted so the honesty check doesn't flag them). */
   calloutCount: number;
+  /** A callout's OId -> the topic it was lifted onto, for the relationships that end on it. */
+  calloutOn: Map<string, string>;
   /** Bytes put into the map so far: many topics can name one small file in the archive. */
   embedded: number;
   /** Text formatting worked through so far, in characters times ranges. */
@@ -424,7 +426,7 @@ let calloutCounter = 0;
 /** Callouts are floating topics under a parent carrying CalloutFloatingTopicShape — lifted onto the
  *  parent node as annotation bubbles. (Their MindManager offsets are a different scale, so we stagger
  *  them with sensible defaults rather than reuse the raw offset.) */
-function extractCallouts(topic: Xml, ctx: ParseContext): Callout[] {
+function extractCallouts(topic: Xml, nodeId: string, ctx: ParseContext): Callout[] {
   const callouts: Callout[] = [];
   asList(topic?.FloatingTopics?.Topic)
     .filter(isCalloutTopic)
@@ -439,6 +441,7 @@ function extractCallouts(topic: Xml, ctx: ParseContext): Callout[] {
         ...(color ? { color } : {}),
       });
       ctx.calloutCount += 1;
+      ctx.calloutOn.set(String(c?.[`${ATTR}OId`]), nodeId);
     });
   return callouts;
 }
@@ -510,7 +513,7 @@ function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   const attachments = extractAttachments(topic, ctx);
   if (attachments.length > 0) node.attachments = attachments;
 
-  const callouts = extractCallouts(topic, ctx);
+  const callouts = extractCallouts(topic, node.id, ctx);
   if (callouts.length > 0) node.callouts = callouts;
 
   // Two-sided map: a MAIN branch (depth 1) records which half it sits on via the sign of its
@@ -560,7 +563,8 @@ function relArrow(cgs: Xml[]): CrossLink["arrow"] | undefined {
   return "none";
 }
 
-function extractRelationships(map: Xml): CrossLink[] {
+/** `endOf` gives the imported topic an OId stands for; a relationship without two of them is dropped. */
+function extractRelationships(map: Xml, endOf: (oid: string) => string | undefined): CrossLink[] {
   const links: CrossLink[] = [];
   asList(map?.Relationships?.Relationship).forEach((rel, i) => {
     const cgs = asList(rel?.ConnectionGroup);
@@ -568,8 +572,9 @@ function extractRelationships(map: Xml): CrossLink[] {
       .map((cg) => cg?.Connection?.ObjectReference?.[`${ATTR}OIdRef`])
       .filter(Boolean)
       .map(String);
-    if (oids.length < 2) return;
-    const link: CrossLink = { id: `r${i + 1}`, from: oids[0], to: oids[1] };
+    const [from, to] = oids.map(endOf);
+    if (!from || !to || from === to) return;
+    const link: CrossLink = { id: `r${i + 1}`, from, to };
     const label = extractText(rel);
     if (label) link.label = label;
     const color = argbToHex(rel?.Color?.[`${ATTR}LineColor`]);
@@ -592,6 +597,7 @@ export function parseMmap(zipBytes: Uint8Array): MmapImportResult {
     boundaries: [],
     files,
     calloutCount: 0,
+    calloutOn: new Map(),
     embedded: 0,
     formatted: 0,
   };
@@ -627,7 +633,8 @@ export function parseMmap(zipBytes: Uint8Array): MmapImportResult {
     ...asList(rootTopic?.FloatingTopics?.Topic).filter((t) => !isCalloutTopic(t)),
   ].map((t) => topicToNode(t, ctx));
 
-  const links = extractRelationships(map);
+  const ids = new Set([root, ...floatingTopics].flatMap(subtreeIds));
+  const links = extractRelationships(map, (oid) => (ids.has(oid) ? oid : ctx.calloutOn.get(oid)));
 
   // Per-map canvas background colour from the theme's BackgroundFill (colour only).
   const background = argbToHex(map?.StyleGroup?.BackgroundFill?.[`${ATTR}FillColor`]);

@@ -455,6 +455,30 @@ describe("parseMmap", () => {
     expect(doc.links).toEqual([{ id: "r1", from: "2", to: "3" }]);
   });
 
+  it("leads a relationship on a callout to the callout's topic, and drops one that leads nowhere", () => {
+    const rel = (from: string, to: string) =>
+      `<ap:Relationship>${[from, to]
+        .map(
+          (id) =>
+            `<ap:ConnectionGroup><ap:Connection><ap:ObjectReference OIdRef="${id}" /></ap:Connection></ap:ConnectionGroup>`,
+        )
+        .join("")}</ap:Relationship>`;
+    const { doc } = parseMmap(
+      mmapOf(`${MAP_OPEN}
+  <ap:OneTopic><ap:Topic OId="1"><ap:Text PlainText="Root" />
+    <ap:SubTopics>
+      <ap:Topic OId="2"><ap:Text PlainText="A" />
+        <ap:FloatingTopics><ap:Topic OId="4"><ap:CalloutFloatingTopicShape /><ap:Text PlainText="Hm" /></ap:Topic></ap:FloatingTopics>
+      </ap:Topic>
+      <ap:Topic OId="3"><ap:Text PlainText="B" /></ap:Topic>
+    </ap:SubTopics>
+  </ap:Topic></ap:OneTopic>
+  <ap:Relationships>${rel("4", "3")}${rel("4", "2")}${rel("3", "99")}</ap:Relationships>
+</ap:Map>`),
+    );
+    expect(doc.links).toEqual([{ id: "r1", from: "2", to: "3" }]);
+  });
+
   it("imports a topic boundary over its subtree", () => {
     const { doc } = parseMmap(
       mmapOf(`${MAP_OPEN}

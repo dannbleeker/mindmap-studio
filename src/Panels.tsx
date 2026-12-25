@@ -843,6 +843,9 @@ export function OutlinePanel({
     touchDrag.current = null;
     setDrop(null);
   };
+  // The central topic and the floating ones take a topic in; there is no place beside them.
+  const dropWhere = (id: string, ratio: number) =>
+    rows.find((row) => row.id === id)?.depth ? outlineDropWhere(ratio) : "child";
   const onRowPointerDown = (e: ReactPointerEvent<HTMLDivElement>, id: string, canDrag: boolean) => {
     if (e.pointerType === "mouse" || !canDrag) return; // mouse uses the HTML5 drag path
     const el = e.currentTarget;
@@ -878,7 +881,7 @@ export function OutlinePanel({
       return;
     }
     const r = row.getBoundingClientRect();
-    const next = { id: targetId, where: outlineDropWhere((e.clientY - r.top) / r.height) };
+    const next = { id: targetId, where: dropWhere(targetId, (e.clientY - r.top) / r.height) };
     td.drop = next;
     setDrop(next);
   };
@@ -1103,7 +1106,7 @@ export function OutlinePanel({
                   if (!editable || !dragId.current || dragId.current === row.id) return;
                   e.preventDefault();
                   const r = e.currentTarget.getBoundingClientRect();
-                  const where = outlineDropWhere((e.clientY - r.top) / r.height);
+                  const where = dropWhere(row.id, (e.clientY - r.top) / r.height);
                   setDrop({ id: row.id, where });
                 }}
                 onDragLeave={() => setDrop((d) => (d?.id === row.id ? null : d))}

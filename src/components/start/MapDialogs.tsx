@@ -112,37 +112,60 @@ export function MapDialogs({
       ) : null}
 
       {deleting ? (
-        <Dialog open onClose={onClose} ariaLabel={t("cmd.delete-map")} style={SURFACE}>
-          <h3 style={{ ...typeScale.title, margin: "0 0 8px" }}>{t("start.moveMapToTrash")}</h3>
-          <p style={{ margin: "0 0 4px", color: "var(--st-ink2)" }}>
-            {t("start.moveMapToTrashConfirm", {
-              name: pending?.kind === "delete" ? pending.title || t("common.untitled") : "",
-            })}
-          </p>
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
-            <button type="button" className="st-btn" onClick={onClose}>
-              {t("common.cancel")}
-            </button>
-            <button
-              type="button"
-              className="st-btn"
-              style={{
-                background: "var(--st-danger, #b23b3a)",
-                borderColor: "var(--st-danger, #b23b3a)",
-                color: "#fff",
-              }}
-              onClick={confirmDelete}
-            >
-              {t("start.moveToTrash")}
-            </button>
-          </div>
-        </Dialog>
+        <DeleteDialog
+          heading={t("start.moveMapToTrash")}
+          body={t("start.moveMapToTrashConfirm", {
+            name: pending?.kind === "delete" ? pending.title || t("common.untitled") : "",
+          })}
+          action={t("start.moveToTrash")}
+          onClose={onClose}
+          onConfirm={confirmDelete}
+        />
       ) : null}
 
       {pending?.kind === "move" ? (
         <MoveDialog title={pending.title} onClose={onClose} onMove={confirmMove} />
       ) : null}
     </>
+  );
+}
+
+/** Asks before something is deleted. */
+export function DeleteDialog({
+  heading,
+  body,
+  action,
+  onClose,
+  onConfirm,
+}: {
+  heading: string;
+  body: string;
+  action: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog open onClose={onClose} ariaLabel={heading} style={SURFACE}>
+      <h3 style={{ ...typeScale.title, margin: "0 0 8px" }}>{heading}</h3>
+      <p style={{ margin: "0 0 4px", color: "var(--st-ink2)", overflowWrap: "anywhere" }}>{body}</p>
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
+        <button type="button" className="st-btn" onClick={onClose}>
+          {t("common.cancel")}
+        </button>
+        <button
+          type="button"
+          className="st-btn"
+          style={{
+            background: "var(--st-danger, #b23b3a)",
+            borderColor: "var(--st-danger, #b23b3a)",
+            color: "#fff",
+          }}
+          onClick={onConfirm}
+        >
+          {action}
+        </button>
+      </div>
+    </Dialog>
   );
 }
 

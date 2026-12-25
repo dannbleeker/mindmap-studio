@@ -109,7 +109,6 @@ import {
   markerTagIndex,
   outgoingLinksFor,
   outlineNumbers,
-  outlineRows,
 } from "./outline";
 import { deckRows, hasCustomDeck } from "./present/slides";
 import { checkForUpdate, initPwaUpdateToast } from "./pwa/pwaUpdate";
@@ -2449,7 +2448,7 @@ export function App() {
                   node: (
                     <SlideDeckEditorPanel
                       deck={deckRows(liveDoc)}
-                      topics={outlineRows(liveDoc.root)}
+                      topics={mapOutlineRows(liveDoc)}
                       isCustom={hasCustomDeck(liveDoc)}
                       onChange={(slides, key) => mapRef.current?.setSlides(slides, key)}
                       onRestoreDefault={() => mapRef.current?.setSlides([])}

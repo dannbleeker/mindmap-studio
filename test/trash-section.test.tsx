@@ -45,9 +45,20 @@ describe("Trash section", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Restore" }));
     expect(restoreMapFromTrash).toHaveBeenCalledWith("a");
-    await userEvent.click(screen.getByRole("button", { name: "Delete forever" }));
+    // Both permanent deletes ask first, and Cancel leaves everything.
+    const press = (name: RegExp) => {
+      const buttons = screen.getAllByRole("button", { name, hidden: true });
+      return userEvent.click(buttons[buttons.length - 1]); // the dialog's, once it is open
+    };
+    await press(/^Delete forever/);
+    await press(/^Cancel/);
+    expect(deleteMap).not.toHaveBeenCalled();
+    await press(/^Delete forever/);
+    await press(/^Delete forever/);
     expect(deleteMap).toHaveBeenCalledWith("a");
-    await userEvent.click(screen.getByRole("button", { name: /Empty Trash/i }));
+    await press(/^Empty Trash/);
+    expect(emptyTrash).not.toHaveBeenCalled();
+    await press(/^Empty Trash/);
     expect(emptyTrash).toHaveBeenCalled();
 
     expect(onLibraryChange).toHaveBeenCalledTimes(3); // every action refreshes the library

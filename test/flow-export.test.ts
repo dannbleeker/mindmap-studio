@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vitest";
+import { sanitizeSvg } from "../src/io/svgSanitize";
 // @vitest-environment jsdom
 //
 // Phase F go/no-go: the React Flow SVG exporter. buildFlowSvg() authors a standalone,
@@ -8,8 +10,7 @@
 // topics (incl. multi-line), markers, images, branch + cross-link paths, boundary box —
 // AND the labels a foreignObject-based export drops (cross-link + boundary); (2) all of
 // that survives the export pipeline unchanged.
-import { describe, expect, it } from "vitest";
-import { sanitizeSvg } from "../src/io/svgSanitize";
+import type { LayoutKind } from "../src/mindmap/contract";
 import { arrowHeadPath } from "../src/mindmap/flow/arrowhead";
 import { EXPORT_MARGIN, type NodeRect, buildFlowSvg } from "../src/mindmap/flow/exportSvg";
 import { crosslinkBezier, floatingPoints } from "../src/mindmap/flow/floating";
@@ -572,6 +573,21 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
     const withBraces = buildFlowSvg(bdoc, brects, palette, cssVar, false, "", braces);
     expect(withBraces).toContain('stroke="#6b7280"'); // the fork
     expect(filled(withBraces)).toBeLessThan(filled(withRibbons)); // ribbons gone in brace mode
+  });
+
+  it("draws a summary under its branch in an org chart, where the neighbours are beside it", () => {
+    const d = { ...doc, summaries: [{ id: "su1", nodeIds: ["b"], label: "Phase 1" }] };
+    const draw = (kind: LayoutKind) => {
+      const svg = buildFlowSvg(d, rects, palette, cssVar, false, "", undefined, kind);
+      const at = /<text x="([\d.-]+)" y="([\d.-]+)"[^>]*>Phase 1</.exec(svg);
+      return { x: Number(at?.[1]), y: Number(at?.[2]) };
+    };
+    const b = rects.get("b") as NodeRect;
+    expect(draw("org-down").y).toBeGreaterThan(b.y + b.h);
+    expect(draw("org-up").y).toBeLessThan(b.y);
+    const beside = draw("side").y;
+    expect(beside).toBeGreaterThan(b.y);
+    expect(beside).toBeLessThan(b.y + b.h);
   });
 
   it("draws a summary bracket (path) + its label, side-aware", () => {

@@ -1525,7 +1525,8 @@ function FlowInner({
         const dy = top >= 0 && top + h <= height ? 0 : shift(top, h, height);
         setViewport(
           { x: x + dx, y: y + dy, zoom },
-          { duration: reducedMotionRef.current ? 0 : motion.dur.viewport },
+          // Linear: the default dips the zoom on the way, and the next run would keep it there.
+          { duration: reducedMotionRef.current ? 0 : motion.dur.viewport, interpolate: "linear" },
         );
       });
     });
@@ -2020,6 +2021,8 @@ function FlowInner({
 
   // Re-layout on a live layout-kind change (initial mount is already laid out).
   const firstRun = useRef(true);
+  // The layout on screen, for what is drawn around the topics.
+  const kind = renderDoc.meta?.freeform ? "freeform" : direction;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `direction` is the trigger; sync reads directionRef.
   useEffect(() => {
     if (firstRun.current) {
@@ -3295,7 +3298,7 @@ function FlowInner({
               setEdgeMenu({ x: e.clientX, y: e.clientY, id: edge.id });
             }}
           >
-            <BackgroundImage doc={renderDoc} />
+            <BackgroundImage doc={renderDoc} kind={kind} />
             <DiagramBackdrop backdrop={renderDoc.backdrop} />
             <ShapeLayer
               shapes={renderDoc.shapes ?? EMPTY_SHAPES}
@@ -3331,6 +3334,7 @@ function FlowInner({
             />
             <Summaries
               summaries={summaries}
+              kind={kind}
               onCommitLabel={handleCommitSummaryLabel}
               allowEdit={allowEdit}
               selectedId={selectedOverlay?.kind === "summary" ? selectedOverlay.id : null}

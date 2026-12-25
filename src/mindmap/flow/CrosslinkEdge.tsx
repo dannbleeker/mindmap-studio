@@ -18,6 +18,7 @@ import {
   floatingPoints,
   getFloatingPoints,
   outlineOf,
+  pillSpot,
 } from "./floating";
 import { type HopSegment, hopPath } from "./lineJumps";
 import { useLinkEdit } from "./linkEdit";
@@ -115,12 +116,16 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
     path: bezier,
     labelX,
     labelY,
-    pillX,
-    pillY,
+    ...pill
   } = crosslinkBezier(sx, sy, tx, ty, lineJumps ? 0 : (previewCurve ?? data?.curve));
   const { color, width, dasharray, arrowAtTarget, arrowAtSource } = resolveLinkStyle(
     data ?? {},
     data?.accent,
+  );
+  const { pillX, pillY } = pillSpot(
+    { labelX, labelY, ...pill },
+    typeof label === "string" ? label : "",
+    data?.linkType ?? "",
   );
   const dimOpacity = data?.dimmed ? 0.12 : 1;
 

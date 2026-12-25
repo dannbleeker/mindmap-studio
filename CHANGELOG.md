@@ -323,6 +323,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Excel numbers such as 2.3 no longer import as 2.2999999999999998.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
+- Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- Org chart, Timeline, Grid and Fishbone: a summary sits under or above its branch instead of on the topics beside it.
+- A relationship between close neighbours shows both its label and its type.
+- Opening someone else's map file no longer takes over their pin and folder.
+- The Board's header fits the smallest phones, and first-use hints don't hide behind a topic's action bar.
 - Dragging in any colour picker (map, relationship, boundary, tag, backdrop) is one undo step, not dozens.
 - A topic being named stays clear of the view bar, and in view as it grows.
 - A relationship's type sits on its line, and in exports no line crosses its type or label.

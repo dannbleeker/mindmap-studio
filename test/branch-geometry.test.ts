@@ -37,6 +37,16 @@ describe("branch geometry", () => {
     expect(attachSideFor(p, box(10, -200), "v")).toBe("top");
   });
 
+  it("attachSideFor takes the other axis for a child level with its parent", () => {
+    const p = box(0, 0);
+    // Radial: the parent's children are mostly above and below it, this one is right beside it.
+    expect(attachSideFor(p, box(300, 5), "v")).toBe("right");
+    expect(attachSideFor(p, box(-300, 5), "v")).toBe("left");
+    expect(attachSideFor(p, box(5, 300), "h")).toBe("bottom");
+    // Far off along the parent's axis: with its siblings, however far across.
+    expect(attachSideFor(p, box(900, 160), "v")).toBe("bottom");
+  });
+
   it("axisForLayoutKind pins the fan axis to the layout orientation", () => {
     expect(axisForLayoutKind("side")).toBe("h");
     expect(axisForLayoutKind("left")).toBe("h");

@@ -8,6 +8,7 @@ import {
   curveFromHandle,
   floatingPoints,
   nodeAtPoint,
+  pillSpot,
 } from "../src/mindmap/flow/floating";
 import type { NodeShape } from "../src/model/types";
 
@@ -171,6 +172,17 @@ describe("curveFromHandle (relationship reshape handle, #1)", () => {
     expect(bowed.pillX).toBeLessThan(200);
     expect(bowed.pillY).toBeGreaterThan(20); // off the chord, with the line
     expect(crosslinkBezier(0, 0, 200, 0, 0).pillY).toBe(0);
+  });
+
+  it("moves the type pill under the label on a line too short for both", () => {
+    const short = crosslinkBezier(0, 0, 60, 0, 0);
+    expect(pillSpot(short, "needs first", "causes")).toEqual({
+      pillX: short.labelX,
+      pillY: short.labelY + 18,
+    });
+    expect(pillSpot(short, "", "causes").pillX).toBe(short.pillX);
+    const long = crosslinkBezier(0, 0, 600, 0, 0);
+    expect(pillSpot(long, "needs first", "causes").pillX).toBe(long.pillX);
   });
 
   it("ignores movement along the chord (only the perpendicular component bends it)", () => {

@@ -22,7 +22,10 @@ import {
   crosslinkBezier,
   floatingPoints,
   isTaperBranch,
+  linkLabelWidth,
+  linkPillWidth,
   outlineOf,
+  pillSpot,
 } from "./floating";
 import { type Rect, boundaryPath, dashArray, matchBorderColor, r2, svgId } from "./geometry";
 import { type HopSegment, hopPath } from "./lineJumps";
@@ -31,9 +34,6 @@ import { isGeometric, shapeInset, shapeOverlayPath, shapePath } from "./shapes";
 import {
   BOUNDARY_PAD,
   BRACE_STROKE,
-  SUMMARY_BRACKET_W,
-  SUMMARY_GAP,
-  SUMMARY_PAD,
   TOPIC_SHADOW_SVG_DEF,
   boundaryLabel,
   fillInk,
@@ -48,6 +48,7 @@ import {
   resolveTopicFill,
   summaryLabel,
 } from "./style";
+import { type SummarySide, summaryBracket, summarySide } from "./summaryGeometry";
 import { estimateTextWidth, widthUnits, wrapText } from "./text";
 import type { FlowEdge, TopicNode } from "./types";
 
@@ -274,37 +275,47 @@ function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
 interface SummaryBox {
   color?: string;
   label: string;
-  onLeft: boolean;
-  spineX: number;
-  y0: number;
-  y1: number;
-  /** The label's box: its left edge and width. */
+  side: SummarySide;
+  bracket: Rect;
+  /** The label's box: its left edge, middle and width. */
   lx: number;
+  ly: number;
   lw: number;
 }
 
-/** Where each summary's bracket and label go: right of its topics, or left when they are left of the root. */
-function summaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>): SummaryBox[] {
+/** Where each summary's bracket and label go: the side the canvas has them on. */
+function summaryBoxes(
+  doc: MindMapDoc,
+  rects: Map<string, NodeRect>,
+  kind: LayoutKind,
+): SummaryBox[] {
   const out: SummaryBox[] = [];
   const rootRect = rects.get(doc.root.id);
-  const rootCenterX = rootRect ? rootRect.x + rootRect.w / 2 : 0;
+  const rootCenter = rootRect
+    ? { x: rootRect.x + rootRect.w / 2, y: rootRect.y + rootRect.h / 2 }
+    : { x: 0, y: 0 };
   for (const s of doc.summaries ?? []) {
     const covered = s.nodeIds.map((id) => rects.get(id)).filter((r): r is NodeRect => !!r);
     if (covered.length === 0) continue;
-    const sx = Math.min(...covered.map((r) => r.x));
-    const sX = Math.max(...covered.map((r) => r.x + r.w));
-    const onLeft = (sx + sX) / 2 < rootCenterX;
-    const spineX = onLeft ? sx - SUMMARY_GAP : sX + SUMMARY_GAP;
+    const x = Math.min(...covered.map((r) => r.x));
+    const y = Math.min(...covered.map((r) => r.y));
+    const range = {
+      x,
+      y,
+      w: Math.max(...covered.map((r) => r.x + r.w)) - x,
+      h: Math.max(...covered.map((r) => r.y + r.h)) - y,
+    };
+    const side = summarySide(kind, range, rootCenter);
+    const b = summaryBracket(range, side);
     const label = summaryLabel(s.label);
     const lw = widthUnits(label) * 7 + 12;
     out.push({
       color: s.color,
       label,
-      onLeft,
-      spineX,
-      y0: Math.min(...covered.map((r) => r.y)) - SUMMARY_PAD,
-      y1: Math.max(...covered.map((r) => r.y + r.h)) + SUMMARY_PAD,
-      lx: onLeft ? spineX - 6 - lw : spineX + 6,
+      side,
+      bracket: b,
+      lx: side === "left" ? b.x - 6 - lw : side === "right" ? b.x + b.w + 6 : b.x + (b.w - lw) / 2,
+      ly: side === "top" ? b.y - 17 : side === "bottom" ? b.y + b.h + 17 : b.y + b.h / 2,
       lw,
     });
   }
@@ -312,19 +323,25 @@ function summaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>): SummaryBox
 }
 
 /** SVG for every summary bracket (a "[" / "]" spine + label beside a node subtree), sized to its
- *  members' rects and sided relative to the root — the same resolver the canvas uses (canvas == export). */
+ *  members' rects — the same resolver the canvas uses (canvas == export). */
 function emitSummaries(summaries: SummaryBox[]): string[] {
   const out: string[] = [];
-  for (const { color, label, onLeft, spineX, y0, y1, lx, lw } of summaries) {
-    const capX = onLeft ? spineX + SUMMARY_BRACKET_W : spineX - SUMMARY_BRACKET_W;
+  for (const { color, label, side, bracket, lx, ly, lw } of summaries) {
+    const { x, y, w, h } = bracket;
+    // The three sides of the bracket's box that aren't towards the topics.
+    const corners = [
+      [x, y],
+      [x + w, y],
+      [x + w, y + h],
+      [x, y + h],
+    ];
+    const first = { right: 0, bottom: 1, left: 2, top: 3 }[side];
+    const d = [0, 1, 2, 3].map((i) => corners[(first + i) % 4].map(r2).join(" ")).join(" L ");
     const ss = resolveSummaryStyle(color);
+    out.push(`<path d="M ${d}" fill="none" stroke="${esc(ss.stroke)}" stroke-width="2"/>`);
     out.push(
-      `<path d="M ${r2(capX)} ${r2(y0)} L ${r2(spineX)} ${r2(y0)} L ${r2(spineX)} ${r2(y1)} L ${r2(capX)} ${r2(y1)}" fill="none" stroke="${esc(ss.stroke)}" stroke-width="2"/>`,
-    );
-    const midY = (y0 + y1) / 2;
-    out.push(
-      `<rect x="${r2(lx)}" y="${r2(midY - 10)}" width="${r2(lw)}" height="20" rx="8" fill="${esc(ss.labelBg)}" stroke="${esc(ss.labelBorder)}"/>`,
-      `<text x="${r2(lx + 6)}" y="${r2(midY + 4)}" font-family="sans-serif" font-size="12" font-weight="600" fill="${esc(ss.labelColor)}">${esc(label)}</text>`,
+      `<rect x="${r2(lx)}" y="${r2(ly - 10)}" width="${r2(lw)}" height="20" rx="8" fill="${esc(ss.labelBg)}" stroke="${esc(ss.labelBorder)}"/>`,
+      `<text x="${r2(lx + 6)}" y="${r2(ly + 4)}" font-family="sans-serif" font-size="12" font-weight="600" fill="${esc(ss.labelColor)}">${esc(label)}</text>`,
     );
   }
   return out;
@@ -394,6 +411,7 @@ export function mapBounds(
   doc: MindMapDoc,
   rects: Map<string, NodeRect>,
   edges: FlowEdge[],
+  kind: LayoutKind,
 ): { x: number; y: number; w: number; h: number } {
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
   let minX = Number.POSITIVE_INFINITY;
@@ -418,11 +436,11 @@ export function mapBounds(
     maxX = Math.max(maxX, c.x + c.w);
     maxY = Math.max(maxY, c.y + c.h);
   }
-  for (const s of summaryBoxes(doc, rects)) {
-    minX = Math.min(minX, s.lx);
-    minY = Math.min(minY, s.y0);
-    maxX = Math.max(maxX, s.lx + s.lw);
-    maxY = Math.max(maxY, s.y1);
+  for (const { bracket: b, lx, ly, lw } of summaryBoxes(doc, rects, kind)) {
+    minX = Math.min(minX, b.x, lx);
+    minY = Math.min(minY, b.y, ly - 10);
+    maxX = Math.max(maxX, b.x + b.w, lx + lw);
+    maxY = Math.max(maxY, b.y + b.h, ly + 10);
   }
   // A relationship can bow well clear of the topics: its label sits at the furthest point.
   for (const e of edges) {
@@ -475,9 +493,6 @@ export function mapBounds(
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
-/** The width of a relationship label's backing. */
-const linkLabelWidth = (label: string) => widthUnits(label) * 6.6 + 8;
-
 export function buildFlowSvg(
   doc: MindMapDoc,
   rects: Map<string, NodeRect>,
@@ -495,7 +510,7 @@ export function buildFlowSvg(
   const { nodes, edges: projected } = project(whole, palette, numbered, kind);
   const boundaries = boundaryBoxes(doc, rects);
   const callouts = collectCallouts(doc, rects);
-  const summaries = summaryBoxes(doc, rects);
+  const summaries = summaryBoxes(doc, rects, kind);
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
   const nodeBg = cssVar["--bgcolor"] ?? "#ffffff";
   const color = cssVar["--color"] ?? "#2c2c2a";
@@ -534,7 +549,7 @@ export function buildFlowSvg(
     return { ...e, data: { ...e.data, attachSide, attachBow } };
   });
 
-  const bounds = mapBounds(doc, rects, edges);
+  const bounds = mapBounds(doc, rects, edges, kind);
   let minX = bounds.x;
   const minY = bounds.y;
   const maxX = bounds.x + bounds.w;
@@ -616,8 +631,7 @@ export function buildFlowSvg(
         path: bezier,
         labelX,
         labelY,
-        pillX,
-        pillY,
+        ...pill
       } = crosslinkBezier(sx, sy, tx, ty, lineJumps ? 0 : e.data?.curve);
       const linePath = self ? hopPath(self, hopSegments) : bezier;
       const dashAttr = dasharray ? ` stroke-dasharray="${dasharray}"` : "";
@@ -632,15 +646,16 @@ export function buildFlowSvg(
       if (arrowAtSource)
         parts.push(`<path d="${arrowHeadPath(sx, sy, tx, ty, headSize)}" fill="${esc(clColor)}"/>`);
       const { linkType, showLinkTypes } = e.data;
+      const label = typeof e.label === "string" ? e.label : "";
       if (showLinkTypes && linkType && linkType !== "relates-to") {
         // The type pill, where the canvas has it: further along the curve, clear of the label.
-        const w = estimateTextWidth(linkType, 10) + 12;
+        const { pillX, pillY } = pillSpot({ labelX, labelY, ...pill }, label, linkType);
+        const w = linkPillWidth(linkType);
         overLines.push(
           `<rect x="${r2(pillX - w / 2)}" y="${r2(pillY - 7.5)}" width="${r2(w)}" height="15" rx="7.5" fill="${esc(clColor)}"/>`,
           `<text x="${r2(pillX)}" y="${r2(pillY + 3.5)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="600" fill="#ffffff">${esc(linkType)}</text>`,
         );
       }
-      const label = typeof e.label === "string" ? e.label : "";
       if (label) {
         // Centred on the curve, on the same backing as the canvas edge's label.
         const w = linkLabelWidth(label);

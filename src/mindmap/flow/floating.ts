@@ -2,6 +2,7 @@ import type { InternalNode } from "@xyflow/react";
 import type { BranchGrowth, NodeShape } from "../../model/types";
 import type { LayoutKind } from "../contract";
 import { isGeometric, shapePath } from "./shapes";
+import { estimateTextWidth, widthUnits } from "./text";
 import type { TopicData } from "./types";
 
 // Floating-edge geometry: connect a node's border to another's, on the ray between their
@@ -145,8 +146,18 @@ export function computeAxisByParent(
   return out;
 }
 
-/** The side of the parent a child sits on, along the parent's dominant axis. */
-export function attachSideFor(parent: Box, child: Box, axis: "h" | "v"): AttachSide {
+/** The room between two boxes along an axis; negative when they overlap on it. */
+const gapAlong = (a: Box, b: Box, axis: "h" | "v"): number =>
+  axis === "h" ? Math.abs(b.cx - a.cx) - (a.w + b.w) / 2 : Math.abs(b.cy - a.cy) - (a.h + b.h) / 2;
+
+/** The side of the parent a child sits on, along the parent's dominant axis. A child beside its parent, with
+ *  next to no room along that axis (radial, grid), goes by the other one: a ribbon that has to leave upwards
+ *  to a topic on the same height has no thickness left. */
+export function attachSideFor(parent: Box, child: Box, along: "h" | "v"): AttachSide {
+  const other = along === "h" ? "v" : "h";
+  const room = gapAlong(parent, child, along);
+  const across = gapAlong(parent, child, other);
+  const axis = room < 24 && across > 0 && across > 2 * room ? other : along;
   if (axis === "h") return child.cx >= parent.cx ? "right" : "left";
   return child.cy >= parent.cy ? "bottom" : "top";
 }
@@ -305,6 +316,25 @@ export function crosslinkBezier(
   const pillX = at(sx, c1x, c2x, tx, PILL_AT);
   const pillY = at(sy, c1y, c2y, ty, PILL_AT);
   return { path, labelX, labelY, pillX, pillY };
+}
+
+/** The width of a relationship label's backing, and of its type pill. */
+export const linkLabelWidth = (label: string): number => widthUnits(label) * 6.6 + 8;
+export const linkPillWidth = (type: string): number => estimateTextWidth(type, 10) + 12;
+
+/** Where the type pill goes: its spot on the curve, or right under the label when a short line has no room
+ *  for both. */
+export function pillSpot(
+  at: { labelX: number; labelY: number; pillX: number; pillY: number },
+  label: string,
+  type: string,
+): { pillX: number; pillY: number } {
+  const { labelX, labelY, pillX, pillY } = at;
+  const clash =
+    !!label &&
+    Math.abs(pillX - labelX) < (linkLabelWidth(label) + linkPillWidth(type)) / 2 + 2 &&
+    Math.abs(pillY - labelY) < 18;
+  return clash ? { pillX: labelX, pillY: labelY + 18 } : { pillX, pillY };
 }
 
 /** A React-Flow node reduced to what hit-testing needs: its top-left position + measured size. */

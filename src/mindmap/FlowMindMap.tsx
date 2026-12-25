@@ -1028,8 +1028,13 @@ function FlowInner({
         boxes.push(...openingBoxes(parent, fresh, boxes, at.x, at.y));
       }
       let doc = pasted.doc;
+      // A copy of a topic here stays near it. The id alone doesn't tell: many maps have a "root".
+      const isHere = ({ id, topic, pos }: MapNode) => {
+        const here = findAnyNode(docRef.current, id);
+        return here?.topic === topic && here.pos?.x === pos?.x && here.pos?.y === pos?.y;
+      };
       for (const [i, copy] of copies.entries())
-        if (point || (copy.pos && !findAnyNode(docRef.current, clips[i].id)))
+        if (point || (copy.pos && !isHere(clips[i])))
           doc = placeBranch(doc, copy.id, at, boxes, sizeOf);
       return { ...pasted, doc };
     },
@@ -3218,7 +3223,10 @@ function FlowInner({
       removeSelectedAttachment: (index) =>
         withSelected((id) => apply(removeAttachment(docRef.current, id, index))),
       addSubtreeToSelected: (nodes, drawn) =>
-        withSelected((id) => apply(addSubtree(docRef.current, id, nodes, drawn))),
+        withSelected((id) => {
+          const from = nodes.map((n) => ({ ...n, id: "" })); // from elsewhere, whatever ids they have
+          return apply(placePasted(addSubtree(docRef.current, id, nodes, drawn), id, from));
+        }),
       addStickyNote: (color) => {
         // In Free layout: beside the central topic, or the first free place below that.
         const at = { x: 40, y: 40 };
@@ -3291,6 +3299,7 @@ function FlowInner({
         apply(setBackdropColor(docRef.current, color), false, false, "backdropColor"),
     }),
     [
+      placePasted,
       tellIfHidden,
       fireSelect,
       applyPlaced,

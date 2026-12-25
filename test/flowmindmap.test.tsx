@@ -1812,6 +1812,23 @@ describe("round 4: copy, export and placement", () => {
     expect(added(false)).toBeUndefined();
   });
 
+  it("puts another map's topics beside the selected one in Free layout, whatever ids they have", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 0, y: 0 };
+    for (const [i, c] of d.root.children.entries()) c.pos = { x: 200, y: i * 80 };
+    const { h, onChange, container } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    run(() =>
+      h.addSubtreeToSelected([
+        { id: d.root.id, topic: "Other", children: [], pos: { x: 5, y: 5 } },
+      ]),
+    );
+    const added = findAnyNode(onChange.mock.lastCall?.[0] as MindMapDoc, "b")?.children.at(-1);
+    expect(added?.topic).toBe("Other");
+    expect(added?.pos?.x).toBeGreaterThan(200);
+  });
+
   it("turns edits down in read-only mode without claiming they happened", () => {
     const { h, onChange, onDelete, container } = mount(baseDoc(), { readOnly: true });
     run(() => fireEvent.click(nodeEl(container, "b")));

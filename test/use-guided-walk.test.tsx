@@ -71,6 +71,9 @@ describe("useGuidedWalk", () => {
     const { hook, setDrillId } = setup();
     act(() => hook.result.current.start());
     expect(setDrillId).toHaveBeenCalledWith(null);
+    setDrillId.mockClear(); // a branch shown alone on the way
+    act(() => hook.result.current.step(1));
+    expect(setDrillId).toHaveBeenCalledWith(null);
   });
 
   it("keeps going when the topics it stood on are deleted", () => {

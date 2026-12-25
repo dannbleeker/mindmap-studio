@@ -952,7 +952,7 @@ export function buildFlowSvg(
       );
     }
     for (const { x, row, draw } of chips)
-      parts.push(...draw(r.x + pad + ins.left + x, bottom - chipRow + row * CHIP_ROW));
+      parts.push(...draw(r.x + hpad + ins.left + x, bottom - chipRow + row * CHIP_ROW));
     // Inline task info (start ▸ duration ▸ resources), just below the chip strip — mirrors the
     // canvas TopicNode line (canvas == export).
     for (const [i, line] of infoLines.entries()) {

@@ -118,6 +118,7 @@ export function useGuidedWalk(opts: {
     const found = id ? findAnyNode(liveDocRef.current, id) : null;
     if (!id || !found) return;
     setFocus({ id, topic: found.topic });
+    setDrillId(null); // the topic can lie outside the branch shown alone since
     // The second frame: by then the canvas has drawn a topic that a folded branch was hiding.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
@@ -125,7 +126,7 @@ export function useGuidedWalk(opts: {
         else mapRef.current?.focusNode(id);
       }),
     );
-  }, [walkId, liveDocRef, mapRef, setFocus, cinematic]);
+  }, [walkId, liveDocRef, mapRef, setFocus, setDrillId, cinematic]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -61,3 +61,15 @@ describe("parseQuery", () => {
     expect(parseQuery('-"two words" -plain')).toMatchObject({ exclude: ["two words", "plain"] });
   });
 });
+
+describe("quotes", () => {
+  it("takes the curly ones a phone types for straight ones", () => {
+    expect(parseQuery("tag:“my tag” „final report“")).toEqual(
+      parseQuery('tag:"my tag" "final report"'),
+    );
+  });
+
+  it("takes an empty pair for no search operator", () => {
+    expect(parseQuery('""').scoped).toBe(false);
+  });
+});

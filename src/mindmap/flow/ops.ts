@@ -1,6 +1,7 @@
 import { compareText } from "../../i18n/registry";
 import { markerGroupOf, toggleMarkerInList } from "../../icons";
-import { isDangerousUrl } from "../../io/urlSafety";
+import { isDangerousUrl, withScheme } from "../../io/urlSafety";
+import { relinkTopics } from "../../model/topicLinks";
 import type {
   BackdropKind,
   Boundary,
@@ -823,18 +824,28 @@ export function setNote(doc: MindMapDoc, id: string, note: string): OpResult {
   return { doc: next };
 }
 
-/** Deep-clone a subtree with fresh ids (so grafted/pasted nodes never collide with existing ones).
- *  Re-id'd nodes are newly born, so each gets created = modified = now. */
-function reId(node: MapNode): MapNode {
+/** Deep-clone subtrees with fresh ids (so grafted/pasted nodes never collide with existing ones). Links
+ *  between their topics lead to the copies. */
+function reIdAll(nodes: MapNode[]): MapNode[] {
+  const ids = new Map<string, string>();
+  const copies = nodes.map((n) => reId(n, ids));
+  relinkTopics(copies, (id) => ids.get(id));
+  return copies;
+}
+
+/** One subtree of `reIdAll`, which notes each new id in `ids`. Re-id'd nodes are newly born, so each gets
+ *  created = modified = now. */
+function reId(node: MapNode, ids = new Map<string, string>()): MapNode {
   const cloned: MapNode = {
     ...node,
     id: makeId(),
-    children: node.children.map(reId),
+    children: node.children.map((c) => reId(c, ids)),
     // Callouts carry their own ids and are rendered keyed by id; without fresh ids a pasted branch
     // would share callout ids with the original, tripping React's duplicate-key warning (and letting
     // the two callouts' selection/edits collide).
     ...(node.callouts ? { callouts: node.callouts.map((c) => ({ ...c, id: makeId() })) } : {}),
   };
+  ids.set(node.id, cloned.id);
   birth(cloned, opsClock());
   return cloned;
 }
@@ -868,7 +879,7 @@ export function addSubtree(doc: MindMapDoc, parentId: string, nodes: MapNode[]):
   const next = copyOf(doc);
   const parent = findAnyNode(next, parentId);
   if (!parent) return { doc };
-  const grafted = nodes.map(reId);
+  const grafted = reIdAll(nodes);
   for (const branch of grafted) shiftClear(next, branch);
   parent.children.push(...grafted);
   parent.collapsed = false;
@@ -888,7 +899,7 @@ export function newMapFromBranch(doc: MindMapDoc, id: string): MindMapDoc | null
     schemaVersion: doc.schemaVersion,
     id: makeId(),
     title: node.topic || "Untitled map",
-    root: reId(node),
+    root: reIdAll([node])[0],
   };
 }
 
@@ -929,7 +940,7 @@ export function subtreeExportDoc(doc: MindMapDoc, id: string): MindMapDoc | null
  *  clipboard branch can be pasted repeatedly (and across maps) without id clashes. */
 export function pasteBranch(doc: MindMapDoc, parentId: string | null, node: MapNode): OpResult {
   const next = copyOf(doc);
-  const fresh = reId(node);
+  const [fresh] = reIdAll([node]);
   shiftClear(next, fresh);
   if (parentId) {
     const parent = findAnyNode(next, parentId);
@@ -1358,7 +1369,7 @@ export function setHyperlink(doc: MindMapDoc, id: string, url: string): OpResult
   if (!node) return { doc };
   // Drop a script-bearing scheme at the store boundary (mirrors the import + canvas-sync guards) so a
   // javascript:/data:/vbscript: URL never persists on the node or in the lossless .json export.
-  node.hyperlink = url && !isDangerousUrl(url) ? url : undefined;
+  node.hyperlink = url && !isDangerousUrl(url) ? withScheme(url) : undefined;
   touch(node, opsClock());
   return { doc: next };
 }
@@ -1366,7 +1377,7 @@ export function setHyperlink(doc: MindMapDoc, id: string, url: string): OpResult
 /** Append an additional hyperlink to a node's `hyperlinks` (the extras beyond the primary). No-op for
  *  a blank/dangerous URL or an exact duplicate (of the primary or an existing extra). */
 export function addHyperlink(doc: MindMapDoc, id: string, url: string): OpResult {
-  const trimmed = url.trim();
+  const trimmed = withScheme(url.trim());
   if (!trimmed || isDangerousUrl(trimmed)) return { doc };
   const next = copyOf(doc);
   const node = findAnyNode(next, id);
@@ -2194,18 +2205,21 @@ export function applyRollups(
   own(next.root);
   next.floatingTopics?.forEach(own);
   // The same topic gets the same id at each refresh, so what is drawn to it or around it stays.
-  const mirror = (n: MapNode, under: string): MapNode => {
-    const copy = { ...reId({ ...n, children: [] }) };
+  const mirror = (n: MapNode, under: string, ids: Map<string, string>): MapNode => {
+    const copy = reId({ ...n, children: [] }, ids);
     const id = `${under}~${n.id}`;
     if (!taken.has(id)) copy.id = id;
     taken.add(copy.id);
-    copy.children = n.children.map((c) => mirror(c, under));
+    copy.children = n.children.map((c) => mirror(c, under, ids));
+    ids.set(n.id, copy.id);
     return copy;
   };
   let count = 0;
   const walk = (n: MapNode) => {
     if (pulled(n)) {
-      n.children = (sources.get(n.rollup as string) ?? []).map((c) => mirror(c, n.id));
+      const ids = new Map<string, string>();
+      n.children = (sources.get(n.rollup as string) ?? []).map((c) => mirror(c, n.id, ids));
+      relinkTopics(n.children, (id) => ids.get(id));
       n.collapsed = false;
       count += 1;
       return; // the pulled subtree is owned by the roll-up — don't recurse into it

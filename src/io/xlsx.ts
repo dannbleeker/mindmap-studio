@@ -22,6 +22,7 @@ import { strFromU8 } from "fflate";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { escapeXml, zipOoxml } from "./ooxml";
 import { parseXml } from "./parseXml";
+import { singleTree } from "./singleTree";
 import { MAX_UNZIPPED_BYTES, tooLargeError, unzipOrThrow } from "./zip";
 
 const NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -67,7 +68,7 @@ function flatten(doc: MindMapDoc): { rows: OutlineRow[]; maxDepth: number } {
     });
     for (const child of node.children) walk(child, depth + 1);
   };
-  walk(doc.root, 0);
+  walk(singleTree(doc), 0);
   return { rows, maxDepth };
 }
 

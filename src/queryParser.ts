@@ -66,12 +66,12 @@ export function parseQuery(query: string): ParsedQuery {
     has: [],
     scoped: false,
   };
-  for (const m of query.matchAll(TOKEN_RE)) {
+  for (const m of query.replace(/[“”„]/g, '"').matchAll(TOKEN_RE)) {
     const [literal, neg, rawKey, quoted, bare] = m;
     const raw = quoted ?? bare;
     if (raw === undefined) continue; // matched nothing usable
     const value = raw.trim();
-    if (quoted !== undefined) out.scoped = true; // an explicit phrase is itself an operator
+    if (quoted?.trim()) out.scoped = true; // an explicit phrase is itself an operator
     if (neg) {
       out.scoped = true;
       // Operators can't be negated: `-tag:foo` excludes that text as typed, not every mention of "foo".

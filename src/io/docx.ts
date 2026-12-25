@@ -27,6 +27,7 @@ import { strFromU8 } from "fflate";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { escapeXml, zipOoxml } from "./ooxml";
 import { parseXml, parseXmlOrdered, walkOrdered } from "./parseXml";
+import { singleTree } from "./singleTree";
 import { unzipOrThrow } from "./zip";
 
 const TWIPS_PER_LEVEL = 360; // 0.25" of left indent per outline level
@@ -81,7 +82,7 @@ function bodyXml(doc: MindMapDoc): string {
       walk(child, depth + 1);
     }
   };
-  walk(doc.root, 0);
+  walk(singleTree(doc), 0);
   return out.join("");
 }
 

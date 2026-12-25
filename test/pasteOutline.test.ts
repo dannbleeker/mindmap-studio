@@ -120,3 +120,19 @@ describe("parseMdShorthand: emphasis around code", () => {
     expect(parseMdShorthand(text).topic).toBe(topic);
   });
 });
+
+describe("parseOutline: lines that aren't topics", () => {
+  const topics = (text: string) => parseOutline(text).map((n) => n.topic);
+
+  it("skips empty bullets, empty checkboxes and horizontal rules", () => {
+    expect(topics("- one\n- \n- [ ]\n[x]\n---\n* * *\n- two")).toEqual(["one", "two"]);
+  });
+
+  it("drops italics inside bold", () => {
+    expect(topics("**Step *one* now**\n***both***\n2 * 3 * 4")).toEqual([
+      "Step one now",
+      "both",
+      "2 * 3 * 4",
+    ]);
+  });
+});

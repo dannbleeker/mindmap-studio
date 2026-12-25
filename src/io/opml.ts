@@ -2,6 +2,7 @@ import { t } from "../i18n/registry";
 import "./messages";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { parseXml } from "./parseXml";
+import { singleTree } from "./singleTree";
 import { escapeXmlAttr as escapeXml } from "./xml";
 
 // OPML <-> canonical model. OPML is the common outline-interchange format
@@ -23,7 +24,7 @@ export function toOpml(doc: MindMapDoc): string {
     for (const child of node.children) walk(child, depth + 1);
     lines.push(`${pad}</outline>`);
   };
-  walk(doc.root, 0);
+  walk(singleTree(doc), 0);
   return `<?xml version="1.0" encoding="utf-8"?>
 <opml version="2.0">
   <head><title>${escapeXml(doc.title)}</title></head>

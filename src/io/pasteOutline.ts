@@ -1,5 +1,5 @@
 import type { MapNode } from "../model/types";
-import { splitLines } from "./lines";
+import { isRule, splitLines } from "./lines";
 
 // Parse a pasted text block into a forest of topics — the "Paste text → map" capture path.
 // Forgiving by design, because people paste all sorts of outlines:
@@ -21,6 +21,7 @@ const CODE_SLOT = "\uE000";
 /** `text` without its markdown emphasis. Not the signs in "2 * 3 * 4", nor the ones in A__B__C. */
 const dropEmphasis = (text: string): string =>
   text
+    .replace(/(^|[^*])\*(?![\s*])([^*]*[^*\s])\*(?!\*)/g, "$1$2") // first, as it can sit inside bold
     .replace(/\*\*(?!\s)([^*]*[^*\s])\*\*/g, "$1")
     .replace(/(^|[^\p{L}\p{N}_/])__(?!\s)([^_]*[^_\s])__(?![\p{L}\p{N}_/])/gu, "$1$2")
     .replace(/\*(?!\s)([^*]*[^*\s])\*/g, "$1");
@@ -38,10 +39,10 @@ export function parseMdShorthand(body: string): {
   let topic = body;
   let task: { progress: number } | undefined;
   let hyperlink: string | undefined;
-  const cb = topic.match(/^\[([ xX])\]\s+(.*)$/);
+  const cb = topic.match(/^\[([ xX])\](?:\s+(.*))?$/);
   if (cb) {
     task = { progress: cb[1].toLowerCase() === "x" ? 1 : 0 };
-    topic = cb[2].trim();
+    topic = (cb[2] ?? "").trim();
   }
   const link = topic.match(/^\[([^\]]+)\]\((\S+)\)$/);
   if (link && /^(https?:\/\/|mailto:|tel:)/i.test(link[2])) {
@@ -64,7 +65,7 @@ export function parseOutline(text: string): MapNode[] {
   const stack: { node: MapNode; key: number }[] = [];
 
   for (const raw of splitLines(text)) {
-    if (!raw.trim()) continue;
+    if (!raw.trim() || isRule(raw)) continue;
     const m = raw.match(/^(\s*)(.*)$/);
     const indentStr = m?.[1] ?? "";
     let body = (m?.[2] ?? "").trim();
@@ -77,7 +78,7 @@ export function parseOutline(text: string): MapNode[] {
     } else {
       const indent = indentStr.replace(/\t/g, "  ").length;
       key = 100 + indent; // list/plain lines always sit below any heading
-      body = body.replace(/^([-*+•‣◦]|\d+[.)])\s+/, "").trim();
+      body = body.replace(/^([-*+•‣◦]|\d+[.)])(?:\s+|$)/, "").trim();
     }
     if (!body) continue;
 

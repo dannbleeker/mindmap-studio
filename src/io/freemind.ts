@@ -1,7 +1,9 @@
 import { t } from "../i18n/registry";
 import "./messages";
+import { relinkTopics } from "../model/topicLinks";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { parseXml, xhtmlToText } from "./parseXml";
+import { singleTree } from "./singleTree";
 import { isDangerousUrl } from "./urlSafety";
 import { escapeXmlAttr as escapeXml } from "./xml";
 
@@ -45,7 +47,7 @@ export function toFreemind(doc: MindMapDoc): string {
     for (const child of node.children) walk(child, depth + 1);
     lines.push(`${pad}</node>`);
   };
-  walk(doc.root, 0);
+  walk(singleTree(doc), 0);
   return `<map version="1.0.1">\n${lines.join("\n")}\n</map>\n`;
 }
 
@@ -85,7 +87,9 @@ export function fromFreemind(text: string): MindMapDoc {
     };
     if (o?.["@_ID"]) ids.set(String(o["@_ID"]), node.id);
     const link = o?.["@_LINK"];
-    if (typeof link === "string" && link && !isDangerousUrl(link)) node.hyperlink = link;
+    if (typeof link === "string" && link && !isDangerousUrl(link)) {
+      node.hyperlink = link.replace(/^#(?!map=|node=)/, "#node=");
+    }
     if (o?.["@_FOLDED"] === "true" || o?.["@_FOLDED"] === true) node.collapsed = true;
     const note = richTextOf(o, "NOTE");
     if (note) node.note = note;
@@ -93,14 +97,7 @@ export function fromFreemind(text: string): MindMapDoc {
   };
 
   const root = toNode(rootEl);
-  const relink = (n: MapNode): void => {
-    if (n.hyperlink?.startsWith("#") && !n.hyperlink.startsWith("#map=")) {
-      const id = ids.get(n.hyperlink.slice(1));
-      n.hyperlink = id && `#node=${id}`;
-    }
-    n.children.forEach(relink);
-  };
-  relink(root);
+  relinkTopics([root], (id) => ids.get(id), true);
   const title = root.topic || "Imported map";
   return {
     schemaVersion: 1,

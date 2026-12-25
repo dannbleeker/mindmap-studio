@@ -1,6 +1,7 @@
 import { t } from "../i18n/registry";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { splitLines } from "./lines";
+import { singleTree } from "./singleTree";
 
 // Mermaid `mindmap` <-> canonical model.
 //
@@ -27,7 +28,7 @@ export function toMermaid(doc: MindMapDoc): string {
       walk(child, depth + 1);
     }
   };
-  walk(doc.root, 2);
+  walk(singleTree(doc), 2);
   return `${lines.join("\n")}\n`;
 }
 

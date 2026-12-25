@@ -1,4 +1,5 @@
 import type { Ref } from "react";
+import { withScheme } from "../io/urlSafety";
 import type {
   BackdropKind,
   BranchGrowth,
@@ -376,7 +377,7 @@ export function classifyLink(url: string): ResolvedLink {
       return { kind: "map", id: rest.slice(0, sep), nodeId: rest.slice(sep + "&node=".length) };
     return { kind: "map", id: rest };
   }
-  return { kind: "external", url };
+  return { kind: "external", url: withScheme(url) };
 }
 
 /** Build an in-app map link, optionally targeting a specific topic in that map. The inverse of

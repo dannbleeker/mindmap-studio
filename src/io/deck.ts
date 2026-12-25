@@ -93,7 +93,7 @@ const DECK_SCRIPT = `
     prev.addEventListener('click', function () { show(i - 1); });
     next.addEventListener('click', function () { show(i + 1); });
     document.getElementById('stage').addEventListener('click', function (e) {
-      if (!e.target.closest('a')) show(i + 1);
+      if (!e.target.closest('a, .speaker-notes')) show(i + 1);
     });
     window.addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;

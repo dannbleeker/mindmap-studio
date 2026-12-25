@@ -25,6 +25,16 @@ export function isDangerousUrl(url: string): boolean {
   return /^(?:javascript|vbscript|data):/.test(schemeOf(url));
 }
 
+/** A web or mail address typed without its scheme ("www.example.com/page", "me@example.com") with it: a
+ *  browser would look for it inside the app otherwise. Anything else as it is. */
+export function withScheme(url: string): string {
+  const host = /^(?:([^\s@:/?#]+)@)?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?::\d+)?(?:[/?#]|$)/u.exec(
+    url.trim(),
+  );
+  if (!host) return url;
+  return `${host[1] ? "mailto:" : "https://"}${url.trim()}`;
+}
+
 /**
  * True for URL schemes safe to emit in an exported document: http(s), mailto,
  * tel, in-page anchors (`#…`, including the app's `#map=` links), and inline

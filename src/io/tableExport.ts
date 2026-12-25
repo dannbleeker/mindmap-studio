@@ -1,6 +1,7 @@
 import { t } from "../i18n/registry";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { picturesToCaptions } from "./noteText";
+import { singleTree } from "./singleTree";
 
 // Export a map as a flat table (the inverse of io/pasteTable): one row per topic with its depth, note,
 // and tags — for pasting into Excel / Google Sheets. Pure + deterministic; the clipboard action
@@ -21,7 +22,7 @@ function tsvCell(s: string): string {
   return s.startsWith('"') ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-/** Rows for the map's central tree (header first), depth-first, root included (depth 0). Pure. */
+/** Rows for the map's topics (header first), depth-first, root included (depth 0). Pure. */
 export function mapToRows(doc: MindMapDoc): string[][] {
   const rows: string[][] = [[...TABLE_HEADERS]];
   const walk = (n: MapNode, depth: number) => {
@@ -33,7 +34,7 @@ export function mapToRows(doc: MindMapDoc): string[][] {
     ]);
     for (const c of n.children) walk(c, depth + 1);
   };
-  walk(doc.root, 0);
+  walk(singleTree(doc), 0);
   return rows;
 }
 

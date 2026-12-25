@@ -22,6 +22,7 @@ import { renderNote } from "../noteFormat";
 // Quote- and slash-safe: escaping `"`/`'` keeps text safe in attributes, and escaping `/` means a
 // topic containing "</script>" survives as text rather than closing the embedded data block.
 import { escapeHtmlScriptSafe as escapeHtml } from "./htmlEscape";
+import { singleTree } from "./singleTree";
 
 // One outline row: the topic plus (when present) a note and a hyperlink, then
 // its children nested inside a <ul>. A node with children gets a toggle button;
@@ -59,10 +60,10 @@ function toTree(node: MapNode): TreeNode {
   return t;
 }
 function embedJson(doc: MindMapDoc): string {
-  return JSON.stringify({ title: doc.title || doc.root.topic, tree: toTree(doc.root) }).replace(
-    /</g,
-    "\\u003c",
-  );
+  return JSON.stringify({
+    title: doc.title || doc.root.topic,
+    tree: toTree(singleTree(doc)),
+  }).replace(/</g, "\\u003c");
 }
 
 const CSS = `
@@ -235,7 +236,7 @@ const SCRIPT = `
     scale = Math.min(3, Math.max(0.3, scale * d)); apply();
   }, { passive: false });
   scroll.addEventListener('pointerdown', function (e) {
-    if (e.target.closest('a, button, .topic, #q')) return;
+    if (e.target.closest('a, button, .topic, .note, #q')) return;
     dragging = true; sx = e.clientX - tx; sy = e.clientY - ty; scroll.setPointerCapture(e.pointerId);
   });
   scroll.addEventListener('pointermove', function (e) { if (dragging) { tx = e.clientX - sx; ty = e.clientY - sy; apply(); } });
@@ -254,7 +255,7 @@ const SCRIPT = `
  */
 export function buildInteractiveHtml(doc: MindMapDoc, svg?: string): string {
   const title = doc.title || doc.root.topic || "Mind map";
-  const tree = `<ul id="tree" class="root">${nodeHtml(doc.root)}</ul>`;
+  const tree = `<ul id="tree" class="root">${nodeHtml(singleTree(doc))}</ul>`;
   const hasVisual = !!svg?.trim();
   // The SVG is embedded verbatim — the caller sanitises it (io/svgSanitize) and the exporter emits only
   // native <text> (no scripts / handlers / foreignObject), so it carries no scripting surface.

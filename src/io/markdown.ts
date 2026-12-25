@@ -1,5 +1,6 @@
 import type { MapNode, MindMapDoc } from "../model/types";
-import { splitLines } from "./lines";
+import { isRule, splitLines } from "./lines";
+import { singleTree } from "./singleTree";
 
 // Markdown <-> canonical model.
 //
@@ -25,7 +26,7 @@ export function toMarkdown(doc: MindMapDoc, numbers?: ReadonlyMap<string, string
       walk(child, depth + 1);
     }
   };
-  walk(doc.root, 0);
+  walk(singleTree(doc), 0);
   return `${lines.join("\n")}\n`;
 }
 
@@ -108,7 +109,7 @@ export function fromMarkdown(md: string): MindMapDoc {
     }
 
     const bullet = raw.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/);
-    if (!bullet) continue;
+    if (!bullet || isRule(raw)) continue;
 
     const indent = indentOf(raw);
     const node: MapNode = { id: nextId(), topic: bullet[2].trim(), children: [] };

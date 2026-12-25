@@ -1,6 +1,7 @@
 import { t } from "../i18n/registry";
 import "./messages";
 import { strFromU8, strToU8, zipSync } from "fflate";
+import { relinkTopics } from "../model/topicLinks";
 import type { CrossLink, MapNode, MindMapDoc, NodeStyle } from "../model/types";
 import { parseXml } from "./parseXml";
 import { isDangerousUrl } from "./urlSafety";
@@ -250,10 +251,7 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   const note = t?.notes?.plain?.content;
   if (typeof note === "string" && note.trim()) node.note = note.trim();
   const href = t?.href;
-  // Dangerous schemes are dropped exactly like in the rest of the app. For xmind:#<id>, see `relink`.
-  if (typeof href === "string" && href && !isDangerousUrl(href)) {
-    node.hyperlink = href;
-  }
+  if (typeof href === "string") node.hyperlink = linkFrom(href);
   if (Array.isArray(t?.labels) && t.labels.length > 0) node.tags = t.labels.map(String);
   const markers = asList(t?.markers)
     .map((m: Json) => (typeof m?.markerId === "string" ? xmindMarkerToEmoji(m.markerId) : ""))
@@ -264,17 +262,11 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   return node;
 }
 
-/** Point XMind's links between topics at ours, once all have an id. Its other own links (attachments, or a
- *  topic we didn't import) lead nowhere here, so they are dropped. */
-function relink(topics: MapNode[], idMap: Map<string, string>): void {
-  for (const n of topics) {
-    if (n.hyperlink?.startsWith("xmind:")) {
-      const id =
-        n.hyperlink.startsWith(TOPIC_HREF) && idMap.get(n.hyperlink.slice(TOPIC_HREF.length));
-      n.hyperlink = id ? `#node=${id}` : undefined;
-    }
-    relink(n.children, idMap);
-  }
+/** A topic's link. One to another topic (`xmind:#<id>`) gets our form, with XMind's id until `relinkTopics`;
+ *  XMind's other own links (attachments) lead nowhere here. Dangerous schemes are dropped as elsewhere. */
+function linkFrom(href: string): string | undefined {
+  if (href.startsWith(TOPIC_HREF)) return `#node=${href.slice(TOPIC_HREF.length)}`;
+  return href && !href.startsWith("xmind:") && !isDangerousUrl(href) ? href : undefined;
 }
 
 /** Sheet `relationships[]` -> our cross-links, with both endpoints resolved through `idMap`. A
@@ -327,8 +319,8 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
 
   // Hyperlink: href attribute (pre-normalised from xlink:href)
   const href = t?.["@_href"];
-  if (typeof href === "string" && href && !isDangerousUrl(href)) {
-    node.hyperlink = href;
+  if (typeof href === "string") {
+    node.hyperlink = linkFrom(href);
   }
 
   // Labels/tags: <labels><label>text</label></labels>
@@ -374,7 +366,7 @@ function fromXmindXml(xmlBytes: Uint8Array): MindMapDoc {
   );
   const floating = asList(detachedContainer?.topic).map((t: Json) => xmlTopicToNode(t, idMap));
 
-  relink([root, ...floating], idMap);
+  relinkTopics([root, ...floating], (id) => idMap.get(id), true);
 
   // Cross-links: <relationships><relationship end1="id" end2="id"><title>…</title></relationship>
   const links = asList(sheet?.relationships?.relationship)
@@ -433,7 +425,7 @@ export function fromXmind(bytes: Uint8Array): MindMapDoc {
     const root = topicToNode(rootTopic, idMap);
     // Detached topics hang off the root in XMind's model but are top-level in ours.
     const floating = asList(rootTopic?.children?.detached).map((t: Json) => topicToNode(t, idMap));
-    relink([root, ...floating], idMap);
+    relinkTopics([root, ...floating], (id) => idMap.get(id), true);
     const links = relationshipsToLinks(sheet, idMap);
     const title = String(sheet?.title || root.topic || "Imported XMind map");
     return {

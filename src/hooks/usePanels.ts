@@ -31,6 +31,10 @@ export const clampInspectorWidth = (w: number | undefined): number =>
     ? Math.min(INSPECTOR_MAX, Math.max(INSPECTOR_MIN, w))
     : INSPECTOR_DEFAULT;
 
+/** How wide the panel of a resize handle is drawn: in a small window less than the width it has here. */
+export const shownWidth = (handle: Element, width: number): number =>
+  Math.round(handle.parentElement?.getBoundingClientRect().width || width);
+
 /** Resizable left-dock width bounds (px). Default matches the .mm-dock CSS width. */
 export const DOCK_MIN = 200;
 export const DOCK_MAX = 600;

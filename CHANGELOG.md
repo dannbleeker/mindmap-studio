@@ -194,6 +194,22 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Very long words, runs of spaces, and small files made to unpack into huge ones no longer freeze the app.
 - A pill-shaped topic is a pill in exported pictures too. Entries without an id in a hand-made file get the same
   one each time, so opening the file no longer looks like an edit.
+- With a map open in two tabs, backing up, deleting (and undoing it) or making a new map from a branch no longer
+  puts an older copy back. A tab that opens the map again also knows what the other one saved to the file.
+- Undo no longer takes back a restored backup, and restoring or renaming to the same thing no longer marks the
+  linked file as behind.
+- With "Hide non-matches" on, a new topic stays visible while you type it. Jumping to a topic in a folded branch
+  opens the branch; when it's filtered out or outside the branch you drilled into, the app says so.
+- Delete removes a selected relationship or shape. Clicking a shape ends the topic edit. A double-click on a topic
+  that moves out from under the pointer still edits it.
+- Dragging inside a drilled-in branch can't move a topic out of it. Shift-drop detaches every selected topic. In free
+  layout, moving a new topic no longer shifts the others. Rows in the Outline can be dragged by touch.
+- Refreshing a roll-up keeps the relationships and boundaries on its topics. Deleting a tag also takes it out of
+  saved views. Edits to thousands of selected topics are fast.
+- Paste and import: `MY__VAR__NAME`, links and code keep their underscores and stars, links between topics in
+  FreeMind files work, and long lists that open code blocks no longer freeze the app.
+- Long words break between letters, never inside an accent or emoji. Underlined topics look the same on the canvas as
+  in exported pictures. `priority:2,3` is no longer read as `priority:2`.
 
 ### Changed
 - Security: `parse5` pinned to >=8.1.1 (GHSA-wp8c-jm64-5g84, tests only); the mail action in the book

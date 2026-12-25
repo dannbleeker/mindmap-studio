@@ -98,7 +98,7 @@ Keyboard-first, just like MindManager:
 - **Enter** — add a sibling topic
 - **Tab** — add a child topic
 - **Ctrl + Enter** — add a child of the selected topic
-- **Delete** — remove the selected topic and its branch immediately (with several topics multi-selected, it removes them all in one step); an **Undo** toast appears (and Ctrl/⌘+Z works) — no confirmation prompt
+- **Delete** — remove the selected topic and its branch immediately (with several topics multi-selected, it removes them all in one step); an **Undo** toast appears (and Ctrl/⌘+Z works) — no confirmation prompt. It also removes a selected relationship, boundary, summary, callout or shape
 - **Just start typing** on a selected topic — it opens for editing with your first keystroke replacing the old text (type straight on)
 - **Double-click** a node, or press **F2** with it selected — edit its text inline (starting from the existing text, all selected)
 - **Ctrl + B / I / U** — while editing a topic: bold / italic / underline the selection

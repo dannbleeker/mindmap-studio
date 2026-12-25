@@ -216,7 +216,7 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
       <Dialog
         open={namePrompt != null}
         onClose={() => setNamePrompt(null)}
-        onOpen={() => nameInputRef.current?.focus()}
+        onOpen={() => nameInputRef.current?.select()}
         ariaLabel={namePrompt?.id ? t("start.renameFolder") : t("start.newFolder")}
         style={SURFACE}
       >

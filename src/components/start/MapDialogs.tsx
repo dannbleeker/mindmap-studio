@@ -81,6 +81,7 @@ export function MapDialogs({
           onOpen={() => {
             setName(pending?.kind === "rename" ? pending.title : "");
             inputRef.current?.focus();
+            requestAnimationFrame(() => inputRef.current?.select()); // once the name is in
           }}
           style={SURFACE}
         >

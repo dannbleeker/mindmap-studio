@@ -470,6 +470,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Deleting several topics says how many sub-topics went with them.
 - In an interactive .html, Reset view and switching to the outline go back to the start after scrolling too.
 - Printed notes keep their heading with the first note, and the XMind and FreeMind import notes name what is left out.
+- Lines meet the drawn outline of a central topic with an angled shape, and its Bold button works.
+- In the Outline, a name corrected after Ctrl/⌘+S keeps the correction.
+- Renaming a map or folder on Start selects the old name, so typing replaces it.
+- An unsafe web link is refused with a message and leaves the topic's own link in place.
+- A topic with `<` in it comes back unchanged from a Mermaid file.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

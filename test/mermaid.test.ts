@@ -171,6 +171,20 @@ describe("Mermaid's own label syntax", () => {
     expect(root.children.map((c) => c.topic)).toEqual(['"Hi" ♥']);
   });
 
+  it("keeps angle brackets, and reads them from other makers' files", () => {
+    const topics = ["a <br> b", "&lt;p&gt;", "x < 5 && y > 3"];
+    const children = topics.map((topic, i) => ({ id: `n${i}`, topic, children: [] }));
+    const doc = {
+      schemaVersion: 1 as const,
+      id: "d",
+      title: "R",
+      root: { id: "r", topic: "R", children },
+    };
+    expect(fromMermaid(toMermaid(doc)).root.children.map((c) => c.topic)).toEqual(topics);
+    const { root } = fromMermaid('mindmap\n  A["x &lt; 5<br>y"]');
+    expect(root.topic).toBe("x < 5\ny");
+  });
+
   it("leaves a string that never ends as it is", () => {
     const { root } = fromMermaid('mindmap\n  a["`open\n    b');
     expect(root.children.map((n) => n.topic)).toEqual(["b"]);

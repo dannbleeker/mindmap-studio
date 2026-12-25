@@ -26,6 +26,7 @@ import { nodePriority, withPriorityIcon } from "../../priority";
 import { nodeProgress } from "../../progress";
 import { dropTagColor, renameTagInRules } from "../../tagColors";
 import { addDaysISO } from "../../taskDate";
+import { shortLink } from "../contract";
 import type { SelectionFields } from "../contract";
 import { isBoldTopic, resolveLevelBox } from "./levelBox";
 import { walkTree } from "./nodeWalk";
@@ -1595,7 +1596,7 @@ export function setHyperlink(doc: MindMapDoc, id: string, url: string): OpResult
   const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
-  node.hyperlink = url ? withScheme(url) : undefined;
+  node.hyperlink = url ? shortLink(withScheme(url), doc.id) : undefined;
   touch(node, opsClock());
   return { doc: next };
 }
@@ -1603,7 +1604,7 @@ export function setHyperlink(doc: MindMapDoc, id: string, url: string): OpResult
 /** Append an additional hyperlink to a node's `hyperlinks` (the extras beyond the primary). No-op for
  *  a blank/dangerous URL or an exact duplicate (of the primary or an existing extra). */
 export function addHyperlink(doc: MindMapDoc, id: string, url: string): OpResult {
-  const trimmed = withScheme(url.trim());
+  const trimmed = shortLink(withScheme(url.trim()), doc.id);
   if (!trimmed || isDangerousUrl(trimmed)) return { doc };
   const next = copyOf(doc);
   const node = findAnyNode(next, id);

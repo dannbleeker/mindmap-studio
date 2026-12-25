@@ -4,6 +4,7 @@ import { type CSSProperties, useCallback, useEffect, useRef, useState } from "re
 import { NoteView } from "../components/NoteView";
 import { classifyLink } from "../mindmap/contract";
 import type { MapNode, MindMapDoc } from "../model/types";
+import { inMap } from "../outline";
 import { useIsMobile } from "../useIsMobile";
 import { presenterContext } from "./presenter";
 import { type Slide, resolveSlides } from "./slides";
@@ -79,6 +80,7 @@ function PresenterSidebar({
   slides,
   index,
   onJump,
+  mapId,
   elapsed,
   budgetMin,
   onBudgetChange,
@@ -86,6 +88,7 @@ function PresenterSidebar({
   slides: Slide[];
   index: number;
   onJump: (i: number) => void;
+  mapId: string;
   /** Seconds elapsed since Present began — the big pacing clock. */
   elapsed: number;
   /** Total-talk budget in minutes (0 = off); drives the pacing colour + the over/under readout. */
@@ -130,7 +133,8 @@ function PresenterSidebar({
             // To the topic's slide. The talk isn't left for a topic without one, or for another map.
             onOpenLink={(href) => {
               const link = classifyLink(href);
-              const to = link.kind === "node" ? slides.findIndex((s) => s.node.id === link.id) : -1;
+              const id = inMap(link, mapId);
+              const to = id ? slides.findIndex((s) => s.node.id === id) : -1;
               if (to >= 0) onJump(to);
             }}
           />
@@ -458,6 +462,7 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
             slides={slides}
             index={index}
             onJump={setIndex}
+            mapId={doc.id}
             elapsed={elapsed}
             budgetMin={budgetMin}
             onBudgetChange={setBudgetMin}

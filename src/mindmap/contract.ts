@@ -409,6 +409,16 @@ export function buildMapLink(mapId: string, nodeId?: string): string {
   return nodeId ? `${MAP_LINK_PREFIX}${mapId}&node=${nodeId}` : `${MAP_LINK_PREFIX}${mapId}`;
 }
 
+/** A link as it is kept: the app's own address for a topic or a map becomes the short in-app form, which
+ *  follows the topic when its branch is copied. */
+export function shortLink(url: string, mapId: string): string {
+  const link = classifyLink(url);
+  if (link.kind !== "map" || url.startsWith(MAP_LINK_PREFIX)) return url;
+  return link.id === mapId && link.nodeId
+    ? `${NODE_LINK_PREFIX}${link.nodeId}`
+    : buildMapLink(link.id, link.nodeId);
+}
+
 /** The three horizontal directions (two-sided, or all branches left / right). */
 export type LayoutDirection = "side" | "left" | "right";
 

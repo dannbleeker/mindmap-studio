@@ -4,6 +4,7 @@ import {
   NODE_LINK_PREFIX,
   buildMapLink,
   classifyLink,
+  shortLink,
 } from "../src/mindmap/contract";
 
 describe("classifyLink", () => {
@@ -54,5 +55,17 @@ describe("buildMapLink", () => {
     expect(buildMapLink("m7")).toBe(`${MAP_LINK_PREFIX}m7`);
     expect(buildMapLink("m7", "n3")).toBe(`${MAP_LINK_PREFIX}m7&node=n3`);
     expect(classifyLink(buildMapLink("m7", "n3"))).toEqual({ kind: "map", id: "m7", nodeId: "n3" });
+  });
+});
+
+describe("shortLink", () => {
+  it("keeps the app's own address in the in-app form", () => {
+    vi.stubGlobal("location", { origin: "https://x.org", pathname: "/app/" });
+    expect(shortLink("https://x.org/app/?map=m&node=n", "m")).toBe("#node=n");
+    expect(shortLink("https://x.org/app/?map=o&node=n", "m")).toBe("#map=o&node=n");
+    expect(shortLink("https://x.org/app/?map=m", "m")).toBe("#map=m");
+    expect(shortLink("https://y.org/?map=m", "m")).toBe("https://y.org/?map=m");
+    expect(shortLink("#map=m&node=n", "m")).toBe("#map=m&node=n");
+    vi.unstubAllGlobals();
   });
 });

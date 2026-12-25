@@ -37,6 +37,7 @@ import {
   wrapWidthLabel,
   wrapWidthToStyle,
 } from "../../wrapWidth";
+import { classifyLink } from "../contract";
 import { MARKER_DND_TYPE } from "../contract";
 import { resolveLevelBox } from "./levelBox";
 import "./messages"; // registers the canvas catalogue into this (lazy) chunk
@@ -1412,7 +1413,7 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
             }}
             onClick={(e) => {
               const link = (e.target as Element).closest("a")?.getAttribute("href");
-              if (!link?.startsWith("#")) return; // the browser opens the others
+              if (!link || classifyLink(link).kind === "external") return; // the browser opens those
               e.preventDefault();
               e.stopPropagation();
               editing?.openLink(link);

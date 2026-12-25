@@ -42,6 +42,7 @@ import {
   type SelectedNode,
   type SelectionFields,
   buildMapLink,
+  classifyLink,
 } from "./mindmap";
 import { isSaveKey } from "./mindmap/flow/editorKeys";
 import { isBoldTopic } from "./mindmap/flow/levelBox";
@@ -2214,11 +2215,11 @@ export function InfoPanel({
                           >
                             ✕{" "}
                             {t("panel.removeLinkKind", {
-                              kind: link.startsWith("#map=")
-                                ? t("panel.linkKindMap")
-                                : link.startsWith("#node=")
-                                  ? t("common.topic")
-                                  : t("panel.linkKindWeb"),
+                              kind: {
+                                map: t("panel.linkKindMap"),
+                                node: t("common.topic"),
+                                external: t("panel.linkKindWeb"),
+                              }[classifyLink(link).kind],
                             })}
                           </Button>
                         )}

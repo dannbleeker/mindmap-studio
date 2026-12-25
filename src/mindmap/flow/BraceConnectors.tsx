@@ -9,6 +9,8 @@ import type { TopicData } from "./types";
 // pans/zooms with the map. Lines are plain bordered divs (like the summary bracket), positioned
 // from the shared braceGeometry — so the SVG export matches exactly.
 
+const DIMMED_LINE = 0.12; // as the branch lines
+
 const line = (style: React.CSSProperties): React.CSSProperties => ({
   position: "absolute",
   pointerEvents: "none",
@@ -19,6 +21,9 @@ const line = (style: React.CSSProperties): React.CSSProperties => ({
 interface ResolvedBrace {
   parentId: string;
   g: BraceGeometry;
+  /** Faded as a whole, and which of the children are. */
+  dimmed: boolean;
+  dimmedKids: boolean[];
 }
 
 function BraceConnectors({ braces }: { braces: BraceGroup[] }) {
@@ -44,9 +49,13 @@ function BraceConnectors({ braces }: { braces: BraceGroup[] }) {
     for (const { parentId, childIds } of braces) {
       const parent = rectOf(parentId);
       if (!parent) continue;
-      const kids = childIds.map(rectOf).filter((r): r is BraceRect => r !== null);
+      const shown = childIds.filter((id) => byId.has(id));
+      const kids = shown.map(rectOf).filter((r): r is BraceRect => r !== null);
       if (kids.length === 0) continue;
-      out.push({ parentId, g: braceGeometry(parent, kids) });
+      const isDimmed = (id: string) => !!(byId.get(id)?.data as TopicData | undefined)?.dimmed;
+      const dimmedKids = shown.map(isDimmed);
+      const dimmed = isDimmed(parentId) || dimmedKids.every(Boolean);
+      out.push({ parentId, g: braceGeometry(parent, kids), dimmed, dimmedKids });
     }
     return out;
   }, [nodes, braces]);
@@ -56,8 +65,11 @@ function BraceConnectors({ braces }: { braces: BraceGroup[] }) {
 
   return (
     <ViewportPortal>
-      {resolved.map(({ parentId, g }) => (
-        <div key={parentId} style={line({ left: 0, top: 0, zIndex: -1 })}>
+      {resolved.map(({ parentId, g, dimmed, dimmedKids }) => (
+        <div
+          key={parentId}
+          style={line({ left: 0, top: 0, zIndex: -1, opacity: dimmed ? DIMMED_LINE : undefined })}
+        >
           {/* parent tee (horizontal) */}
           <div
             style={line({
@@ -77,10 +89,16 @@ function BraceConnectors({ braces }: { braces: BraceGroup[] }) {
             })}
           />
           {/* child stubs (horizontal) */}
-          {g.stubs.map((s) => (
+          {g.stubs.map((s, i) => (
             <div
               key={`${parentId}:${s.toX},${s.y}`}
-              style={line({ left: s.fromX, top: s.y, width: s.toX - s.fromX, borderTop: border })}
+              style={line({
+                left: s.fromX,
+                top: s.y,
+                width: s.toX - s.fromX,
+                borderTop: border,
+                opacity: dimmedKids[i] && !dimmed ? DIMMED_LINE : undefined,
+              })}
             />
           ))}
         </div>

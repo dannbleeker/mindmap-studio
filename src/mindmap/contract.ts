@@ -315,8 +315,8 @@ export interface MindMapHandle {
   quickAdd: (text: string) => boolean;
   /** Add a detached floating topic carrying `text` (the quick-capture inbox's "file onto the map"):
    *  it lands unattached on the canvas for the user to position + selected, in one undo step. Blank
-   *  is ignored. False if nothing was added. */
-  addFloatingTopic: (text: string) => boolean;
+   *  is ignored. The new topic's id, or false if nothing was added. */
+  addFloatingTopic: (text: string) => string | false;
   /** Add an empty child to the selected node and drop straight into editing it (the ⌘K / command
    *  path for "add child"); false if nothing is selected. */
   addChildToSelected: () => boolean;

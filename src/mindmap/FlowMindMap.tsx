@@ -850,8 +850,19 @@ function FlowInner({
       const shown = viewDoc(docRef.current, drillIdRef.current);
       const kind = shown.meta?.freeform ? "freeform" : directionRef.current;
       const { x, y, w, h } = mapBounds(shown, rects, getEdges() as FlowEdge[], kind);
-      const box = { x, y, width: w, height: h };
       const free = height - 24; // the status bar is at the bottom
+      // Too large to show whole: around the middle of the topics. A long relationship bows far away from them.
+      const boxes = [...rects.values()];
+      const across = w * minZoom > width;
+      const down = h * minZoom > free;
+      const left = across ? Math.min(...boxes.map((r) => r.x)) : x;
+      const top = down ? Math.min(...boxes.map((r) => r.y)) : y;
+      const box = {
+        x: left,
+        y: top,
+        width: across ? Math.max(...boxes.map((r) => r.x + r.w)) - left : w,
+        height: down ? Math.max(...boxes.map((r) => r.y + r.h)) - top : h,
+      };
       setViewport(getViewportForBounds(box, width, free, minZoom, FIT_MAX_ZOOM, 0.1), {
         duration: reducedMotionRef.current ? 0 : duration,
       });
@@ -1884,6 +1895,13 @@ function FlowInner({
     };
     const changed = (n: MapNode | null, rich: string | undefined, plain: string) =>
       !!n && (n.topic !== plain || (n.topicRich ?? undefined) !== rich);
+    // A link or tag picked while typing is part of naming the topic, for undo. So is taking it off again,
+    // however much later.
+    const pick = (result: OpResult, id: string): boolean => {
+      const done = apply(result, false, false, `name:${id}`);
+      if (done && coalesceRef.current) coalesceRef.current.at = Number.POSITIVE_INFINITY;
+      return done;
+    };
     return {
       editingId,
       seed: editSeed,
@@ -2080,13 +2098,11 @@ function FlowInner({
       addNodeLink: (id: string, link: string) => {
         const n = findAnyNode(docRef.current, id);
         if (n?.hyperlink === link || n?.hyperlinks?.includes(link)) return false;
-        return apply(
+        return pick(
           n?.hyperlink
             ? addHyperlink(docRef.current, id, link)
             : setHyperlink(docRef.current, id, link),
-          false,
-          false,
-          `name:${id}`, // part of naming the topic, for undo
+          id,
         );
       },
       dropPicked: (id: string, { link, tag }: { link?: string; tag?: string }) => {
@@ -2129,7 +2145,7 @@ function FlowInner({
         const n = findAnyNode(docRef.current, id);
         const tags = n?.tags ?? [];
         if (tags.some((x) => x.toLowerCase() === t.toLowerCase())) return false; // already tagged
-        return apply(setTags(docRef.current, id, [...tags, t]), false, false, `name:${id}`);
+        return pick(setTags(docRef.current, id, [...tags, t]), id);
       },
       // Native browser spell-check on the topic editors (view setting; off by default).
       spellcheck,
@@ -3323,7 +3339,8 @@ function FlowInner({
       },
       addFloatingTopic: (text) => {
         const t = text.trim();
-        return !!t && apply(newFreeTopic(t), true);
+        const added = newFreeTopic(t);
+        return !!t && apply(added, true) && (added.selectId ?? false);
       },
       setSelectedRollup: (mapId) =>
         withSelected((id) => apply(setRollup(docRef.current, id, mapId || undefined))),

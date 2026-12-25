@@ -490,7 +490,10 @@ describe("FlowMindMap canvas", () => {
     expect(onHistory).toHaveBeenLastCalledWith(false, false);
     run(() => fireEvent.keyDown(editable, { key: "y", ctrlKey: true }));
     expect(link()).toBe("#node=a");
+    const later = Date.now() + 5000; // however long it takes
+    vi.spyOn(Date, "now").mockReturnValue(later);
     run(() => fireEvent.keyDown(editable, { key: "Escape" }));
+    vi.mocked(Date.now).mockRestore();
     expect(link()).toBeUndefined();
     expect(onHistory).toHaveBeenLastCalledWith(false, false);
   });

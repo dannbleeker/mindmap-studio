@@ -2228,3 +2228,43 @@ describe("round 14: shapes, panels and free layout", () => {
     expect(onSelectEdge.mock.lastCall?.[0]?.arrow).toBe("both");
   });
 });
+
+describe("round 15: free layout, shapes and relationships", () => {
+  it("opens a free-layout map with every topic at its own place", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 450, y: 500 };
+    d.root.children[0].pos = { x: 0, y: 200 };
+    const { container } = mount(d);
+    const at = (id: string) => (nodeEl(container, id) as HTMLElement).style.transform;
+    expect(at("root")).toBe("translate(450px,500px)");
+    expect(at("a")).toBe("translate(0px,200px)");
+  });
+
+  it("treats a shape as background for a double click, a right click and a lasso", () => {
+    const d = baseDoc();
+    d.shapes = [{ id: "s", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 200, h: 100 } }];
+    const { container, onChange } = mount(d);
+    const surface = container.querySelector(".mm-shape-hit") as Element;
+    run(() => fireEvent.pointerDown(surface, { button: 0, isPrimary: true, shiftKey: true }));
+    expect(screen.queryByRole("button", { name: /delete shape/i })).toBeNull(); // not selected
+    run(() => fireEvent.contextMenu(surface));
+    expect(screen.getByRole("menu")).toBeTruthy();
+    run(() => fireEvent.doubleClick(surface));
+    expect((onChange.mock.lastCall?.[0] as MindMapDoc).floatingTopics).toHaveLength(1);
+  });
+
+  it("has nothing to bend on a straight line", () => {
+    for (const lineJumps of [undefined, true]) {
+      const d = baseDoc();
+      d.meta = { lineJumps };
+      d.links = [{ id: "l", from: "a", to: "b" }];
+      const { container, unmount } = mount(d);
+      run(() =>
+        fireEvent.click(container.querySelector(".react-flow__edge-interaction") as Element),
+      );
+      expect(screen.queryAllByLabelText("Reshape relationship")).toHaveLength(lineJumps ? 0 : 1);
+      unmount();
+    }
+  });
+});

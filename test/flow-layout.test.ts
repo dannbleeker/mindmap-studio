@@ -509,3 +509,29 @@ describe("tall floating topics", () => {
     },
   );
 });
+
+describe("tall topics on a fishbone", () => {
+  it("don't overlap along a bone", () => {
+    const tall = () => ({ width: 244, height: 333 });
+    const leaf = (id: string) => ({ id, topic: id, children: [] });
+    const p = project(
+      {
+        schemaVersion: 1,
+        id: "d",
+        title: "R",
+        root: {
+          id: "r",
+          topic: "R",
+          children: [{ ...leaf("a"), children: [leaf("a1"), leaf("a2")] }],
+        },
+      },
+      undefined,
+      false,
+      "fishbone",
+    );
+    const pos = computeLayout(p.nodes, p.edges, tall, "fishbone");
+    const y = ["a", "a1", "a2"].map((id) => pos.get(id)?.y ?? 0);
+    expect(y[0] - y[1]).toBeGreaterThanOrEqual(333);
+    expect(y[1] - y[2]).toBeGreaterThanOrEqual(333);
+  });
+});

@@ -166,6 +166,9 @@ const SHAPE_KINDS: { kind: CanvasShapeKind; glyph: string; title: string }[] = [
 
 const COLORS = ["#8a84c6", "#e23b3b", "#3b8bd4", "#27852f", "#d98a17", "#7a3fb0", "#555555"];
 
+/** Marks the surface of a shape: part of the background, for what the canvas does there. */
+export const SHAPE_HIT = "mm-shape-hit";
+
 type Box = ShapeBox;
 
 interface Props {
@@ -254,11 +257,12 @@ function ShapeLayer({
   const beginDrag = useCallback(
     (e: ReactPointerEvent, shape: CanvasShape, mode: "move" | Corner) => {
       if (e.button !== 0 || !e.isPrimary) return; // the main button, or the first finger
+      if (e.shiftKey && mode === "move") return; // a lasso around topics on the shape
+      if (readOnly) return onSelect(shape.id); // and a drag moves the canvas
       e.stopPropagation();
       e.preventDefault(); // which also keeps the focus where it is, so end an edit by hand
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       onSelect(shape.id);
-      if (readOnly) return;
       drag.current = {
         id: shape.id,
         pointer: e.pointerId,
@@ -348,8 +352,11 @@ function ShapeLayer({
               width={bbox.w}
               height={bbox.h}
               fill="transparent"
-              className="nodrag nopan"
-              style={{ pointerEvents: "all", cursor: "move", touchAction: "none" }}
+              className={`${SHAPE_HIT} nodrag${readOnly ? "" : " nopan"}`}
+              style={{
+                pointerEvents: "all",
+                ...(readOnly ? {} : { cursor: "move", touchAction: "none" }),
+              }}
               onPointerDown={(e) => beginDrag(e, shape, "move")}
             />
             {prims.map(primEl)}

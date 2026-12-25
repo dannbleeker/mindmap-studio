@@ -753,6 +753,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         };
 
   // Selection-ring colour: the node's branch colour, emerald for the root.
+  const toggleColor = isRoot ? "var(--mm-color, #23211c)" : branchColor;
   const ringColor = isRoot ? "#1b8a5e" : branchColor;
 
   // Inline task-info line (MindManager schedule/assignment row): start ▸ duration ▸ resources. The
@@ -1258,6 +1259,9 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
               fontSize: 12,
               lineHeight: 1.45,
               color: "#3a3320",
+              colorScheme: "light",
+              fontWeight: 400,
+              textAlign: "left",
               whiteSpace: "normal",
               zIndex: 7,
             }}
@@ -1370,9 +1374,9 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             // Size/shape/font live in CSS (.mm-collapse-toggle) so the touch (coarse-pointer) escalation
             // actually applies — inline width would otherwise outrank the @media rule. Only the dynamic
             // branch-coloured border/text stays inline.
-            border: `1px solid ${branchColor}`,
+            border: `1px solid ${toggleColor}`,
             background: "var(--mm-node-bg, #fff)",
-            color: branchColor,
+            color: toggleColor,
             cursor: "pointer",
             zIndex: 1,
           }}

@@ -104,6 +104,9 @@ export function Kanban({
   const today = todayISO();
   const columns = buildBoard(doc, source, today);
 
+  const isDone = (id: string) =>
+    columns.some((c) => c.cards.some((card) => card.id === id && (card.progress ?? 0) >= 100));
+
   // Resolve a drop on `col` into the right model change for the active source.
   const onDrop = (payload: DragPayload, col: BoardColumn) => {
     // Dropped back where it started: no change (a schedule drop would otherwise re-date the task).
@@ -115,6 +118,8 @@ export function Kanban({
     } else if (source.kind === "priority") {
       onSetPriority(payload.id, col.key === "" ? undefined : Number(col.key));
     } else {
+      // A finished task stays under Unscheduled whatever its date is, so the drop only looked refused.
+      if (isDone(payload.id)) return;
       onSetDue(payload.id, bucketDueDate(col.key, today));
     }
   };

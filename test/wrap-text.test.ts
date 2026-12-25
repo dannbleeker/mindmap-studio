@@ -127,3 +127,12 @@ describe("wrapText on one endless word", () => {
     expect(lines.join("")).toHaveLength(300_000);
   });
 });
+
+describe("widthUnits of an emoji made of several characters", () => {
+  it.each(["👍🏽", "👩‍💻", "🇩🇰", "👨‍👩‍👧", "🏳️‍🌈", "1️⃣", "❤️"])(
+    "%s is as wide as a single one",
+    (emoji) => {
+      expect(widthUnits(emoji)).toBeCloseTo(widthUnits("😀"));
+    },
+  );
+});

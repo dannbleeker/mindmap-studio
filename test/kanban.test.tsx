@@ -205,3 +205,19 @@ describe("Kanban board", () => {
     expect(p.onSetDue).toHaveBeenCalledWith("b", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
   });
 });
+
+describe("a finished task on the schedule board", () => {
+  it("keeps its date when it is dropped on another column", async () => {
+    const done = structuredClone(doc);
+    done.root.children[0].task = { progress: 1, due: "2026-01-01" };
+    const p = setup({ doc: done });
+    await userEvent.selectOptions(screen.getByRole("combobox"), "schedule");
+    const dataTransfer = fakeDataTransfer();
+    fireEvent.dragStart(screen.getByText("Task A"), { dataTransfer });
+    fireEvent.drop(screen.getByText("Today"), { dataTransfer });
+    expect(p.onSetDue).not.toHaveBeenCalled();
+    fireEvent.dragStart(screen.getByText("Idea B"), { dataTransfer });
+    fireEvent.drop(screen.getByText("Today"), { dataTransfer });
+    expect(p.onSetDue).toHaveBeenCalledTimes(1);
+  });
+});

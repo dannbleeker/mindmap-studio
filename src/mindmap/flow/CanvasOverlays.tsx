@@ -372,10 +372,13 @@ export function MinimapPanel({ open }: { open: boolean }) {
     <MiniMap
       pannable
       zoomable
-      nodeColor={(node) => (node.data as TopicNode["data"])?.branchColor ?? "#bbb"}
+      nodeColor={(node) => {
+        const data = node.data as TopicNode["data"] | undefined;
+        return data?.isRoot ? "var(--mm-root-bg, #1b8a5e)" : (data?.branchColor ?? "#bbb");
+      }}
       nodeStrokeWidth={3}
-      // Clear the status bar, which spans the bottom edge.
-      style={{ marginBottom: 34 }}
+      // Clear the status bar, which spans the bottom edge, and stay behind its menu.
+      style={{ marginBottom: 34, zIndex: 4 }}
     />
   );
 }

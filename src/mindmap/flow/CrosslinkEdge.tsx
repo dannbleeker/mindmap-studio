@@ -63,8 +63,7 @@ function collectSegments(
 // LINE-JUMPS: when meta.lineJumps is on (carried as data.lineJumps), the visible line is drawn as
 // the straight CHORD with a semicircular hop cut in wherever it crosses another relationship — from
 // the shared pure helper (lineJumps.ts) that the SVG exporter also uses, so canvas == export. The
-// wide bezier hit-area + arrowhead + label are unchanged (the gentle curve keeps the hit-area within
-// reach of the chord), so rename/delete still work.
+// label sits on that chord, and there is no bow to drag.
 
 function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgeProps<FlowEdge>) {
   const linkEdit = useLinkEdit();
@@ -108,7 +107,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
     path: bezier,
     labelX,
     labelY,
-  } = crosslinkBezier(sx, sy, tx, ty, previewCurve ?? data?.curve);
+  } = crosslinkBezier(sx, sy, tx, ty, lineJumps ? 0 : (previewCurve ?? data?.curve));
   const { color, width, dasharray, arrowAtTarget, arrowAtSource } = resolveLinkStyle(
     data ?? {},
     data?.accent,
@@ -151,7 +150,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
           style={{ opacity: dimOpacity }}
         />
       ) : null}
-      {selected && !linkEdit?.readOnly && linkEdit?.editingId !== id ? (
+      {selected && !lineJumps && !linkEdit?.readOnly && linkEdit?.editingId !== id ? (
         // Draggable midpoint handle (#1): drag perpendicular to the chord to bow the relationship.
         <EdgeLabelRenderer>
           <div

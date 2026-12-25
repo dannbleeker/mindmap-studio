@@ -441,7 +441,13 @@ export function buildFlowSvg(
     const tr = rects.get(e.target);
     if (!e.data?.crosslink || !sr || !tr) continue;
     const { sx, sy, tx, ty } = floatingPoints(boxOf(sr), boxOf(tr));
-    const { labelX, labelY } = crosslinkBezier(sx, sy, tx, ty, e.data.curve);
+    const { labelX, labelY } = crosslinkBezier(
+      sx,
+      sy,
+      tx,
+      ty,
+      doc.meta?.lineJumps ? 0 : e.data.curve,
+    );
     const half = typeof e.label === "string" ? linkLabelWidth(e.label) / 2 : 0;
     minX = Math.min(minX, labelX - half);
     minY = Math.min(minY, labelY);
@@ -553,7 +559,11 @@ export function buildFlowSvg(
       // Hopped chord when line-jumps is on; otherwise the gentle S-bezier from the SAME helper the
       // canvas edge uses, so the relationship bows identically on screen and here (canvas == export).
       const self = lineJumps ? hopSegments.find((seg) => seg.id === e.id) : undefined;
-      const { path: bezier, labelX, labelY } = crosslinkBezier(sx, sy, tx, ty, e.data?.curve);
+      const {
+        path: bezier,
+        labelX,
+        labelY,
+      } = crosslinkBezier(sx, sy, tx, ty, lineJumps ? 0 : e.data?.curve);
       const linePath = self ? hopPath(self, hopSegments) : bezier;
       const dashAttr = dasharray ? ` stroke-dasharray="${dasharray}"` : "";
       parts.push(
@@ -893,9 +903,10 @@ export function buildFlowSvg(
       const cx = d.tipLeft ? r.x : r.x + r.w;
       const cy = r.y + r.h;
       const label = d.hiddenCount ? String(d.hiddenCount) : "+";
+      const ink = d.isRoot ? color : d.branchColor;
       parts.push(
-        `<circle cx="${r2(cx)}" cy="${r2(cy)}" r="9" fill="${esc(nodeBg)}" stroke="${esc(d.branchColor)}" stroke-width="1"/>`,
-        `<text x="${r2(cx)}" y="${r2(cy + 3.5)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="${esc(d.branchColor)}">${esc(label)}</text>`,
+        `<circle cx="${r2(cx)}" cy="${r2(cy)}" r="9" fill="${esc(nodeBg)}" stroke="${esc(ink)}" stroke-width="1"/>`,
+        `<text x="${r2(cx)}" y="${r2(cy + 3.5)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="${esc(ink)}">${esc(label)}</text>`,
       );
     }
   };

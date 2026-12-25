@@ -616,7 +616,7 @@ function layoutFishbone(ctx: Ctx): void {
   // bone (parallel to it), not straight down — the recognisable Ishikawa shape.
   const ux = -Math.cos(Math.PI / 3); // leftward component along the bone
   const uy = Math.sin(Math.PI / 3); // vertical component (× up/down)
-  const step = maxH + 26; // box spacing along the bone
+  const step = maxH / uy + 26; // box spacing along the bone: next to each other it is only `uy` of it
   kids.forEach((kid, i) => {
     const spineX = -((Math.floor(i / 2) + 1) * spineStep);
     const up = i % 2 === 0 ? -1 : 1;

@@ -69,7 +69,7 @@ import { CanvasRelationshipsSR } from "./flow/CanvasRelationshipsSR";
 import { CrosslinkEdge } from "./flow/CrosslinkEdge";
 import { DiagramBackdrop } from "./flow/DiagramBackdrop";
 import { NodePopover } from "./flow/NodePopover";
-import { ShapeLayer } from "./flow/ShapeLayer";
+import { SHAPE_HIT, ShapeLayer } from "./flow/ShapeLayer";
 import { Summaries } from "./flow/Summaries";
 import { TopicNode } from "./flow/TopicNode";
 import { LAYOUT_ANIM_MS, easeInOutCubic, lerp, prefersReducedMotion } from "./flow/animateLayout";
@@ -403,11 +403,11 @@ function FlowInner({
       projected.nodes,
       projected.edges,
       estimateSizeOf(projected.nodes),
-      direction,
+      viewOf.meta?.freeform ? "freeform" : direction,
     );
     return projected.nodes.map((n) => ({ ...n, position: pos.get(n.id) ?? n.position }));
     // direction included so a fresh mount honours it; live changes handled by the effect below.
-  }, [projected, direction]);
+  }, [projected, viewOf, direction]);
   const [nodes, setNodes, onNodesChange] = useNodesState<TopicNodeT>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(projected.edges);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -435,10 +435,12 @@ function FlowInner({
   // Empty-pane right-click menu (add topic / paste branch / fit / reset zoom). Separate from the node
   // menu above; opened from the canvas wrapper's onContextMenu when the bare pane is the target.
   const [paneMenu, setPaneMenu] = useState<{ x: number; y: number } | null>(null);
+  const isBackground = (target: EventTarget) =>
+    target instanceof Element && target.matches(`.react-flow__pane, .${SHAPE_HIT}`);
   // Touch/pen long-press on the bare canvas → the same pane menu right-click opens (touch has no
   // right-click). The target guard mirrors onContextMenu so a press on a node/control doesn't fire it.
   const paneLongPress = useLongPress((e) => {
-    if ((e.target as HTMLElement)?.classList?.contains("react-flow__pane")) {
+    if (isBackground(e.target)) {
       setMenu(null);
       setPaneMenu({ x: e.clientX, y: e.clientY });
     }
@@ -3008,7 +3010,7 @@ function FlowInner({
           // Node double-clicks stopPropagation (→ inline edit), so only bare-pane double-clicks reach
           // here; the target guard keeps clicks on the controls / minimap from creating stray topics.
           onDoubleClick={(e) => {
-            if ((e.target as HTMLElement)?.classList?.contains("react-flow__pane")) {
+            if (isBackground(e.target)) {
               const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
               apply(newFreeTopic("", undefined, at), true);
             }
@@ -3017,7 +3019,7 @@ function FlowInner({
           // pane-target guard means a right-click on a node still gets the node menu (onNodeContextMenu)
           // and never a stray pane menu.
           onContextMenu={(e) => {
-            if ((e.target as HTMLElement)?.classList?.contains("react-flow__pane")) {
+            if (isBackground(e.target)) {
               e.preventDefault();
               setMenu(null);
               setPaneMenu({ x: e.clientX, y: e.clientY });
@@ -3222,8 +3224,9 @@ function FlowInner({
               }
             />
             <NodePopover
-              // View mode has no action bar — every button in it edits (ⓘ is in the Panels menu).
-              selectedId={readOnly ? null : selectedId}
+              // View mode has no action bar — every button in it edits (ⓘ is in the Panels menu). While a
+              // topic is dragged it would cover where that goes.
+              selectedId={readOnly || dropTargetId || insertEdge ? null : selectedId}
               editingId={editingId}
               doc={renderDoc}
               onToggleCollapse={(id) => apply(toggleCollapse(docRef.current, id))}

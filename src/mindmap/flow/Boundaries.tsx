@@ -135,7 +135,7 @@ function Boundaries({
             <svg
               width={b.width}
               height={b.height}
-              style={{ position: "absolute", inset: 0, overflow: "visible" }}
+              style={{ position: "absolute", inset: 0, overflow: "visible", zIndex: -1 }} // behind its topics, as in an export
               aria-hidden
             >
               <defs>

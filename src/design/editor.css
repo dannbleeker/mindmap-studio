@@ -1102,7 +1102,12 @@
    topic (a plain node drag would re-parent it in tree mode); the pane shows a grab / grabbing cursor.
    React Flow sets `pointer-events:all` inline on every node and marks it `.nopan`, so `!important` is
    the only way a class can beat that inline style. */
+.mm-space-pan .mm-shape-hit,
 .mm-space-pan .react-flow__node {
+  pointer-events: none !important;
+}
+/* While Shift is held, a drag over a background shape is a lasso: let the pane have it. */
+.react-flow__pane.selection .mm-shape-hit {
   pointer-events: none !important;
 }
 .mm-space-pan .react-flow__pane {

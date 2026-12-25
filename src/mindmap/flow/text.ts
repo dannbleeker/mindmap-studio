@@ -57,13 +57,41 @@ function emAdvance(cp: number): number {
  *  export snapshots that pin it — is unchanged, while wide scripts finally scale. */
 export function widthUnits(text: string): number {
   let units = 0;
-  for (const ch of text) units += emAdvance(ch.codePointAt(0) ?? 0) / NARROW_EM;
+  for (const part of glyphParts(text)) units += part.units;
   return units;
 }
 
 /** Estimated rendered width of `text` at `fontSize`, in px: the same estimate wrapText breaks on. */
 export function estimateTextWidth(text: string, fontSize: number): number {
   return widthUnits(text) * fontSize * NARROW_EM;
+}
+
+const EMOJI_UNITS = EMOJI_EM / NARROW_EM;
+
+/** The code points of `text`, with the width each adds. `whole` is false for one that belongs to the glyph
+ *  before it: the parts of an emoji are drawn as one picture. */
+function* glyphParts(text: string): Generator<{ ch: string; units: number; whole: boolean }> {
+  let glyph = 0; // the width so far of the glyph being put together
+  let before = "";
+  let halfFlag = false; // the letters of a flag come in pairs
+  for (const ch of text) {
+    const flagLetter = isFlagLetter(ch);
+    const secondLetter = flagLetter && halfFlag;
+    const whole = !joins(ch) && before !== "\u200d" && !secondLetter;
+    let units = emAdvance(ch.codePointAt(0) ?? 0) / NARROW_EM;
+    if (ch === "\ufe0f")
+      units = Math.max(0, EMOJI_UNITS - glyph); // makes the character an emoji
+    else if (
+      !whole &&
+      (secondLetter ||
+        /^[\u200d\u20e3\p{Emoji_Modifier}\p{Extended_Pictographic}\u{e0020}-\u{e007f}]/u.test(ch))
+    )
+      units = 0;
+    glyph = whole ? units : glyph + units;
+    halfFlag = flagLetter && !halfFlag;
+    before = ch;
+    yield { ch, units, whole };
+  }
 }
 
 /** Whether `ch` belongs to the character before it: an accent or vowel sign, or a part of an emoji. */
@@ -79,13 +107,7 @@ function splitWord(word: string, maxUnits: number): string[] {
   let units = 0;
   let start = 0;
   let end = 0;
-  let before = "";
-  let halfFlag = false; // the letters of a flag come in pairs
-  for (const ch of word) {
-    const own = emAdvance(ch.codePointAt(0) ?? 0) / NARROW_EM;
-    const flagLetter = isFlagLetter(ch);
-    const whole = !joins(ch) && before !== "\u200d" && !(flagLetter && halfFlag);
-    halfFlag = flagLetter && !halfFlag;
+  for (const { ch, units: own, whole } of glyphParts(word)) {
     if (end > start && units + own > maxUnits && whole) {
       pieces.push(word.slice(start, end));
       start = end;
@@ -93,7 +115,6 @@ function splitWord(word: string, maxUnits: number): string[] {
     }
     units += own;
     end += ch.length;
-    before = ch;
   }
   pieces.push(word.slice(start));
   return pieces;

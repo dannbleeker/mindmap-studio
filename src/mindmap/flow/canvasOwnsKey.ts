@@ -1,4 +1,4 @@
-import { modalOpen } from "../../modal";
+import { mapCovered, modalOpen } from "../../modal";
 
 // The canvas listens for keys on `document`, so it also hears keys meant for something else on the page.
 // Widgets that run their own keyboard model: the outline tree, menus, tab strips, resize handles.
@@ -9,6 +9,8 @@ const KEY_WIDGET = '[role="tree"], [role="menu"], [role="tablist"], [role="separ
  *  that handles its own keys; Ctrl/⌘ shortcuts such as undo still work from there. */
 export function canvasOwnsKey(e: KeyboardEvent): boolean {
   if (modalOpen()) return false;
+  // The board edits the map too, so undo and redo still work from there.
+  if (mapCovered()) return (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key);
   const inWidget = e.target instanceof Element && e.target.closest(KEY_WIDGET) !== null;
   return !inWidget || e.ctrlKey || e.metaKey;
 }

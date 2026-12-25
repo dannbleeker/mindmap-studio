@@ -1845,4 +1845,39 @@ describe("round 5: drilled in, read-only and filtered", () => {
     run(() => fireEvent.keyDown(document, { key: "Delete" }));
     expect(onSelect.mock.lastCall?.[0]?.id).toBe("root");
   });
+
+  it("drops a new topic that was saved and then cleared", () => {
+    const { container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    run(() => fireEvent.keyDown(document, { key: "Tab" }));
+    const editor = container.querySelector("span.nodrag") as HTMLElement;
+    editor.textContent = "abc";
+    run(() => fireEvent.keyDown(editor, { key: "s", ctrlKey: true }));
+    expect(findAnyNode(onChange.mock.lastCall?.[0], "b")?.children[0].topic).toBe("abc");
+    editor.textContent = "";
+    run(() => fireEvent.blur(editor));
+    expect(findAnyNode(onChange.mock.lastCall?.[0], "b")?.children).toEqual([]);
+  });
+
+  it("keeps undo working from the board, and other keys off the map behind it", () => {
+    const { h, container, onChange } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "b")));
+    run(() => h.quickAdd("x"));
+    document.body.insertAdjacentHTML("beforeend", "<div data-covers-map></div>");
+    onChange.mockClear();
+    run(() => fireEvent.keyDown(document, { key: "Delete" }));
+    expect(onChange).not.toHaveBeenCalled();
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    document.body.lastElementChild?.remove();
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it("exports a topic with a control character as valid XML", async () => {
+    const d = baseDoc();
+    d.root.children[0].topic = "one\u000btwo";
+    const svg = await (mount(d).h.exportSvg() as Blob).text();
+    expect(new DOMParser().parseFromString(svg, "image/svg+xml").querySelector("parsererror")).toBe(
+      null,
+    );
+  });
 });

@@ -20,7 +20,8 @@ import type {
   SlideRef,
   TaskInfo,
 } from "../../model/types";
-import { withPriorityIcon } from "../../priority";
+import { nodePriority, withPriorityIcon } from "../../priority";
+import { dropTagColor, renameTagInRules } from "../../tagColors";
 import { addDaysISO } from "../../taskDate";
 import type { SelectionFields } from "../contract";
 import { walkTree } from "./nodeWalk";
@@ -208,7 +209,7 @@ export function selectionFields(doc: MindMapDoc, ids: Iterable<string>): Selecti
     if (!node) continue;
     count++;
     progress.add(node.task?.progress);
-    priority.add(node.task?.priority);
+    priority.add(nodePriority(node));
     start.add(node.task?.start);
     due.add(node.task?.due);
   }
@@ -444,7 +445,7 @@ export function sortChildren(doc: MindMapDoc, id: string, by: SortKey): OpResult
   const node = findAnyNode(next, id);
   if (!node) return { doc };
   const rank = (c: MapNode): number | string => {
-    if (by === "priority") return c.task?.priority ?? Number.POSITIVE_INFINITY;
+    if (by === "priority") return nodePriority(c) ?? Number.POSITIVE_INFINITY;
     if (by === "due") return c.task?.due ?? "￿"; // undated → after every ISO date
     return c.task?.progress ?? Number.POSITIVE_INFINITY; // no task → last
   };
@@ -1032,7 +1033,8 @@ export function setGroupMarker(
 }
 
 /** Rename a tag everywhere it appears (central tree + floating topics). Renaming to a name a node
- *  ALREADY carries merges the two (deduped) — that's how the tag manager merges tags. A blank target
+ *  ALREADY carries merges the two (deduped) — that's how the tag manager merges tags. Its colour and the
+ *  rules that look for it follow. A blank target
  *  or a rename-to-self is a no-op; the same doc is returned when nothing carried the tag. */
 export function renameTag(doc: MindMapDoc, from: string, to: string): OpResult {
   const next = to.trim();
@@ -1051,7 +1053,9 @@ export function renameTag(doc: MindMapDoc, from: string, to: string): OpResult {
   };
   walk(copy.root);
   for (const f of copy.floatingTopics ?? []) walk(f);
-  return { doc: changed ? copy : doc };
+  if (!changed) return { doc };
+  copy.rules = renameTagInRules(copy.rules, from, next);
+  return { doc: copy };
 }
 
 /** Remove a tag from every node in the map (central tree + floating topics). Same doc if unused. */
@@ -1069,7 +1073,9 @@ export function deleteTag(doc: MindMapDoc, tag: string): OpResult {
   };
   walk(copy.root);
   for (const f of copy.floatingTopics ?? []) walk(f);
-  return { doc: changed ? copy : doc };
+  if (!changed) return { doc };
+  copy.rules = dropTagColor(copy.rules, tag);
+  return { doc: copy };
 }
 
 /** Merge a patch into a node's TaskInfo; a key set to undefined/"" is dropped, and the whole `task`

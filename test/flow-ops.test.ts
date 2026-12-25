@@ -2305,3 +2305,20 @@ describe("sortChildren by name", () => {
     ]);
   });
 });
+
+it("sorts by the priority a marker shows, not only the task's", () => {
+  const leaf = (id: string, over: Partial<MapNode> = {}) => ({
+    id,
+    topic: id,
+    children: [],
+    ...over,
+  });
+  const d = base();
+  d.root.children = [
+    leaf("none"),
+    leaf("two", { task: { priority: 2 } }),
+    leaf("one", { icons: ["1️⃣"] }),
+  ];
+  const sorted = sortChildren(d, d.root.id, "priority").doc.root.children.map((c) => c.id);
+  expect(sorted).toEqual(["one", "two", "none"]);
+});

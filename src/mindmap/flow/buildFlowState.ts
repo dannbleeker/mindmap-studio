@@ -34,6 +34,8 @@ export interface BuildFlowStateArgs {
   kind: LayoutKind;
   /** The live React Flow nodes — their measured sizes override the content estimate when present. */
   measured: readonly MeasuredNode[];
+  /** The topic open in the inline editor. */
+  editingId?: string | null;
   selectedIds: ReadonlySet<string>;
   selectedEdgeId: string | null;
   /** Power-filter "lit" set (matches + their ancestors); null = filter off, nothing dimmed. */
@@ -69,10 +71,10 @@ export function buildFlowState(args: BuildFlowStateArgs): {
   const nodes: TopicNode[] = proj.nodes.map((n) => ({
     ...n,
     // React Flow hides a node it has no size for until it is measured again, which takes the focus and the
-    // caret from an editor open in it.
-    ...(measuredById.get(n.id)?.measured?.width
+    // caret from an editor open in it. The others are measured afresh: their size may be about to change.
+    ...(n.id === args.editingId
       ? { measured: measuredById.get(n.id)?.measured ?? undefined }
-      : {}),
+      : null),
     position: pos.get(n.id) ?? { x: 0, y: 0 },
     selected: selectedIds.has(n.id),
     ...(hideUnmatched && litIds && !litIds.has(n.id) ? { hidden: true } : {}),

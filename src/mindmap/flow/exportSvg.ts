@@ -1,4 +1,5 @@
 import { markerImage } from "../../icons";
+import { dropIllegalXml } from "../../io/xml";
 import { buildLegend } from "../../legend";
 import type { Boundary, MapNode, MindMapDoc } from "../../model/types";
 import { priorityColor, priorityLabel } from "../../priority";
@@ -76,7 +77,7 @@ function inlineImage(url: unknown): string | undefined {
 }
 
 function esc(s: string): string {
-  return s
+  return dropIllegalXml(s)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

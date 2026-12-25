@@ -236,6 +236,23 @@ const nodeTypes = { topic: TopicNode };
 const FIT_VIEW_OPTIONS = { maxZoom: FIT_MAX_ZOOM };
 const edgeTypes = { branch: BranchEdge, crosslink: CrosslinkEdge };
 
+/** `target` with what may have changed on the canvas since it was laid out taken from the topic as shown. */
+function withLiveFlags(target: TopicNodeT, shown: TopicNodeT): TopicNodeT {
+  const { dimmed, matched, dropTarget } = shown.data;
+  const d = target.data;
+  const same = d.dimmed === dimmed && d.matched === matched && d.dropTarget === dropTarget;
+  return {
+    ...target,
+    selected: shown.selected,
+    measured: shown.measured ?? target.measured,
+    data: same ? d : { ...d, dimmed, matched, dropTarget },
+  };
+}
+
+/** The relationships, boundaries and summaries of a map: what isn't drawn while drilled into a branch. */
+const countOverlays = (d: MindMapDoc): number =>
+  (d.links?.length ?? 0) + (d.boundaries?.length ?? 0) + (d.summaries?.length ?? 0);
+
 // Undo coalescing window (S4): repeated same-key cycle edits (priority/progress/task) inside this many
 // ms collapse into one undo step, so a chip-spree reverts in a single Ctrl+Z.
 const COALESCE_MS = 600;
@@ -588,6 +605,7 @@ function FlowInner({
         numbered: numberedRef.current,
         kind,
         measured: live,
+        editingId: editingRef.current,
         selectedIds: selectedIdsRef.current,
         selectedEdgeId: selectedEdgeIdRef.current,
         litIds: litIdsRef.current,
@@ -616,14 +634,19 @@ function FlowInner({
         if (layoutStart.current == null) layoutStart.current = now;
         const t = Math.min(1, (now - layoutStart.current) / LAYOUT_ANIM_MS);
         const e = easeInOutCubic(t);
-        setNodes(
-          nodes.map((n) => {
+        // Only the positions are the tween's: a click, a measurement or the filter can change the rest
+        // of a topic while it runs, and must not be put back to how it was at the start.
+        setNodes((shown) => {
+          const live = new Map(shown.map((n) => [n.id, n]));
+          return nodes.map((target) => {
+            const now = live.get(target.id);
+            const n = now ? withLiveFlags(target, now) : target;
             const f = from?.get(n.id);
             return f
               ? { ...n, position: { x: lerp(f.x, n.position.x, e), y: lerp(f.y, n.position.y, e) } }
               : n;
-          }),
-        );
+          });
+        });
         if (t < 1) {
           layoutRaf.current = requestAnimationFrame(tick);
         } else {
@@ -769,6 +792,9 @@ function FlowInner({
         // key inside COALESCE_MS, skip pushing a snapshot (the pre-spree doc is already on top of `past`).
         const now = Date.now();
         const history = historyRef.current;
+        const drilled = viewDoc(result.doc, drillIdRef.current) !== result.doc;
+        if (drilled && countOverlays(result.doc) > countOverlays(docRef.current))
+          onHintRef.current?.(t("canvas.hint.shownOnWholeMap"));
         const prevCoalesce = coalesceRef.current;
         const coalesce =
           coalesceKey !== undefined &&
@@ -835,8 +861,7 @@ function FlowInner({
       const r = addLink(docRef.current, from, to, "");
       if (r.doc === docRef.current || !apply(r)) return;
       const created = (r.doc.links ?? []).find((l) => l.from === from && l.to === to);
-      if (drilledRoot()) onHintRef.current?.(t("canvas.hint.shownOnWholeMap"));
-      else if (created) setEditingLinkId(created.id);
+      if (created && !drilledRoot()) setEditingLinkId(created.id);
     },
     [apply, drilledRoot],
   );
@@ -973,10 +998,12 @@ function FlowInner({
     (id: string): boolean => {
       coalesceRef.current = null; // popping the add's snapshot must not be coalesced into (S4)
       const node = findAnyNode(docRef.current, id);
-      // A tag / link / marker typed into it is content too, even with no text left.
+      const added = addedRef.current?.after === docRef.current ? addedRef.current : null;
+      // A tag / link / marker typed into it is content too, even with no text left. The text on record is
+      // from a save in the middle of typing when nothing else has changed since: that has been cleared.
       if (
         !node ||
-        node.topic.trim() ||
+        (node.topic.trim() && !added) ||
         node.children.length > 0 ||
         node.tags?.length ||
         node.icons?.length ||
@@ -986,7 +1013,6 @@ function FlowInner({
       )
         return false;
       // Adding it may have opened its folded parent: with nothing else changed, go back to before.
-      const added = addedRef.current?.after === docRef.current ? addedRef.current : null;
       const r: OpResult = added ? { doc: added.before } : deleteNode(docRef.current, id);
       if (r.doc === docRef.current) return false; // couldn't remove (shouldn't happen for a non-root)
       const past = historyRef.current.past;
@@ -1651,21 +1677,31 @@ function FlowInner({
 
   // A topic's size is known only once it is drawn: a picture dropped on it, or an unfolded branch, was
   // laid out from a guess. Lay out again when the real size differs, or it would cover its neighbours.
-  // Free layout places topics by hand. A big map measures them as they scroll into view: one never
-  // measured before doesn't count there, or the map would shift under the reader.
+  // Free layout places topics by hand.
+  const wasEditing = useRef(false);
+  const [editSettled, setEditSettled] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `editSettled` only asks for another look.
   useEffect(() => {
+    if (editingId) wasEditing.current = true;
     if (!refined.current || editingId || layoutRaf.current != null) return;
     if (docRef.current.meta?.freeform || nodes.some((n) => n.dragging)) return;
-    const big = shouldVirtualize(nodes.length);
+    if (wasEditing.current) {
+      // The size on record is still the editor's: look again once the topic itself has been drawn.
+      wasEditing.current = false;
+      let raf = requestAnimationFrame(() => {
+        raf = requestAnimationFrame(() => setEditSettled((n) => n + 1));
+      });
+      return () => cancelAnimationFrame(raf);
+    }
     const stale = nodes.some((n) => {
       const { width, height } = n.measured ?? {};
       if (!width || !height) return false;
       const used = laidOutRef.current.get(n.id);
-      if (!used?.width || !used.height) return !big;
+      if (!used?.width || !used.height) return true;
       return Math.abs(used.width - width) > 1 || Math.abs(used.height - height) > 1;
     });
     if (stale) sync(docRef.current, undefined, true);
-  }, [nodes, editingId, sync]);
+  }, [nodes, editingId, editSettled, sync]);
 
   // Delete a node and its branch immediately — no blocking "Are you sure?" modal (#9). The delete is
   // a normal undoable edit, and App turns the onDelete report into a "… deleted — Undo" toast wired

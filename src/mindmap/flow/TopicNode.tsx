@@ -460,7 +460,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
     const d = wrapDrag.current;
     if (!d) return;
     // Screen-space pointer delta → flow-space px (divide by zoom); snap to presets/None near the ticks.
-    const px = snapWrapWidth(d.startPx + (e.clientX - d.startX) / d.zoom);
+    const px = snapWrapWidth(d.startPx + ((tipLeft ? -1 : 1) * (e.clientX - d.startX)) / d.zoom);
     if (px !== d.last) {
       d.last = px;
       editing?.setWrapWidth(id, wrapWidthToStyle(px));
@@ -1007,8 +1007,6 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                 // Also re-sync on keyup/click so the link menu tracks caret moves (arrow keys, clicks),
                 // not just text changes — onInput alone misses a caret that moves without editing.
                 onInput={syncMenus}
-                // Only if this key moved the caret or changed the text: a sync also puts the highlight
-                // back on the first row, which would undo the arrow key that just moved it.
                 onPaste={(e) => {
                   // Line breaks here show, so the ones that only wrap the HTML source have to go. The
                   // browser pastes anything else, as its own undo then covers it.
@@ -1018,6 +1016,8 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                   insertHtml(editRef.current, sanitizeRich(folded));
                   syncMenus();
                 }}
+                // Only if this key moved the caret or changed the text: a sync also puts the highlight
+                // back on the first row, which would undo the arrow key that just moved it.
                 onKeyUp={(e) => {
                   if (menuState(e.currentTarget) !== syncedAt.current) syncMenus();
                 }}

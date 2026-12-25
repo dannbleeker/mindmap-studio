@@ -9,11 +9,16 @@
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching the illegal controls is the point.
 const XML_ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 
+/** `s` without the characters no XML file can hold. */
+export function dropIllegalXml(s: string): string {
+  return s.replace(XML_ILLEGAL, "");
+}
+
 /** Escape a string for XML element CONTENT (& < >). */
 export function escapeXmlContent(s: string): string {
-  return s
-    .replace(XML_ILLEGAL, "")
-    .replace(/[&<>]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;"));
+  return dropIllegalXml(s).replace(/[&<>]/g, (c) =>
+    c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;",
+  );
 }
 
 /** Escape a string for a double-quoted XML ATTRIBUTE value (& < > "). Line breaks and tabs are written
@@ -21,8 +26,7 @@ export function escapeXmlContent(s: string): string {
  *  a multi-line topic or note would reach the other app as a single line. Safe for content too, so the
  *  writers that emit both attributes and content use this one throughout. */
 export function escapeXmlAttr(s: string): string {
-  return s
-    .replace(XML_ILLEGAL, "")
+  return dropIllegalXml(s)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

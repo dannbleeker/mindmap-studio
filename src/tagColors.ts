@@ -37,6 +37,34 @@ export function setTagColor(
   return [...rest, rule];
 }
 
+/** The rules after a tag was renamed: those that look for it look for the new name, and its colour goes
+ *  along, unless the new name already has one of its own. */
+export function renameTagInRules(
+  rules: ConditionalRule[] | undefined,
+  from: string,
+  to: string,
+): ConditionalRule[] | undefined {
+  if (!rules) return undefined;
+  const taken = rules.some((r) => r.id === ruleId(to));
+  const renamed = <C extends { kind: string; value?: string }>(c: C): C =>
+    c.kind === "tag" && c.value === from ? { ...c, value: to } : c;
+  return rules
+    .filter((r) => !(taken && r.id === ruleId(from)))
+    .map((r) => ({
+      ...renamed(r),
+      id: r.id === ruleId(from) ? ruleId(to) : r.id,
+      ...(r.also ? { also: r.also.map(renamed) } : {}),
+    }));
+}
+
+/** The rules without a deleted tag's colour. */
+export function dropTagColor(
+  rules: ConditionalRule[] | undefined,
+  tag: string,
+): ConditionalRule[] | undefined {
+  return rules?.filter((r) => r.id !== ruleId(tag));
+}
+
 /** Every tag → colour pair currently mapped (for a legend / swatch summary). */
 export function tagColorMap(rules: ConditionalRule[] | undefined): Record<string, string> {
   const out: Record<string, string> = {};

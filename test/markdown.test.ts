@@ -140,6 +140,20 @@ describe("fromMarkdown headings of the other kind", () => {
     ]);
   });
 
+  it("keeps a heading in a list item that is set in further, but not code", () => {
+    const flat = (n: MapNode): string =>
+      n.topic + (n.children.length ? `(${n.children.map(flat).join(",")})` : "");
+    const read = (md: string) => flat(fromMarkdown(md).root);
+    expect(read("# G\n\n1. In\n\n    ## Win\n\n    Text.\n\n    ## Mac\n\n2. Run\n")).toBe(
+      "G(In(Win,Mac),Run)",
+    );
+    expect(read("# T\n- a\n  - b\n\n    ### H\n\n    - c\n- d\n")).toBe("T(a(b(H(c))),d)");
+    expect(read("# T\n- a\n\t## H\n- b\n")).toBe("T(a(H),b)");
+    expect(read("# T\n- a\n\n    Sec\n    ---\n    - x\n- b\n")).toBe("T(a(Sec(x)),b)");
+    expect(read("# T\n- a\n\n      # code\n- b\n")).toBe("T(a,b)");
+    expect(read("# T\n\n    ## code\n\n- b\n")).toBe("T(b)");
+  });
+
   it("reads headings behind up to three spaces, and ones right under another heading", () => {
     const flat = (n: MapNode): string =>
       n.topic + (n.children.length ? `(${n.children.map(flat).join(",")})` : "");

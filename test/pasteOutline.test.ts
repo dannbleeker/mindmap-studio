@@ -9,6 +9,16 @@ const shape = (nodes: MapNode[]): Shape[] =>
 const leaf = (topic: string): Shape => ({ topic, children: [] });
 
 describe("parseOutline", () => {
+  it("keeps a heading in a list item there, and goes on with the list after it", () => {
+    const flat = (n: MapNode): string =>
+      n.topic + (n.children.length ? `(${n.children.map(flat).join(",")})` : "");
+    const read = (text: string) => parseOutline(text).map(flat).join(",");
+    expect(read("# T\n1. In\n\n    ### Win\n\n    - run\n\n2. Next\n")).toBe(
+      "T(In(Win(run)),Next)",
+    );
+    expect(read("# T\n- a\n  ## B\n  ### C\n  - x\n- z\n")).toBe("T(a(B,C(x)),z)");
+  });
+
   it("nests an indented bullet list (mixed -/* markers)", () => {
     expect(shape(parseOutline("- A\n  - B\n  * C\n- D"))).toEqual([
       { topic: "A", children: [leaf("B"), leaf("C")] },

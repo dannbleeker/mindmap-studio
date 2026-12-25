@@ -457,7 +457,7 @@ whole map, and exiting brings back the rest with all its links and boundaries.
 
 Press **`Ctrl/⌘+F`** (or **`/`** with no topic selected, or the toolbar's **🔍 Find** button) to
 open the **Find & Replace** overlay in the top-right corner. It's non-modal — the map stays fully
-visible and editable behind it, and **Esc** closes it.
+visible and editable behind it. **Esc** in the overlay closes it, and the same keys bring you back to its box.
 
 Type in **Find** and every matching topic is **ringed on the canvas** as you type, so you can see all
 hits at once; press **Enter** repeatedly to jump between them (**Shift+Enter** steps backwards; an

@@ -267,6 +267,8 @@ const bannerLinkStyle: CSSProperties = {
   padding: 0,
 };
 
+const oneMore = (n: number) => n + 1;
+
 export function App() {
   const [doc, setDoc] = useState<MindMapDoc>(sampleDoc);
   // A reactive mirror of the live doc for panels (Outline) — `doc` is only the
@@ -715,7 +717,7 @@ export function App() {
   }, []);
   const [searchAllOpen, setSearchAllOpen] = useState(false);
   // Find & Replace overlay (#…): opened with Ctrl/⌘+F, the "/" key, or the toolbar's Find button.
-  const [findOpen, setFindOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(0); // how many times it was asked for since it was closed
   // In-editor ⌘K command palette (the Start screen has its own); the hook owns the ⌘K hotkey.
   const [cmdkOpen, setCmdkOpen] = useCommandPaletteHotkey(view === "editor");
   // Focus mode (#9): Ctrl/⌘+. drills into the selected topic / Esc exits (drill carries its own crumb).
@@ -1093,7 +1095,7 @@ export function App() {
         // "/" find shortcut's editing-context guard (Save/Open stay global on purpose).
         if (typing()) return;
         e.preventDefault();
-        setFindOpen(true);
+        setFindOpen(oneMore);
       } else if (k === "," && !e.shiftKey) {
         e.preventDefault();
         if (!modalOpen()) setSettingsOpen(true);
@@ -1743,7 +1745,7 @@ export function App() {
     if (findOpen) setBoardOpen(false);
   }, [findOpen, setBoardOpen]);
   useEffect(() => {
-    if (boardOpen) setFindOpen(false);
+    if (boardOpen) setFindOpen(0);
   }, [boardOpen]);
 
   // Press "/" to open the Find & Replace overlay (ignored while typing in a field/node).
@@ -1755,7 +1757,7 @@ export function App() {
       if (modalOpen()) return;
       if (typing()) return;
       e.preventDefault();
-      setFindOpen(true);
+      setFindOpen(oneMore);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1928,7 +1930,7 @@ export function App() {
       openShortcuts: () => setShortcutsOpen(true),
       openSearchAll: () => setSearchAllOpen(true),
       openPaste: () => paste.setOpen(true),
-      openFind: () => setFindOpen(true),
+      openFind: () => setFindOpen(oneMore),
       openSettings: () => setSettingsOpen(true),
       reShowGettingStarted: reShowFirstRun,
       navBack,
@@ -2821,7 +2823,11 @@ export function App() {
               {!firstRunSeen ? <FirstRunCard onDismiss={dismissFirstRun} /> : null}
               {/* Find & Replace overlay — top-right of the canvas, non-modal (Ctrl/⌘+F or "/"). */}
               {findOpen ? (
-                <FindReplaceOverlay find={toolbarProps.find} onClose={() => setFindOpen(false)} />
+                <FindReplaceOverlay
+                  find={toolbarProps.find}
+                  asked={findOpen}
+                  onClose={() => setFindOpen(0)}
+                />
               ) : null}
               {/* Kanban board overlays the canvas (the map stays mounted underneath). */}
               {panels.boardOpen && (
@@ -3123,7 +3129,9 @@ export function App() {
         open={searchAllOpen}
         onClose={() => setSearchAllOpen(false)}
         onOpen={() => {
-          (document.querySelector('input[aria-label="Search query"]') as HTMLInputElement)?.focus();
+          (
+            document.querySelector('input[aria-label="Search query"]') as HTMLInputElement
+          )?.select();
           (async () => {
             const all = await getLibraryMaps().catch(() => [] as MindMapDoc[]);
             const live = liveDocRef.current;

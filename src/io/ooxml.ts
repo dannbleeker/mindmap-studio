@@ -8,8 +8,9 @@ import { strToU8, zipSync } from "fflate";
 export { escapeXmlContent as escapeXml } from "./xml";
 
 // ZIP's DOS timestamp can't predate 1980; pin every entry so the same input always produces
-// byte-identical output instead of carrying wall-clock time.
-const FIXED_MTIME = Date.parse("1980-01-01T00:00:00Z");
+// byte-identical output instead of carrying wall-clock time. In local time, which is what fflate writes: as
+// UTC it is still 1979 west of Greenwich, and zipping fails.
+export const FIXED_MTIME = new Date(1980, 0, 1).getTime();
 
 // Zip a set of named parts into a deterministic OPC package. Key order is preserved, so callers
 // control entry order; every entry's mtime is pinned for reproducible output. String parts are XML

@@ -612,6 +612,7 @@ export const CORE_EN = {
     "This map is open in another tab — edits here may overwrite the other tab's autosaves.",
 
   "hint.imageAdded": "Image added to the selected node.",
+  "hint.exportFailed": "Export failed: {error}",
   "hint.imageFailed": "Could not add image",
   "hint.backgroundSet": "Background image set for this map.",
   "hint.backgroundFailed": "Could not set background image",

@@ -101,3 +101,15 @@ describe("OPML titles", () => {
     expect(doc.title).toBe("Imported outline");
   });
 });
+
+describe("Workflowy's formatted text", () => {
+  const text =
+    "&lt;b&gt;Bold&lt;/b&gt; &lt;a href=&quot;https://x.dk&quot;&gt;link&lt;/a&gt; Q&amp;amp;A";
+  const topic = (head: string) =>
+    fromOpml(`<opml><head>${head}</head><body><outline text="${text}"/></body></opml>`).root.topic;
+
+  it("comes in without its tags, and stays as it is from anywhere else", () => {
+    expect(topic("<ownerEmail>a@example.com</ownerEmail>")).toBe("Bold link (https://x.dk) Q&A");
+    expect(topic("")).toBe('<b>Bold</b> <a href="https://x.dk">link</a> Q&amp;A');
+  });
+});

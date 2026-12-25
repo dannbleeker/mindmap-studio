@@ -39,6 +39,12 @@ function guid(): string {
 
 // --- import ----------------------------------------------------------------
 
+/** A topic's or label's text, where \N is a line break. In a Windows path it is the start of a name. */
+function textOf(value: Xml): string {
+  const text = typeof value === "object" ? "" : String(value ?? "").trim();
+  return /(^|\s)([a-z]:|\\)\\\w/i.test(text) ? text : text.replace(/\\N/g, "\n");
+}
+
 function noteOf(t: Xml): string {
   const n = asList(t?.note)[0];
   if (typeof n === "string") return n.trim();
@@ -68,7 +74,7 @@ export function fromSmmx(bytes: Uint8Array): MindMapDoc {
   for (const t of topics) {
     const id = String(t["@_id"] ?? "");
     if (!id) continue;
-    const node: MapNode = { id: `sm-${id}`, topic: String(t["@_text"] ?? "").trim(), children: [] };
+    const node: MapNode = { id: `sm-${id}`, topic: textOf(t["@_text"]), children: [] };
     const note = noteOf(t);
     if (note) node.note = note;
     const url = linkOf(t);
@@ -97,7 +103,7 @@ export function fromSmmx(bytes: Uint8Array): MindMapDoc {
     const from = String(r?.["@_source"] ?? "");
     const to = String(r?.["@_target"] ?? "");
     if (!byId.has(from) || !byId.has(to)) return;
-    const label = String(r?.["@_label"] ?? r?.label?.["#text"] ?? r?.label ?? "").trim();
+    const label = textOf(r?.["@_label"] ?? r?.label?.["@_text"] ?? r?.label?.["#text"] ?? r?.label);
     links.push({
       id: `sm-rel-${i}`,
       from: `sm-${from}`,

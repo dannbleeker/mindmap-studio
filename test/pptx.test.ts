@@ -107,6 +107,13 @@ describe("buildPptx", () => {
     expect(size("x".repeat(180))).toBe(2000);
   });
 
+  it("keeps a topic of two lines one bullet", () => {
+    const root = { id: "r", topic: "T", children: [{ id: "x", topic: "one\ntwo", children: [] }] };
+    const { text } = open({ schemaVersion: 1, id: "e", title: "T", root });
+    expect(text("ppt/slides/slide1.xml")).toMatch(/>one<\/a:t><\/a:r><a:br\/><a:r>.*>two</);
+    expect(text("ppt/slides/slide1.xml").match(/<a:buChar/g)).toHaveLength(1);
+  });
+
   it("escapes XML metacharacters in topics", () => {
     const evil: MindMapDoc = {
       schemaVersion: 1,

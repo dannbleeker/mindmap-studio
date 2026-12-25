@@ -87,14 +87,21 @@ function titleSize(title: string): number {
   return length <= 35 ? 4000 : length <= 100 ? 2800 : 2000;
 }
 
+/** Text as runs of one paragraph: a line break in a topic doesn't make it two. */
+const runs = (format: string, text: string): string =>
+  text
+    .split("\n")
+    .map((line) => `<a:r>${format}<a:t>${escapeXml(line)}</a:t></a:r>`)
+    .join("<a:br/>");
+
 function titlePara(title: string): string {
-  return `<a:p><a:r><a:rPr lang="${getLocale()}" sz="${titleSize(title)}" b="1"><a:solidFill><a:srgbClr val="1F1B4D"/></a:solidFill></a:rPr><a:t>${escapeXml(title)}</a:t></a:r></a:p>`;
+  return `<a:p>${runs(`<a:rPr lang="${getLocale()}" sz="${titleSize(title)}" b="1"><a:solidFill><a:srgbClr val="1F1B4D"/></a:solidFill></a:rPr>`, title)}</a:p>`;
 }
 
 function bodyPara(line: BodyLine): string {
   const sz = Math.max(1400, 2000 - line.level * 200);
   const marL = 285750 * (line.level + 1);
-  return `<a:p><a:pPr lvl="${line.level}" marL="${marL}" indent="-285750"><a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="${getLocale()}" sz="${sz}"><a:solidFill><a:srgbClr val="333333"/></a:solidFill></a:rPr><a:t>${escapeXml(line.text)}</a:t></a:r></a:p>`;
+  return `<a:p><a:pPr lvl="${line.level}" marL="${marL}" indent="-285750"><a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>${runs(`<a:rPr lang="${getLocale()}" sz="${sz}"><a:solidFill><a:srgbClr val="333333"/></a:solidFill></a:rPr>`, line.text)}</a:p>`;
 }
 
 function textBox(

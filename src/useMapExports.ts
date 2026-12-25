@@ -170,7 +170,7 @@ export function useMapExports(
     return out;
   };
 
-  return {
+  return tellFailure({
     exportJson() {
       downloadBlob(
         new Blob([serializeDoc(getDoc())], { type: "application/json" }),
@@ -390,5 +390,19 @@ export function useMapExports(
         `${baseName()}.xlsx`,
       );
     },
-  };
+  });
+
+  /** An export that fails says so, instead of just making no file. */
+  function tellFailure(all: MapExports): MapExports {
+    const tell = (e: unknown) =>
+      onHint?.(t("hint.exportFailed", { error: e instanceof Error ? e.message : String(e) }));
+    const told = Object.entries(all).map(([name, run]) => [
+      name,
+      (options?: object) => {
+        const done: unknown = run(options);
+        return done instanceof Promise ? done.catch(tell) : done;
+      },
+    ]);
+    return Object.fromEntries(told);
+  }
 }

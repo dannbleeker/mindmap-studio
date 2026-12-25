@@ -78,6 +78,8 @@ function pdfText(s) {
     .replace(/←/g, "<-")
     .replace(/↔/g, "<->")
     .replace(/⇒/g, "=>")
+    .replace(/−/g, "-")
+    .replace(/⌘/g, "Cmd")
     .replace(
       /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2900}-\u{29FF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}]/gu,
       "",

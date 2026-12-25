@@ -2,6 +2,7 @@ import { strToU8, zipSync } from "fflate";
 import { emojiToMindManagerIcon } from "../icons";
 import { relinkTopics } from "../model/topicLinks";
 import type { CrossLink, MapNode, MindMapDoc, NodeId } from "../model/types";
+import { FIXED_MTIME } from "./ooxml";
 import { isDangerousUrl } from "./urlSafety";
 import { escapeXmlAttr } from "./xml";
 
@@ -32,9 +33,6 @@ import { escapeXmlAttr } from "./xml";
 // Write-only (emitted but the importer doesn't read back): collapsed state. Dropped: rich text,
 // attachments, per-node style, callouts, freeform pos, per-branch layout, summaries, conditional
 // rules, backdrop, theme — none have a round-trip path today.
-
-// Pinned so the ZIP is byte-reproducible (same pattern as src/io/ooxml.ts).
-const FIXED_MTIME = Date.parse("1980-01-01T00:00:00Z");
 
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="no"?>';
 const XML_CLIENT = '<?xml-client name="MindManager" version="24.1.150" platform="Windows"?>';

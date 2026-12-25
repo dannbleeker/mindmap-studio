@@ -407,3 +407,14 @@ describe("useMapExports — copy image to clipboard", () => {
     expect(onHint).toHaveBeenCalledWith(expect.stringMatching(/canvas/i));
   });
 });
+
+it("says so when an export fails", async () => {
+  const hint = vi.fn();
+  const broken = {
+    exportSvg: () => {
+      throw new Error("no room");
+    },
+  } as unknown as MindMapHandle;
+  await useMapExports({ current: broken }, () => docOf("M"), undefined, hint).exportSvg();
+  expect(hint).toHaveBeenCalledWith("Export failed: no room");
+});

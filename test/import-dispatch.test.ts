@@ -109,3 +109,25 @@ describe("parseImport — extension routing", () => {
     expect(imp).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("text in other encodings", () => {
+  const imported = async (name: string, bytes: Uint8Array) =>
+    (await parseImport(new File([bytes as BlobPart], name), stubMmap(nativeDoc("x")))).doc;
+  const latin1 = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  const utf16 = (s: string) => new Uint8Array(Uint16Array.from(s, (c) => c.charCodeAt(0)).buffer);
+  const opml = (encoding: string) =>
+    `<?xml version="1.0" encoding="${encoding}"?><opml version="2.0"><body><outline text="Smørrebrød"/></body></opml>`;
+
+  it("reads them as the file says", async () => {
+    expect((await imported("a.opml", latin1(opml("ISO-8859-1")))).root.topic).toBe("Smørrebrød");
+    expect((await imported("a.opml", utf16(`\ufeff${opml("utf-16")}`))).root.topic).toBe(
+      "Smørrebrød",
+    );
+    expect((await imported("a.md", utf16("\ufeff# Møde\n- a"))).root.topic).toBe("Møde");
+  });
+
+  it("falls back to UTF-8", async () => {
+    const bytes = new TextEncoder().encode(opml("no-such-thing"));
+    expect((await imported("a.opml", bytes)).root.topic).toBe("Smørrebrød");
+  });
+});

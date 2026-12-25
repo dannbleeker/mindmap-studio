@@ -376,3 +376,22 @@ it("writes a crafted border without going over it again and again", () => {
   });
   expect(performance.now() - start).toBeLessThan(1500); // took 4 s
 });
+
+it("leaves out XMind's links to files attached in the map", () => {
+  const href = "xap:resources/abc.pdf";
+  const sheet = {
+    rootTopic: { title: "R", children: { attached: [{ title: "report.pdf", href }] } },
+  };
+  const json = fromXmind(zipSync({ "content.json": strToU8(JSON.stringify([sheet])) }));
+  const xml = fromXmind(
+    zipSync({
+      "content.xml": strToU8(
+        `<xmap-content><sheet><topic><title>R</title><children><topics type="attached"><topic xlink:href="${href}"><title>report.pdf</title></topic></topics></children></topic></sheet></xmap-content>`,
+      ),
+    }),
+  );
+  for (const doc of [json, xml]) {
+    expect(doc.root.children[0].topic).toBe("report.pdf");
+    expect(doc.root.children[0].hyperlink).toBeUndefined();
+  }
+});

@@ -176,10 +176,24 @@ function listLevel(p: Xml, style: string): number {
   return Number(numPr["w:ilvl"]?.["@_w:val"]) || 0;
 }
 
+/** The part of the package that `from` (a part's path, or "" for the package itself) names for `role`: Word for
+ *  the web calls the main one `word/document2.xml`. */
+function relatedPart(files: Record<string, Uint8Array>, from: string, role: string): string | null {
+  const folder = from.slice(0, from.lastIndexOf("/") + 1);
+  const rels = files[`${folder}_rels/${from.slice(folder.length)}.rels`];
+  if (!rels) return null;
+  const found = asList(parseXml(strFromU8(rels))?.Relationships?.Relationship).find((r: Xml) =>
+    String(r?.["@_Type"] ?? "").endsWith(`/${role}`),
+  );
+  const target = String((found as Xml)?.["@_Target"] ?? "");
+  const path = target.startsWith("/") ? target.slice(1) : folder + target.replace(/^\.\//, "");
+  return target && files[path] ? path : null;
+}
+
 /** Style id → style name. The id is in the language of the Word that wrote the file ("Overskrift1");
  *  the name of a built-in style is always the English one. */
-function styleNames(files: Record<string, Uint8Array>): Map<string, string> {
-  const entry = files["word/styles.xml"];
+function styleNames(files: Record<string, Uint8Array>, main: string): Map<string, string> {
+  const entry = files[relatedPart(files, main, "styles") ?? "word/styles.xml"];
   const styles = entry ? parseXml(strFromU8(entry))?.["w:styles"]?.["w:style"] : undefined;
   return new Map(
     asList(styles).map((s: Xml) => [
@@ -223,9 +237,10 @@ interface ParaRow {
 export function fromDocx(bytes: Uint8Array): MindMapDoc {
   dxCounter = 0;
 
-  // Unzip and locate word/document.xml.
+  // Unzip and locate the main part.
   const files = unzipOrThrow(bytes, ".docx");
-  const xmlEntry = files["word/document.xml"];
+  const main = relatedPart(files, "", "officeDocument") ?? "word/document.xml";
+  const xmlEntry = files[main];
   if (!xmlEntry) throw new Error(t("io.err.docxNoDocument"));
 
   // Paragraphs are kept as raw markup and parsed one by one: their text needs document order. They are
@@ -246,7 +261,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
   if (rawParas.length === 0) throw new Error(t("io.err.docxNoParagraphs"));
 
   // Build (text, depth, indent, italic) rows — skip empty paragraphs.
-  const names = styleNames(files);
+  const names = styleNames(files, main);
   const rows: ParaRow[] = [];
   let bodyDepth = 0; // where plain text goes: under the heading it follows, or beside the first ones
   for (const markup of rawParas) {

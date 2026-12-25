@@ -339,3 +339,27 @@ describe("code in a note", () => {
     expect(fromDocx(buildDocx(doc)).root.note).toBe(note.replace("\n\n", "\n")); // no empty lines
   });
 });
+
+it("reads a file whose parts have other names, as Word for the web writes them", () => {
+  const type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const rels = (role: string, target: string) =>
+    strToU8(
+      `<Relationships><Relationship Id="r1" Type="${type}/${role}" Target="${target}"/></Relationships>`,
+    );
+  const p = (style: string, text: string) =>
+    `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const doc = fromDocx(
+    zipSync({
+      "_rels/.rels": rels("officeDocument", "/word/document2.xml"),
+      "word/_rels/document2.xml.rels": rels("styles", "styles2.xml"),
+      "word/styles2.xml": strToU8(
+        '<w:styles><w:style w:styleId="Titel"><w:name w:val="Title"/></w:style><w:style w:styleId="Overskrift1"><w:name w:val="heading 1"/></w:style></w:styles>',
+      ),
+      "word/document2.xml": strToU8(
+        `<w:document><w:body>${p("Titel", "Plan")}${p("Overskrift1", "One")}${p("Overskrift1", "Two")}</w:body></w:document>`,
+      ),
+    }),
+  );
+  expect(doc.root.topic).toBe("Plan");
+  expect(doc.root.children.map((n) => n.topic)).toEqual(["One", "Two"]);
+});

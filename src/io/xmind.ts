@@ -277,7 +277,7 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
  *  XMind's other own links (attachments) lead nowhere here. Dangerous schemes are dropped as elsewhere. */
 function linkFrom(href: string): string | undefined {
   if (href.startsWith(TOPIC_HREF)) return `#node=${href.slice(TOPIC_HREF.length)}`;
-  return href && !href.startsWith("xmind:") && !isDangerousUrl(href) ? href : undefined;
+  return href && !/^(?:xmind|xap):/i.test(href) && !isDangerousUrl(href) ? href : undefined;
 }
 
 /** Sheet `relationships[]` -> our cross-links, with both endpoints resolved through `idMap`. A

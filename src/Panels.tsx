@@ -34,6 +34,7 @@ import type { NamedStyle } from "./hooks/useNamedStyles";
 import { t } from "./i18n";
 import { markerGroupOf, markerImage, searchMarkers } from "./icons";
 import { formatBytes } from "./io/attachment";
+import { oneLine } from "./io/lines";
 import { withScheme } from "./io/urlSafety";
 import { suggestNewMarkers } from "./markerSuggest";
 import {
@@ -910,7 +911,7 @@ export function OutlinePanel({
   const shownName = useRef("");
   const startEdit = (id: string, topic: string) => {
     setEditId(id);
-    shownName.current = topic.replace(/\s*\n\s*/g, " ");
+    shownName.current = oneLine(topic);
     setDraft(shownName.current);
   };
   const rename = (id: string) => {

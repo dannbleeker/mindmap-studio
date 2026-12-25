@@ -1,4 +1,5 @@
 import type { LayoutKind } from "../contract";
+import { nesting } from "./boundaryGeometry";
 import type { Rect } from "./geometry";
 import { summaryLabel } from "./style";
 import { labelUnits } from "./text";
@@ -75,16 +76,12 @@ export function placeSummaries(
 ): (SummaryPlace | null)[] {
   const covered = summaries.map((s) => new Set(s.nodeIds.filter((id) => rects.has(id))));
   const out: (SummaryPlace | null)[] = summaries.map(() => null);
-  const order = covered.map((_, i) => i).sort((a, b) => covered[a].size - covered[b].size);
-  order.forEach((i, nth) => {
-    if (covered[i].size === 0) return;
-    const inner = order
-      .slice(0, nth)
-      .filter((j) => [...covered[j]].every((id) => covered[i].has(id)))
-      .map((j) => out[j])
-      .filter((p): p is SummaryPlace => !!p);
+  const { order, within } = nesting(covered);
+  for (const i of order) {
+    if (covered[i].size === 0) continue;
+    const inner = [...within[i]].map((j) => out[j]).filter((p): p is SummaryPlace => !!p);
     out[i] = placeOne(covered[i], inner, rects, rootId, kind, summaryLabel(summaries[i].label));
-  });
+  }
   return out;
 }
 

@@ -22,3 +22,14 @@ export function listCounter(): (number: string, at: number) => boolean {
     return true;
   };
 }
+
+/** `text` on one line: what stands around a line break becomes a space. */
+export const oneLine = (text: string): string =>
+  text.replace(/\s+/g, (gap) => (gap.includes("\n") ? " " : gap));
+
+/** `text` without the line breaks at its end. (`/\n+$/` would try again from every break in it.) */
+export function withoutLastBreaks(text: string): string {
+  let end = text.length;
+  while (text[end - 1] === "\n") end--;
+  return text.slice(0, end);
+}

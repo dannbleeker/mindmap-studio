@@ -3,6 +3,8 @@
 // inject markup. Pure + deterministic (unit-tested); the Notes panel feeds the
 // result to dangerouslySetInnerHTML.
 
+import { withoutLastBreaks } from "./io/lines";
+
 /** Word + character counts for a note string — the inspector's per-node facts line. Pure. */
 export function noteCounts(text: string): { words: number; chars: number } {
   const trimmed = text.trim();
@@ -223,13 +225,21 @@ const BLOCK_TAG = /^(?:P|DIV|H[1-6]|UL|OL|PRE|TABLE|BLOCKQUOTE)$/;
 
 function serializeChildren(node: Node): string {
   let s = "";
+  let last = ""; // its last character: looking that up in a long text, at every block, is slow
   for (const child of node.childNodes) {
     const part = serializeNode(child);
-    if (part && child.nodeName === "OL" && (child as Element).hasAttribute("data-tight"))
-      s = s.replace(/\n+$/, "\n");
+    if (
+      last === "\n" &&
+      part &&
+      child.nodeName === "OL" &&
+      (child as Element).hasAttribute("data-tight")
+    )
+      s = `${withoutLastBreaks(s)}\n`;
     // The browser leaves the first line typed into an empty note bare, with the next one in a block.
-    if (part && s && !/[\n\uE003]$/.test(s) && BLOCK_TAG.test(child.nodeName)) s += "\n\n";
+    if (part && s && last !== "\n" && last !== "\uE003" && BLOCK_TAG.test(child.nodeName))
+      s += "\n\n";
     s += part;
+    last = part.at(-1) ?? last;
   }
   return s;
 }
@@ -323,7 +333,7 @@ function serializeNode(node: Node): string {
   // A code block: take the raw text (don't recurse — the inner <code> would become inline `code`).
   if (el.tagName.toLowerCase() === "pre") {
     for (const br of Array.from(el.querySelectorAll("br"))) br.replaceWith("\n"); // textContent skips them
-    const text = (el.textContent ?? "").replace(/\n+$/, "");
+    const text = withoutLastBreaks(el.textContent ?? "");
     if (!text.trim()) return "";
     const lang = el.querySelector("code")?.className.match(/^language-(\S+)/)?.[1] ?? "";
     // Longer than any fence in the code itself, which would otherwise end the block early.

@@ -4,6 +4,7 @@ import { FileButton, Menu, MenuItem, MenuLabel } from "../design/primitives";
 import { designPreviewModel } from "../designPreview";
 import { DESIGNS } from "../designs";
 import { t } from "../i18n";
+import { oneLine } from "../io/lines";
 import { LAYOUT_PREVIEW_NODE_R, LAYOUT_PREVIEW_ROOT_R, layoutPreviewModel } from "../layoutPreview";
 import type { LayoutKind } from "../mindmap";
 import { type CanvasTheme, canvasThemes } from "../mindmap/theme";
@@ -304,7 +305,7 @@ export function MapPanel({
   for (const tree of [doc.root, ...(doc.floatingTopics ?? [])]) tally(tree, counts);
   const branches = doc.root.children.length;
   const pct = counts.withProgress > 0 ? Math.round((counts.done / counts.withProgress) * 100) : 0;
-  const title = doc.title.replace(/\s*\n\s*/g, " "); // one line, as the field is
+  const title = oneLine(doc.title); // as the field is
   const commitTitle = (input: HTMLInputElement) => {
     const v = input.value.trim();
     if (v && v !== title.trim()) onRenameMap(v);

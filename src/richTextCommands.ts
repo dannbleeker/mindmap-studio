@@ -16,6 +16,8 @@
 // native `contentEditable` behaviour, not something `execCommand` supplied. Only the toggle itself
 // ever needed replacing.
 
+import { withoutLastBreaks } from "./io/lines";
+
 /** Tags we toggle as inline formatting. Semantic, so the markdown serialiser recognises them. */
 export type InlineTag = "b" | "i" | "u" | "s" | "mark";
 
@@ -531,7 +533,7 @@ export function formatBlock(root: HTMLElement, tag: string): void {
 /** The lines of a code block. */
 function codeLines(pre: HTMLElement): string[] {
   for (const br of Array.from(pre.querySelectorAll("br"))) br.replaceWith("\n");
-  return (pre.textContent ?? "").replace(/\n+$/, "").split("\n");
+  return withoutLastBreaks(pre.textContent ?? "").split("\n");
 }
 
 /** Move a block's contents to `target` and drop the block. Code leaves its `<pre>` as plain lines: the

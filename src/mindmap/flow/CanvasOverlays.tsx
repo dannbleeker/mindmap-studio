@@ -332,8 +332,8 @@ export function LegendPanel({ doc }: { doc: MindMapDoc }) {
             key={`${e.kind}:${e.label}:${i}`}
             style={{ display: "flex", alignItems: "center", gap: 6, padding: "1px 0" }}
           >
-            {e.kind === "marker" && e.icon ? (
-              markerImage(e.icon) ? (
+            {e.kind === "marker" ? (
+              e.icon && markerImage(e.icon) ? (
                 <img
                   src={markerImage(e.icon) as string}
                   alt=""
@@ -342,7 +342,7 @@ export function LegendPanel({ doc }: { doc: MindMapDoc }) {
                   draggable={false}
                 />
               ) : (
-                <span style={{ width: 13, textAlign: "center" }}>{e.icon}</span>
+                <span style={{ width: 13, textAlign: "center", flexShrink: 0 }}>{e.icon}</span>
               )
             ) : (
               <span

@@ -1489,6 +1489,37 @@ describe("what the canvas shows is in the export", () => {
     }
   });
 
+  it("sets markers that are words side by side, and names them once in the legend", () => {
+    const icons = ["🚩", "Bomb", "symbol-idea"];
+    const svg = buildFlowSvg(
+      map({ meta: { legend: true } }, { icons }),
+      new Map([["a", box(0, 0)]]),
+      palette,
+      cssVar,
+    );
+    const at = (word: string) =>
+      [...svg.matchAll(new RegExp(`<text x="([-\\d.]+)"[^>]*>${word}<`, "g"))].map((m) => +m[1]);
+    expect(at("Bomb")).toHaveLength(2);
+    expect(at("symbol-idea")).toHaveLength(2);
+    const gap = Math.min(...at("symbol-idea").map((x) => Math.abs(x - at("Bomb")[0])));
+    expect(Math.max(gap, Math.abs(at("symbol-idea")[1] - at("Bomb")[1]))).toBeGreaterThan(40);
+  });
+
+  it("shades tags and chips on a picture like the title, but not the priority", () => {
+    const style = { fillImage: "data:image/png;base64,AAAA" };
+    const task = { due: "2030-01-02", priority: 1 };
+    const svg = buildFlowSvg(
+      map({}, { style, tags: ["alpha"], task }),
+      new Map([["a", box(0, 0)]]),
+      palette,
+      cssVar,
+    );
+    const shaded = [...svg.matchAll(/mm-picture-text\)"><text[^>]*>([^<]*)/g)].map((m) => m[1]);
+    expect(shaded).toContain("alpha");
+    expect(shaded.join()).toContain("📅");
+    expect(shaded.join()).not.toContain("High");
+  });
+
   it("fills a geometric outline with the plain colour, as on screen", () => {
     const style = { shape: "diamond", fill: "gradient", background: "#336699" } as const;
     const svg = buildFlowSvg(map({}, { style }), new Map([["a", box(0, 0)]]), palette, cssVar);

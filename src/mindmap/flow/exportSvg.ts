@@ -1,4 +1,4 @@
-import { markerImage } from "../../icons";
+import { isWordMarker, markerImage } from "../../icons";
 import { dropIllegalXml } from "../../io/xml";
 import { buildLegend } from "../../legend";
 import type { MapNode, MindMapDoc } from "../../model/types";
@@ -799,11 +799,11 @@ export function buildFlowSvg(
     // in the SAME row (it used to fall into the title text — a placement + sizing mismatch).
     const markers = d.icons ?? [];
     if (markers.length) {
-      const stride = 16;
-      const rowW = markers.length * stride - 2;
+      const widths = markers.map((ic) => (isWordMarker(ic) ? estimateTextWidth(ic, 13) : 14));
+      const rowW = widths.reduce((sum, w) => sum + w + 2, -2);
       const top = d.image && imageUrl ? textTop : textTop + (underlineLeaf ? 3 : 6); // the box's padding
       let mx = r.x + r.w / 2 - rowW / 2;
-      for (const ic of markers) {
+      for (const [i, ic] of markers.entries()) {
         const url = markerImage(ic);
         if (url) {
           parts.push(
@@ -811,10 +811,12 @@ export function buildFlowSvg(
           );
         } else {
           parts.push(
-            `<text x="${r2(mx + 7)}" y="${r2(top + 12)}" font-family="sans-serif" font-size="13" text-anchor="middle">${esc(ic)}</text>`,
+            overPicture(
+              `<text x="${r2(mx + widths[i] / 2)}" y="${r2(top + 12)}" font-family="sans-serif" font-size="13" text-anchor="middle" fill="${esc(textColor)}">${esc(ic)}</text>`,
+            ),
           );
         }
-        mx += stride;
+        mx += widths[i] + 2;
       }
       textTop += 18;
     }
@@ -869,7 +871,10 @@ export function buildFlowSvg(
     const chipSvg = (guess: number, bg: string, ink: string, label: string, inset = 5, bold = "") =>
       addChip(guess, (x, y, w) => [
         `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="16" rx="5" fill="${bg}"/>`,
-        `<text x="${r2(x + inset)}" y="${r2(y + 12)}" font-family="sans-serif" font-size="10.5"${bold} fill="${ink}">${esc(label)}</text>`,
+        (bold ? (svg: string) => svg : overPicture)(
+          // the priority is a button there, which has no shadow
+          `<text x="${r2(x + inset)}" y="${r2(y + 12)}" font-family="sans-serif" font-size="10.5"${bold} fill="${ink}">${esc(label)}</text>`,
+        ),
       ]);
     if (d.priority) {
       const label = priorityLabel(d.priority);
@@ -897,7 +902,9 @@ export function buildFlowSvg(
       const y = tagTop + row * TAG_ROW - 2;
       parts.push(
         `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="15" rx="6" fill="rgba(0,0,0,0.06)"/>`,
-        `<text x="${r2(x + 6)}" y="${r2(y + 11)}" font-family="sans-serif" font-size="11" fill="${esc(textColor)}">${esc(tag)}</text>`,
+        overPicture(
+          `<text x="${r2(x + 6)}" y="${r2(y + 11)}" font-family="sans-serif" font-size="11" fill="${esc(textColor)}">${esc(tag)}</text>`,
+        ),
       );
     }
     // The outline number prefixes the title, drawn de-emphasised via textBlock (markers — incl. emoji
@@ -1058,7 +1065,7 @@ function emitLegend(
       out.push(
         `<text x="${r2(x + 9)}" y="${r2(ry + 10)}" font-family="sans-serif" font-size="11">${esc(e.icon)}</text>`,
       );
-    } else {
+    } else if (e.kind !== "marker") {
       const fill = e.color ?? "#1b8a5e";
       const rx = e.kind === "tag" ? 5 : 2;
       out.push(

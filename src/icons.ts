@@ -341,6 +341,10 @@ const MARKER_BODY: Record<string, string> = {
 
 /** The flat vector icon for a marker as a `data:` URL, or null if it has no vector (→ render the
  *  literal character). Pure + deterministic. */
+/** Whether a marker is a word: one of another app's that this app has no picture for. */
+export function isWordMarker(icon: string): boolean {
+  return !Object.hasOwn(MARKER_BODY, icon) && /\p{L}{2}/u.test(icon);
+}
 export function markerImage(icon: string): string | null {
   if (!Object.hasOwn(MARKER_BODY, icon)) return null; // a file can name a marker "constructor"
   const body = MARKER_BODY[icon];

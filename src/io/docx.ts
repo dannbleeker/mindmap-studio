@@ -45,8 +45,12 @@ function run(text: string, opts: RunOpts = {}): string {
     opts.italic ? "<w:i/>" : "",
     opts.sizeHalfPt ? `<w:sz w:val="${opts.sizeHalfPt}"/>` : "",
   ].join("");
-  // xml:space="preserve" keeps the bullet's trailing space and any indentation.
-  return `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
+  // xml:space="preserve" keeps the bullet's trailing space and any indentation. The line break itself stays in
+  // the text too, where Word shows a space: that tells our import the break from one of somebody else's.
+  const lines = (text.match(/[^\n]*\n|[^\n]+$/g) ?? [""]).map(
+    (line) => `<w:t xml:space="preserve">${escapeXml(line)}</w:t>`,
+  );
+  return `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}${lines.join("<w:br/>")}</w:r>`;
 }
 
 function paragraph(runsXml: string, indentTwips = 0): string {
@@ -136,7 +140,8 @@ function paraText(rawParagraph: string): string {
       if (tag === "#text") out += inText ? text : "";
       else if (tag === "w:t") inText = true;
       else if (tag === "w:noBreakHyphen") out += "-";
-      else if (tag === "w:tab" || tag === "w:br" || tag === "w:cr") out += " ";
+      else if (tag === "w:tab" || tag === "w:br" || tag === "w:cr")
+        out += out.endsWith("\n") ? "" : " ";
     },
     (tag) => {
       if (SKIPPED_IN_PARA.has(tag)) skipping -= 1;

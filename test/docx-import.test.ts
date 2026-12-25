@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { buildDocx, fromDocx } from "../src/io/docx";
 import type { MapNode, MindMapDoc } from "../src/model/types";
@@ -328,6 +328,15 @@ describe("fromDocx – chapters without a title", () => {
   it("nests Word's numbered list styles", () => {
     const root = outline(["Title", "T"], ["List Bullet", "one"], ["List Bullet 2", "one a"]);
     expect(root.children[0].children.map((c) => c.topic)).toEqual(["one a"]);
+  });
+});
+
+describe("line breaks in a topic", () => {
+  it("are breaks in Word, and come back", () => {
+    const root = { id: "r", topic: "R", children: [{ id: "a", topic: "one\ntwo", children: [] }] };
+    const file = buildDocx({ schemaVersion: 1, id: "d", title: "R", root });
+    expect(strFromU8(unzipSync(file)["word/document.xml"])).toContain("<w:br/>");
+    expect(fromDocx(file).root.children[0].topic).toBe("one\ntwo");
   });
 });
 

@@ -71,6 +71,17 @@ const DECK_CSS = `
   .speaker-notes th, .speaker-notes td { border: 1px solid currentColor; padding: 2px 6px; }
   .speaker-notes h1, .speaker-notes h2, .speaker-notes h3 { font-size: 1em; margin: 0 0 0.3em; color: #fff; }
   .speaker-notes code { font-family: ui-monospace, monospace; }
+  /* On paper: a page for each slide, in ink that shows without the background, without the controls. */
+  @media print {
+    @page { size: landscape; }
+    body { background: #fff; color: #23211c; }
+    .deck { display: block; height: auto; }
+    #stage { overflow: visible; }
+    .slide { display: flex !important; min-height: 0; padding: 24px; break-after: page; }
+    .slide:last-child { break-after: auto; }
+    .slide * { color: inherit !important; }
+    footer { display: none; }
+  }
 `;
 
 // Static — no map content is interpolated here, so there is no XSS surface.

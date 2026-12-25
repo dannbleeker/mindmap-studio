@@ -1678,14 +1678,14 @@ describe("flow exportSvg: what stands with a topic's text", () => {
 
   it("puts the link and note icons on their own line where the last one is full", () => {
     const topic = "Write the press release about our new flagship";
-    const out = svgOf({ topic, hyperlink: "https://example.com", note: "n" }, 180, 90);
+    const out = svgOf({ topic, hyperlink: "https://example.com", note: "n" }, 180, 101); // as tall as on the canvas
     expect(out).toMatch(/>\s*🔗 📝\s*</);
     const wide = svgOf({ topic: "Short", hyperlink: "https://example.com" }, 180, 90);
     expect(wide).toContain("Short 🔗");
     // A second line needs the height it has on the canvas, also above a row of tags.
     const tagged = { topic: "Press release", tags: ["x"], hyperlink: "https://example.com" };
     expect(svgOf(tagged, 145, 60)).toContain("release 🔗");
-    expect(svgOf(tagged, 145, 70)).toMatch(/>\s*🔗\s*</);
+    expect(svgOf(tagged, 145, 77)).toMatch(/>\s*🔗\s*</);
   });
 
   it("draws the central topic with its own colour, corners and shape", () => {

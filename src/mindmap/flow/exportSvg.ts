@@ -85,8 +85,8 @@ const PAD = 12;
 const INFO_LINE = 15;
 const ROOT_PAD = 18;
 /** The height one row of tag chips takes. */
-const TAG_ROW = 18;
-const CHIP_ROW = 20;
+const TAG_ROW = 19;
+const CHIP_ROW = 22;
 const LEGEND_INSET = 12;
 const LEGEND_ROW = 17;
 /** Padding around the map bounds in the export viewBox; shared with the on-canvas background-image
@@ -782,14 +782,16 @@ export function buildFlowSvg(
       );
     }
 
-    let textTop = r.y + ins.top;
+    // The canvas box's padding, above and below.
+    const [padTop, padBottom] = d.isRoot ? [9, 9] : underlineLeaf ? [3, 4] : [6, 6];
+    let textTop = r.y + ins.top + padTop;
     const imageUrl = inlineImage(d.image?.url);
     if (d.image && imageUrl) {
       // Clamp to the same caps the canvas uses (max 200×140, and never wider than the box) so the
       // image renders at the same size on screen and in the export (canvas == export).
       const full = Math.min(d.image.width ?? 120, 200);
       const side = underlineLeaf ? 8 : pad;
-      const top = r.y + ins.top + (d.isRoot ? 9 : underlineLeaf ? 3 : 6); // the canvas box's padding
+      const top = textTop;
       const iw = Math.min(full, r.w - 2 * side - ins.left - ins.right);
       const ih = (Math.min(d.image.height ?? 120, 140) * iw) / full;
       parts.push(
@@ -805,7 +807,7 @@ export function buildFlowSvg(
     // in the SAME row (it used to fall into the title text — a placement + sizing mismatch).
     const markers = markerRows(d.icons ?? [], contentW, r.markerWidths);
     if (markers.length) {
-      const top = d.image && imageUrl ? textTop : textTop + (underlineLeaf ? 3 : 6); // the box's padding
+      const top = textTop;
       for (const { icon: ic, row, x, w } of markers) {
         const mx = r.x + r.w / 2 + x;
         const my = top + row * MARKER_ROW;
@@ -896,12 +898,16 @@ export function buildFlowSvg(
       const label = `📎 ${d.attachmentCount}`;
       chipSvg(widthUnits(label) * 5.2 + 8, "rgba(0,0,0,0.06)", esc(textColor), label);
     }
-    const chipRow = chipRows * CHIP_ROW;
-    const tagTop = r.y + r.h - ins.bottom - (tags.length ? (tagRow + 1) * TAG_ROW : 0);
+    // From the bottom up, each with the canvas's gap above it: tags, task info, chips. Then the title.
+    const floor = r.y + r.h - ins.bottom - padBottom;
+    const tagTop = floor - (tagRow + 1) * TAG_ROW + 4;
     const infoLines = taskInfo ? (r.infoLines ?? wrapText(taskInfo, contentW, INFO_FONT)) : [];
-    const bottom = tagTop - infoLines.length * INFO_LINE; // of the chips
+    const infoTop = (tags.length ? tagTop - 4 : floor) - infoLines.length * INFO_LINE;
+    const chipBottom = infoLines.length ? infoTop - 3 : infoTop;
+    const chipTop = chipBottom - chipRows * CHIP_ROW + 6;
+    const bottom = chipRows ? chipTop - 4 : chipBottom;
     for (const { tag, x, w, row } of tags) {
-      const y = tagTop + row * TAG_ROW - 2;
+      const y = tagTop + row * TAG_ROW;
       parts.push(
         `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="15" rx="6" fill="rgba(0,0,0,0.06)"/>`,
         overPicture(
@@ -915,13 +921,14 @@ export function buildFlowSvg(
     // A label breaks where the canvas broke it (#187), even when the glyph estimate says a line is a hair
     // too wide, as long as the estimate still fits inside the box (padding included), so a rasterizer's
     // wider fallback font can't push it past the box edge. When it doesn't, the label is wrapped anew, unless
-    // that takes more lines than the box has room for.
+    // that takes more lines than the box has room for, or gives one of capitals that is wider than the box.
     const drawn = r.labelLines;
     const wrapped = wrapText(d.topic, contentW, fontSize);
     const asDrawn =
       drawn &&
       drawn.join("").replace(/\s+/g, "") === d.topic.replace(/\s+/g, "") &&
-      (wrapped.length * fontSize * 1.2 > bottom - chipRow - textTop ||
+      (wrapped.length * fontSize * 1.2 > bottom - textTop ||
+        wrapped.some((line) => estimateLabelWidth(line, fontSize) > contentW + 2 * hpad) ||
         drawn.every((line, i) => {
           const text = numberPrefix && i === 0 ? `${numberPrefix} ${line}` : line;
           return estimateTextWidth(text, fontSize) <= contentW + 2 * hpad;
@@ -936,7 +943,7 @@ export function buildFlowSvg(
     if (ind) {
       // As on the canvas, on a line of their own where the last one is full.
       const last = text.length > 0 ? text[text.length - 1] : null;
-      const room = (text.length + 1) * fontSize * 1.35 <= bottom - chipRow - textTop; // the canvas's line height
+      const room = (text.length + 1) * fontSize * 1.35 <= bottom - textTop + 2; // the canvas's line height
       if (last === null || (room && estimateTextWidth(last + ind, fontSize) > contentW))
         text.push(ind.trim());
       else text[text.length - 1] += ind;
@@ -949,7 +956,7 @@ export function buildFlowSvg(
             text,
             r.x + r.w / 2,
             textTop,
-            bottom - chipRow,
+            bottom,
             fontSize,
             textColor,
             st?.fontWeight ?? (d.isRoot ? "700" : filledMain ? "600" : undefined),
@@ -962,11 +969,11 @@ export function buildFlowSvg(
       );
     }
     for (const { x, row, draw } of chips)
-      parts.push(...draw(r.x + hpad + ins.left + x, bottom - chipRow + row * CHIP_ROW));
+      parts.push(...draw(r.x + hpad + ins.left + x, chipTop + row * CHIP_ROW));
     // Inline task info (start ▸ duration ▸ resources), just below the chip strip — mirrors the
     // canvas TopicNode line (canvas == export).
     for (const [i, line] of infoLines.entries()) {
-      const y = tagTop - 5 - (infoLines.length - 1 - i) * INFO_LINE;
+      const y = infoTop + 11 + i * INFO_LINE;
       parts.push(
         overPicture(
           `<text x="${r2(r.x + r.w / 2)}" y="${r2(y)}" text-anchor="middle" font-family="sans-serif" font-size="${INFO_FONT}" fill="${esc(textColor)}" opacity="0.65">${esc(line)}</text>`,

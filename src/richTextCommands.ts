@@ -112,11 +112,34 @@ function closestWithin(
 /** Replace `el` with its own children, leaving the text in place. */
 function unwrap(el: HTMLElement): void {
   const parent = el.parentNode;
-  if (!parent) return;
-  while (el.firstChild) parent.insertBefore(el.firstChild, el);
-  parent.removeChild(el);
-  if (parent.nodeType === 1) (parent as HTMLElement).normalize();
+  el.replaceWith(...el.childNodes);
+  if (parent?.nodeType === 1) parent.normalize();
 }
+
+/** Take `el` away around its content from `first` to `last`. What is before and after stays in one like it. */
+function unwrapPart(el: HTMLElement, first: Node, last: Node): void {
+  const rest = document.createRange();
+  for (const side of ["before", "after"] as const) {
+    rest.selectNodeContents(el);
+    if (side === "before") rest.setEndBefore(first);
+    else rest.setStartAfter(last);
+    const part = rest.extractContents();
+    // Tags that are only partly in the range leave an empty one behind on either side.
+    for (const holder of [part, el])
+      for (const inner of holder.querySelectorAll(INLINE_TAGS)) if (isHollow(inner)) inner.remove();
+    if (isHollow(part)) continue;
+    const kept = el.cloneNode() as HTMLElement;
+    kept.append(part);
+    el[side](kept);
+  }
+  el.replaceWith(...el.childNodes);
+}
+
+const INLINE_TAGS = "b,strong,i,em,u,s,del,strike,a,mark,code,span";
+
+/** Whether nothing shows of it. */
+const isHollow = (part: ParentNode & Node): boolean =>
+  !part.textContent && !part.querySelector(`img,br,input,${PICTURE}`);
 
 /** The covered leaves (text, pictures) as runs that share a line: the same block, list item or cell, with
  *  no line break between them. Text nodes the range only partly covers are split at its ends. */
@@ -227,10 +250,18 @@ export function toggleInline(root: HTMLElement, tag: InlineTag): void {
   const isTag = (el: HTMLElement) => el.matches(FAMILY[tag]);
   // Checking only `commonAncestorContainer` is NOT enough: select all of `<b>word</b>` and the common
   // ancestor is the editor root, not the <b> — which silently double-wrapped instead of toggling off.
-  const covered = coveredTextNodes(range, root);
-  const wrappers = covered.map((n) => closestWithin(n, root, isTag));
-  if (covered.length > 0 && wrappers.every(Boolean)) {
-    for (const el of new Set(wrappers as HTMLElement[])) unwrap(el);
+  if (coveredTextNodes(range, root).every((n) => closestWithin(n, root, isTag))) {
+    const covered = coveredLines(range).flat();
+    if (covered.length === 0) return;
+    // Only what is selected loses the format, not the rest of the run that it is a part of.
+    for (;;) {
+      const first = covered.find((n) => closestWithin(n, root, isTag));
+      const el = first && closestWithin(first, root, isTag);
+      if (!el) break;
+      unwrapPart(el, first, covered.findLast((n) => el.contains(n)) ?? first);
+    }
+    selectAcross(covered[0], covered[covered.length - 1]);
+    root.normalize(); // the selection goes along
     return;
   }
   const made = wrapRange(

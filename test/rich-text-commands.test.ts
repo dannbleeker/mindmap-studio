@@ -779,3 +779,35 @@ it("makes no items of the empty lines pasted into a list", () => {
   insertText(root, "Z");
   expect([...root.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["one", "x", "yZ"]);
 });
+
+describe("toggleInline over a part of a formatted run", () => {
+  const off = (html: string, word: string, tag: "b" | "i" = "b") => {
+    root.innerHTML = html;
+    selectSubstring(word);
+    toggleInline(root, tag);
+    return root.innerHTML;
+  };
+
+  it("takes the format off that part only", () => {
+    expect(off("<b>one two three</b>", "two")).toBe("<b>one </b>two<b> three</b>");
+    const note = renderNote(htmlToNote(root.innerHTML));
+    expect(note).toContain("<strong>one </strong>two<strong> three</strong>");
+    expect(off("<b>one two</b>", "one")).toBe("one<b> two</b>");
+    expect(off("<b>one <i>two three</i> four</b>", "two")).toBe(
+      "<b>one </b><i>two</i><b><i> three</i> four</b>",
+    );
+    expect(off("<b>one <i>two three</i></b>", "three", "i")).toBe("<b>one <i>two </i>three</b>");
+    expect(off("<b><strong>one two</strong></b>", "two")).toBe("<b><strong>one </strong></b>two");
+  });
+
+  it("keeps the text selected, for the next format", () => {
+    off("<b>one two three</b>", "two");
+    expect(window.getSelection()?.toString()).toBe("two");
+    toggleInline(root, "i");
+    expect(root.innerHTML).toBe("<b>one </b><i>two</i><b> three</b>");
+    toggleInline(root, "i");
+    toggleInline(root, "b");
+    expect(htmlToNote(root.innerHTML)).toContain("two");
+    expect(root.textContent).toBe("one two three");
+  });
+});

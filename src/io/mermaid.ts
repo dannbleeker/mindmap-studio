@@ -17,7 +17,9 @@ function escapeMermaid(t: string): string {
   return t
     .replace(/\r\n?|\n/g, " ")
     .replace(/&(?=(?:amp|quot|#\d+);)/g, "&amp;")
-    .replace(/"/g, "&quot;");
+    .replace(/#(?=(?:quot|\d+);)/g, "#35;")
+    .replace(/"/g, "&quot;")
+    .replace(/^`/, "#96;"); // or the label opens a Markdown string
 }
 
 export function toMermaid(doc: MindMapDoc): string {
@@ -34,7 +36,7 @@ export function toMermaid(doc: MindMapDoc): string {
 
 // Unwrap a node line's shape + quotes to its plain text. Handles ((circle)), {{hexagon}}, ))bang((, )cloud(,
 // [square], (round) and a leading optional id, then strips surrounding quotes and decodes
-// the &quot; we (and Mermaid) use for embedded double-quotes.
+// the entities: HTML's, and Mermaid's own (#quot; and #35;).
 function parseNodeText(line: string): string {
   const t = line.trim();
   const shape =
@@ -47,12 +49,13 @@ function parseNodeText(line: string): string {
   let inner = shape ? shape[1] : t;
   inner = inner.trim().replace(/^"([\s\S]*)"$/, "$1");
   // A "`Markdown string`": its emphasis is formatting, not text.
-  const markdown = /^`([\s\S]*)`$/.exec(inner);
+  const markdown = /^`([^`]*)`$/.exec(inner);
   if (markdown) inner = markdown[1].replace(/(\*\*|__|\*|\b_)(?=\S)([^*_]*[^*_\s])\1/g, "$2");
   return inner
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/&quot;|&#34;/g, '"')
-    .replace(/&amp;/g, "&") // last, so an escaped entity stays text
+    .replace(/&amp;|[&#]quot;|&?#(\d{1,6});/g, (entity, code?: string) =>
+      code ? String.fromCodePoint(Number(code)) : entity === "&amp;" ? "&" : '"',
+    )
     .trim();
 }
 
@@ -63,19 +66,22 @@ export function fromMermaid(text: string): MindMapDoc {
   const lines = splitLines(text);
   let start = 0;
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim().toLowerCase().startsWith("mindmap")) {
+    if (lines[i].trim().match(/^mindmap(\s|$)/i)) {
       start = i + 1;
       break;
     }
   }
   const stack: { indent: number; node: MapNode }[] = [];
   let root: MapNode | null = null;
+  let unclosed = false;
   for (let i = start; i < lines.length; i++) {
     let raw = lines[i];
     // A Markdown string can go on over several lines.
-    if (/[[({)]"`/.test(raw) && !/`"[\])}(]+\s*$/.test(raw)) {
-      const end = lines.findIndex((line, j) => j > i && /`"[\])}(]+\s*$/.test(line));
-      if (end > 0) {
+    if (!unclosed && /[[({)]"`/.test(raw) && !/"[\])}(]+\s*$/.test(raw)) {
+      let end = i + 1;
+      while (end < lines.length && !/`"[\])}(]+\s*$/.test(lines[end])) end += 1;
+      unclosed = end === lines.length; // and so is every later one
+      if (!unclosed) {
         raw = [raw, ...lines.slice(i + 1, end + 1).map((line) => line.trim())].join("\n");
         i = end;
       }

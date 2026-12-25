@@ -129,6 +129,29 @@ describe("Mermaid's own label syntax", () => {
     expect(root.children[1].children[0].topic).toBe("Below");
   });
 
+  it("keeps topics with code in them apart, and as they are", () => {
+    const topic = (id: string, text: string) => ({ id, topic: text, children: [] });
+    const texts = ["`npm test` first", "Budget", "`a` or `b`", "`code`", "#quot; &#35; #35;"];
+    const doc = {
+      schemaVersion: 1 as const,
+      id: "m",
+      title: "Release",
+      root: { ...topic("r", "Release"), children: texts.map((text, i) => topic(`t${i}`, text)) },
+    };
+    expect(fromMermaid(toMermaid(doc)).root.children.map((c) => c.topic)).toEqual(texts);
+    // The same from before the backtick was escaped.
+    const old = fromMermaid('mindmap\n  r\n    ["`npm test` first"]\n    ["B"]\n    ["run `x`"]\n');
+    expect(old.root.children.map((c) => c.topic)).toEqual(["`npm test` first", "B", "run `x`"]);
+  });
+
+  it("reads Mermaid's entity codes, and skips the settings above the map", () => {
+    const { root } = fromMermaid(
+      '---\nconfig:\n  mindmap:\n    padding: 10\n---\nmindmap\n  root((Plan))\n    ["#quot;Hi#quot; #9829;"]\n',
+    );
+    expect(root.topic).toBe("Plan");
+    expect(root.children.map((c) => c.topic)).toEqual(['"Hi" ♥']);
+  });
+
   it("leaves a string that never ends as it is", () => {
     const { root } = fromMermaid('mindmap\n  a["`open\n    b');
     expect(root.children.map((n) => n.topic)).toEqual(["b"]);

@@ -1100,8 +1100,13 @@ describe("flow exportSvg — branch-derived topic fills (canvas == export)", () 
     expect(out).toMatch(
       /<image[^>]*preserveAspectRatio="xMidYMid slice"[^>]*clip-path="url\(#nclip-a\)"/,
     );
-    expect(out).toContain('fill="rgba(0,0,0,0.32)"'); // readability scrim
+    expect(out).toContain('<g filter="url(#mm-picture-text)"><text'); // the title's shadow
     expect(out).toContain(PNG); // the data URL is embedded
+
+    d.root.children[0].style = { fillImage: PNG, shape: "diamond" }; // cut to its outline, as on the canvas
+    const cut = buildFlowSvg(d, rr("a", 120, 44), palette, cssVar);
+    expect(cut).toMatch(/<clipPath id="nclip-a"><path d="[^"]+"\/><\/clipPath><\/defs><image/);
+    expect(cut).toContain('<g filter="url(#mm-picture-text)"><text');
   });
 });
 

@@ -44,6 +44,7 @@ import { project } from "./project";
 import { isGeometric, shapeInset, shapeOverlayPath, shapePath } from "./shapes";
 import {
   BRACE_STROKE,
+  PICTURE_TEXT_SVG_DEF,
   TOPIC_SHADOW_SVG_DEF,
   fillInk,
   levelFontSize,
@@ -713,9 +714,8 @@ export function buildFlowSvg(
         : underlineLeaf
           ? "none"
           : (st?.background ?? (d.isRoot ? rootBg : nodeBg));
-    // Image fill: a picture covers the whole card (rounded-clipped), with a scrim so the title reads.
-    const imageFill =
-      !isGeometric(shape) && !underlineLeaf ? inlineImage(st?.fillImage) : undefined;
+    // Image fill: a picture covers the whole card, cut to its outline.
+    const imageFill = underlineLeaf ? undefined : inlineImage(st?.fillImage);
     const textColor = imageFill
       ? (st?.color ?? "#ffffff")
       : (st?.color ??
@@ -745,10 +745,18 @@ export function buildFlowSvg(
     const ins = isGeometric(shape) ? shapeInset(shape) : { left: 0, right: 0, top: 0, bottom: 0 };
     // Raised topic (#4): reference the shared drop-shadow filter on the card fill (canvas == export).
     const shadowAttr = st?.shadow ? ' filter="url(#mm-topic-shadow)"' : "";
+    const overPicture = (svg: string): string =>
+      imageFill ? `<g filter="url(#mm-picture-text)">${svg}</g>` : svg;
+    const picture = (outline: string): string => {
+      const clip = svgId("nclip", n.id);
+      return `<defs><clipPath id="${clip}">${outline}</clipPath></defs><image x="${r2(r.x)}" y="${r2(r.y)}" width="${r2(r.w)}" height="${r2(r.h)}" href="${esc(imageFill ?? "")}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clip})"/>`;
+    };
     if (isGeometric(shape)) {
-      parts.push(
-        `<path d="${shapePath(shape, r.x, r.y, r.w, r.h)}" fill="${esc(fill)}"${strokeAttr}${shadowAttr}/>`,
-      );
+      const outline = `<path d="${shapePath(shape, r.x, r.y, r.w, r.h)}"`;
+      if (imageFill) {
+        const cut = `${picture(`${outline}/>`)}${outline} fill="none"${strokeAttr}/>`;
+        parts.push(shadowAttr ? `<g${shadowAttr}>${cut}</g>` : cut);
+      } else parts.push(`${outline} fill="${esc(fill)}"${strokeAttr}${shadowAttr}/>`);
       const ov = shapeOverlayPath(shape, r.x, r.y, r.w, r.h);
       if (ov) parts.push(`<path d="${ov}" fill="none"${strokeAttr}/>`);
     } else if (underlineLeaf) {
@@ -757,15 +765,11 @@ export function buildFlowSvg(
         `<line x1="${r2(r.x + 2)}" y1="${r2(r.y + r.h - 1)}" x2="${r2(r.x + r.w - 2)}" y2="${r2(r.y + r.h - 1)}" stroke="${esc(d.branchColor)}" stroke-width="2"/>`,
       );
     } else if (imageFill) {
-      // Backing card + a rounded-clipped cover image + a dark scrim (matches the canvas textShadow),
-      // then the border on top so it isn't hidden by the picture.
-      const clip = svgId("nclip", n.id);
+      // Backing card + a rounded-clipped cover image, then the border on top so it isn't hidden by it.
       const rect = `x="${r2(r.x)}" y="${r2(r.y)}" width="${r2(r.w)}" height="${r2(r.h)}" rx="${radius}"`;
       parts.push(
-        `<defs><clipPath id="${clip}"><rect ${rect}/></clipPath></defs>`,
         `<rect ${rect} fill="${esc(nodeBg)}"${shadowAttr}/>`,
-        `<image x="${r2(r.x)}" y="${r2(r.y)}" width="${r2(r.w)}" height="${r2(r.h)}" href="${esc(imageFill)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clip})"/>`,
-        `<rect ${rect} fill="rgba(0,0,0,0.32)" clip-path="url(#${clip})"/>`,
+        picture(`<rect ${rect}/>`),
         `<rect ${rect} fill="none"${strokeAttr || (d.isRoot ? "" : ` stroke="${esc(d.branchColor)}" stroke-width="1.5"`)}/>`,
       );
     } else {
@@ -931,18 +935,20 @@ export function buildFlowSvg(
     if (numberPrefix && text.length === 0) text.push("");
     if (text.length > 0) {
       parts.push(
-        textBlock(
-          text,
-          r.x + r.w / 2,
-          textTop,
-          bottom - chipRow,
-          fontSize,
-          textColor,
-          st?.fontWeight ?? (d.isRoot ? "700" : filledMain ? "600" : undefined),
-          st?.fontFamily ?? d.fontFamily,
-          "middle",
-          numberPrefix,
-          st?.textDecoration,
+        overPicture(
+          textBlock(
+            text,
+            r.x + r.w / 2,
+            textTop,
+            bottom - chipRow,
+            fontSize,
+            textColor,
+            st?.fontWeight ?? (d.isRoot ? "700" : filledMain ? "600" : undefined),
+            st?.fontFamily ?? d.fontFamily,
+            "middle",
+            numberPrefix,
+            st?.textDecoration,
+          ),
         ),
       );
     }
@@ -953,7 +959,9 @@ export function buildFlowSvg(
     for (const [i, line] of infoLines.entries()) {
       const y = tagTop - 5 - (infoLines.length - 1 - i) * INFO_LINE;
       parts.push(
-        `<text x="${r2(r.x + r.w / 2)}" y="${r2(y)}" text-anchor="middle" font-family="sans-serif" font-size="${INFO_FONT}" fill="${esc(textColor)}" opacity="0.65">${esc(line)}</text>`,
+        overPicture(
+          `<text x="${r2(r.x + r.w / 2)}" y="${r2(y)}" text-anchor="middle" font-family="sans-serif" font-size="${INFO_FONT}" fill="${esc(textColor)}" opacity="0.65">${esc(line)}</text>`,
+        ),
       );
     }
     // Collapsed-branch indicator: a small circle showing the hidden-subtopic count at the box's
@@ -998,8 +1006,11 @@ export function buildFlowSvg(
   const shadowDef = parts.some((p) => p.includes("url(#mm-topic-shadow)"))
     ? TOPIC_SHADOW_SVG_DEF
     : "";
+  const textDef = parts.some((p) => p.includes("url(#mm-picture-text)"))
+    ? PICTURE_TEXT_SVG_DEF
+    : "";
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(vbX)} ${r2(vbY)} ${r2(vbW)} ${r2(vbH)}" width="${r2(vbW)}" height="${r2(vbH)}"><rect x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" fill="${transparent ? "none" : esc(pageBg)}"/>${shadowDef}${transparent ? "" : bgImage}${parts.join("")}${legend}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(vbX)} ${r2(vbY)} ${r2(vbW)} ${r2(vbH)}" width="${r2(vbW)}" height="${r2(vbH)}"><rect x="${r2(vbX)}" y="${r2(vbY)}" width="${r2(vbW)}" height="${r2(vbH)}" fill="${transparent ? "none" : esc(pageBg)}"/>${shadowDef}${textDef}${transparent ? "" : bgImage}${parts.join("")}${legend}</svg>`;
 }
 
 type LegendRows = ReturnType<typeof buildLegend>;

@@ -9,6 +9,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -728,6 +729,7 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
   // Geometric shapes (diamond/ellipse/…) are painted by an SVG backdrop; the box itself goes
   // transparent and the text gets extra padding so it stays inside the narrowing outline.
   const shape = style?.shape;
+  const clipId = useId();
   const geom = isGeometric(shape);
   const ins = geom ? shapeInset(shape) : null;
   // Branch-derived fill (tint/gradient); null when no fill mode is set → keep the flat-fill path.
@@ -754,11 +756,16 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
   // The central topic dominates: larger bold type + a slightly bigger capsule in the theme's colours.
   const [padV, padH] = isRoot ? [9, 20] : [6, 12];
   const ownInk = style?.color ?? topicFill?.text ?? fillInk(style?.background);
+  // Over a picture the text is white, with a shadow that sets it off.
+  const inkOver = style?.fillImage
+    ? { color: style.color ?? "#ffffff", textShadow: "0 1px 3px rgba(0,0,0,0.85)" }
+    : null;
   const box: CSSProperties =
     geom && ins
       ? {
           background: "transparent",
           color: ownInk ?? (isRoot ? "var(--mm-root-color, #ffffff)" : "var(--mm-color, #2c2c2a)"),
+          ...inkOver,
           border: "none",
           padding: `${padV + ins.top}px ${padH + ins.right}px ${padV + ins.bottom}px ${padH + ins.left}px`,
           fontSize: style?.fontSize ?? (isRoot ? 20 * fontScale : scaledFont),
@@ -779,18 +786,16 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
                   : underlineLeaf
                     ? "transparent"
                     : "var(--mm-node-bg, #ffffff)")),
-          // An image fill needs a readable text colour + scrim regardless of the picture beneath it.
-          color: style?.fillImage
-            ? (style?.color ?? "#ffffff")
-            : (ownInk ??
-              (isRoot
-                ? "var(--mm-root-color, #ffffff)"
-                : filledMain
-                  ? readableTextOn(branchColor)
-                  : underlineLeaf
-                    ? "var(--mm-page-ink, #23211c)"
-                    : "var(--mm-color, #23211c)")),
-          textShadow: style?.fillImage ? "0 1px 3px rgba(0,0,0,0.85)" : undefined,
+          color:
+            ownInk ??
+            (isRoot
+              ? "var(--mm-root-color, #ffffff)"
+              : filledMain
+                ? readableTextOn(branchColor)
+                : underlineLeaf
+                  ? "var(--mm-page-ink, #23211c)"
+                  : "var(--mm-color, #23211c)"),
+          ...inkOver,
           // Underline leaves carry only a bottom rule. Setting `border` to undefined (rather than
           // omitting the key) still leaves it as an own property, so React's shorthand/longhand
           // diffing sees both `border` and `borderBottom` on the object across renders and warns
@@ -983,9 +988,23 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
             filter: style?.shadow ? `drop-shadow(${TOPIC_SHADOW_CSS})` : undefined,
           }}
         >
+          {style?.fillImage ? (
+            <>
+              <clipPath id={clipId}>
+                <path d={shapePath(shape, 0, 0, shapeW, shapeH)} />
+              </clipPath>
+              <image
+                href={style.fillImage}
+                width={shapeW}
+                height={shapeH}
+                preserveAspectRatio="xMidYMid slice"
+                clipPath={`url(#${clipId})`}
+              />
+            </>
+          ) : null}
           <path
             d={shapePath(shape, 0, 0, shapeW, shapeH)}
-            fill={shapeFill}
+            fill={style?.fillImage ? "none" : shapeFill}
             stroke={shapeStroke}
             strokeWidth={shapeStrokeW}
             vectorEffect="non-scaling-stroke"

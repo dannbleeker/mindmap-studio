@@ -14,6 +14,7 @@
 import { getLocale } from "../i18n/registry";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { resolveSlides, slideKey } from "../present/slides";
+import { picturesToCaptions } from "./noteText";
 import { escapeXml, zipOoxml } from "./ooxml";
 
 /** A rendered branch image for a live-map slide (item 1): the PNG bytes plus its natural pixel size,
@@ -141,7 +142,9 @@ function slideXml(title: string, body: BodyLine[], img?: BranchImage): string {
 // are plain text in PresentationML, so a Markdown note is emitted line-by-line (each non-blank line a
 // paragraph) rather than rendered — the text content is preserved, formatting is not.
 function notesParas(note: string): string {
-  const lines = note.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const lines = picturesToCaptions(note)
+    .split(/\r?\n/)
+    .filter((l) => l.trim().length > 0);
   if (lines.length === 0) return "<a:p/>";
   return lines
     .map(

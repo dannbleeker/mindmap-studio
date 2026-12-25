@@ -40,7 +40,7 @@ function loadsRemote(value: string): boolean {
   return /\\|url\s*\(|image-set\s*\(|@import/i.test(rest);
 }
 
-function scrub(el: Element): void {
+function scrub(el: Element, idPrefix: string): void {
   // Snapshot first: removing an attribute mutates the live NamedNodeMap.
   for (const attr of Array.from(el.attributes)) {
     const name = attr.name.toLowerCase();
@@ -51,7 +51,12 @@ function scrub(el: Element): void {
     const local = (attr.localName ?? name).toLowerCase();
     if (URL_ATTRS.has(local) ? !isExportSafeUrl(attr.value) : loadsRemote(attr.value)) {
       el.removeAttributeNode(attr);
+      continue;
     }
+    if (!idPrefix) continue;
+    if (name === "id") attr.value = idPrefix + attr.value;
+    else if (attr.value.includes("url("))
+      attr.value = attr.value.replace(/url\(\s*#/gi, `url(#${idPrefix}`);
   }
 }
 
@@ -77,7 +82,7 @@ function stripFallback(svg: string): string {
  * node topics, styling, and inline images. Serialises the documentElement, so
  * the `<?xml?>`/DOCTYPE prolog is dropped (cleaner when embedded inline in HTML).
  */
-export function sanitizeSvg(svg: string): string {
+export function sanitizeSvg(svg: string, idPrefix = ""): string {
   const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
   const root = doc.documentElement;
   // A malformed document yields a <parsererror> (or no usable root); fall back
@@ -86,12 +91,12 @@ export function sanitizeSvg(svg: string): string {
     return stripFallback(svg);
   }
 
-  scrub(root);
+  scrub(root, idPrefix);
   // Snapshot the live descendant list before mutating the tree.
   const toRemove: Element[] = [];
   for (const el of Array.from(root.getElementsByTagName("*"))) {
     if (FORBIDDEN_TAGS.has((el.localName ?? "").toLowerCase())) toRemove.push(el);
-    else scrub(el);
+    else scrub(el, idPrefix);
   }
   for (const el of toRemove) el.remove();
 

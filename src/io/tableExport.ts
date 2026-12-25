@@ -1,5 +1,6 @@
 import { t } from "../i18n/registry";
 import type { MapNode, MindMapDoc } from "../model/types";
+import { picturesToCaptions } from "./noteText";
 
 // Export a map as a flat table (the inverse of io/pasteTable): one row per topic with its depth, note,
 // and tags — for pasting into Excel / Google Sheets. Pure + deterministic; the clipboard action
@@ -27,7 +28,7 @@ export function mapToRows(doc: MindMapDoc): string[][] {
     rows.push([
       cell(n.topic) || t("common.untitled"),
       String(depth),
-      cell(n.note ?? ""),
+      cell(picturesToCaptions(n.note ?? "")),
       cell((n.tags ?? []).join(", ")),
     ]);
     for (const c of n.children) walk(c, depth + 1);

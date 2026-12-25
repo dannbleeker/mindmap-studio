@@ -362,4 +362,12 @@ describe("fromXlsx – files from other writers", () => {
     });
     expect(fromXlsx(bytes).root.topic).toBe("a");
   });
+
+  it("reads and writes Excel's escaped characters", () => {
+    const sheet =
+      '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>one_x000D_\ntwo _x0041_</t></is></c></row></sheetData></worksheet>';
+    expect(fromXlsx(makeXlsx(sheet)).root.topic).toBe("one\ntwo A");
+    const root = { id: "r", topic: "code _x0041_ here", children: [] };
+    expect(fromXlsx(buildXlsx({ ...roundTripDoc, root })).root.topic).toBe("code _x0041_ here");
+  });
 });

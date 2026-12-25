@@ -117,6 +117,15 @@ describe("foldSourceBreaks", () => {
   it("turns the line breaks of wrapped source into spaces", () => {
     expect(foldSourceBreaks("<p>the mail\r\n  client</p>\n<p>b</p>")).toContain("the mail client");
   });
+  it("takes the copied part out of the page Windows wraps it in", () => {
+    const page = (part: string) =>
+      `<html>\r\n<body>\r\n<!--StartFragment-->${part}<!--EndFragment-->\r\n</body>\r\n</html>`;
+    expect(foldSourceBreaks(page("<b>Hello\r\nworld</b>"))).toBe("<b>Hello world</b>");
+    expect(foldSourceBreaks(page("<b>Hello</b>"))).toBeNull();
+  });
+  it("puts a space between inline elements on lines of their own", () => {
+    expect(foldSourceBreaks("<b>a</b>\n<i>b</i>")).toBe("<b>a</b> <i>b</i>");
+  });
   it("has nothing to do for markup without them, or where they show", () => {
     expect(foldSourceBreaks("<p>a</p>\n<p>b</p>")).toBeNull();
     expect(foldSourceBreaks("<pre>a\nb</pre>")).toBeNull();

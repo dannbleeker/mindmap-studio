@@ -116,3 +116,12 @@ describe("values that would call a server", () => {
     expect(out).toContain('x="1"');
   });
 });
+
+it("gives ids a prefix, so several drawings can share a page", () => {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="c"/></defs><rect clip-path="url(#c)"/><text>id="c" url(#c)</text></svg>';
+  const out = sanitizeSvg(svg, "s1-");
+  expect(out).toContain('<clipPath id="s1-c"');
+  expect(out).toContain('clip-path="url(#s1-c)"');
+  expect(out).toContain('id="c" url(#c)</text>');
+});

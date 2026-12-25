@@ -60,19 +60,42 @@ export function walkOrdered(
   }
 }
 
+/** `html` without its <head>, <style> and <script> elements. Not a pattern: a crafted note can make one that
+ *  spans an element run for minutes. */
+function dropNonText(html: string): string {
+  const lower = html.toLowerCase();
+  const opening = /<(head|style|script)(?![\w:.-])/g;
+  const unclosed = new Set<string>();
+  let out = "";
+  let at = 0;
+  let tagEnd = -1;
+  for (let m = opening.exec(lower); m; m = opening.exec(lower)) {
+    if (tagEnd < m.index) tagEnd = lower.indexOf(">", m.index);
+    if (tagEnd < 0) break;
+    if (unclosed.has(m[1]) || lower[tagEnd - 1] === "/") continue;
+    const close = `</${m[1]}>`;
+    const end = lower.indexOf(close, tagEnd);
+    if (end < 0) {
+      unclosed.add(m[1]);
+      continue;
+    }
+    out += html.slice(at, m.index);
+    at = end + close.length;
+    opening.lastIndex = at;
+  }
+  return out + html.slice(at);
+}
+
 const BLOCK_TAG = /^(p|div|br|li|tr|h[1-6]|blockquote|ul|ol|table)$/i;
 
 /** Flatten an XHTML fragment (a FreeMind / MindManager note body) to plain text: whitespace folds the
  *  way a browser would fold it, and every block element starts a new line. */
 export function xhtmlToText(fragment: string): string {
   let out = "";
-  walkOrdered(
-    parseXmlOrdered(fragment.replace(/<(head|style|script)\b[^>]*(?<!\/)>[\s\S]*?<\/\1>/gi, "")),
-    (tag, text) => {
-      if (tag === "#text") out += text.replace(/[ \t\r\n]+/g, " ");
-      else if (BLOCK_TAG.test(tag.replace(/^.*:/, ""))) out += "\n";
-    },
-  );
+  walkOrdered(parseXmlOrdered(dropNonText(fragment)), (tag, text) => {
+    if (tag === "#text") out += text.replace(/[ \t\r\n]+/g, " ");
+    else if (BLOCK_TAG.test(tag.replace(/^.*:/, ""))) out += "\n";
+  });
   return out
     .replace(/\u00a0/g, " ")
     .replace(/ *\n */g, "\n")

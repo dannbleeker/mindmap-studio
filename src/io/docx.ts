@@ -1,4 +1,5 @@
 import { t } from "../i18n/registry";
+import { picturesToCaptions } from "./noteText";
 import "./messages";
 // Word (.docx) import + export: the map as an indented outline document.
 //
@@ -54,7 +55,7 @@ function paragraph(runsXml: string, indentTwips = 0): string {
 
 // A note may be multi-line; each non-blank line becomes its own italic paragraph.
 function noteParagraphs(note: string, indentTwips: number): string[] {
-  return note
+  return picturesToCaptions(note)
     .split(/\r?\n/)
     .filter((line) => line.trim())
     .map((line) => paragraph(run(line, { italic: true }), indentTwips));

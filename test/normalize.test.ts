@@ -316,3 +316,29 @@ describe("paints from an untrusted file", () => {
     expect(normalizeDoc(doc as unknown as MindMapDoc).root.style).toBe(style);
   });
 });
+
+it("repairs labels, rules, slide notes and view filters of the wrong type", () => {
+  const raw = {
+    schemaVersion: 1,
+    id: "d",
+    title: "D",
+    root: { id: "r", topic: "R", children: [] },
+    links: [{ id: "l", from: "r", to: "r", label: { a: 1 } }],
+    summaries: [{ id: "s", nodeIds: ["r"], label: 5 }],
+    rules: [
+      { id: "x", kind: "text", value: 2026, style: {}, also: [null, { kind: "tag", value: 1 }] },
+    ],
+    meta: {
+      slides: [{ nodeId: "r", note: 7 }],
+      savedViews: [
+        { id: "v", name: "V", viewport: { x: 0, y: 0, zoom: 1 }, criteria: { due: "x" } },
+      ],
+    },
+  };
+  const doc = normalizeDoc(raw as unknown as MindMapDoc);
+  expect(doc.links?.[0].label).toBeUndefined();
+  expect(doc.summaries?.[0].label).toBeUndefined();
+  expect(doc.rules?.[0]).toMatchObject({ value: "2026", also: [{ kind: "tag", value: "1" }] });
+  expect(doc.meta?.slides?.[0].note).toBeUndefined();
+  expect(doc.meta?.savedViews?.[0].criteria).toMatchObject({ text: "", markers: [], tags: [] });
+});

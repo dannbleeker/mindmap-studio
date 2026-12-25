@@ -1,4 +1,5 @@
 import { t } from "../i18n/registry";
+import { picturesToCaptions } from "./noteText";
 import "./messages";
 // Excel (.xlsx) export + import: the map as an indented outline worksheet — each node on
 // its own row, its topic placed in the column matching its depth (so the tree reads as an
@@ -60,8 +61,7 @@ function flatten(doc: MindMapDoc): { rows: OutlineRow[]; maxDepth: number } {
       depth,
       // A picture inside a note would fill the cell with its data: its caption stands in for it.
       note:
-        node.note
-          ?.replace(/!\[([^\]\n]*)\]\(data:[^)\s]*\)/g, "$1")
+        picturesToCaptions(node.note ?? "")
           .trim()
           .replace(/\s+/g, " ") || undefined,
     });
@@ -75,7 +75,9 @@ function flatten(doc: MindMapDoc): { rows: OutlineRow[]; maxDepth: number } {
 const MAX_CELL = 32767;
 
 function cell(ref: string, rawText: string, bold = false): string {
-  const text = rawText.slice(0, MAX_CELL).replace(/[\uD800-\uDBFF]$/, ""); // not half an emoji
+  // `_x0041_` stands for a character in these files, so one that was typed gets its underscore escaped.
+  const typed = rawText.replace(/_(?=x[0-9A-Fa-f]{4}_)/g, "_x005F_");
+  const text = typed.slice(0, MAX_CELL).replace(/[\uD800-\uDBFF]$/, ""); // not half an emoji
   return `<c r="${ref}"${bold ? ' s="1"' : ""} t="inlineStr"><is><t xml:space="preserve">${escapeXml(text)}</t></is></c>`;
 }
 
@@ -161,10 +163,17 @@ function tText(t: Xml): string {
 // A rich string (<si> in the shared table, <is> inline in a cell): plain text is one <t>; formatted
 // text is a list of runs, <r><t>…</t></r>.
 function richString(s: Xml): string {
-  if (s?.t != null) return tText(s.t);
-  return asList(s?.r)
-    .map((r: Xml) => tText(r?.t))
-    .join("");
+  const raw =
+    s?.t != null
+      ? tText(s.t)
+      : asList(s?.r)
+          .map((r: Xml) => tText(r?.t))
+          .join("");
+  // Excel writes a character XML can't hold, and the carriage return of a line break, as `_x000D_`.
+  return raw.replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex) => {
+    const c = String.fromCharCode(Number.parseInt(hex, 16));
+    return c === "\r" ? "" : c;
+  });
 }
 
 // Read a cell's text value from a parsed <c> element, given the shared-strings table.

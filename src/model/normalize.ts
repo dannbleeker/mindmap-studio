@@ -1,5 +1,5 @@
 import { isDangerousUrl } from "../io/urlSafety";
-import type { MapAttachment, MapNode, MindMapDoc } from "./types";
+import type { ConditionalRule, FilterCriteria, MapAttachment, MapNode, MindMapDoc } from "./types";
 
 // Defensive normalisation for docs entering the app from an UNTRUSTED store — IndexedDB (which can
 // hold a partially-written or schema-drifted map) or a hand-edited .json file. The model is a tree the
@@ -25,6 +25,39 @@ function cleanList<T>(list: T[] | undefined, ok: (x: Record<string, unknown>) =>
   if (!Array.isArray(list)) return undefined;
   const usable = (x: unknown) => isObject(x) && ok(x);
   return list.every(usable) ? list : list.filter(usable);
+}
+
+/** A list without the entries that don't have a string label (or whichever `key`) or none at all. */
+function stringOrNone<T extends object>(list: T[] | undefined, key: string): T[] | undefined {
+  const bad = (x: T) => {
+    const v = (x as Record<string, unknown>)[key];
+    return v !== undefined && typeof v !== "string";
+  };
+  return list?.some(bad) ? list.map((x) => (bad(x) ? { ...x, [key]: undefined } : x)) : list;
+}
+
+const strings = (x: unknown): string[] =>
+  Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : [];
+
+/** A saved filter's criteria with the parts that every reader relies on. */
+export function cleanCriteria(c: FilterCriteria): FilterCriteria {
+  const text = typeof c.text === "string" ? c.text : "";
+  return { ...c, text, markers: strings(c.markers), tags: strings(c.tags) };
+}
+
+/** A rule's condition with its value as text: a number is a likely thing to write by hand. */
+function cleanCondition<C extends { value?: string }>(c: C): C {
+  const value: unknown = c.value;
+  if (value === undefined || typeof value === "string") return c;
+  return { ...c, value: typeof value === "number" ? String(value) : undefined };
+}
+
+function cleanRule(raw: ConditionalRule): ConditionalRule {
+  const rule = { ...cleanCondition(raw), style: plainPaints(raw.style) };
+  if (raw.also !== undefined)
+    rule.also = cleanList(raw.also, (c) => typeof c.kind === "string")?.map(cleanCondition);
+  if (raw.icons !== undefined) rule.icons = strings(raw.icons);
+  return rule;
 }
 
 const PAINTS = ["color", "background", "border", "branchColor", "accentColor", "fontFamily"];
@@ -154,6 +187,9 @@ function normalizeNode(value: unknown, seen: Set<string>): MapNode {
   return node;
 }
 
+const labelled = <T extends object>(list: T[] | undefined): T[] | undefined =>
+  stringOrNone(plainList(list), "label");
+
 const hasNodeIds = (x: Record<string, unknown>): boolean =>
   Array.isArray(x.nodeIds) && x.nodeIds.every((id) => typeof id === "string");
 
@@ -161,8 +197,16 @@ function normalizeMeta(raw: MindMapDoc["meta"]): MindMapDoc["meta"] {
   if (!isObject(raw)) return undefined;
   const meta = plainPaints(raw);
   const { savedViews, slides } = meta;
-  const views = cleanList(savedViews, (v) => isObject(v.viewport) && isPoint(v.viewport));
-  const refs = cleanList(slides, (s) => typeof s.nodeId === "string");
+  const views = cleanList(savedViews, (v) => isObject(v.viewport) && isPoint(v.viewport))?.map(
+    (v) =>
+      isObject(v.criteria)
+        ? { ...v, criteria: cleanCriteria(v.criteria) }
+        : { ...v, criteria: null },
+  );
+  const refs = stringOrNone(
+    cleanList(slides, (s) => typeof s.nodeId === "string"),
+    "note",
+  );
   return views === savedViews && refs === slides
     ? meta
     : { ...meta, savedViews: views, slides: refs };
@@ -176,16 +220,13 @@ export function normalizeDoc(doc: MindMapDoc): MindMapDoc {
     ...doc,
     id: typeof doc.id === "string" && doc.id ? doc.id : newId(),
     title: typeof doc.title === "string" ? doc.title : "",
-    links: plainList(
+    links: labelled(
       cleanList(doc.links, (l) => typeof l.from === "string" && typeof l.to === "string"),
     ),
-    boundaries: plainList(cleanList(doc.boundaries, hasNodeIds)),
-    summaries: plainList(cleanList(doc.summaries, hasNodeIds)),
-    rules: plainList(cleanList(doc.rules, (r) => isObject(r.style)))?.map((r) => {
-      const style = plainPaints(r.style);
-      return style === r.style ? r : { ...r, style };
-    }),
-    shapes: plainList(
+    boundaries: labelled(cleanList(doc.boundaries, hasNodeIds)),
+    summaries: labelled(cleanList(doc.summaries, hasNodeIds)),
+    rules: plainList(cleanList(doc.rules, (r) => isObject(r.style)))?.map(cleanRule),
+    shapes: labelled(
       cleanList(
         doc.shapes,
         (s) =>

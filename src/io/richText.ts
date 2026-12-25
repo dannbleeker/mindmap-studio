@@ -91,18 +91,29 @@ function cleanNode(node: Node): string {
 /** `html` with the line breaks that only wrap its source turned into spaces, the way a page shows them, or
  *  null when it has none. For pasted markup: in a topic's own text a line break is one. */
 export function foldSourceBreaks(html: string): string | null {
-  const doc = new DOMParser().parseFromString(html, "text/html");
+  // Windows puts the copied part in a page of its own, between these marks.
+  const start = html.indexOf("<!--StartFragment-->");
+  const end = html.lastIndexOf("<!--EndFragment-->");
+  const copied = start >= 0 && end > start ? html.slice(start + 20, end) : html;
+  const doc = new DOMParser().parseFromString(copied, "text/html");
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   let folded = false;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const text = n.textContent ?? "";
-    if (!/\S/.test(text) || !/[\r\n]/.test(text)) continue;
+    if (!/[\r\n]/.test(text)) continue;
     if (n.parentElement?.closest('pre,[style*="white-space: pre"],[style*="white-space:pre"]'))
       continue;
+    // Between blocks, or at the edge of one, there is nothing to see.
+    const inBlock = n.parentNode === doc.body || isBlock(n.parentNode);
+    const atEdge = [n.previousSibling, n.nextSibling].some((s) => (s ? isBlock(s) : inBlock));
+    if (!/\S/.test(text) && atEdge) {
+      n.textContent = "";
+      continue;
+    }
     n.textContent = text.replace(/[ \t\r\n]+/g, " ");
     folded = true;
   }
-  return folded ? doc.body.innerHTML : null;
+  return folded ? doc.body.innerHTML.trim() : null;
 }
 
 /** Return a safe inline-HTML subset of `html` (allowlisted tags + style; scripts/handlers gone). */

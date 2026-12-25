@@ -59,7 +59,7 @@ async function openEditor(user: ReturnType<typeof userEvent.setup>, container: H
   // map with its id in the address.
   await waitFor(() =>
     expect(
-      location.search.includes("map=") || screen.queryByText("Brainstorm", { exact: true }),
+      location.search.includes("map=") || screen.queryByLabelText("Start sections"),
     ).toBeTruthy(),
   );
   // Boot lands on Start (no saved session); open a template card to enter the editor.

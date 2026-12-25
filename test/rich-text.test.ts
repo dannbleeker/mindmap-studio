@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { foldSourceBreaks, hasFormatting, richToPlain, sanitizeRich } from "../src/io/richText";
+import {
+  foldSourceBreaks,
+  hasFormatting,
+  pastedRich,
+  richToPlain,
+  sanitizeRich,
+} from "../src/io/richText";
 import { setTopicRich } from "../src/mindmap/flow/ops";
 import type { MindMapDoc } from "../src/model/types";
 
@@ -117,6 +123,22 @@ describe("blocks inside inline tags", () => {
     const clean = sanitizeRich(html);
     expect(richToPlain(clean)).toBe(text);
     expect(sanitizeRich(clean)).toBe(clean);
+  });
+});
+
+describe("pastedRich", () => {
+  it("leaves the ink, fill and weight of where the text came from behind, not its formatting", () => {
+    const from =
+      "color: rgb(255, 255, 255); font-style: normal; font-weight: 600; font-variant-ligatures: normal; background-color: rgb(194, 112, 26)";
+    expect(pastedRich(`<meta charset="utf-8"><span style="${from}">Alpha</span>`)).toBe("Alpha");
+    expect(pastedRich(`<span style="${from}">a <b>b</b></span>`)).toBe("<span>a <b>b</b></span>");
+    expect(pastedRich('<span style="font-weight:700;color:#000000">Docs</span>')).toBe(
+      '<span style="font-weight: 700">Docs</span>',
+    );
+    expect(pastedRich('a<span class="Apple-converted-space">\u00a0</span><i>b</i>')).toBe(
+      "a <i>b</i>",
+    );
+    expect(pastedRich('<font color="red">x</font>\ny')).toBe("x y");
   });
 });
 

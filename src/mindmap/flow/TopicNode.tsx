@@ -20,7 +20,7 @@ import { ProgressPie } from "../../ProgressPie";
 import { edit, settle, startHistory } from "../../editHistory";
 import { t } from "../../i18n/registry";
 import { isWordMarker, markerImage } from "../../icons";
-import { foldSourceBreaks, richToPlain, sanitizeRich } from "../../io/richText";
+import { pastedRich, richToPlain, sanitizeRich } from "../../io/richText";
 import { renderNote } from "../../noteFormat";
 import { pointerMoved } from "../../pointerMoved";
 import { priorityColor, priorityLabel } from "../../priority";
@@ -214,6 +214,12 @@ const chipStyle: CSSProperties = {
 
 // Text colours offered by the inline rich-text mini-toolbar (red / green / blue / amber / ink).
 const RICH_COLORS = ["#e23b3b", "#1b8a5e", "#3f6fb0", "#b5852a", "#111827"];
+
+/** What was last copied in a title that is being edited. */
+let copied: { from: EventTarget; text: string } | null = null;
+const noteCopied = (e: { currentTarget: EventTarget }) => {
+  copied = { from: e.currentTarget, text: getSelection()?.toString() ?? "" };
+};
 
 /** The floating bold/italic/underline + colour bar shown above a topic while it's being edited
  *  (MindManager's inline format bar). Buttons preventDefault on mousedown so clicking them keeps the
@@ -784,7 +790,10 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
     ? { color: style.color ?? "#ffffff", textShadow: "0 1px 3px rgba(0,0,0,0.85)" }
     : null;
   // Not on the box: it would run on under the tags, dates and markers.
-  const titleStyle: CSSProperties = { textDecoration: style?.textDecoration };
+  const titleStyle: CSSProperties = {
+    textDecoration: style?.textDecoration,
+    unicodeBidi: "plaintext", // a title that starts in Hebrew or Arabic runs from right to left
+  };
   const box: CSSProperties =
     geom && ins
       ? {
@@ -1043,7 +1052,8 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
           ) : null}
         </svg>
       ) : null}
-      <div style={{ position: "relative", zIndex: 1 }}>
+      {/* While editing, its menus lie over the fold button. */}
+      <div style={{ position: "relative", zIndex: isEditing ? 8 : 1 }}>
         {image ? (
           <img
             src={image.url}
@@ -1127,20 +1137,28 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
                 }
                 spellCheck={editing?.spellcheck ?? false}
                 className="nodrag nopan"
-                style={{ ...titleStyle, outline: "none", display: "inline-block", minWidth: 16 }}
+                style={{
+                  ...titleStyle,
+                  outline: "none",
+                  display: "inline-block",
+                  minWidth: 16,
+                  textAlign: box.textAlign ?? "left", // as when it is shown, also from right to left
+                }}
                 // Also re-sync on keyup/click so the link menu tracks caret moves (arrow keys, clicks),
                 // not just text changes — onInput alone misses a caret that moves without editing.
                 onInput={syncMenus}
+                onCopy={noteCopied}
+                onCut={noteCopied}
                 onPaste={(e) => {
-                  // Line breaks here show, so the ones that only wrap the HTML source have to go. The
-                  // browser pastes anything else, but for a picture: a title can't hold one, so it would be
-                  // gone on leaving the editor. (One on its own becomes the topic's: useClipboardImagePaste.)
+                  // The browser pastes plain text, and what was copied in this title: that keeps its colours.
+                  // A title can't hold a picture. (One on its own becomes the topic's: useClipboardImagePaste.)
                   const html = e.clipboardData.getData("text/html");
-                  const folded = foldSourceBreaks(html) ?? (/<img/i.test(html) ? html : null);
                   const el = e.currentTarget;
-                  if (folded === null) return;
+                  const plain = e.clipboardData.getData("text/plain").replaceAll("\r", "");
+                  const here = copied?.from === el && copied.text === plain;
+                  if (!html || here || (plain && !plain.trim())) return;
                   e.preventDefault();
-                  const rich = sanitizeRich(folded);
+                  const rich = pastedRich(html);
                   if (richToPlain(rich).trim()) edit(el, () => insertHtml(el, rich));
                 }}
                 // Only if this key moved the caret or changed the text: a sync also puts the highlight

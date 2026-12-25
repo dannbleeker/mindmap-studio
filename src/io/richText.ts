@@ -128,6 +128,26 @@ export function foldSourceBreaks(html: string): string | null {
   return folded ? doc.body.innerHTML.trim() : null;
 }
 
+/** What pasted markup brings into a title. It takes the look of the topic it lands in: a browser writes the ink,
+ *  fill and weight the text had where it was copied into the markup, and nobody chose those for it. */
+export function pastedRich(html: string): string {
+  const doc = new DOMParser().parseFromString(foldSourceBreaks(html) ?? html, "text/html");
+  for (const el of doc.querySelectorAll<HTMLElement>("[style],font")) {
+    const { style } = el;
+    // With the source's own look written out in full, its weight is that of the heading or topic around it.
+    const wrapped = /font-variant-ligatures|orphans/.test(el.getAttribute("style") ?? "");
+    if (wrapped || !/^(?:bold|[7-9]00)/.test(style.fontWeight)) style.removeProperty("font-weight");
+    if (style.fontStyle === "normal") style.removeProperty("font-style");
+    if (/^(?:none|initial)/.test(style.textDecoration)) style.removeProperty("text-decoration");
+    style.removeProperty("color");
+    style.removeProperty("background-color");
+    if (el.tagName === "FONT") el.removeAttribute("color");
+  }
+  for (const el of doc.querySelectorAll(".Apple-converted-space")) el.replaceWith(" ");
+  // Without a style, a span says nothing.
+  return sanitizeRich(doc.body.innerHTML).replace(/<span>([^<]*)<\/span>/g, "$1");
+}
+
 /** Return a safe inline-HTML subset of `html` (allowlisted tags + style; scripts/handlers gone). */
 export function sanitizeRich(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");

@@ -183,9 +183,11 @@ describe("App (integration)", () => {
     await openEditor(user, container);
     localStorage.removeItem("mindmap-panels");
     // Nothing selected, or the panel is about that topic. Again if the canvas selects one meanwhile, as it
-    // does on a slow machine. (fireEvent: see the inspector test below.)
+    // does on a slow machine, but only then: each click changes the page, which calls this again, before
+    // the panel's own file could load. (fireEvent: see the inspector test below.)
     await waitFor(() => {
-      fireEvent.click(container.querySelector(".react-flow__pane") as Element);
+      if (container.querySelector(".react-flow__node.selected"))
+        fireEvent.click(container.querySelector(".react-flow__pane") as Element);
       expect(screen.getByLabelText("Map title")).toBeTruthy();
     });
     const title = () => screen.getByLabelText("Map title") as HTMLInputElement;

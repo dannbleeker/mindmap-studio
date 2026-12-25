@@ -35,7 +35,6 @@ import { FirstRunCard } from "./components/FirstRunCard";
 import { IconRail } from "./components/IconRail";
 import { InspectorRail } from "./components/InspectorRail";
 import { InstallButton } from "./components/InstallButton";
-import { MapPanel } from "./components/MapPanel";
 import { MobileSheetScrim } from "./components/MobileSheetScrim";
 import { OnceOpened } from "./components/OnceOpened";
 import { type DockEntry, PanelDock } from "./components/PanelDock";
@@ -192,7 +191,8 @@ const ThemeDesignerDialog = lazy(() =>
   import("./components/ThemeDesignerDialog").then((m) => ({ default: m.ThemeDesignerDialog })),
 );
 
-// The panels for a selected relationship and for a selected boundary, summary or callout.
+// The panels for the map itself, a selected relationship, and a selected boundary, summary or callout.
+const MapPanel = lazy(() => import("./components/MapPanel").then((m) => ({ default: m.MapPanel })));
 const EdgeInspector = lazy(() =>
   import("./components/EdgeInspector").then((m) => ({ default: m.EdgeInspector })),
 );
@@ -2931,38 +2931,40 @@ export function App() {
                 onMinimize={minimizeInspector}
               />
             ) : (
-              <MapPanel
-                doc={liveDoc}
-                theme={theme}
-                setThemeId={setThemeId}
-                customThemes={customThemes}
-                onManageThemes={() => setThemeDesignerOpen(true)}
-                onApplyDesign={applyDesign}
-                layout={layout}
-                changeLayout={changeLayout}
-                freeform={liveDoc.meta?.freeform}
-                background={liveDoc.meta?.background}
-                onSetBackground={(c) => mapRef.current?.setBackground(c)}
-                accentColor={liveDoc.meta?.accentColor}
-                onSetAccentColor={(c) => mapRef.current?.setAccentColor(c)}
-                onSetBackgroundImage={(u) => mapRef.current?.setBackgroundImage(u)}
-                handleBackgroundImage={handleBackgroundImage}
-                lineJumps={!!liveDoc.meta?.lineJumps}
-                onToggleLineJumps={() => mapRef.current?.setLineJumps(!liveDoc.meta?.lineJumps)}
-                onSetConnectorStyle={(s) => mapRef.current?.setConnectorStyle(s)}
-                onSetBranchGrowth={(w) => mapRef.current?.setBranchGrowth(w)}
-                onSetFontFamily={(f) => mapRef.current?.setFontFamily(f)}
-                onSetFontScale={(s) => mapRef.current?.setFontScale(s)}
-                onSetBackdrop={(k) => mapRef.current?.setBackdrop(k)}
-                onRenameMap={(t) => mapRef.current?.renameMap(t)}
-                onBackdropRings={(d) => mapRef.current?.setBackdropRings(d)}
-                onSetBackdropColor={(c) => mapRef.current?.setBackdropColor(c)}
-                onClearBackdrop={() => mapRef.current?.clearBackdrop()}
-                filteredCount={filterHits?.matches}
-                width={panels.inspectorWidth}
-                onResize={panels.setInspectorWidth}
-                onMinimize={minimizeInspector}
-              />
+              <Suspense fallback={inspectorSlot}>
+                <MapPanel
+                  doc={liveDoc}
+                  theme={theme}
+                  setThemeId={setThemeId}
+                  customThemes={customThemes}
+                  onManageThemes={() => setThemeDesignerOpen(true)}
+                  onApplyDesign={applyDesign}
+                  layout={layout}
+                  changeLayout={changeLayout}
+                  freeform={liveDoc.meta?.freeform}
+                  background={liveDoc.meta?.background}
+                  onSetBackground={(c) => mapRef.current?.setBackground(c)}
+                  accentColor={liveDoc.meta?.accentColor}
+                  onSetAccentColor={(c) => mapRef.current?.setAccentColor(c)}
+                  onSetBackgroundImage={(u) => mapRef.current?.setBackgroundImage(u)}
+                  handleBackgroundImage={handleBackgroundImage}
+                  lineJumps={!!liveDoc.meta?.lineJumps}
+                  onToggleLineJumps={() => mapRef.current?.setLineJumps(!liveDoc.meta?.lineJumps)}
+                  onSetConnectorStyle={(s) => mapRef.current?.setConnectorStyle(s)}
+                  onSetBranchGrowth={(w) => mapRef.current?.setBranchGrowth(w)}
+                  onSetFontFamily={(f) => mapRef.current?.setFontFamily(f)}
+                  onSetFontScale={(s) => mapRef.current?.setFontScale(s)}
+                  onSetBackdrop={(k) => mapRef.current?.setBackdrop(k)}
+                  onRenameMap={(t) => mapRef.current?.renameMap(t)}
+                  onBackdropRings={(d) => mapRef.current?.setBackdropRings(d)}
+                  onSetBackdropColor={(c) => mapRef.current?.setBackdropColor(c)}
+                  onClearBackdrop={() => mapRef.current?.clearBackdrop()}
+                  filteredCount={filterHits?.matches}
+                  width={panels.inspectorWidth}
+                  onResize={panels.setInspectorWidth}
+                  onMinimize={minimizeInspector}
+                />
+              </Suspense>
             )
           ) : panels.infoMinimized ? (
             <InspectorRail

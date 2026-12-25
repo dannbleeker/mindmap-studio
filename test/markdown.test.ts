@@ -129,12 +129,23 @@ describe("markdown io", () => {
 });
 
 describe("fromMarkdown headings of the other kind", () => {
+  it("keeps a heading within a list item there, and goes on with the list after it", () => {
+    const { root } = fromMarkdown(
+      "# Setup\n\n1. Install\n\n   ### Windows\n\n   - run it\n\n   ### Mac\n   - drag it\n\n2. Configure\n",
+    );
+    expect(root.children.map((c) => c.topic)).toEqual(["Install", "Configure"]);
+    expect(root.children[0].children).toMatchObject([
+      { topic: "Windows", children: [{ topic: "run it" }] },
+      { topic: "Mac", children: [{ topic: "drag it" }] },
+    ]);
+  });
+
   it("reads headings behind up to three spaces, and ones right under another heading", () => {
     const flat = (n: MapNode): string =>
       n.topic + (n.children.length ? `(${n.children.map(flat).join(",")})` : "");
     const read = (md: string) => flat(fromMarkdown(md).root);
     expect(read(" # Title\n\n  ## Sec\n - a\n   - b\n")).toBe("Title(Sec(a(b)))");
-    expect(read("# T\n## A\n- x\n   ## B\n- y\n")).toBe("T(A(x),B(y))");
+    expect(read("# T\n## A\n- x\n ## B\n- y\n")).toBe("T(A(x),B(y))");
     expect(read("# T\nA\n---\nB\n---\n- x\n")).toBe("T(A,B(x))");
     expect(read("# T\n---\n---\n- x\n")).toBe("T(x)");
   });

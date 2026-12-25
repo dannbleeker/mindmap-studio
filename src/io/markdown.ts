@@ -205,12 +205,21 @@ export function fromMarkdown(md: string): MindMapDoc {
     const level = heading ? heading[1].length : underlinedLevel(lines, i, headed === i - 1);
     if (level) {
       headed = heading ? i : i + 1;
+      const indent = indentOf(raw);
       const text = heading
         ? heading[2]
             .trim()
             .replace(/(^|\s)#+$/, "")
             .trim()
         : raw.trim();
+      // Within a list item it is a topic there, over what follows it at the same indent: the list goes on after.
+      if (bullets.some((b) => b.indent + 2 <= indent)) {
+        while (bullets[bullets.length - 1].indent >= indent - 0.5) bullets.pop();
+        const node: MapNode = { id: nextId(), topic: plain(text), children: [] };
+        bullets[bullets.length - 1].node.children.push(node);
+        bullets.push({ node, indent: indent - 0.5 });
+        continue;
+      }
       if (level === 1 && !h1Seen) {
         // The first H1 names the root rather than creating a child.
         h1Seen = true;

@@ -20,7 +20,7 @@ import { ProgressPie } from "../../ProgressPie";
 import { edit, settle, startHistory } from "../../editHistory";
 import { t } from "../../i18n/registry";
 import { isWordMarker, markerImage } from "../../icons";
-import { foldSourceBreaks, sanitizeRich } from "../../io/richText";
+import { foldSourceBreaks, richToPlain, sanitizeRich } from "../../io/richText";
 import { renderNote } from "../../noteFormat";
 import { pointerMoved } from "../../pointerMoved";
 import { priorityColor, priorityLabel } from "../../priority";
@@ -1133,12 +1133,15 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
                 onInput={syncMenus}
                 onPaste={(e) => {
                   // Line breaks here show, so the ones that only wrap the HTML source have to go. The
-                  // browser pastes anything else.
-                  const folded = foldSourceBreaks(e.clipboardData.getData("text/html"));
+                  // browser pastes anything else, but for a picture: a title can't hold one, so it would be
+                  // gone on leaving the editor. (One on its own becomes the topic's: useClipboardImagePaste.)
+                  const html = e.clipboardData.getData("text/html");
+                  const folded = foldSourceBreaks(html) ?? (/<img/i.test(html) ? html : null);
                   const el = e.currentTarget;
                   if (folded === null) return;
                   e.preventDefault();
-                  edit(el, () => insertHtml(el, sanitizeRich(folded)));
+                  const rich = sanitizeRich(folded);
+                  if (richToPlain(rich).trim()) edit(el, () => insertHtml(el, rich));
                 }}
                 // Only if this key moved the caret or changed the text: a sync also puts the highlight
                 // back on the first row, which would undo the arrow key that just moved it.

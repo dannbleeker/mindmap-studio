@@ -23,7 +23,11 @@ export function useClipboardImagePaste(
     if (!enabled) return;
     const onPaste = (e: ClipboardEvent) => {
       if (mapCovered()) return; // the map is behind it
-      if (typing()) return;
+      // A picture pasted while a topic is being named is for that topic, which is the selected one.
+      const naming = !!(e.target as Element | null)?.closest?.(
+        ".react-flow__node [contenteditable]",
+      );
+      if (typing() && !naming) return;
       const data = e.clipboardData;
       if (!data) return;
       // Image first (a screenshot / copied picture): drop it onto the selected topic.
@@ -43,6 +47,7 @@ export function useClipboardImagePaste(
         })();
         return;
       }
+      if (naming) return;
       // Otherwise, plain text → topics under the selection (URL → linked topic; outline → subtree).
       const text = data.getData("text/plain");
       if (!text.trim()) return;

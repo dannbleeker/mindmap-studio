@@ -66,6 +66,29 @@ describe("useClipboardImagePaste", () => {
     expect(showHint).toHaveBeenCalledWith("Image pasted onto the selected topic.");
   });
 
+  it("takes a picture pasted while the topic is being named, and leaves text to the editor", async () => {
+    const setSelectedImage = vi.fn(() => true);
+    const addSubtreeToSelected = vi.fn(() => true);
+    setup(true, { setSelectedImage, addSubtreeToSelected });
+    document.body.innerHTML =
+      '<div class="react-flow__node"><span contenteditable="true" tabindex="0"></span></div>';
+    const editor = document.querySelector("span") as HTMLElement;
+    editor.focus();
+    const paste = (items: unknown[], text: string) => {
+      const e = new Event("paste", { bubbles: true, cancelable: true });
+      const getData = (type: string) => (type === "text/plain" ? text : "");
+      Object.assign(e, { clipboardData: { items, getData } });
+      act(() => void editor.dispatchEvent(e));
+      return e.defaultPrevented;
+    };
+    const file = new File(["x"], "p.png", { type: "image/png" });
+    expect(paste([{ type: "image/png", getAsFile: () => file }], "")).toBe(true);
+    expect(paste([], "words")).toBe(false);
+    await flush();
+    expect(setSelectedImage).toHaveBeenCalledOnce();
+    expect(addSubtreeToSelected).not.toHaveBeenCalled();
+  });
+
   it("hints to select a topic first when nothing is selected", async () => {
     const { showHint } = setup(true, { setSelectedImage: () => false });
     pasteImage();

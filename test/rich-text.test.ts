@@ -21,6 +21,13 @@ describe("richText sanitiser", () => {
     );
   });
 
+  it("keeps the colour of a <font>, which Chrome writes while typing", () => {
+    expect(sanitizeRich('<font color="#e23b3b">x</font>')).toBe(
+      '<span style="color: #e23b3b">x</span>',
+    );
+    expect(sanitizeRich('<font color="url(x)" face="Arial">x</font>')).toBe("x");
+  });
+
   it("drops a dangerous style value (url/expression), leaving a bare element", () => {
     expect(sanitizeRich('<span style="color: url(javascript:alert(1))">x</span>')).toBe(
       "<span>x</span>",

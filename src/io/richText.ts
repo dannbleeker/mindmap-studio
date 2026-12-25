@@ -82,6 +82,9 @@ function cleanNode(node: Node): string {
   if (tag === "BR") return "<br>";
   if (BLOCK.test(tag)) return `${EDGE}${inner}${EDGE}`;
   if (/^T[DH]$/.test(tag)) return `${inner} `;
+  // What Chrome wraps the text in that is typed where a coloured one was deleted.
+  const color = tag === "FONT" ? el.getAttribute("color") : null;
+  if (color && safeColor(color)) return `<span style="color: ${escapeAttr(color)}">${inner}</span>`;
   if (!ALLOWED_TAGS.has(tag)) return inner; // unwrap a disallowed element, keep its text
   const styleAttr = el.getAttribute("style");
   const style = styleAttr ? cleanStyle(styleAttr) : "";

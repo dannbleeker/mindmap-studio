@@ -28,11 +28,6 @@ describe("unwrappedLabel", () => {
     ]);
     expect(unwrappedLabel(label("Milestones"), r)).toBeUndefined();
   });
-  it("leaves the outline number out so it matches the title", () => {
-    const r = rangeWith([{ top: 10, height: 18 }]);
-    const el = label('<span data-export-number="">1.2</span>Goals');
-    expect(unwrappedLabel(el, r)).toBe("Goals");
-  });
   it("returns undefined when nothing was laid out", () => {
     expect(unwrappedLabel(label("Hidden"), rangeWith([]))).toBeUndefined();
   });

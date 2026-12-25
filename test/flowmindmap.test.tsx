@@ -2154,3 +2154,77 @@ describe("round 13: undo, copies and free layout", () => {
     expect(findAnyNode(last(onChange), added?.id ?? "")?.pos).toEqual(at);
   });
 });
+
+describe("round 14: shapes, panels and free layout", () => {
+  const last = (onChange: { mock: { lastCall?: unknown[] } }) =>
+    onChange.mock.lastCall?.[0] as MindMapDoc;
+
+  it("draws shapes behind the topics, and the grips of the selected one in front", () => {
+    const d = baseDoc();
+    d.shapes = [{ id: "s", kind: "ellipse", pos: { x: 0, y: 0 }, size: { w: 200, h: 100 } }];
+    const { container } = mount(d);
+    const drawn = () => [
+      ...container.querySelectorAll<SVGElement>(".react-flow__viewport-portal svg"),
+    ];
+    expect(drawn().map((s) => s.style.zIndex)).toEqual(["-1"]);
+    run(() =>
+      fireEvent.pointerDown(drawn()[0].querySelector("ellipse, path, rect") as Element, {
+        button: 0,
+        isPrimary: true,
+      }),
+    );
+    expect(drawn().map((s) => s.style.zIndex)).toEqual(["-1", ""]);
+    expect(drawn()[1].querySelectorAll("rect")).toHaveLength(5);
+  });
+
+  it("puts the topic text apart from the marks beside it", () => {
+    const d = baseDoc();
+    Object.assign(d.root.children[1], { note: "n", hyperlink: "https://x.dk" });
+    const { container } = mount(d);
+    expect(nodeEl(container, "b").querySelector("[data-export-topic]")?.textContent).toBe("Beta");
+  });
+
+  it("puts the sibling of a floating topic below it in free layout", () => {
+    const d = baseDoc();
+    d.meta = { freeform: true };
+    d.root.pos = { x: 0, y: 0 };
+    d.floatingTopics = [{ id: "f", topic: "F", children: [], pos: { x: -3000, y: 5000 } }];
+    const { container, onChange } = mount(d);
+    run(() => fireEvent.click(nodeEl(container, "f")));
+    run(() => fireEvent.keyDown(document, { key: "Enter" }));
+    const editor = container.querySelector("[contenteditable=true]") as HTMLElement;
+    editor.innerHTML = "Next";
+    run(() => fireEvent.blur(editor));
+    const next = last(onChange).floatingTopics?.[1].pos;
+    expect(next?.x).toBe(-3000);
+    expect(next?.y).toBeGreaterThan(5000);
+  });
+
+  it("shows the note as written, with links to topics that work", () => {
+    const d = baseDoc();
+    d.root.children[1].note = "**Bold** [Alpha](#node=a) <img src=x onerror=alert(1)>";
+    const { container, onSelect } = mount(d);
+    const mark = within(nodeEl(container, "b") as HTMLElement).getByText("📝");
+    run(() => fireEvent.mouseEnter(mark));
+    run(() => fireEvent.mouseOver(mark));
+    const peek = container.querySelector("output") as HTMLElement;
+    expect(peek.querySelector("strong, b")?.textContent).toBe("Bold");
+    expect(peek.querySelector("[onerror]")).toBeNull();
+    run(() => fireEvent.click(peek.querySelector("a") as Element));
+    expect(onSelect.mock.lastCall?.[0]?.id ?? onSelect.mock.lastCall?.[0]).toBe("a");
+  });
+
+  it("tells the panel about a line what changed on the canvas", async () => {
+    const d = baseDoc();
+    d.links = [{ id: "l", from: "a", to: "b", label: "old" }];
+    const onSelectEdge = vi.fn();
+    const { container } = mount(d, { onSelectEdge });
+    run(() => fireEvent.click(container.querySelector(".react-flow__edge-interaction") as Element));
+    run(() =>
+      fireEvent.contextMenu(container.querySelector(".react-flow__edge-interaction") as Element),
+    );
+    const both = await screen.findByRole("button", { name: "Arrowheads: both" });
+    run(() => fireEvent.click(both));
+    expect(onSelectEdge.mock.lastCall?.[0]?.arrow).toBe("both");
+  });
+});

@@ -294,33 +294,36 @@ function ShapeLayer({
 
   const selected = shapes.find((s) => s.id === selectedId);
   const selBox = selected ? boxOf(selected) : null;
+  const geometryOf = (shape: CanvasShape) => {
+    const box = boxOf(shape);
+    return canvasShapeGeometry({
+      ...shape,
+      pos: { x: box.x, y: box.y },
+      size: { w: box.w, h: box.h },
+    });
+  };
+  const selBounds = selected ? geometryOf(selected).bbox : null;
+  const grip = (shape: CanvasShape, corner: Corner, cx: number, cy: number) => (
+    <rect
+      key={corner}
+      x={cx - 6}
+      y={cy - 6}
+      width={12}
+      height={12}
+      rx={2}
+      fill="#fff"
+      stroke="var(--ed-accent, #4f46e5)"
+      strokeWidth={2}
+      className="nodrag nopan"
+      style={{ cursor: `${corner}-resize`, pointerEvents: "all", touchAction: "none" }}
+      onPointerDown={(e) => beginDrag(e, shape, corner)}
+    />
+  );
 
   return (
     <ViewportPortal>
       {shapes.map((shape) => {
-        const box = boxOf(shape);
-        const { prims, bbox } = canvasShapeGeometry({
-          ...shape,
-          pos: { x: box.x, y: box.y },
-          size: { w: box.w, h: box.h },
-        });
-        const isSel = shape.id === selectedId;
-        const grip = (corner: Corner, cx: number, cy: number) => (
-          <rect
-            key={corner}
-            x={cx - 6}
-            y={cy - 6}
-            width={12}
-            height={12}
-            rx={2}
-            fill="#fff"
-            stroke="var(--ed-accent, #4f46e5)"
-            strokeWidth={2}
-            className="nodrag nopan"
-            style={{ cursor: `${corner}-resize`, pointerEvents: "all", touchAction: "none" }}
-            onPointerDown={(e) => beginDrag(e, shape, corner)}
-          />
-        );
+        const { prims, bbox } = geometryOf(shape);
         return (
           <svg
             key={shape.id}
@@ -333,6 +336,7 @@ function ShapeLayer({
               height: bbox.h,
               overflow: "visible",
               pointerEvents: "none",
+              zIndex: -1, // behind the topics, which are what a press on one is for
             }}
           >
             <title>{t("canvas.shapeTitle", { kind: shapeKindLabel(shape.kind) })}</title>
@@ -349,28 +353,45 @@ function ShapeLayer({
               onPointerDown={(e) => beginDrag(e, shape, "move")}
             />
             {prims.map(primEl)}
-            {isSel ? (
-              <>
-                <rect
-                  x={bbox.x}
-                  y={bbox.y}
-                  width={bbox.w}
-                  height={bbox.h}
-                  fill="none"
-                  stroke="var(--ed-accent, #4f46e5)"
-                  strokeWidth={1.5}
-                  strokeDasharray="5 4"
-                  pointerEvents="none"
-                />
-                {readOnly ? null : grip("nw", bbox.x, bbox.y)}
-                {readOnly ? null : grip("ne", bbox.x + bbox.w, bbox.y)}
-                {readOnly ? null : grip("sw", bbox.x, bbox.y + bbox.h)}
-                {readOnly ? null : grip("se", bbox.x + bbox.w, bbox.y + bbox.h)}
-              </>
-            ) : null}
           </svg>
         );
       })}
+      {/* The selected shape's outline and grips stay in front, or a topic could cover a grip. */}
+      {selected && selBounds ? (
+        <svg
+          viewBox={`${selBounds.x} ${selBounds.y} ${selBounds.w} ${selBounds.h}`}
+          style={{
+            position: "absolute",
+            left: selBounds.x,
+            top: selBounds.y,
+            width: selBounds.w,
+            height: selBounds.h,
+            overflow: "visible",
+            pointerEvents: "none",
+          }}
+          aria-hidden="true"
+        >
+          <rect
+            x={selBounds.x}
+            y={selBounds.y}
+            width={selBounds.w}
+            height={selBounds.h}
+            fill="none"
+            stroke="var(--ed-accent, #4f46e5)"
+            strokeWidth={1.5}
+            strokeDasharray="5 4"
+            pointerEvents="none"
+          />
+          {readOnly ? null : (
+            <>
+              {grip(selected, "nw", selBounds.x, selBounds.y)}
+              {grip(selected, "ne", selBounds.x + selBounds.w, selBounds.y)}
+              {grip(selected, "sw", selBounds.x, selBounds.y + selBounds.h)}
+              {grip(selected, "se", selBounds.x + selBounds.w, selBounds.y + selBounds.h)}
+            </>
+          )}
+        </svg>
+      ) : null}
       {/* Inline toolbar for the selected shape (recolour / change kind / delete), pinned above it in
           flow space so it rides the pan/zoom. */}
       {selected && selBox && !readOnly ? (

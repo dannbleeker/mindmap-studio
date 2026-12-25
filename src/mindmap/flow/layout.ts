@@ -646,17 +646,20 @@ function placeFloating(ctx: Ctx, edges: FlowEdge[]): void {
   if (floatingRoots.length === 0) return;
   const maxW = Math.max(DEFAULT_SIZE.width, ...nodes.map((n) => size(n.id).width));
   const slot = Math.max(DEFAULT_SIZE.height, ...nodes.map((n) => size(n.id).height)) + ROW_GAP;
-  let bottom = Math.max(0, ...[...positions.values()].map((p) => p.y));
+  let bottom = Math.max(0, ...[...positions].map(([id, p]) => p.y + size(id).height));
   for (const fRoot of floatingRoots) {
     const breadth = tidy(fRoot.id, (id) => branchChildren.get(id) ?? [], slot);
-    let minB = Number.POSITIVE_INFINITY;
-    let maxB = Number.NEGATIVE_INFINITY;
-    for (const b of breadth.values()) {
-      minB = Math.min(minB, b.breadth);
-      maxB = Math.max(maxB, b.breadth);
+    let top = Number.POSITIVE_INFINITY;
+    for (const [id, b] of breadth) {
+      place(ctx, id, b.depth * (maxW + COL_GAP), b.breadth);
+      top = Math.min(top, positions.get(id)?.y ?? top);
     }
-    const offset = bottom + slot + FLOAT_GAP - minB;
-    for (const [id, b] of breadth) place(ctx, id, b.depth * (maxW + COL_GAP), b.breadth + offset);
-    bottom += maxB - minB + slot + FLOAT_GAP;
+    const down = bottom + FLOAT_GAP - top;
+    for (const id of breadth.keys()) {
+      const p = positions.get(id);
+      if (!p) continue;
+      p.y += down;
+      bottom = Math.max(bottom, p.y + size(id).height);
+    }
   }
 }

@@ -1,7 +1,6 @@
 import "@xyflow/react/dist/style.css";
 import {
   ConnectionMode,
-  type Node as FlowNode,
   ReactFlow,
   ReactFlowProvider,
   ViewportPortal,
@@ -839,19 +838,35 @@ function FlowInner({
     (added: OpResult): OpResult => {
       const id = added.selectId;
       if (!id || !added.doc.meta?.freeform || findAnyNode(added.doc, id)?.pos) return added;
-      const boxes = getNodes().filter((n) => !n.hidden);
+      const boxes = getNodes()
+        .filter((n) => !n.hidden)
+        .map((n) => ({
+          id: n.id,
+          ...n.position,
+          w: n.measured?.width ?? DEFAULT_SIZE.width,
+          h: n.measured?.height ?? DEFAULT_SIZE.height,
+        }));
       const parent = findParent(added.doc, id);
-      const beside = boxes.find((n) => n.id === parent?.id);
+      // A floating topic's sibling goes below it.
+      const beside = boxes.find((n) => n.id === (parent?.id ?? selectedRef.current));
       if (!beside) return added;
-      const x = beside.position.x + (beside.measured?.width ?? DEFAULT_SIZE.width) + 48;
-      let { y } = beside.position;
-      const inTheWay = (n: FlowNode) =>
-        n.position.x < x + DEFAULT_SIZE.width &&
-        n.position.x + (n.measured?.width ?? 0) > x &&
-        n.position.y < y + DEFAULT_SIZE.height + 8 &&
-        n.position.y + (n.measured?.height ?? 0) + 8 > y;
-      for (let hit = boxes.find(inTheWay); hit; hit = boxes.find(inTheWay))
-        y = hit.position.y + (hit.measured?.height ?? 0) + 16;
+      const x = parent ? beside.x + beside.w + 48 : beside.x;
+      let y = parent ? beside.y : beside.y + beside.h + 16;
+      // A folded parent opens, so what is in it counts as well: at its place, or stacked beside the parent.
+      const drawn = new Set(boxes.map((n) => n.id));
+      const opening = (parent?.children ?? []).filter((n) => n.id !== id && !drawn.has(n.id));
+      let stacked = 0;
+      for (const child of opening)
+        walkNodeTree(child, (n) => {
+          const at = n.pos ?? (n === child ? { x, y: beside.y + 56 * stacked++ } : null);
+          if (at) boxes.push({ id: n.id, ...at, w: DEFAULT_SIZE.width, h: DEFAULT_SIZE.height });
+        });
+      const inTheWay = (n: (typeof boxes)[number]) =>
+        n.x < x + DEFAULT_SIZE.width &&
+        n.x + n.w > x &&
+        n.y < y + DEFAULT_SIZE.height + 8 &&
+        n.y + n.h + 8 > y;
+      for (let hit = boxes.find(inTheWay); hit; hit = boxes.find(inTheWay)) y = hit.y + hit.h + 16;
       return { ...added, doc: setNodePos(added.doc, id, x, y).doc };
     },
     [getNodes],
@@ -917,6 +932,9 @@ function FlowInner({
         }
         sync(result.doc, result.selectId, animate);
         onChangeRef.current?.(result.doc);
+        // The panel about a selected line or overlay shows it as it is now.
+        if (selectedEdgeIdRef.current) fireSelectEdge(selectedEdgeIdRef.current);
+        if (selectedOverlayRef.current) fireSelectOverlay(selectedOverlayRef.current);
       }
       if (result.selectId !== undefined) {
         selectOnly(result.selectId);
@@ -939,6 +957,8 @@ function FlowInner({
       getNodes,
       isFilteredOut,
       withSpot,
+      fireSelectEdge,
+      fireSelectOverlay,
     ],
   );
   // Once a new topic has its name, giving it another is a step of its own.
@@ -2407,15 +2427,9 @@ function FlowInner({
   const withSelectedLink = useCallback(
     (op: (doc: MindMapDoc, id: string) => OpResult): boolean => {
       const id = selectedEdgeIdRef.current;
-      if (!id || !apply(op(docRef.current, id))) return false;
-      // Re-resolve the selected edge from the UPDATED doc so the inspector's controls (direction /
-      // width / dash / curve highlights) reflect the edit live — the SelectedEdge handed to the app
-      // is otherwise captured at selection time and would show stale state after a preset / control.
-      // For deleteLink the id no longer resolves → null, which simply clears the inspector.
-      fireSelectEdge(id);
-      return true;
+      return id !== null && apply(op(docRef.current, id));
     },
-    [apply, fireSelectEdge],
+    [apply],
   );
 
   // Apply a pure op to the selected overlay (the op picks the right transform by kind); false if none.
@@ -2756,12 +2770,7 @@ function FlowInner({
       setFontFamily: (family) => apply(setFontFamily(docRef.current, family)),
       setFontScale: (scale) => apply(setFontScale(docRef.current, scale)),
       setLegend: (on) => apply(setLegend(docRef.current, on)),
-      setShowLinkTypes: (on) => {
-        apply(setShowLinkTypes(docRef.current, on));
-        // Re-resolve the selected edge so the EdgeInspector's "Show type labels" checkbox reflects the
-        // new map-wide state live (edge.showTypes is captured at selection time otherwise).
-        if (selectedEdgeIdRef.current) fireSelectEdge(selectedEdgeIdRef.current);
-      },
+      setShowLinkTypes: (on) => apply(setShowLinkTypes(docRef.current, on)),
       setRules: (rules) => apply(setRules(docRef.current, rules)),
       setSlides: (slides, coalesceKey) =>
         apply(setSlides(docRef.current, slides), false, false, coalesceKey),
@@ -2851,27 +2860,14 @@ function FlowInner({
       // Overlay (boundary / summary / callout) edits — applied to the selected overlay by kind.
       setOverlayLabel: (label) =>
         withSelectedOverlay((sel) => OVERLAY_OPS[sel.kind].label(docRef.current, sel, label)),
-      setOverlayColor: (color) => {
-        const sel = selectedOverlayRef.current;
-        const ok = withSelectedOverlay((s) => OVERLAY_OPS[s.kind].color(docRef.current, s, color));
-        // Re-emit the (unchanged) selection so the inspector's swatch reflects the new colour.
-        if (ok && sel) fireSelectOverlay({ kind: sel.kind, id: sel.id, nodeId: sel.nodeId });
-        return ok;
-      },
-      setOverlayShape: (shape) => {
-        const sel = selectedOverlayRef.current;
-        if (sel?.kind !== "boundary") return false;
-        const ok = withSelectedOverlay((s) => setBoundaryShape(docRef.current, s.id, shape));
-        if (ok) fireSelectOverlay({ kind: sel.kind, id: sel.id, nodeId: sel.nodeId });
-        return ok;
-      },
-      setOverlayDash: (dash) => {
-        const sel = selectedOverlayRef.current;
-        if (sel?.kind !== "boundary") return false;
-        const ok = withSelectedOverlay((s) => setBoundaryDash(docRef.current, s.id, dash));
-        if (ok) fireSelectOverlay({ kind: sel.kind, id: sel.id, nodeId: sel.nodeId });
-        return ok;
-      },
+      setOverlayColor: (color) =>
+        withSelectedOverlay((sel) => OVERLAY_OPS[sel.kind].color(docRef.current, sel, color)),
+      setOverlayShape: (shape) =>
+        selectedOverlayRef.current?.kind === "boundary" &&
+        withSelectedOverlay((sel) => setBoundaryShape(docRef.current, sel.id, shape)),
+      setOverlayDash: (dash) =>
+        selectedOverlayRef.current?.kind === "boundary" &&
+        withSelectedOverlay((sel) => setBoundaryDash(docRef.current, sel.id, dash)),
       deleteOverlay: () => deleteSelectedOverlay(),
       setBackdropColor: (color) => apply(setBackdropColor(docRef.current, color)),
     }),
@@ -2899,8 +2895,6 @@ function FlowInner({
       withSelectedOverlay,
       measuredSizes,
       deleteSelectedOverlay,
-      fireSelectEdge,
-      fireSelectOverlay,
       focusNodeById,
       frameBranch,
       selectShape,

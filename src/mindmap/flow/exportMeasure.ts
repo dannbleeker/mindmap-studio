@@ -2,9 +2,8 @@
 // out without wrapping. exportSvg can't measure text itself (it estimates glyph widths), so without this an
 // estimate a hair too wide wraps a label's last letter onto a second line in the PNG/SVG export.
 
-/** The marker on a topic label's element (TopicNode) and on its outline-number span inside it. */
+/** The marker on the element that holds a topic's text alone (TopicNode), without number and marks. */
 export const EXPORT_TOPIC_ATTR = "data-export-topic";
-export const EXPORT_NUMBER_ATTR = "data-export-number";
 
 /** A topic label's text when the browser broke it only where the text does, else undefined. The outline
  *  number (its own span) is left out, so the result compares equal to the topic's title. `range` is
@@ -25,6 +24,5 @@ export function unwrappedLabel(label: Element, range: Range): string | undefined
       top = box.top;
     }
   if (lines !== text.split("\n").length) return undefined;
-  const number = label.querySelector(`[${EXPORT_NUMBER_ATTR}]`)?.textContent ?? "";
-  return number && text.startsWith(number) ? text.slice(number.length) : text;
+  return text;
 }

@@ -18,6 +18,7 @@ import { ProgressPie } from "../../ProgressPie";
 import { t } from "../../i18n/registry";
 import { markerImage } from "../../icons";
 import { foldSourceBreaks, sanitizeRich } from "../../io/richText";
+import { renderNote } from "../../noteFormat";
 import { priorityColor, priorityLabel } from "../../priority";
 import type { ProgressInfo } from "../../progress";
 import { toPercent } from "../../progress";
@@ -35,7 +36,7 @@ import { MARKER_DND_TYPE } from "../contract";
 import "./messages"; // registers the canvas catalogue into this (lazy) chunk
 import { useEditing } from "./editing";
 import { handleEditorKeyDown } from "./editorKeys";
-import { EXPORT_NUMBER_ATTR, EXPORT_TOPIC_ATTR } from "./exportMeasure";
+import { EXPORT_TOPIC_ATTR } from "./exportMeasure";
 import { matchBorderColor } from "./geometry";
 import {
   type LinkCandidate,
@@ -744,9 +745,6 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
               : { border: filledMain ? "none" : `1.5px solid ${branchColor}` }),
           borderRadius: underlineLeaf ? 0 : (style?.borderRadius ?? "11px"),
           padding: underlineLeaf ? "3px 8px 4px" : "6px 12px",
-          // Per-topic wrap width enables mid-word breaking when a width is set; the width cap itself is
-          // applied on the outer box below (a flat `maxWidth` here was clobbered by the 320 hard cap).
-          overflowWrap: style?.maxWidth ? "anywhere" : undefined,
           fontSize: style?.fontSize ?? scaledFont,
           fontWeight: style?.fontWeight ?? (filledMain ? 600 : undefined),
           fontFamily: familyFor(style),
@@ -773,6 +771,8 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         // `maxWidth: 320` here silently overrode the per-topic width — so the canvas rendered wide while
         // layout.ts + the SVG export already wrapped to the set width (a canvas==export break, now fixed).
         maxWidth: style?.maxWidth || 320,
+        // A long word or address breaks at the box's edge instead of running out of it.
+        overflowWrap: "anywhere",
         lineHeight: 1.35,
         // Selected: a branded ring (node's branch colour, emerald for the root) + soft glow — the
         // redesign's selection treatment, replacing React Flow's faint default. Hover gets a softer
@@ -992,12 +992,9 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             })}
           </div>
         ) : null}
-        <span {...{ [EXPORT_TOPIC_ATTR]: "" }} style={{ whiteSpace: "pre-wrap" }}>
+        <span style={{ whiteSpace: "pre-wrap" }}>
           {number ? (
-            <span
-              {...{ [EXPORT_NUMBER_ATTR]: "" }}
-              style={{ marginRight: 5, opacity: 0.55, fontVariantNumeric: "tabular-nums" }}
-            >
+            <span style={{ marginRight: 5, opacity: 0.55, fontVariantNumeric: "tabular-nums" }}>
               {number}
             </span>
           ) : null}
@@ -1166,9 +1163,9 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
             </span>
           ) : richHtml ? (
             // biome-ignore lint/security/noDangerouslySetInnerHtml: richHtml is sanitised in io/richText
-            <span dangerouslySetInnerHTML={{ __html: richHtml }} />
+            <span {...{ [EXPORT_TOPIC_ATTR]: "" }} dangerouslySetInnerHTML={{ __html: richHtml }} />
           ) : (
-            topic
+            <span {...{ [EXPORT_TOPIC_ATTR]: "" }}>{topic}</span>
           )}
           {hyperlink ? (
             <button
@@ -1241,13 +1238,15 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
         </span>
         {peekNote && note?.trim() ? (
           // Hover-peek: read the note without opening the inspector. Clamped + scrollable for long notes.
+          // biome-ignore lint/a11y/useKeyWithClickEvents: only its links act, and Enter on a link is a click
           <output
-            className="nodrag nopan"
+            className="nodrag nopan mm-note-editor"
             style={{
               position: "absolute",
               top: "100%",
               left: 0,
               marginTop: 6,
+              width: "max-content",
               maxWidth: 280,
               maxHeight: 160,
               overflow: "auto",
@@ -1259,13 +1258,19 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
               fontSize: 12,
               lineHeight: 1.45,
               color: "#3a3320",
-              whiteSpace: "pre-wrap",
+              whiteSpace: "normal",
               zIndex: 7,
             }}
-          >
-            {note.trim().slice(0, 600)}
-            {note.trim().length > 600 ? "…" : ""}
-          </output>
+            onClick={(e) => {
+              const link = (e.target as Element).closest("a")?.getAttribute("href");
+              if (!link?.startsWith("#")) return; // the browser opens the others
+              e.preventDefault();
+              e.stopPropagation();
+              editing?.openLink(link);
+            }}
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: renderNote escapes and sanitises
+            dangerouslySetInnerHTML={{ __html: renderNote(note) }}
+          />
         ) : null}
         {progress || due || attachmentCount || priority ? (
           <div

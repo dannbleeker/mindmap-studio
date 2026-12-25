@@ -482,3 +482,30 @@ describe("radial layout", () => {
     }
   });
 });
+
+describe("tall floating topics", () => {
+  it.each(["side", "org-down", "grid", "radial", "timeline"] as const)(
+    "stay clear of the map and each other in %s",
+    (kind) => {
+      const tall = () => ({ width: 200, height: 220 });
+      const leaf = (id: string) => ({ id, topic: id, children: [] });
+      const p = project(
+        {
+          schemaVersion: 1,
+          id: "d",
+          title: "R",
+          root: { id: "r", topic: "R", children: [leaf("a")] },
+          floatingTopics: [{ ...leaf("f"), children: [leaf("f1"), leaf("f2")] }, leaf("g")],
+        },
+        undefined,
+        false,
+        kind,
+      );
+      const at = [...computeLayout(p.nodes, p.edges, tall, kind).values()];
+      at.forEach((a, i) => {
+        for (const b of at.slice(i + 1))
+          expect(Math.abs(a.x - b.x) >= 200 || Math.abs(a.y - b.y) >= 220).toBe(true);
+      });
+    },
+  );
+});

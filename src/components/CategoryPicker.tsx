@@ -95,7 +95,7 @@ export function CategoryPicker({
                 fontWeight: fontWeight.semibold,
                 // Priority keeps its own semantic colour scale in every theme (mm-keep-color).
                 background: on ? color : "var(--ed-card)",
-                color: on ? "#fff" : color,
+                color: on ? "#fff" : "var(--ed-ink)", // the scale itself is too pale for text
                 border: `1px solid ${color}`,
               }}
             >

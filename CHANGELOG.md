@@ -323,6 +323,14 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Excel numbers such as 2.3 no longer import as 2.2999999999999998.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
+- Text on a topic with a fill of its own is dark or white, whichever can be read on it, also in the Dark theme.
+- A new topic that lands outside the canvas is brought into view, so nobody types blind.
+- "Export .pdf (fit to map)" makes the page as large as the map, not twice that, and never larger than readers take.
+- Relationships end at the outline of a diamond, ellipse or other shape, not at the corner of its box.
+- The first edit in the inspector no longer moves the tab that is being clicked. The Maps panel highlights the open map
+  and not the others, an open dock tab shows its ×, and priority names are dark enough to read.
+- The book: chapter 5 of the EPUB opens in strict readers, and the PDF has no spaces before punctuation, no headings
+  alone at the foot of a page, and links that work.
 - Copying a branch too large to keep in the browser's storage pastes that branch, not the one copied before it.
 - "Open recent" lists a file as soon as it is saved under a new name.
 - Changing the font or branch weight of the custom theme in use shows at once.

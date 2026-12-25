@@ -1626,7 +1626,7 @@ export function MapsPanel({
                   ...listRow,
                   padding: "3px 10px",
                   fontWeight: current ? fontWeight.semibold : fontWeight.normal,
-                  background: current ? "var(--ed-hover, rgba(0,0,0,0.05))" : undefined,
+                  background: current ? "var(--ed-hover, rgba(0,0,0,0.05))" : "transparent",
                 }}
               >
                 {m.title || t("common.untitled")}
@@ -3007,7 +3007,7 @@ export function InfoPanel({
             ›
           </button>
         </div>
-        {node && !multi && (breadcrumb || facts || times) ? (
+        {node && !multi ? (
           <div style={{ marginTop: 4 }}>
             {breadcrumb ? (
               <div className="mm-inspector-path" title={breadcrumb}>
@@ -3019,11 +3019,11 @@ export function InfoPanel({
                 {facts}
               </div>
             ) : null}
-            {times ? (
-              <div className="mm-inspector-path" style={{ marginTop: 1 }}>
-                {times}
-              </div>
-            ) : null}
+            {/* There from the start: the first edit gives a topic its times, and a line that appeared then
+                would move a button away from under the click that ended the edit. */}
+            <div className="mm-inspector-path" style={{ marginTop: 1 }}>
+              {times || "\u00a0"}
+            </div>
           </div>
         ) : null}
       </div>

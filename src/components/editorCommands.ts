@@ -196,7 +196,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
     "view",
     () => modes.toggleViewOnly(),
     true,
-    { keywords: "read only lock view mode protect prevent accidental edits" },
+    { keywords: "read only read-only lock view mode protect prevent accidental edits" },
   );
   add(
     "balance-map",

@@ -237,11 +237,12 @@ export interface MindMapHandle {
   setConnectorStyle: (style: "organic" | "curved" | "elbow" | "straight") => void;
   /** Set the map's branch growth weight (fine / regular / bold); regular clears the override. */
   setBranchGrowth: (growth: BranchGrowth) => void;
-  /** Set the last three in one undo step; false when the map is locked. */
+  /** Set several parts of the map's look in one undo step; false when the map is locked. */
   setDesign: (look: {
-    accentColor: string;
-    connectorStyle: "organic" | "curved" | "elbow" | "straight";
-    branchGrowth: BranchGrowth;
+    accentColor?: string;
+    connectorStyle?: "organic" | "curved" | "elbow" | "straight";
+    branchGrowth?: BranchGrowth;
+    fontFamily?: string;
   }) => boolean;
   /** Set the outline-numbering scheme (decimal / outline); decimal clears the override. */
   setNumberStyle: (style: NumberStyle) => void;

@@ -231,14 +231,14 @@ function emitBoundaries(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
 
 /** The boundaries' title-tabs, which lie in front of the topics as on the canvas. */
 function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
-  return boxes.flatMap(({ boundary, label, tab }) =>
-    tab
-      ? [
-          `<rect x="${r2(tab.x)}" y="${r2(tab.y)}" width="${r2(tab.w)}" height="${tab.h}" rx="6" fill="${esc(resolveBoundaryStyle(boundary.color, doc.meta?.accentColor).stroke)}"/>`,
-          `<text x="${r2(tab.x + 6)}" y="${r2(tab.y + 13.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
-        ]
-      : [],
-  );
+  return boxes.flatMap(({ boundary, label, tab }) => {
+    if (!tab) return [];
+    const { stroke } = resolveBoundaryStyle(boundary.color, doc.meta?.accentColor);
+    return [
+      `<rect x="${r2(tab.x)}" y="${r2(tab.y)}" width="${r2(tab.w)}" height="${tab.h}" rx="6" fill="${esc(stroke)}"/>`,
+      `<text x="${r2(tab.x + 6)}" y="${r2(tab.y + 13.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="${readableTextOn(stroke)}">${esc(label)}</text>`,
+    ];
+  });
 }
 
 /** Where each summary's bracket and label go: the place the canvas has them. */
@@ -618,7 +618,7 @@ export function buildFlowSvg(
         const w = linkPillWidth(linkType);
         overLines.push(
           `<rect x="${r2(pillX - w / 2)}" y="${r2(pillY - 7.5)}" width="${r2(w)}" height="15" rx="7.5" fill="${esc(clColor)}"/>`,
-          `<text x="${r2(pillX)}" y="${r2(pillY + 3.5)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="600" fill="#ffffff">${esc(linkType)}</text>`,
+          `<text x="${r2(pillX)}" y="${r2(pillY + 3.5)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="600" fill="${readableTextOn(clColor)}">${esc(linkType)}</text>`,
         );
       }
       if (label) {

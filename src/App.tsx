@@ -3070,6 +3070,7 @@ export function App() {
                   onSetConnectorStyle={(s) => mapRef.current?.setConnectorStyle(s)}
                   onSetBranchGrowth={(w) => mapRef.current?.setBranchGrowth(w)}
                   onSetFontFamily={(f) => mapRef.current?.setFontFamily(f)}
+                  onSetThemeLook={(look) => mapRef.current?.setDesign(look)}
                   onSetFontScale={(s) => mapRef.current?.setFontScale(s)}
                   onSetBackdrop={(k) => mapRef.current?.setBackdrop(k)}
                   onRenameMap={(t) => mapRef.current?.renameMap(t)}
@@ -3281,10 +3282,14 @@ export function App() {
               // A change to the font or branch weight of the theme in use shows at once, as its colours do.
               const before = customThemes.find((c) => c.id === saved?.id);
               if (!saved || !before || saved.id !== theme.id) return;
-              if (saved.fontFamily !== before.fontFamily)
-                mapRef.current?.setFontFamily(saved.fontFamily);
-              if (saved.branchGrowth !== before.branchGrowth)
-                mapRef.current?.setBranchGrowth(saved.branchGrowth);
+              const { fontFamily, branchGrowth } = saved;
+              const newFont = fontFamily !== before.fontFamily;
+              const newWeight = branchGrowth !== before.branchGrowth;
+              if (newFont || newWeight)
+                mapRef.current?.setDesign({
+                  ...(newFont && { fontFamily }),
+                  ...(newWeight && { branchGrowth }),
+                });
             }}
           />
         </Suspense>

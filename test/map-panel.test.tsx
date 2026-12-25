@@ -54,6 +54,7 @@ function setup(d: MindMapDoc = planDoc, over: Partial<React.ComponentProps<typeo
     onSetConnectorStyle: vi.fn(),
     onSetBranchGrowth: vi.fn(),
     onSetFontFamily: vi.fn(),
+    onSetThemeLook: vi.fn(),
     onSetFontScale: vi.fn(),
     onManageThemes: vi.fn(),
     ...over,
@@ -145,15 +146,16 @@ describe("MapPanel", () => {
       fontFamily: "Georgia, serif",
       branchGrowth: "bold" as const,
     };
-    const { setThemeId, onSetFontFamily, onSetBranchGrowth, onManageThemes } = setup(planDoc, {
+    const { setThemeId, onSetThemeLook, onManageThemes } = setup(planDoc, {
       customThemes: [custom],
     });
 
     // Picking a custom theme applies its id AND its bundled font + branch weight.
     await userEvent.selectOptions(screen.getByLabelText("Canvas theme"), "custom-forest");
     expect(setThemeId).toHaveBeenCalledWith("custom-forest");
-    expect(onSetFontFamily).toHaveBeenCalledWith("Georgia, serif");
-    expect(onSetBranchGrowth).toHaveBeenCalledWith("bold");
+    // Both in one call, so that one undo takes the choice back.
+    const look = { fontFamily: "Georgia, serif", branchGrowth: "bold" };
+    expect(onSetThemeLook).toHaveBeenCalledWith(look);
 
     // The "Manage themes…" sentinel opens the designer instead of setting a theme.
     await userEvent.selectOptions(screen.getByLabelText("Canvas theme"), "__manage__");
@@ -188,9 +190,9 @@ describe("MapPanel", () => {
     expect(onSetAccentColor).toHaveBeenCalledWith("");
   });
 
-  it("shows the emerald default in the accent picker when no accent is set", () => {
+  it("shows the colour in use in the accent picker when no accent is set", () => {
     setup(doc("M", { id: "root", topic: "M", children: [] }));
-    expect((screen.getByLabelText("Accent colour") as HTMLInputElement).value).toBe("#1b8a5e");
+    expect((screen.getByLabelText("Accent colour") as HTMLInputElement).value).toBe("#8b87e0");
     expect(screen.queryByRole("button", { name: "Reset" })).toBeNull(); // nothing to reset
   });
 
@@ -279,6 +281,7 @@ describe("MapPanel", () => {
         onSetConnectorStyle={noop}
         onSetBranchGrowth={noop}
         onSetFontFamily={noop}
+        onSetThemeLook={noop}
         onSetFontScale={noop}
         onSetBackdropColor={onSetBackdropColor}
       />,
@@ -307,6 +310,7 @@ describe("MapPanel", () => {
         onSetConnectorStyle={noop}
         onSetBranchGrowth={noop}
         onSetFontFamily={noop}
+        onSetThemeLook={noop}
         onSetFontScale={noop}
         onSetBackdropColor={onSetBackdropColor}
       />,

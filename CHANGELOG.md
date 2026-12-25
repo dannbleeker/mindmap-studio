@@ -388,7 +388,7 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - PowerPoint files with speaker notes have the notes master that belongs with those.
 - The legend in an exported picture doesn't cover a summary's bracket, a boundary's line or a shape either.
 - Importing a MindMup map puts its branches in MindMup's order: the left side came first, and back to front.
-- Importing from iThoughts leaves a Windows path such as `C:\new\notes` in one piece.
+- Importing from iThoughts or SimpleMind leaves a Windows path such as `C:\Program Files\notes` whole.
 - A style button that is switched off loses its black outline, and a topic's font can go back to the default alone.
 - "Insert sticky note" in the command palette uses the colour picked last, as the Insert menu does.
 - The command palette offers no automatic layout in Free layout, where only the setting changed, unseen.
@@ -398,6 +398,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Copy format on a topic without a format keeps the one copied before.
 - Importing from SimpleMind or iThoughts keeps the line break after a line such as "Option A:".
 - The Venn example has each topic in the region it names, and a boundary's outline buttons begin with a capital.
+- Printing to PDF keeps a tall map on one page; it was cut in two.
+- With "Hide non-matches" on, topics that nobody edited stay where they are.
+- The title of a boundary and the type on a relationship are dark on a light colour.
+- The task checkbox on a topic shows in a dark app with a light canvas, and the other way round.
+- Choosing a custom theme is one undo step, and its preview in the designer looks as the canvas will.
+- The Background and Accent swatches in the Map panel show the colours in use.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

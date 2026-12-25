@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { oneLine } from "../io/lines";
 import { LAYOUT_PREVIEW_NODE_R, LAYOUT_PREVIEW_ROOT_R, layoutPreviewModel } from "../layoutPreview";
 import type { LayoutKind } from "../mindmap";
+import { CROSSLINK_COLOR } from "../mindmap/flow/style";
 import { type CanvasTheme, canvasThemes } from "../mindmap/theme";
 import type { BackdropKind, BranchGrowth, MapNode, MindMapDoc } from "../model/types";
 import type { CustomTheme } from "../store/customThemes";
@@ -247,6 +248,7 @@ export function MapPanel({
   onSetConnectorStyle,
   onSetBranchGrowth,
   onSetFontFamily,
+  onSetThemeLook,
   onSetFontScale,
   onSetBackdrop,
   onRenameMap,
@@ -284,6 +286,8 @@ export function MapPanel({
   onSetConnectorStyle: (style: ConnectorStyle) => void;
   onSetBranchGrowth: (weight: BranchGrowth) => void;
   onSetFontFamily: (family: string) => void;
+  /** What a custom theme sets besides its colours, in one undo step. */
+  onSetThemeLook: (look: { fontFamily: string; branchGrowth: BranchGrowth }) => void;
   onSetFontScale: (scale: FontScale) => void;
   /** Create a diagram backdrop (ring/colour controls below appear once one exists). */
   onSetBackdrop?: (kind: BackdropKind) => void;
@@ -406,10 +410,8 @@ export function MapPanel({
                 setThemeId(v);
                 // A custom theme also carries a font + branch weight — apply them like a Design (C3).
                 const ct = customThemes.find((c) => c.id === v);
-                if (ct) {
-                  onSetFontFamily(ct.fontFamily);
-                  onSetBranchGrowth(ct.branchGrowth);
-                }
+                if (ct)
+                  onSetThemeLook({ fontFamily: ct.fontFamily, branchGrowth: ct.branchGrowth });
               }}
               aria-label={t("panel.canvasTheme")}
             >
@@ -471,7 +473,7 @@ export function MapPanel({
               <input
                 type="color"
                 className="mm-map-control"
-                value={background || "#ffffff"}
+                value={background || theme.theme.cssVar["--main-bgcolor"] || "#ffffff"}
                 onChange={(e) => onSetBackground(e.target.value)}
                 aria-label={t("panel.backgroundColour")}
                 style={{ padding: 1, width: 34, height: 24 }}
@@ -497,7 +499,7 @@ export function MapPanel({
               <input
                 type="color"
                 className="mm-map-control"
-                value={accentColor || "#1b8a5e"}
+                value={accentColor || CROSSLINK_COLOR}
                 onChange={(e) => onSetAccentColor(e.target.value)}
                 aria-label={t("panel.accentColour")}
                 style={{ padding: 1, width: 34, height: 24 }}

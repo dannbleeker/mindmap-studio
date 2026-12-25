@@ -1213,7 +1213,8 @@
   cursor: pointer;
   font-size: 14px;
   line-height: 1;
-  color: var(--ed-ink, #23211c);
+  /* The canvas's ink, not the chrome's: a light canvas can stand in a dark app, and the other way round. */
+  color: var(--mm-color, #23211c);
   opacity: 0;
   transition: opacity var(--ed-dur-fast) var(--ed-ease);
   /* Above the topic's label, which follows it in the DOM and otherwise swallowed the tap: on touch a

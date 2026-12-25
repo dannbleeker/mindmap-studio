@@ -1385,6 +1385,19 @@ describe("what the canvas shows is in the export", () => {
     expect(render({})).not.toContain(">blocks</text>");
   });
 
+  it("writes in dark on a light boundary title or relationship type", () => {
+    const at = new Map([
+      ["r", box(0, 0)],
+      ["a", box(400, 0)],
+    ]);
+    const boundaries = [{ id: "b", nodeIds: ["a"], label: "Titled", color: "#ffe066" }];
+    const links: CrossLink[] = [{ id: "l", from: "r", to: "a", type: "blocks", color: "#ffff66" }];
+    const extra = { boundaries, links, meta: { showLinkTypes: true } };
+    const svg = buildFlowSvg(map(extra), at, palette, cssVar);
+    expect(svg).toContain('fill="#1a1a1a">Titled</text>');
+    expect(svg).toContain('fill="#1a1a1a">blocks</text>');
+  });
+
   it("draws the words of a relationship over every line", () => {
     const at = new Map([
       ["r", box(0, 0)],

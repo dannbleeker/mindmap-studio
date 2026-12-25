@@ -3109,9 +3109,13 @@ function FlowInner({
       setSavedViews: (views) => apply({ doc: setSavedViews(docRef.current, views) }),
       setConnectorStyle: (style) => apply(setConnectorStyle(docRef.current, style)),
       setBranchGrowth: (growth) => apply(setBranchGrowth(docRef.current, growth)),
-      setDesign: ({ accentColor, connectorStyle, branchGrowth }) => {
-        const lined = setConnectorStyle(docRef.current, connectorStyle).doc;
-        return apply(setAccentColor(setBranchGrowth(lined, branchGrowth).doc, accentColor));
+      setDesign: ({ accentColor, connectorStyle, branchGrowth, fontFamily }) => {
+        let next = docRef.current;
+        if (accentColor !== undefined) next = setAccentColor(next, accentColor).doc;
+        if (connectorStyle) next = setConnectorStyle(next, connectorStyle).doc;
+        if (branchGrowth) next = setBranchGrowth(next, branchGrowth).doc;
+        if (fontFamily !== undefined) next = setFontFamily(next, fontFamily).doc;
+        return apply({ doc: next });
       },
       setNumberStyle: (style) => apply(setNumberStyle(docRef.current, style)),
       setFontFamily: (family) => apply(setFontFamily(docRef.current, family)),

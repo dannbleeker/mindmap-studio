@@ -22,7 +22,7 @@ import {
 } from "./floating";
 import { type HopSegment, hopPath } from "./lineJumps";
 import { useLinkEdit } from "./linkEdit";
-import { resolveLinkStyle } from "./style";
+import { readableTextOn, resolveLinkStyle } from "./style";
 import type { EdgeData, FlowEdge, TopicData } from "./types";
 
 /** A live React Flow node's on-screen box (top-left + size → centre + size). This app has no
@@ -268,7 +268,7 @@ function CrosslinkEdgeImpl({ id, source, target, label, data, selected }: EdgePr
               transform: `translate(-50%, -50%) translate(${pillX}px, ${pillY}px)`,
               fontSize: 10,
               fontWeight: 600,
-              color: "#fff",
+              color: readableTextOn(color),
               background: color,
               padding: "0 5px",
               borderRadius: 8,

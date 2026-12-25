@@ -1235,6 +1235,11 @@ describe("FlowMindMap canvas", () => {
     run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
     expect(last().meta?.connectorStyle).toBeUndefined();
     expect(last().meta?.accentColor).toBeUndefined();
+    run(() => ref.current?.setDesign({ fontFamily: "serif", branchGrowth: "bold" }));
+    expect(last().meta).toMatchObject({ fontFamily: "serif", branchGrowth: "bold" });
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    expect(last().meta?.fontFamily).toBeUndefined();
+    expect(last().meta?.branchGrowth).toBeUndefined();
   });
 
   it("toggles the minimap, follows in-map / map links, and edits a relationship edge", () => {

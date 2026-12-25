@@ -3,7 +3,7 @@ import { type CSSProperties, memo, useMemo } from "react";
 import type { Boundary } from "../../model/types";
 import { boundaryBoxes } from "./boundaryGeometry";
 import { type Rect, boundaryPath, dashArray, svgId } from "./geometry";
-import { resolveBoundaryStyle } from "./style";
+import { readableTextOn, resolveBoundaryStyle } from "./style";
 
 // Filled boundary boxes, rendered in the flow coordinate space via ViewportPortal so they
 // pan/zoom with the map. Each box is the padded bbox of its member nodes (read from their
@@ -20,7 +20,6 @@ const tabBase: CSSProperties = {
   fontSize: 11.5,
   fontWeight: 600,
   whiteSpace: "nowrap",
-  color: "#fff",
 };
 
 // The clickable border rim (px). The box interior stays pointer-transparent (so enclosed nodes still
@@ -79,6 +78,7 @@ function Boundaries({
           height: spot?.h,
           borderRadius: spot?.y === y ? "0 0 7px 7px" : "7px 7px 0 0",
           background: style.stroke,
+          color: readableTextOn(style.stroke),
         };
         return (
           <div

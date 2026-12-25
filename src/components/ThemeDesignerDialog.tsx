@@ -3,6 +3,7 @@ import "./themeDesignerMessages";
 import { useRef, useState } from "react";
 import { Button, Input } from "../design/primitives";
 import { downloadBlob } from "../io/download";
+import { readableTextOn } from "../mindmap/flow/style";
 import type { BranchGrowth } from "../model/types";
 import {
   type CustomTheme,
@@ -245,7 +246,8 @@ export function ThemeDesignerDialog({
           </label>
         </div>
 
-        {/* Live preview: the background with a root node + branch chips in the palette colours. */}
+        {/* Live preview: the background with a root node, branch chips in the palette colours and, below
+            them, a topic in the node fill. */}
         <div
           aria-label={t("theme.themePreview")}
           style={{
@@ -265,9 +267,8 @@ export function ThemeDesignerDialog({
         >
           <div
             style={{
-              background: draft.nodeFill,
-              color: inkFor(draft.nodeFill),
-              border: `2px solid ${draft.palette[0] ?? "#888"}`,
+              background: draft.palette[0],
+              color: inkFor(draft.palette[0]),
               borderRadius: 12,
               padding: "6px 14px",
               fontWeight: 700,
@@ -283,7 +284,7 @@ export function ThemeDesignerDialog({
                 key={i}
                 style={{
                   background: c,
-                  color: "#fff",
+                  color: readableTextOn(c),
                   fontSize: 11,
                   borderRadius: 8,
                   padding: "2px 8px",
@@ -293,6 +294,18 @@ export function ThemeDesignerDialog({
               </span>
             ))}
           </div>
+          <span
+            style={{
+              background: draft.nodeFill,
+              color: inkFor(draft.nodeFill),
+              border: `1.5px solid ${draft.palette[0]}`,
+              fontSize: 11,
+              borderRadius: 8,
+              padding: "2px 8px",
+            }}
+          >
+            {t("theme.topic")}
+          </span>
         </div>
       </div>
 

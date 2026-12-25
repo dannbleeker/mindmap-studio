@@ -943,7 +943,7 @@ For getting ideas down quickly, three header tools:
 | Format | Notes |
 |---|---|
 | `.mmap` | MindManager export — recovers topics, notes, icons, hyperlinks, relationships, boundaries, floating topics (lossy by design; the `.mmap` export below is the return trip) |
-| `.md` / `.markdown` | Markdown outline — `#`/`##`/`###` headings **and** nested bullets (also imports **Markmap** files, stripping any `---` frontmatter; its `title:` becomes the map title) |
+| `.md` / `.markdown` | Markdown outline — `#`/`##`/`###` headings **and** nested bullets (also imports **Markmap** files, stripping any `---` frontmatter; its `title:` becomes the map title). Bold, links and `[x]` inside a topic stay as written: [paste the text](#importing) to have them read |
 | `.json` | A native MindMap Studio map — **lossless** |
 | `.opml` | OPML outline (Freeplane, OmniOutliner, Workflowy, …) |
 | `.mm` | FreeMind / Freeplane map — topics, links, folded state, and notes (Freeplane's details lead the note) |

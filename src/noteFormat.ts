@@ -29,6 +29,8 @@ const SLOT_CLOSE = "\uE001";
 const ESCAPED_PIPE = "\uE002";
 /** A line break within a code block, out of reach of the clean-ups on the rest of a serialised note. */
 const CODE_BREAK = "\uE003";
+/** A star with a space on either side, which is one ("2 * 3") and marks nothing. */
+const LONE_STAR = "\uE004";
 
 // What a URL may hold. Its own parentheses count when they pair up, as in …/wiki/Mind_(map); one that
 // opens and never closes is plain text.
@@ -49,7 +51,7 @@ const TOKEN = new RegExp(
     // An inlined picture in the label counts as one unit, so that its length doesn't use up the cap.
     String.raw`\[((?:!\[${ALT}\]\(${DATA_IMAGE}\)|(?!!\[${ALT}\]\(data:image)(?:\[[^[\]]{0,1000}\]|[^[\]])){1,2000})\]\((https?:\/\/${URL_REST}|mailto:${URL_REST}|#(?:node|map)=${URL_REST})\)`,
   ].join("|"),
-  "g",
+  "gi", // a phone's keyboard makes it Https://
 );
 
 // The generated tags are swapped for slots and put back last. Transforming them in place would let a
@@ -62,7 +64,7 @@ function inlineHtml(s: string, inLink = false): string {
     .replace(TOKEN, (_match, code, alt, src, label, href) => {
       if (code !== undefined) return keep(`<code>${code}</code>`);
       if (src !== undefined) {
-        if (src.startsWith("data:")) return keep(`<img src="${src}" alt="${alt}" />`);
+        if (/^data:/i.test(src)) return keep(`<img src="${src}" alt="${alt}" />`);
         // A picture on a server is linked, never loaded: the app's content policy blocks it, and an
         // exported file would call that server each time somebody opens it. The attributes let the
         // editor write it back as a picture; it can't be typed into, as that text would have no place.
@@ -81,10 +83,12 @@ function inlineHtml(s: string, inLink = false): string {
         : 'target="_blank" rel="noopener noreferrer"';
       return keep(`<a href="${href}" ${attrs}>${inlineHtml(label, true)}</a>`);
     })
+    .replace(/(\s)\*(?=\s)/g, `$1${LONE_STAR}`)
     .replace(/\*\*((?:[^*]|\*[^*]+\*)+)\*\*/g, "<strong>$1</strong>")
-    .replace(/~~([^~]+)~~/g, "<del>$1</del>")
-    .replace(/==([^=]+)==/g, "<mark>$1</mark>")
+    .replace(/~~((?:[^~]|~(?!~))+)~~/g, "<del>$1</del>")
+    .replace(/==((?:[^=]|=(?!=))+)==/g, "<mark>$1</mark>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+    .replaceAll(LONE_STAR, "*")
     .replace(/\uE000(\d+)\uE001/g, (_match, i) => slots[Number(i)]);
 }
 
@@ -112,7 +116,7 @@ function tableCells(line: string, inline: (s: string) => string): string[] {
 
 export function renderNote(md: string): string {
   const inline = (s: string) => inlineHtml(s);
-  const lines = escapeHtml(md.replace(/[\uE000-\uE003]/g, "")).split(/\r\n?|\n/);
+  const lines = escapeHtml(md.replace(/[\uE000-\uE004]/g, "")).split(/\r\n?|\n/);
   const out: string[] = [];
   let listType: "ul" | "ol" | null = null;
   const closeList = () => {

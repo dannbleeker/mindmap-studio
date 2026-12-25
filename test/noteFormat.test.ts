@@ -125,6 +125,23 @@ describe("renderNote", () => {
 describe("htmlToNote", () => {
   const roundTrip = (md: string) => htmlToNote(renderNote(md));
 
+  it("keeps formatting around a single one of its own marks", () => {
+    for (const [html, md] of [
+      ["<mark>a = b</mark>", "==a = b=="],
+      ["<del>about ~5 days</del>", "~~about ~5 days~~"],
+      ["<strong>2 * 3 bold</strong>", "**2 * 3 bold**"],
+      ["<em>2 * 3 it</em>", "*2 * 3 it*"],
+    ]) {
+      expect(htmlToNote(html)).toBe(md);
+      expect(renderNote(md)).toContain(html);
+    }
+  });
+
+  it("links an address with a capital scheme", () => {
+    expect(renderNote("[a](Https://x.dk)")).toContain('href="Https://x.dk"');
+    expect(renderNote("[a](JavaScript:alert)")).not.toContain("<a");
+  });
+
   it("round-trips the markdown subset (md → html → md)", () => {
     for (const md of [
       "plain text",

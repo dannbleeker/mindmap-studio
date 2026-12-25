@@ -250,6 +250,8 @@ z), so `compareText` is a real fix — but Danish's å-after-z order only arrive
   Unverified risk to spike first: whether `dir="rtl"` on the chrome can be cleanly isolated from the
   React Flow viewport's own transform maths. Note Arabic/Hebrew *content* already renders correctly
   inside nodes via the Unicode bidi algorithm — what's LTR-only is the chrome.
+- **Ticking a checklist box in a note** — the ☑ button inserts boxes that only change by typing `- [x]`.
+  The editor would have to enable them and write the attribute back.
 - **AI assist** — **decided against (2026-06-15).** The biggest category-wide gap, but the only fit
   for a no-backend, local-first app is a keyless copy-prompt → paste-result bridge (or BYO-key),
   which isn't worth building. The manual path already exists: paste an outline / Markdown → map.

@@ -908,6 +908,9 @@
   background: var(--ed-hover, rgba(0, 0, 0, 0.05));
   font-weight: 600;
 }
+.mm-note-editor mark a {
+  color: inherit;
+}
 /* Highlight, fenced code block, and checklist items (#10). */
 .mm-note-editor mark {
   background: #fff3a3;

@@ -319,6 +319,10 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Mermaid files: comments after a topic, ids in any script and a closing code fence are understood.
 - An imported or extracted map no longer comes in pinned.
 - Links to topics work in the guided walk and the presenter's notes, and both show pictures and tables well.
+- Diagram backdrops lie behind the topics on the canvas too, not only in exports.
+- Excel numbers such as 2.3 no longer import as 2.2999999999999998.
+- Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
+- Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - `Esc` while drawing a relationship ends only that. A click on a relationship counts when it also ends an edit.
 - `Ctrl/⌘`-dragging a topic copies the selected ones along when, and only when, it was one of them.
 - A blank line within a topic shows in exported pictures. The slide deck's topic list has the floating topics too.

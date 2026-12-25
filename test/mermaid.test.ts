@@ -194,6 +194,13 @@ describe("Mermaid's own label syntax", () => {
 it("refuses other diagrams, but not topics that are called like one", () => {
   const other = "```mermaid\n---\ntitle: x\n---\n%% c\nflowchart TD\n  A[Start] --> B{OK?}\n```";
   expect(() => fromMermaid(other)).toThrow();
+  for (const text of [
+    "%%{init: {\n  'theme': 'base'\n}}%%\nflowchart LR\n  A --> B",
+    "graph LR; A-->B",
+    "gitGraph LR:\n  commit",
+    "sequenceDiagram %% x\n  A->>B: hi",
+  ])
+    expect(() => fromMermaid(text), text).toThrow();
   expect(() => fromMermaid("sequenceDiagram\n  A->>B: hi")).toThrow();
   expect(fromMermaid("Plan\n  timeline\n  gantt").root.children).toHaveLength(2);
   expect(fromMermaid("mindmap\n  gantt").root.topic).toBe("gantt");

@@ -2,6 +2,7 @@ import { ViewportPortal, useNodes } from "@xyflow/react";
 import { type CSSProperties, memo, useMemo } from "react";
 import type { Boundary } from "../../model/types";
 import { boundaryBoxes } from "./boundaryGeometry";
+import { fadedIn } from "./faded";
 import { type Rect, boundaryPath, dashArray, svgId } from "./geometry";
 import { readableTextOn, resolveBoundaryStyle } from "./style";
 
@@ -61,6 +62,7 @@ function Boundaries({
   }, [nodes, boundaries]);
 
   if (boxes.length === 0) return null;
+  const faded = fadedIn(nodes);
 
   return (
     <ViewportPortal>
@@ -92,6 +94,7 @@ function Boundaries({
               // The box itself never blocks pointer events — enclosed nodes keep dragging and the
               // marquee keeps working. The rim strips + tab below opt back in to catch selection.
               pointerEvents: "none",
+              opacity: faded(boundary.nodeIds) ? 0.22 : undefined,
             }}
           >
             {/* biome-ignore lint/a11y/noSvgWithoutTitle: decorative enclosure outline (aria-hidden) */}

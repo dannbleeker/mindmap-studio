@@ -14,6 +14,7 @@ import { describeRule, describeRuleActions } from "../rules";
 export function StylesPanel({
   rules,
   markers,
+  tags = [],
   namedStyles,
   onAddRule,
   onDeleteRule,
@@ -23,6 +24,8 @@ export function StylesPanel({
 }: {
   rules: ConditionalRule[];
   markers: readonly string[];
+  /** The tags in use: a rule finds the one that is typed in other capitals. */
+  tags?: readonly string[];
   namedStyles: NamedStyle[];
   /** False when it was refused (view-only mode). */
   onAddRule: (rule: ConditionalRule) => boolean;
@@ -37,6 +40,10 @@ export function StylesPanel({
     if (!styleName.trim()) return;
     if (onSaveStyle(styleName.trim())) setStyleName("");
   };
+  const sameTag = (typed: string) =>
+    tags.includes(typed)
+      ? typed
+      : (tags.find((x) => x.toLowerCase() === typed.toLowerCase()) ?? typed);
   const [kind, setKind] = useState<RuleConditionKind>("tag");
   const [value, setValue] = useState("");
   const [negate, setNegate] = useState(false);
@@ -54,7 +61,11 @@ export function StylesPanel({
     k === "tag" || k === "marker" || k === "priority" || k === "textContains";
   // relationshipType's value is optional: blank means any relationship.
   const conditionValue = (k: RuleConditionKind, v: string | undefined) =>
-    conditionNeedsValue(k) || k === "relationshipType" ? v?.trim() || undefined : undefined;
+    k === "tag"
+      ? sameTag(v?.trim() ?? "")
+      : conditionNeedsValue(k) || k === "relationshipType"
+        ? v?.trim() || undefined
+        : undefined;
   const needsValue = conditionNeedsValue(kind);
   const add = () => {
     if (needsValue && !value.trim()) return;

@@ -2,6 +2,7 @@ import { ViewportPortal, useNodes } from "@xyflow/react";
 import { type CSSProperties, memo, useMemo, useRef, useState } from "react";
 import type { Boundary, Summary } from "../../model/types";
 import type { LayoutKind } from "../contract";
+import { fadedIn } from "./faded";
 import type { Rect } from "./geometry";
 import { type ResolvedSummaryStyle, resolveSummaryStyle, summaryLabel } from "./style";
 import { type SummarySide, placeSummaries } from "./summaryGeometry";
@@ -62,6 +63,7 @@ function SummaryLabelEditor({
 /** A summary bracket resolved to its drawn geometry from the live node rects + its resolved colours. */
 interface PlacedSummary {
   id: string;
+  nodeIds: readonly string[];
   label: string;
   /** The raw (possibly empty) stored label — the inline editor's seed, before the display default. */
   rawLabel: string;
@@ -124,6 +126,7 @@ function Summaries({
       if (!place) continue;
       out.push({
         id: s.id,
+        nodeIds: s.nodeIds,
         label: summaryLabel(s.label),
         rawLabel: s.label ?? "",
         side: place.side,
@@ -135,10 +138,11 @@ function Summaries({
   }, [nodes, summaries, boundaries, kind]);
 
   if (placed.length === 0) return null;
+  const faded = fadedIn(nodes);
 
   return (
     <ViewportPortal>
-      {placed.map(({ id, label, rawLabel, side, bracket, style }) => {
+      {placed.map(({ id, nodeIds, label, rawLabel, side, bracket, style }) => {
         const selected = id === selectedId;
         const chipPlacement: CSSProperties = {
           ...labelChipBase,
@@ -148,7 +152,16 @@ function Summaries({
           ...chipPlace(side, bracket),
         };
         return (
-          <div key={id} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
+          <div
+            key={id}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              pointerEvents: "none",
+              opacity: faded(nodeIds) ? 0.22 : undefined,
+            }}
+          >
             <div
               style={{
                 position: "absolute",

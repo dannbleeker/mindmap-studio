@@ -364,7 +364,8 @@ export function StyleBar({
   boldByDefault = false,
   allBold = false,
 }: {
-  onStyle: (patch: Partial<NodeStyle>) => void;
+  /** False when it was refused (view-only mode). */
+  onStyle: (patch: Partial<NodeStyle>) => unknown;
   /** Set the per-node branch/connector colour (separate from NodeStyle); enables the Branch picker. */
   onBranchColor?: (color: string) => void;
   /** Saved presets surfaced as a quick-apply swatch gallery (#15); empty = no Presets row. */
@@ -390,7 +391,8 @@ export function StyleBar({
   useEffect(() => setWrapPx(styleToWrapWidth(wrapWidth)), [wrapWidth]);
   const setWrap = (px: number) => {
     setWrapPx(px);
-    onStyle({ maxWidth: wrapWidthToStyle(px) });
+    if (onStyle({ maxWidth: wrapWidthToStyle(px) }) === false)
+      setWrapPx(styleToWrapWidth(wrapWidth));
   };
   // Coarse pointers (touch) get larger tap targets than the 18px desktop icons.
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -1422,7 +1424,8 @@ export function InfoPanel({
   onPickSticker: (sticker: Sticker) => void;
   /** Take the selected topic's picture away. */
   onRemoveImage?: () => void;
-  onStyle: (patch: Partial<NodeStyle>) => void;
+  /** False when it was refused (view-only mode). */
+  onStyle: (patch: Partial<NodeStyle>) => unknown;
   /** Set the selected node's branch/connector colour (drives the StyleBar Branch colour picker). */
   onBranchColor?: (color: string) => void;
   /** Saved presets for the StyleBar quick-apply gallery (#15). */

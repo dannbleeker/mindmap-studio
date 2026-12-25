@@ -399,7 +399,8 @@ export function bulkToggleIcon(doc: MindMapDoc, ids: Iterable<string>, icon: str
   return applyAcrossIds(doc, change, (d, id) => toggleIcon(d, id, icon));
 }
 
-/** Tri-state bulk tag toggle (same semantics as bulkToggleIcon), folding setTags per node. */
+/** Tri-state bulk tag toggle (same semantics as bulkToggleIcon), folding setTags per node. Adding it takes the
+ *  place of the same tag in other capitals. */
 export function bulkToggleTag(doc: MindMapDoc, ids: Iterable<string>, tag: string): OpResult {
   const byId = topicsById(doc);
   const idList = [...new Set(ids)].filter((id) => byId.has(id));
@@ -407,7 +408,13 @@ export function bulkToggleTag(doc: MindMapDoc, ids: Iterable<string>, tag: strin
   const allHave = idList.every((id) => tagsOf(id).includes(tag));
   const change = allHave ? idList : idList.filter((id) => !tagsOf(id).includes(tag));
   return applyAcrossIds(doc, change, (d, id) =>
-    setTags(d, id, allHave ? tagsOf(id).filter((t) => t !== tag) : [...tagsOf(id), tag]),
+    setTags(
+      d,
+      id,
+      allHave
+        ? tagsOf(id).filter((t) => t !== tag)
+        : [...tagsOf(id).filter((t) => t.toLowerCase() !== tag.toLowerCase()), tag],
+    ),
   );
 }
 

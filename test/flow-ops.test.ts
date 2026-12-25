@@ -2014,6 +2014,13 @@ describe("flow ops — bulk markers / tags (tri-state)", () => {
     expect(findNode(removed, "a2")?.icons).not.toContain("⭐");
   });
 
+  it("bulkToggleTag has one spelling of a tag on a topic", () => {
+    let d = setTags(base(), "a1", ["Risk", "x"]).doc;
+    d = bulkToggleTag(d, ["a1", "a2"], "risk").doc;
+    expect(findAnyNode(d, "a1")?.tags).toEqual(["x", "risk"]);
+    expect(findAnyNode(d, "a2")?.tags).toEqual(["risk"]);
+  });
+
   it("bulkToggleTag mirrors the tri-state semantics and clears emptied arrays", () => {
     let d = setTags(base(), "a1", ["risk"]).doc; // risk on a1 only
     d = bulkToggleTag(d, ["a1", "a2"], "risk").doc; // partial → add to all

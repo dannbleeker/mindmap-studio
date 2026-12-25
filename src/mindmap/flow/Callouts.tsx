@@ -36,6 +36,7 @@ interface PlacedCallout {
   callout: Callout;
   left: number;
   top: number;
+  dimmed: boolean;
 }
 
 /** The inline editor for a callout bubble. Split out so a mount-time `useEffect` can focus the
@@ -121,6 +122,7 @@ function Callouts({
         callout,
         left: n.position.x + w + callout.dx,
         top: n.position.y + h / 2 + callout.dy,
+        dimmed: !!n.data.dimmed,
       });
     }
     return out;
@@ -130,7 +132,7 @@ function Callouts({
 
   return (
     <ViewportPortal>
-      {placed.map(({ nodeId, callout, left, top }) => {
+      {placed.map(({ nodeId, callout, left, top, dimmed }) => {
         const editing = editingId === callout.id;
         const selected = callout.id === selectedId;
         const style = resolveCalloutStyle(callout.color);
@@ -138,7 +140,7 @@ function Callouts({
           <div
             key={callout.id}
             className="nodrag nopan"
-            style={{ position: "absolute", left, top }}
+            style={{ position: "absolute", left, top, opacity: dimmed ? 0.22 : undefined }}
           >
             {/* dashed connector from the node's right-centre to the bubble */}
             {/* biome-ignore lint/a11y/noSvgWithoutTitle: purely decorative connector (aria-hidden) */}

@@ -87,12 +87,18 @@ function parseNodeText(line: string): string {
 }
 
 const OTHER_DIAGRAM =
-  /^\s*(?:(?:graph|flowchart)\s+(?:TB|TD|BT|RL|LR)|(?:sequence|class|state|er|requirement)Diagram(?:-v2)?|gantt|pie(?:\s+(?:showData|title\b.*))?|journey|gitGraph:?|timeline|quadrantChart|(?:xychart|sankey|block|packet|architecture)(?:-beta)?|C4\w+|kanban)\s*;?\s*$/;
+  /^\s*(?:(?:graph|flowchart(?:-elk)?)\s+(?:TB|TD|BT|RL|LR)\b.*|(?:sequence|class|state|er|requirement)Diagram(?:-v2)?|gantt|pie(?:\s+(?:showData|title\b.*))?|journey|gitGraph(?:\s+(?:LR|TB|BT))?\s*:?|timeline|quadrantChart|(?:xychart|sankey|block|packet|architecture)(?:-beta)?(?:\s+horizontal)?|(?:treemap|radar)-beta|zenuml|C4\w+|kanban)\s*;?\s*(?:%%.*)?$/;
 
 /** The first line that isn't blank, a comment, the front matter or the code fence it was copied with. */
 function firstLine(lines: string[]): string {
   let frontMatter = false;
+  let directive = false; // %%{init: …}%% can go on over several lines
   for (const line of lines) {
+    if (/^\s*%%\{/.test(line)) directive = true;
+    if (directive) {
+      directive = !line.includes("}%%");
+      continue;
+    }
     if (/^\s*---\s*$/.test(line)) frontMatter = !frontMatter;
     else if (!frontMatter && line.trim() && !/^\s*(?:%%|```)/.test(line)) return line;
   }

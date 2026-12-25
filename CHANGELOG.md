@@ -512,6 +512,10 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Pasting an outline with a Markdown table in it no longer makes a topic of the line under the table's head.
 - Markers kept as words wrap inside their topic, on the canvas and in exports, and never run into each other.
 - Dragging a topic's width is one step to undo, also with pauses in it.
+- Undoing a link or tag picked while typing a topic, or leaving with `Esc`, takes the link or tag back too.
+- A style rule for a tag finds it in other capitals, and adding a tag to several topics never doubles it.
+- Callouts, boundaries and summaries of a faded branch fade with it.
+- The **Wrap** slider goes back when the map is read-only.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

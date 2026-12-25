@@ -419,6 +419,27 @@ describe("StylesPanel", () => {
     expect(screen.getByText("Conditional formatting")).toBeTruthy();
   });
 
+  it("makes a rule for the tag in use, whatever capitals are typed", () => {
+    const onAddRule = vi.fn(() => true);
+    render(
+      <StylesPanel
+        rules={[]}
+        markers={[]}
+        tags={["Urgent"]}
+        namedStyles={[]}
+        onAddRule={onAddRule}
+        onDeleteRule={noop}
+        onSaveStyle={() => true}
+        onApplyStyle={noop}
+        onDeleteStyle={noop}
+      />,
+    );
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "urgent" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /fill/i })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /add rule/i }));
+    expect(onAddRule).toHaveBeenCalledWith(expect.objectContaining({ value: "Urgent" }));
+  });
+
   it("lists existing named styles by name", () => {
     const named: NamedStyle[] = [{ id: "s1", name: "Highlight", style: { background: "#ff0" } }];
     render(
@@ -1084,6 +1105,10 @@ describe("StyleBar", () => {
     // …and the far end means None (clears the cap).
     fireEvent.change(slider, { target: { value: "320" } });
     expect(onStyle).toHaveBeenLastCalledWith({ maxWidth: "" });
+    // …and a refused one is not shown.
+    onStyle.mockReturnValue(false);
+    fireEvent.change(slider, { target: { value: "160" } });
+    expect(slider.value).toBe("220");
   });
 
   it("hides the Presets row when no named styles exist (#15)", () => {

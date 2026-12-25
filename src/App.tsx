@@ -2699,6 +2699,7 @@ export function App() {
                         rules={liveDoc.rules ?? []}
                         markers={MARKER_PALETTE}
                         namedStyles={namedStyles}
+                        tags={allTags}
                         onAddRule={(rule) =>
                           !!mapRef.current?.setRules([...(liveDoc.rules ?? []), rule])
                         }
@@ -3008,6 +3009,7 @@ export function App() {
                 onStyle={(patch) => {
                   const ok = mapRef.current?.setSelectedStyle(patch);
                   if (!ok) showHint(t("hint.selectNodeForStyle"));
+                  return !!ok;
                 }}
                 onBranchColor={(color) => {
                   const ok = mapRef.current?.setSelectedBranchColor(color);

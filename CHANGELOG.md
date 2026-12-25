@@ -6,6 +6,14 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- `Ctrl/⌘+F`, `/` and the Find button go to the Find box also when Find & Replace is open already. Before,
+  what you typed next replaced the title of the selected topic.
+- Text pasted into a topic's title takes the look of that topic. It no longer brings the ink and fill of the
+  topic or web page it was copied from. Bold, italic and underline stay.
+- "Search across every map" opens with the last search selected, so typing replaces it.
+- An exported branch keeps its summaries when a topic is shown on its own.
+- Topics that start in Hebrew or Arabic run from right to left, with the full stop at the left.
+- The menus of `/`, `#` and `@` lie over the fold button.
 - A Word file whose subtitle style is based on its title style keeps its title and chapters in place.
 - Balance map, with one topic shown on its own, leaves the sides of the other branches as they were.
 - Isolate branch also works in a floating topic shown on its own, and no longer asks for a topic when the

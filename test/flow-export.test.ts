@@ -590,6 +590,22 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
     expect(beside).toBeLessThan(b.y + b.h);
   });
 
+  it("keeps a branch's summary when the map shows a topic around it alone", () => {
+    const map = { ...doc, summaries: [{ id: "su1", nodeIds: ["b"], label: "Phase 1" }] };
+    const shown = { ...map, summaries: [], boundaries: [] };
+    const draw = (part: MindMapDoc) =>
+      buildFlowSvg(part, rects, palette, cssVar, false, "", undefined, "side", false, shown, map);
+    expect(draw(map)).toContain("Phase 1");
+    expect(draw(shown)).not.toContain("Phase 1");
+  });
+
+  it("runs a title that starts in Hebrew or Arabic from right to left", () => {
+    const draw = (topic: string) =>
+      buildFlowSvg({ ...doc, root: { ...doc.root, topic } }, rects, palette, cssVar);
+    expect(draw("12 שלום (x)!")).toContain('direction="rtl"');
+    expect(draw("x שלום")).not.toContain('direction="rtl"');
+  });
+
   it("draws a summary bracket (path) + its label, side-aware", () => {
     // Isolated doc so the shared-doc path count above stays branch+crosslink only.
     const withSummary = buildFlowSvg(

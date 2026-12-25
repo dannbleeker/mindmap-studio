@@ -146,6 +146,10 @@ function parseBorder(border: string | undefined): { width: number; color: string
 const weightAttr = (weight?: string) =>
   weight && weight !== "400" && weight !== "normal" ? ` font-weight="${esc(weight)}"` : "";
 
+/** Whether a text runs from right to left: its first letter is Hebrew, Arabic or the like. */
+const isRtl = (text: string) =>
+  /^\P{L}*(?=[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc])\p{L}/u.test(text);
+
 /** A multi-line <text> centred vertically between top..bottom; left-aligned at x, or centred on x
  *  when `anchor` is "middle" (used for the root topic, whose label is horizontally centred). */
 function textBlock(
@@ -172,14 +176,13 @@ function textBlock(
   const attrs = `x="${r2(x)}"${anchorAttr} font-family="${esc(fontFamily || "sans-serif")}" font-size="${fontSize}" fill="${esc(color)}"${weightAttr(weight)}`;
   // A leading outline number is de-emphasised (matches the canvas span at opacity 0.55).
   const lead = dimPrefix ? `<tspan opacity="0.55">${esc(dimPrefix)} </tspan>` : "";
+  const rtl = isRtl(lines.join(" ")) ? ' direction="rtl" unicode-bidi="isolate"' : "";
   // A line under or through the title leaves out that number, and the icons after the title (`tail`).
   const drawn = (line: string, i: number) => {
     const icons = i < lines.length - 1 ? "" : line === tail.trim() ? line : tail;
     const own = line.slice(0, line.length - icons.length);
-    const title =
-      decoration && own
-        ? `<tspan text-decoration="${esc(decoration)}">${esc(own)}</tspan>`
-        : esc(own);
+    const look = (decoration ? ` text-decoration="${esc(decoration)}"` : "") + rtl;
+    const title = look && own ? `<tspan${look}>${esc(own)}</tspan>` : esc(own);
     return `${i === 0 ? lead : ""}${title}${icons}`;
   };
   if (lines.length === 1) {
@@ -498,7 +501,13 @@ export function buildFlowSvg(
   const boundaries = boundaryBoxes(doc.boundaries ?? [], rects);
   const callouts = collectCallouts(doc, rects);
   const own = new Set(doc.summaries?.map((s) => s.id));
-  const summaries = summaryBoxes(whole, around, kind).filter((s) => own.has(s.id));
+  // A branch shown alone goes without the map's summaries and boundaries, an export of one inside it doesn't.
+  const { boundaries: allBoundaries, summaries: allSummaries } = map;
+  const summaries = summaryBoxes(
+    { ...whole, boundaries: allBoundaries, summaries: allSummaries },
+    around,
+    kind,
+  ).filter((s) => own.has(s.id));
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
   const nodeBg = cssVar["--bgcolor"] ?? "#ffffff";
   const color = cssVar["--color"] ?? "#2c2c2a";

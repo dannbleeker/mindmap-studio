@@ -21,7 +21,7 @@ import { t } from "../i18n";
 import { IMPORT_ACCEPT } from "../io/importAccept";
 import { MAP_PARTS, buildMapPart } from "../mapParts";
 import type { LayoutKind, MindMapHandle, SelectedNode } from "../mindmap";
-import { STICKY_NOTE_COLORS, type StickyNoteColor } from "../mindmap/flow/ops";
+import { STICKY_NOTE_COLORS } from "../mindmap/flow/ops";
 import type { CanvasTheme } from "../mindmap/theme";
 import type { CanvasShapeKind, MindMapDoc } from "../model/types";
 import { PANEL_LABELS } from "../panelLabels";
@@ -30,6 +30,7 @@ import { SHORTCUT_BINDINGS } from "../shortcuts";
 import type { MapSummary } from "../store/mapStore";
 import { buildTemplate, insertableTemplates, templateSubtree, templates } from "../templates";
 import { EditorIcon, type EditorIconName } from "./EditorIcons";
+import { loadStickyColor, saveStickyColor } from "./stickyColor";
 
 // Not needed to draw the first screen, and every visit downloads what is.
 const BrainstormTimer = lazy(() =>
@@ -102,26 +103,6 @@ function saveLastExport(label: string) {
     localStorage.setItem(LAST_EXPORT_KEY, label);
   } catch {
     // best-effort — the recency row just won't persist
-  }
-}
-
-// The preferred sticky-note colour (item 17): the last colour the user picked becomes the default for
-// the plain "Sticky note" item. Best-effort localStorage, validated against the palette on read.
-const STICKY_COLOR_KEY = "mindmap-sticky-color";
-function loadStickyColor(): StickyNoteColor {
-  try {
-    const v = localStorage.getItem(STICKY_COLOR_KEY);
-    if (v && v in STICKY_NOTE_COLORS) return v as StickyNoteColor;
-  } catch {
-    // ignore — fall through to the default
-  }
-  return "amber";
-}
-function saveStickyColor(color: StickyNoteColor) {
-  try {
-    localStorage.setItem(STICKY_COLOR_KEY, color);
-  } catch {
-    // best-effort — the preference just won't persist
   }
 }
 
@@ -806,7 +787,7 @@ export function Toolbar({
                 />
                 <MenuItem
                   icon={mi("link")}
-                  label={t("cmd.copy-deep-link.topic")}
+                  label={t(canvas.selected ? "cmd.copy-deep-link.topic" : "cmd.copy-deep-link.map")}
                   onSelect={() => io.copyDeepLink()}
                 />
                 <MenuItem

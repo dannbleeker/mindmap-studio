@@ -723,7 +723,9 @@ export function MapPanel({
               {filteredCount != null ? `${filteredCount}/${counts.total}` : counts.total}
             </div>
             {/* A Power Filter narrows the canvas; say so instead of silently showing whole-map totals. */}
-            <div className="mm-stat-label">{filteredCount != null ? "topics match" : "topics"}</div>
+            <div className="mm-stat-label">
+              {filteredCount != null ? "topics match" : counts.total === 1 ? "topic" : "topics"}
+            </div>
           </div>
           <div className="mm-stat">
             <div className="mm-stat-num">{branches}</div>

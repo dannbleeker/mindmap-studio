@@ -387,6 +387,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - An Excel file whose first sheet has another file name can be imported.
 - PowerPoint files with speaker notes have the notes master that belongs with those.
 - The legend in an exported picture doesn't cover a summary's bracket, a boundary's line or a shape either.
+- Importing a MindMup map puts its branches in MindMup's order: the left side came first, and back to front.
+- Importing from iThoughts leaves a Windows path such as `C:\new\notes` in one piece.
+- A style button that is switched off loses its black outline, and a topic's font can go back to the default alone.
+- "Insert sticky note" in the command palette uses the colour picked last, as the Insert menu does.
+- The command palette offers no automatic layout in Free layout, where only the setting changed, unseen.
+- The More menu says "Copy link to this map" when no topic is selected, and the Map panel says "1 topic".
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

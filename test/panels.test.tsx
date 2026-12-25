@@ -946,6 +946,23 @@ describe("StyleBar", () => {
     );
   });
 
+  it("gives a button its normal border back when it is switched off", () => {
+    const { rerender } = render(<StyleBar onStyle={noop} style={{}} />);
+    const bold = screen.getByRole("button", { name: "Bold" });
+    const before = bold.style.border;
+    rerender(<StyleBar onStyle={noop} style={{ fontWeight: "bold" }} />);
+    expect(bold.style.border).not.toBe(before);
+    rerender(<StyleBar onStyle={noop} style={{}} />);
+    expect(bold.style.border).toBe(before);
+  });
+
+  it("puts the font back to the default", () => {
+    const onStyle = vi.fn();
+    render(<StyleBar onStyle={onStyle} style={{ fontFamily: "serif" }} />);
+    fireEvent.change(screen.getByTitle("Topic font family"), { target: { value: "" } });
+    expect(onStyle).toHaveBeenCalledWith({ fontFamily: "" });
+  });
+
   it("sets and clears the raised drop-shadow style (#4)", async () => {
     const onStyle = vi.fn();
     render(<StyleBar onStyle={onStyle} />);

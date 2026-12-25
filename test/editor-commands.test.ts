@@ -247,6 +247,22 @@ describe("buildEditorCommands", () => {
     expect(cmds.get("nav-forward")?.enabled).toBe(false);
   });
 
+  it("offers no automatic layout in Free layout", () => {
+    const props = mkProps();
+    expect(byId(props).get("layout:grid")?.enabled).toBe(true);
+    const liveDoc = { ...doc, meta: { freeform: true } };
+    const free = byId({ ...props, map: { ...props.map, liveDoc } });
+    expect(free.get("layout:grid")?.enabled).toBe(false);
+  });
+
+  it("adds a sticky note in the colour picked last", () => {
+    vi.stubGlobal("localStorage", { getItem: () => "sky" });
+    const props = mkProps();
+    byId(props).get("insert-sticky")?.run();
+    expect(props.mapRef.current?.addStickyNote).toHaveBeenCalledWith("sky");
+    vi.unstubAllGlobals();
+  });
+
   it("copy-deep-link defers to io and relabels by selection", () => {
     const props = mkProps({ id: "n1", topic: "N", note: "" });
     const cmd = byId(props).get("copy-deep-link");

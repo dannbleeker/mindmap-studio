@@ -8,6 +8,7 @@ import { PRIORITY_LEVELS, priorityLabel } from "../priority";
 import { SHORTCUT_BINDINGS } from "../shortcuts";
 import type { Command } from "./CommandPalette";
 import type { ToolbarProps } from "./Toolbar";
+import { loadStickyColor } from "./stickyColor";
 
 /** Walk every topic in the doc (central tree + floating subtrees) for the jump-to-topic palette. */
 function* walkTopics(node: MapNode): Generator<MapNode> {
@@ -325,7 +326,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
 
   // Insert
   add("insert-sticky", t("cmd.insert-sticky"), "insert", () => {
-    m()?.addStickyNote();
+    m()?.addStickyNote(loadStickyColor());
     showHint(t("hint.stickyAdded"));
   });
   add(
@@ -480,8 +481,12 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
 
   // Layout
   for (const l of LAYOUTS)
-    add(`layout:${l.id}`, t("cmd.layout", { name: l.label }), "layout", () =>
-      canvas.changeLayout(l.id),
+    add(
+      `layout:${l.id}`,
+      t("cmd.layout", { name: l.label }),
+      "layout",
+      () => canvas.changeLayout(l.id),
+      !map.liveDoc.meta?.freeform, // no automatic layout there
     );
 
   // Export

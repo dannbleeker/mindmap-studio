@@ -402,7 +402,8 @@ export function StyleBar({
   const ACTIVE: CSSProperties = {
     background: "var(--ed-ink)",
     color: "var(--ed-page)",
-    borderColor: "var(--ed-ink)",
+    // Not `borderColor`: taking that away again would leave the border without the colour of `styleBtn`.
+    border: "1px solid var(--ed-ink)",
   };
   const btn = (active: boolean): CSSProperties => ({
     ...styleBtn,
@@ -671,9 +672,7 @@ export function StyleBar({
       {label("Font")}
       <select
         value={s?.fontFamily ?? ""}
-        onChange={(e) => {
-          if (e.target.value) onStyle({ fontFamily: e.target.value });
-        }}
+        onChange={(e) => onStyle({ fontFamily: e.target.value })}
         title={t("panel.topicFontFamily")}
         style={{ ...btn(false), padding: coarse ? "4px 6px" : "2px 4px", fontSize: 12 }}
       >

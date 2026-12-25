@@ -73,6 +73,11 @@ describe("MapPanel", () => {
     expect(screen.getByText("1/2")).toBeTruthy(); // 1 of 2 tasks done
   });
 
+  it("says topic for a map of one", () => {
+    setup(doc("New", { id: "root", topic: "New", children: [] }));
+    expect(screen.getByText("topic")).toBeTruthy();
+  });
+
   it("hides the task-progress block when nothing carries progress", () => {
     setup(
       doc("Ideas", {

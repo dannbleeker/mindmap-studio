@@ -657,6 +657,10 @@ function FlowInner({
       if (shown !== newDoc)
         for (const n of nodes)
           if (n.id === view.root.id) n.data = { ...n.data, hasChildren: false };
+      // React Flow hides a topic until it has measured it again. One that is on the canvas already stays, or the
+      // click that ended an edit elsewhere (and saved it) would go through it to the canvas.
+      for (const n of nodes)
+        if (laidOutRef.current.get(n.id)?.width) n.style = { ...n.style, visibility: "visible" };
       // Edges follow the live node positions, so set them once up front; the nodes either snap or tween.
       setEdges(edges);
       const from = animate ? new Map(getNodes().map((n) => [n.id, n.position])) : null;
@@ -1151,6 +1155,9 @@ function FlowInner({
         !!findAnyNode(docRef.current, anchor ?? "");
       const visible = shown && !hidden;
       const snap = { doc, anchor: visible ? anchor : null };
+      // As in `setFreeform`: this puts a branch drilled into elsewhere.
+      if (drilledRoot() && !doc.meta?.freeform !== !docRef.current.meta?.freeform)
+        fitAfterRef.current = nodesRef.current;
       sync(snap.doc, snap.anchor);
       // selectOnly drives the React selection STATE (not just the imperative ref sync writes) — without
       // it the state→ref mirror (useLatestRef) reverts the anchor on the next render, so the highlight,
@@ -1172,6 +1179,7 @@ function FlowInner({
       onChangeRef.current?.(snap.doc);
     },
     [
+      drilledRoot,
       sync,
       selectOnly,
       fireSelect,

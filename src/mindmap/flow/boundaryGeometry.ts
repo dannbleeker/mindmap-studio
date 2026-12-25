@@ -5,19 +5,23 @@ import { widthUnits } from "./text";
 
 // Where a boundary's box goes. Shared by the canvas and the SVG export (canvas == export).
 
-/** How far the title-tab sticks out above the box. */
-export const TAB_H = 19;
+const TAB_H = 19;
+const TAB_INSET = 14; // from the box's corner
 const NEST_GAP = 6; // between a boundary and one inside it
 
 export interface BoundaryBox extends Rect {
   boundary: Boundary;
-  /** The title on its tab, above the box, and the tab's width. */
   label: string;
-  tabW: number;
+  /** Where the title-tab goes; null without a title. */
+  tab: Rect | null;
 }
 
+const hit = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
 /** A box around those of each boundary's topics that are drawn; none of them, no box. A boundary also goes
- *  around those over a part of its topics, title-tabs included, so that no name covers another. */
+ *  around those over a part of its topics, title-tabs included, so that no name covers another. A title-tab stands on the box, at its left end if no other
+ *  topic is there, or else at the right one, or inside the box. */
 export function boundaryBoxes(
   boundaries: readonly Boundary[],
   rects: ReadonlyMap<string, Rect>,
@@ -44,11 +48,23 @@ export function boundaryBoxes(
     for (const j of order.slice(0, nth)) {
       const inner = out[j];
       if (inner && [...covered[j]].every((id) => covered[i].has(id)))
-        take(inner, NEST_GAP, inner.label ? TAB_H + NEST_GAP : NEST_GAP);
+        take(inner, NEST_GAP, inner.tab ? TAB_H + NEST_GAP : NEST_GAP);
     }
     const label = boundaryLabel(boundaries[i].label);
-    const tabW = label ? widthUnits(label) * 6.6 + 14 : 0;
-    out[i] = { boundary: boundaries[i], x, y, w: right - x, h: bottom - y, label, tabW };
+    let tab: Rect | null = null;
+    if (label) {
+      const w = widthUnits(label) * 6.6 + 14;
+      const at = (tx: number, ty: number): Rect => ({ x: tx, y: ty, w, h: TAB_H });
+      const taken = out.flatMap((b) => (b?.tab ? [b.tab] : []));
+      for (const [id, r] of rects) if (!covered[i].has(id)) taken.push(r);
+      const places = [
+        at(x + TAB_INSET, y - TAB_H),
+        at(Math.max(x + TAB_INSET, right - TAB_INSET - w), y - TAB_H),
+        at(x + TAB_INSET, y),
+      ];
+      tab = places.find((p) => !taken.some((r) => hit(p, r))) ?? places[0];
+    }
+    out[i] = { boundary: boundaries[i], x, y, w: right - x, h: bottom - y, label, tab };
   });
   return out.filter((b): b is BoundaryBox => !!b);
 }

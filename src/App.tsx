@@ -1544,7 +1544,7 @@ export function App() {
     () => panels.numbered,
     showHint,
     undefined,
-    () => drillIdRef.current,
+    () => (playback ? null : drillIdRef.current),
   );
 
   // "Export this branch…" (B4): the chosen subtree root drives the lazy format-picker dialog, which owns

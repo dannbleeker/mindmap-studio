@@ -324,6 +324,10 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- Topics pulled in by a roll-up no longer land on your own topics in Free layout, and stay where you put them.
+- Replace all in notes leaves the targets of links to topics and maps alone.
+- The name of a boundary goes to the right or inside when a topic is above it, instead of over that topic.
+- A tap or click on another topic while a note or an Outline name is being saved selects that topic.
 - Security: a crafted zip file could get past the limit on unpacked size.
 - A PDF or interactive HTML file made from a branch view leaves out the notes and topics of the other branches.
 - Switching Free layout on or off in a branch view keeps the branch in the window. A fit stays clear of the

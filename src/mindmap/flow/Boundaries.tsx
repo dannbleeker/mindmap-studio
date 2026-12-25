@@ -1,7 +1,7 @@
 import { ViewportPortal, useNodes } from "@xyflow/react";
 import { type CSSProperties, memo, useMemo } from "react";
 import type { Boundary } from "../../model/types";
-import { TAB_H, boundaryBoxes } from "./boundaryGeometry";
+import { boundaryBoxes } from "./boundaryGeometry";
 import { type Rect, boundaryPath, dashArray, svgId } from "./geometry";
 import { resolveBoundaryStyle } from "./style";
 
@@ -14,10 +14,7 @@ import { resolveBoundaryStyle } from "./style";
 // pill). Colours come per-box from the resolved style, so a recoloured boundary re-tints its tab too.
 const tabBase: CSSProperties = {
   position: "absolute",
-  top: -TAB_H,
-  left: 14,
   padding: "2px 9px",
-  borderRadius: "7px 7px 0 0",
   fontSize: 11.5,
   fontWeight: 600,
   whiteSpace: "nowrap",
@@ -66,14 +63,20 @@ function Boundaries({
 
   return (
     <ViewportPortal>
-      {boxes.map(({ boundary, label, x, y, w, h }) => {
+      {boxes.map(({ boundary, label, tab: spot, x, y, w, h }) => {
         const { id, shape } = boundary;
         const style = resolveBoundaryStyle(boundary.color, accent);
         const selected = id === selectedId;
         const d = boundaryPath(shape, 0, 0, w, h);
         const gid = svgId("bgrad", id);
         const dash = dashArray(boundary.dash);
-        const tab: CSSProperties = { ...tabBase, background: style.stroke };
+        const tab: CSSProperties = {
+          ...tabBase,
+          left: (spot?.x ?? x) - x,
+          top: (spot?.y ?? y) - y,
+          borderRadius: spot?.y === y ? "0 0 7px 7px" : "7px 7px 0 0",
+          background: style.stroke,
+        };
         return (
           <div
             key={id}

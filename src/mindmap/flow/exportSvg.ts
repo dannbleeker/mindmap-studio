@@ -8,7 +8,7 @@ import { formatDateShort, isOverdue, taskInfoLine } from "../../taskDate";
 import type { LayoutKind } from "../contract";
 import { arrowHeadPath } from "./arrowhead";
 import { backdropGeometry } from "./backdrop";
-import { type BoundaryBox, TAB_H, boundaryBoxes } from "./boundaryGeometry";
+import { type BoundaryBox, boundaryBoxes } from "./boundaryGeometry";
 import { type BraceGroup, braceGeometry, bracePath } from "./brace";
 import { canvasShapeGeometry } from "./canvasShapes";
 import {
@@ -231,12 +231,14 @@ function emitBoundaries(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
 
 /** The boundaries' title-tabs, which lie in front of the topics as on the canvas. */
 function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
-  return boxes
-    .filter((box) => box.label)
-    .flatMap(({ boundary, x, y, label, tabW }) => [
-      `<rect x="${r2(x + 14)}" y="${r2(y - TAB_H)}" width="${r2(tabW)}" height="${TAB_H}" rx="6" fill="${esc(resolveBoundaryStyle(boundary.color, doc.meta?.accentColor).stroke)}"/>`,
-      `<text x="${r2(x + 20)}" y="${r2(y - 5.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
-    ]);
+  return boxes.flatMap(({ boundary, label, tab }) =>
+    tab
+      ? [
+          `<rect x="${r2(tab.x)}" y="${r2(tab.y)}" width="${r2(tab.w)}" height="${tab.h}" rx="6" fill="${esc(resolveBoundaryStyle(boundary.color, doc.meta?.accentColor).stroke)}"/>`,
+          `<text x="${r2(tab.x + 6)}" y="${r2(tab.y + 13.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
+        ]
+      : [],
+  );
 }
 
 /** Where each summary's bracket and label go: the place the canvas has them. */
@@ -367,8 +369,8 @@ export function mapBounds(
   }
   for (const b of boundaryBoxes(doc.boundaries ?? [], rects)) {
     minX = Math.min(minX, b.x);
-    minY = Math.min(minY, b.label ? b.y - TAB_H : b.y);
-    maxX = Math.max(maxX, b.x + b.w, b.x + 14 + b.tabW);
+    minY = Math.min(minY, b.tab?.y ?? b.y, b.y);
+    maxX = Math.max(maxX, b.x + b.w, b.tab ? b.tab.x + b.tab.w : b.x);
     maxY = Math.max(maxY, b.y + b.h);
   }
   for (const c of collectCallouts(doc, rects)) {

@@ -2,6 +2,7 @@ import { t } from "../i18n/registry";
 import { normalizeDoc } from "../model/normalize";
 import type { MindMapDoc } from "../model/types";
 import { parseDoc } from "./json";
+import { tryParseLibrary } from "./library";
 
 // Route an imported file to the right parser by extension, returning the parsed doc plus any lossy-
 // import warnings. Every non-native format is code-split (dynamic import) so a parser's deps only load
@@ -120,7 +121,14 @@ async function parseByName(
   }
   if (name.endsWith(".json") || name.endsWith(".mmst")) {
     // `.mmst` is MindMap Studio's native file — the same lossless schema-v1 JSON (no lossy note).
-    return { doc: parseDoc(await readText(file)), warnings: [] };
+    const text = await readText(file);
+    try {
+      return { doc: parseDoc(text), warnings: [] };
+    } catch (err) {
+      if (!tryParseLibrary(text)) throw err;
+      await import("./messages");
+      throw new Error(t("io.err.backupNotAlone"));
+    }
   }
   if (name.endsWith(".opml")) {
     const { fromOpml } = await import("./opml");
@@ -182,6 +190,12 @@ async function parseByName(
     };
   }
   const { parseMmap } = await importMmap();
-  const result = parseMmap(new Uint8Array(await file.arrayBuffer()));
-  return { doc: result.doc, warnings: result.warnings };
+  try {
+    const result = parseMmap(new Uint8Array(await file.arrayBuffer()));
+    return { doc: result.doc, warnings: result.warnings };
+  } catch (err) {
+    if (name.endsWith(".mmap")) throw err;
+    await import("./messages");
+    throw new Error(t("io.err.unknownType"));
+  }
 }

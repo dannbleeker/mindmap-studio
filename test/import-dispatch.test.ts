@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseImport } from "../src/io/importDispatch";
+import { serializeLibrary } from "../src/io/library";
 import type { MindMapDoc } from "../src/model/types";
 
 // parseImport routes a file to the right parser by extension. Pure (file in, {doc, warnings} out), so
@@ -107,6 +108,20 @@ describe("parseImport — extension routing", () => {
     const imp = stubMmap(nativeDoc("Y"));
     await parseImport(file("mystery.weird", "x"), imp);
     expect(imp).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("files that aren't maps", () => {
+  it("names the problem", async () => {
+    const notMmap = async () => ({
+      parseMmap: () => {
+        throw new Error("could not unzip");
+      },
+    });
+    await expect(parseImport(file("a.png", "x"), notMmap)).rejects.toThrow("This type of file");
+    await expect(parseImport(file("a.mmap", "x"), notMmap)).rejects.toThrow("could not unzip");
+    const backup = serializeLibrary([nativeDoc("x")], []);
+    await expect(parseImport(file("lib.json", backup), notMmap)).rejects.toThrow("on its own");
   });
 });
 

@@ -86,6 +86,7 @@ function inlineHtml(s: string, inLink = false): string {
       return keep(`<a href="${href}" ${attrs}>${inlineHtml(label, true)}</a>`);
     })
     .replace(/(\s)\*(?=\s)/g, `$1${LONE_STAR}`)
+    .replace(/(\s)(\*\*|~~|==)(?=\s)/g, (_, gap, sign) => gap + keep(sign)) // "x == 1" is no highlight
     .replace(/\*\*((?:[^*]|\*[^*]+\*)+)\*\*/g, "<strong>$1</strong>")
     .replace(/~~((?:[^~]|~(?!~))+)~~/g, "<del>$1</del>")
     .replace(/==((?:[^=]|=(?!=))+)==/g, "<mark>$1</mark>")

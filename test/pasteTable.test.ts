@@ -182,6 +182,10 @@ describe("amounts with a decimal comma", () => {
     "Mælk 12,-\nBrød 25,-",
     "12,-\n25,- kr",
     "Milk 12,50 (2 stk)\nBread 8,25 (1 stk)",
+    "Rent $1,200.50\nFood $3,400.10",
+    "Rent $1,200,000\nFood $3,400,000",
+    "$1,200.50 rent\n$3,400.10 food",
+    "Fliser 125,50 kr/m2\nMælk 8,75 kr pr. 500 g.",
   ])("are topics: %j", (text) => {
     expect(parseTable(text)).toBeNull();
     expect(parsePaste(text).map((n) => n.topic)).toEqual(text.split("\n"));

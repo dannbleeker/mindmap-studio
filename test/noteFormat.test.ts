@@ -26,6 +26,14 @@ describe("renderNote", () => {
     );
   });
 
+  it("leaves signs with a space on both sides alone", () => {
+    const text = "if x == 1 and y == 2, 2 ** 3 ** 4, a ~~ b ~~ c";
+    expect(renderNote(text)).toBe(`<p>${text}</p>`);
+    expect(renderNote("==a b== and **c == d**")).toBe(
+      "<p><mark>a b</mark> and <strong>c == d</strong></p>",
+    );
+  });
+
   it("renders strikethrough", () => {
     expect(renderNote("~~gone~~")).toBe("<p><del>gone</del></p>");
   });

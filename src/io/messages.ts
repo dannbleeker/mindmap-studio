@@ -86,6 +86,9 @@ export const IO_EN = {
 
   "io.err.smmxNoTopics": "SimpleMind file has no topics",
 
+  "io.err.unknownType": "This type of file can't be imported.",
+  "io.err.backupNotAlone": "This is a library backup. Import it on its own.",
+
   "io.err.mmapNoDocument":
     "Not a MindManager .mmap: Document.xml not found. Archive entries: {entries}",
   "io.err.mmapNoMapRoot": "Unexpected .mmap: no <Map> root element in Document.xml.",

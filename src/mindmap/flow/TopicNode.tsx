@@ -37,7 +37,7 @@ import "./messages"; // registers the canvas catalogue into this (lazy) chunk
 import { useEditing } from "./editing";
 import { handleEditorKeyDown } from "./editorKeys";
 import { EXPORT_TAG_ATTR, EXPORT_TOPIC_ATTR } from "./exportMeasure";
-import { matchBorderColor } from "./geometry";
+import { borderWidth, matchBorderColor } from "./geometry";
 import {
   type LinkCandidate,
   type LinkTrigger,
@@ -683,7 +683,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
     : resolveTopicFill({ mode: style?.fill, background: style?.background, branchColor });
   const shapeFill = topicFill?.solid ?? style?.background ?? "var(--mm-node-bg, #faf9f5)";
   const shapeStroke = matchBorderColor(style?.border) ?? branchColor;
-  const shapeStrokeW = style?.border ? Number.parseFloat(style.border) || 2 : 2;
+  const shapeStrokeW = style?.border ? borderWidth(style.border) : 2;
 
   // Level-based topic styling (MindManager reads its hierarchy from shape alone): depth-1 mains are
   // FILLED with the branch colour; depth-2 keep the bordered white card; depth-3+ leaves drop the box

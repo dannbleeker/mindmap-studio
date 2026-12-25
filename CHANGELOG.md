@@ -324,7 +324,10 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
-- Org chart, Timeline, Grid and Fishbone: a summary sits under or above its branch instead of on the topics beside it.
+- A summary moves to a side with room instead of lying on the topics beside its branch: in Org chart, Timeline,
+  Grid, Fishbone, Free layout and a branch with a layout of its own.
+- A border of 0 px stays invisible in exports.
+- Closing a map tab or renaming a tag with the keyboard keeps your place.
 - A relationship between close neighbours shows both its label and its type.
 - Opening someone else's map file no longer takes over their pin and folder.
 - The Board's header fits the smallest phones, and first-use hints don't hide behind a topic's action bar.

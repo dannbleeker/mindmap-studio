@@ -91,6 +91,12 @@ export function matchBorderColor(border: string | undefined): string | null {
   return border?.match(/#[0-9a-f]{3,8}|rgba?\([^)]+\)/i)?.[0] ?? null;
 }
 
+/** The width in a CSS border shorthand; 2 when it names none. */
+export function borderWidth(border: string): number {
+  const width = Number.parseFloat(border);
+  return Number.isFinite(width) ? width : 2;
+}
+
 /** Dash array for a boundary/line dash style ("" = solid). */
 export function dashArray(dash: "solid" | "dashed" | "dotted" | undefined): string {
   return dash === "dashed" ? "6 5" : dash === "dotted" ? "2 4" : "";

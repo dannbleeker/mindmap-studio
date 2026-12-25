@@ -4,7 +4,7 @@ import type { Summary } from "../../model/types";
 import type { LayoutKind } from "../contract";
 import type { Rect } from "./geometry";
 import { type ResolvedSummaryStyle, resolveSummaryStyle, summaryLabel } from "./style";
-import { type SummarySide, summaryBracket, summarySide } from "./summaryGeometry";
+import { type SummarySide, placeSummary } from "./summaryGeometry";
 
 // Summary brackets: a labelled bracket drawn to one side of a node's subtree, in flow space via
 // ViewportPortal (so it pans/zooms with the map), on the side that ./summaryGeometry picks.
@@ -109,37 +109,22 @@ function Summaries({
   // live — identical geometry, just not recomputed needlessly.
   const placed = useMemo<PlacedSummary[]>(() => {
     if (summaries.length === 0) return [];
-    const byId = new Map(nodes.filter((n) => !n.hidden).map((n) => [n.id, n]));
-    const rootNode = nodes.find((n) => (n.data as { isRoot?: boolean })?.isRoot);
-    const rootCenter = {
-      x: (rootNode?.position.x ?? 0) + (rootNode?.measured?.width ?? 0) / 2,
-      y: (rootNode?.position.y ?? 0) + (rootNode?.measured?.height ?? 0) / 2,
-    };
+    const rects = new Map<string, Rect>();
+    for (const n of nodes)
+      if (!n.hidden)
+        rects.set(n.id, { ...n.position, w: n.measured?.width ?? 0, h: n.measured?.height ?? 0 });
+    const rootId = nodes.find((n) => (n.data as { isRoot?: boolean })?.isRoot)?.id ?? "";
     const out: PlacedSummary[] = [];
     for (const s of summaries) {
-      let minX = Number.POSITIVE_INFINITY;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxX = Number.NEGATIVE_INFINITY;
-      let maxY = Number.NEGATIVE_INFINITY;
-      let found = 0;
-      for (const id of s.nodeIds) {
-        const n = byId.get(id);
-        if (!n) continue;
-        minX = Math.min(minX, n.position.x);
-        minY = Math.min(minY, n.position.y);
-        maxX = Math.max(maxX, n.position.x + (n.measured?.width ?? 0));
-        maxY = Math.max(maxY, n.position.y + (n.measured?.height ?? 0));
-        found += 1;
-      }
-      if (found === 0) continue;
-      const range = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
-      const side = summarySide(kind, range, rootCenter);
+      const label = summaryLabel(s.label);
+      const place = placeSummary(s.nodeIds, rects, rootId, kind, label);
+      if (!place) continue;
       out.push({
         id: s.id,
-        label: summaryLabel(s.label),
+        label,
         rawLabel: s.label ?? "",
-        side,
-        bracket: summaryBracket(range, side),
+        side: place.side,
+        bracket: place.bracket,
         style: resolveSummaryStyle(s.color),
       });
     }

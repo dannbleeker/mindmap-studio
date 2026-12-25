@@ -25,7 +25,7 @@ const ROW_GAP = 18; // vertical gap between sibling slots (horizontal layouts)
 const VROW_GAP = 56; // vertical gap between depth rows (vertical layouts)
 const VCOL_GAP = 26; // horizontal gap between siblings (vertical layouts)
 const GRID_GAP = 90; // gap between grid/matrix cells
-const FLOAT_GAP = 48;
+const FLOAT_GAP = 72; // under the map: room for a summary there
 export const DEFAULT_SIZE: LayoutSize = { width: 120, height: 36 };
 
 /** Estimate a node's rendered size from its content (used before React Flow measures it). */

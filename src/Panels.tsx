@@ -39,6 +39,7 @@ import {
 import { t } from "./i18n";
 import { markerGroupOf, markerImage, searchMarkers } from "./icons";
 import { formatBytes } from "./io/attachment";
+import { withScheme } from "./io/urlSafety";
 import { suggestNewMarkers } from "./markerSuggest";
 import {
   MARKER_DND_TYPE,
@@ -4159,13 +4160,15 @@ export function NotesPanel({
   const insertLink = async () => {
     const range = ref.current && rangeWithin(ref.current)?.cloneRange();
     const hasText = !!range && range.toString().trim().length > 0;
-    const url = (
-      await editorPrompt({
-        title: t("panel.insertLink"),
-        label: t("panel.linkUrl"),
-        placeholder: "https://… or mailto:…",
-      })
-    )?.trim();
+    const url = withScheme(
+      (
+        await editorPrompt({
+          title: t("panel.insertLink"),
+          label: t("panel.linkUrl"),
+          placeholder: "https://… or mailto:…",
+        })
+      )?.trim() ?? "",
+    );
     // The link targets renderNote accepts: any other would come back as literal markdown.
     if (!url || !/^(https?:\/\/|mailto:|#(node|map)=)\S+$/i.test(url)) return;
     ref.current?.focus();

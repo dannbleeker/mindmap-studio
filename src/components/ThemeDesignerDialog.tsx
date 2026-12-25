@@ -81,6 +81,7 @@ export function ThemeDesignerDialog({
       : [...themes, clean];
     persist(list);
     setDraft(clean);
+    setNotATheme(false);
   };
   const remove = () => {
     persist(themes.filter((t) => t.id !== draft.id));
@@ -92,20 +93,22 @@ export function ThemeDesignerDialog({
       `${draft.name || "theme"}.json`,
     );
   const importJson = async (file: File) => {
-    setNotATheme(true); // until it turns out to be one
-    if (file.size > 1024 * 1024) return; // a theme is a few hundred bytes: refuse anything big
-    try {
-      const parsed = JSON.parse(await file.text());
-      if (!Array.isArray(parsed?.palette)) return;
+    let theme: CustomTheme | null = null;
+    // A theme is a few hundred bytes: refuse anything big.
+    const parsed =
+      file.size > 1024 * 1024
+        ? null
+        : await file
+            .text()
+            .then(JSON.parse)
+            .catch(() => null);
+    if (Array.isArray(parsed?.palette)) {
       const blank = newCustomTheme("Imported");
       // Give the imported theme a fresh id so it doesn't clobber an existing one.
-      const theme = parseCustomTheme({ ...blank, ...parsed, id: blank.id });
-      if (!theme) return;
-      setDraft(theme);
-      setNotATheme(false);
-    } catch {
-      // not JSON
+      theme = parseCustomTheme({ ...blank, ...parsed, id: blank.id });
     }
+    setNotATheme(!theme);
+    if (theme) setDraft(theme);
   };
 
   const field = { display: "flex", alignItems: "center", gap: 8, fontSize: 13 } as const;

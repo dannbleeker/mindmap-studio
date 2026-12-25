@@ -92,3 +92,15 @@ describe("useNamedStyles", () => {
     expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual([]);
   });
 });
+
+describe("two tabs", () => {
+  it("takes over what the other one saved, instead of dropping it on the next save", () => {
+    const { result } = renderHook(() => useNamedStyles({ selectedNode: null, showHint: vi.fn() }));
+    const theirs = [{ id: "x", name: "Loud", style: { color: "#f00" } }];
+    localStorage.setItem(KEY, JSON.stringify(theirs));
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
+    });
+    expect(result.current.namedStyles).toEqual(theirs);
+  });
+});

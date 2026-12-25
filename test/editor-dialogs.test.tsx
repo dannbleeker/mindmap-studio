@@ -17,6 +17,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+import { Dialog } from "../src/components/Dialog";
 import { DialogHost, editorConfirm, editorPrompt } from "../src/components/editorDialogs";
 
 afterEach(cleanup);
@@ -107,4 +108,45 @@ it("a press inside that ends on the backdrop, as when selecting text, keeps the 
     fireEvent.click(dialog, outside);
   });
   expect(await result).toBeNull();
+});
+
+describe("what a dialog hands back", () => {
+  it("keeps Enter to itself: the field that gets the focus back would type it", async () => {
+    render(<DialogHost />);
+    let result!: Promise<string | null>;
+    await act(async () => {
+      result = editorPrompt({ title: "Insert link", label: "Link URL" });
+    });
+    const field = screen.getByLabelText("Link URL");
+    fireEvent.change(field, { target: { value: "x.dk" } });
+    let goesOn = true;
+    await act(async () => {
+      goesOn = fireEvent.keyDown(field, { key: "Enter" });
+    });
+    expect(goesOn).toBe(false);
+    expect(await result).toBe("x.dk");
+  });
+
+  it("gives the focus back when it is taken away while open", () => {
+    const { rerender } = render(<button type="button">Rename</button>);
+    const opener = screen.getByRole("button", { name: "Rename" });
+    opener.focus();
+    const page = (open: boolean) => (
+      <>
+        <button type="button">Rename</button>
+        {open ? (
+          <Dialog open onClose={() => {}} ariaLabel="New name">
+            <input aria-label="Name" />
+          </Dialog>
+        ) : null}
+      </>
+    );
+    rerender(page(true));
+    screen.getByRole("button", { name: "Rename" }).focus();
+    rerender(page(false));
+    rerender(page(true));
+    screen.getByLabelText("Name").focus();
+    rerender(page(false));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename" }));
+  });
 });

@@ -188,6 +188,11 @@ function MoveDialog({
           {t("start.newFolderMoveHere")}
         </button>
       </div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+        <button type="button" className="st-btn" onClick={onClose}>
+          {t("common.cancel")}
+        </button>
+      </div>
     </Dialog>
   );
 }

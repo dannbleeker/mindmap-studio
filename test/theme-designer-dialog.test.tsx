@@ -79,3 +79,15 @@ describe("ThemeDesignerDialog (C3)", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("importing a theme", () => {
+  it("complains about a file that isn't one, until something is saved", async () => {
+    const user = userEvent.setup();
+    setup();
+    const input = document.querySelector("input[type=file]") as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["{}"], "x.json")] } });
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save theme" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

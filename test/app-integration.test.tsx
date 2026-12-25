@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
@@ -10,6 +19,9 @@ import * as mapStore from "../src/store/mapStore";
 // fake IndexedDB, opens a map from the Start screen, and drives the editor's wiring: panels, dialogs,
 // find/replace, undo/redo, the ⌘K palette, and the Start round-trip. The sub-features have their own
 // unit tests; this executes App's glue so a regression in the shell is caught.
+
+// The whole app on a loaded machine (coverage, parallel files) can need more than the default second.
+configure({ asyncUtilTimeout: 4000 });
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
@@ -30,6 +42,7 @@ vi.mock("../src/design/tokens", async (importActual) => {
 // component unmounts at teardown — which would otherwise reach into a torn-down jsdom (null document).
 let realRaf: typeof globalThis.requestAnimationFrame;
 beforeEach(() => {
+  history.replaceState(null, "", "/");
   realRaf = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
     cb(0);
@@ -42,20 +55,19 @@ afterEach(() => {
 
 /** From a fresh mount, land in the editor by opening a template from the Start screen. */
 async function openEditor(user: ReturnType<typeof userEvent.setup>, container: HTMLElement) {
+  // Until boot has read the session, the editor is up with a placeholder. After that it is Start, or a
+  // map with its id in the address.
+  await waitFor(() =>
+    expect(
+      location.search.includes("map=") || screen.queryByText("Brainstorm", { exact: true }),
+    ).toBeTruthy(),
+  );
   // Boot lands on Start (no saved session); open a template card to enter the editor.
   if (container.querySelector(".mm-editor")) return; // already in the editor
-  // The Start screen's first paint can exceed the 1s default under heavy parallel/coverage load;
-  // give it the same headroom as the editor-mount waits below to avoid an intermittent red.
-  await waitFor(() => expect(screen.getByText("Brainstorm", { exact: true })).toBeTruthy(), {
-    timeout: 4000,
-  });
+  await waitFor(() => expect(screen.getByText("Brainstorm", { exact: true })).toBeTruthy());
   await user.click(screen.getByText("Brainstorm", { exact: true }));
-  await waitFor(() => expect(container.querySelector(".mm-editor")).toBeTruthy(), {
-    timeout: 4000,
-  });
-  await waitFor(() => expect(container.querySelector(".react-flow")).toBeTruthy(), {
-    timeout: 4000,
-  });
+  await waitFor(() => expect(container.querySelector(".mm-editor")).toBeTruthy());
+  await waitFor(() => expect(container.querySelector(".react-flow")).toBeTruthy());
 }
 
 beforeEach(() => {
@@ -170,11 +182,12 @@ describe("App (integration)", () => {
     await flush();
     await openEditor(user, container);
     localStorage.removeItem("mindmap-panels");
-    // Nothing selected, or the panel is about that topic. (fireEvent: see the inspector test below.)
-    act(() => {
+    // Nothing selected, or the panel is about that topic. Again if the canvas selects one meanwhile, as it
+    // does on a slow machine. (fireEvent: see the inspector test below.)
+    await waitFor(() => {
       fireEvent.click(container.querySelector(".react-flow__pane") as Element);
+      expect(screen.getByLabelText("Map title")).toBeTruthy();
     });
-    await flush();
     const title = () => screen.getByLabelText("Map title") as HTMLInputElement;
     const before = title().value;
     await user.clear(title());
@@ -496,7 +509,8 @@ describe("App (integration)", () => {
     await openEditor(user, container);
     await user.click(screen.getByLabelText("Back to Start"));
     await flush();
-    await user.click((await screen.findAllByRole("button", { name: /Import/ }))[0]);
+    const sections = await screen.findByLabelText("Start sections"); // the editor has an Import as well
+    await user.click(within(sections).getByRole("button", { name: /Import/ }));
     const zone = await screen.findByText(/Drop a file here/);
     await act(async () => {
       fireEvent.drop(zone, { dataTransfer: { files: [new File(["not json"], "broken.json")] } });

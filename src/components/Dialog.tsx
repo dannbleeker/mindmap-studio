@@ -56,18 +56,28 @@ export function Dialog({ open, onClose, onOpen, title, ariaLabel, style, childre
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const pressedInside = useRef(false);
+  const opener = useRef<Element | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: fire only on the open/close transition, not when a parent passes a fresh onOpen closure each render (matches the old per-`open` effects).
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) {
+      opener.current = document.activeElement;
       el.showModal();
       onOpen?.();
     } else if (!open && el.open) {
       el.close();
     }
   }, [open]);
+  // Closing a dialog gives the focus back to where it was. Taking one away while open doesn't, by itself.
+  useEffect(
+    () => () => {
+      if (document.activeElement === document.body && opener.current instanceof HTMLElement)
+        opener.current.focus();
+    },
+    [],
+  );
 
   return (
     // The onClick closes on a backdrop (click-outside) — the convention every modal follows.

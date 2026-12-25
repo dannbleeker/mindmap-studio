@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrainstormTimer } from "../src/BrainstormTimer";
 
@@ -8,7 +8,16 @@ import { BrainstormTimer } from "../src/BrainstormTimer";
 // the pause/reset controls.
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  // The timer outlives its button, so leave it at rest for the next test.
+  cleanup();
+  render(<BrainstormTimer />);
+  fireEvent.click(screen.getByRole("button", { expanded: false }));
+  const reset = screen.queryByRole("button", { name: /reset/i });
+  if (reset) fireEvent.click(reset);
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("BrainstormTimer", () => {
   it("starts at idle and opens a preset menu", () => {
@@ -53,5 +62,27 @@ describe("BrainstormTimer", () => {
     expect(screen.getByRole("button", { name: /4:58/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /reset/i }));
     expect(screen.getByRole("button", { name: /timer/i })).toBeTruthy();
+  });
+
+  it("closes its menu on Escape and on a press elsewhere", () => {
+    render(<BrainstormTimer />);
+    const button = screen.getByRole("button", { name: /timer/i });
+    fireEvent.click(button);
+    fireEvent.keyDown(screen.getByRole("button", { name: "3m" }), { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "3m" })).toBeNull();
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("button", { name: "3m" })).toBeNull();
+  });
+
+  it("keeps running while the toolbar is away", () => {
+    const { unmount } = render(<BrainstormTimer />);
+    fireEvent.click(screen.getByRole("button", { name: /timer/i }));
+    fireEvent.click(screen.getByRole("button", { name: "3m" }));
+    unmount();
+    vi.setSystemTime(Date.now() + 60_000);
+    render(<BrainstormTimer />);
+    expect(screen.getByRole("button", { name: /2:00/ })).toBeTruthy();
   });
 });

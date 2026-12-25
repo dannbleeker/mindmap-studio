@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { controlStyle } from "./ui";
 
 // A tiny timeboxing widget for brainstorming sessions: pick a preset, count down, get a clear
@@ -8,13 +8,30 @@ const PRESETS = [3, 5, 10, 15];
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
+/** The toolbar goes away on the Start screen. The timer picks up from here when it is back. */
+let last = { left: 0, running: false, finished: false, endsAt: 0 };
+
 export function BrainstormTimer() {
   const [open, setOpen] = useState(false);
-  const [left, setLeft] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [finished, setFinished] = useState(false);
+  const [left, setLeft] = useState(last.left);
+  const [running, setRunning] = useState(last.running);
+  const [finished, setFinished] = useState(last.finished);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   /** When the running timer ends. Read off the clock, not counted: a hidden tab gets few ticks. */
-  const [endsAt, setEndsAt] = useState(0);
+  const [endsAt, setEndsAt] = useState(last.endsAt);
+  useEffect(() => {
+    last = { left, running, finished, endsAt };
+  }, [left, running, finished, endsAt]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPress = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPress, true);
+    return () => document.removeEventListener("pointerdown", onPress, true);
+  }, [open]);
 
   useEffect(() => {
     if (!running) return;
@@ -25,6 +42,7 @@ export function BrainstormTimer() {
       setRunning(false);
       setFinished(true);
     };
+    tick();
     const id = window.setInterval(tick, 1000);
     document.addEventListener("visibilitychange", tick);
     return () => {
@@ -42,6 +60,7 @@ export function BrainstormTimer() {
     setFinished(false);
     run(min * 60);
     setOpen(false);
+    buttonRef.current?.focus();
   };
   const reset = () => {
     setRunning(false);
@@ -52,8 +71,19 @@ export function BrainstormTimer() {
   const label = finished ? "⏱ Time's up!" : left > 0 ? `⏱ ${mmss(left)}` : "⏱ Timer";
 
   return (
-    <div style={{ position: "relative", display: "inline-block" }}>
+    <div
+      ref={boxRef}
+      style={{ position: "relative", display: "inline-block" }}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        e.stopPropagation(); // it closes this and nothing else
+        setOpen(false);
+        buttonRef.current?.focus();
+      }}
+    >
       <button
+        ref={buttonRef}
+        aria-expanded={open}
         type="button"
         onClick={() => setOpen((o) => !o)}
         title="Brainstorm timer — timebox an idea sprint"

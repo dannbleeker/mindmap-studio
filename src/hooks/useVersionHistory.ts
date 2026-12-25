@@ -37,6 +37,8 @@ interface Options {
   onRestored?: () => void;
   /** Commit any debounced typing to the live doc, before the canvas it would go to is replaced. */
   flushEdits?: () => void;
+  /** Whether the map may be replaced right now. Says why when not. */
+  mayRestore?: () => boolean;
 }
 
 /**
@@ -56,6 +58,7 @@ export function useVersionHistory({
   showHint,
   onRestored,
   flushEdits,
+  mayRestore,
 }: Options) {
   const [versions, setVersions] = useState<VersionMeta[]>([]);
   const [restoreRev, setRestoreRev] = useState(0);
@@ -108,6 +111,7 @@ export function useVersionHistory({
   }
 
   async function restoreVersion(id: string) {
+    if (mayRestore?.() === false) return;
     const mapId = liveDocRef.current.id;
     // A version of another map would replace this one's content.
     if (listedFor.current && listedFor.current !== mapId) return;

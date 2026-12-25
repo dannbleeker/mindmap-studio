@@ -174,3 +174,24 @@ describe("useVersionHistory", () => {
     expect(setDoc).toHaveBeenCalledWith(edited);
   });
 });
+
+describe("restoring a locked map", () => {
+  it("is refused before it asks anything", async () => {
+    const mayRestore = vi.fn(() => false);
+    const setDoc = vi.fn();
+    const { result } = renderHook(() =>
+      useVersionHistory({
+        liveDocRef: { current: doc() },
+        setLiveDoc: vi.fn(),
+        setDoc,
+        refreshMaps: vi.fn(),
+        showHint: vi.fn(),
+        mayRestore,
+      }),
+    );
+    await act(() => result.current.restoreVersion("v1"));
+    expect(mayRestore).toHaveBeenCalled();
+    expect(store.loadVersion).not.toHaveBeenCalled();
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+});

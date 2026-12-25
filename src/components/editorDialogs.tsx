@@ -106,7 +106,9 @@ export function DialogHost() {
           ref={inputRef}
           defaultValue={opts.defaultValue ?? ""}
           onKeyDown={(e) => {
-            if (e.key === "Enter") close(inputRef.current?.value ?? "");
+            if (e.key !== "Enter") return;
+            e.preventDefault(); // or it is typed into the editor that gets the focus back
+            close(inputRef.current?.value ?? "");
           }}
           placeholder={opts.placeholder}
           aria-label={opts.label ?? opts.title}

@@ -280,6 +280,14 @@ export function App() {
   // Flips true once the boot effect has decided the initial map/view, so the URL ?map= sync doesn't
   // write the pre-boot sampleDoc placeholder before boot has read the deep-link.
   const booted = useRef(false);
+  // Settles when boot has put up its map, or the Start screen.
+  const [boot] = useState(() => {
+    let finish = () => {};
+    const done = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    return { done, finish };
+  });
   const [maps, setMaps] = useState<MapSummary[]>([]);
   // Start screen vs editor. Default to the editor so a returning user's last map restores without a
   // flash; the boot effect flips to "start" only when there's no map to restore (first run / empty
@@ -790,6 +798,10 @@ export function App() {
     showHint,
     onRestored: () => markFileBehindRef.current(),
     flushEdits: () => flushNoteRef.current(),
+    mayRestore: () => {
+      if (viewOnly) showHint(t("hint.viewOnlyBlocked"));
+      return !viewOnly;
+    },
   });
 
   // A new canvas mounts with nothing selected, and doesn't say so. Without this the inspector would keep
@@ -1035,6 +1047,7 @@ export function App() {
       const handle = params.files?.[0];
       if (!handle) return;
       void (async () => {
+        await boot.done; // or the last session's map would open over it
         try {
           // `.mmst`/`.json` open natively (bound for save-back); `.mmap` imports one-way.
           if (isNativeExt(handle.name))
@@ -1046,7 +1059,7 @@ export function App() {
         }
       })();
     });
-  }, [adoptOpenedFile, importForeignFile, showHint]);
+  }, [adoptOpenedFile, importForeignFile, showHint, boot]);
 
   async function exportLibrary() {
     try {
@@ -1537,11 +1550,13 @@ export function App() {
       } else {
         setView("start");
       }
-    })();
+    })().finally(() => {
+      if (!cancelled) boot.finish();
+    });
     return () => {
       cancelled = true;
     };
-  }, [load, restoreSession]);
+  }, [load, restoreSession, boot]);
 
   // A restored canvas session is one-shot: drop it once the (re)mounted canvas has consumed it, so a
   // later in-place remount that keeps the same map id (a version restore bumps restoreRev) starts from
@@ -1957,9 +1972,10 @@ export function App() {
       undo: () => {
         // Text still being typed in a panel is what is undone, so it is saved first, as leaving the field
         // does. (The canvas sees to its own editor.) Drawn in between, so that the field shows the undone text.
-        const field = document.activeElement;
-        if (field instanceof HTMLElement && !field.closest(".react-flow"))
-          flushSync(() => field.blur());
+        const field = document.activeElement?.closest<HTMLElement>(
+          'input, textarea, select, [contenteditable="true"]',
+        );
+        if (field && !field.closest(".react-flow")) flushSync(() => field.blur());
         mapRef.current?.undo();
         showHint("Undone");
       },

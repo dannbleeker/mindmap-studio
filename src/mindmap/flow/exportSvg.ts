@@ -154,7 +154,9 @@ function textBlock(
   decoration?: string,
 ): string {
   if (lines.length === 0) return "";
-  const lineHeight = fontSize * 1.2;
+  // As on the canvas, but closer where the export needed a line more than the box was made for.
+  const room = (bottom - top) / lines.length;
+  const lineHeight = Math.max(fontSize * 1.2, Math.min(fontSize * 1.35, room));
   const centre = (top + bottom) / 2 + fontSize * 0.34;
   const firstBaseline = centre - ((lines.length - 1) * lineHeight) / 2;
   const w =

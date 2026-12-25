@@ -1232,12 +1232,12 @@ describe("PNG export fidelity", () => {
   it("keeps a blank line within a title, not one around it", () => {
     const map = { ...doc, root: { ...doc.root, topic: "a\n\nb\n" } };
     const boxes = new Map(rects);
-    boxes.set("r", { x: 0, y: 0, w: 160, h: 90, labelLines: ["a", "", "b", ""] });
+    boxes.set("r", { x: 0, y: 0, w: 160, h: 120, labelLines: ["a", "", "b", ""] });
     const size = Number(
       /font-size="([\d.]+)"[^>]*><tspan/.exec(buildFlowSvg(map, boxes, palette, cssVar))?.[1],
     );
     expect(buildFlowSvg(map, boxes, palette, cssVar)).toContain(
-      ` dy="${size * 2.4}">b</tspan></text>`,
+      ` dy="${Math.round(size * 270) / 100}">b</tspan></text>`, // two lines of the canvas's 1.35
     );
   });
   it("gives task chips that don't fit side by side rows of their own", () => {

@@ -127,6 +127,18 @@ const CSS = `
   /* Expand/collapse only act on the outline — hide them in visual mode. Search stays (it switches
      to the outline so hits are visible). */
   .mode-visual #expand, .mode-visual #collapse { display: none; }
+  /* On paper: all of it, over as many pages as it takes, without the controls. */
+  @media print {
+    html, body { height: auto; }
+    body { display: block; }
+    #scroll { overflow: visible; }
+    #pan { transform: none !important; padding-bottom: 0; }
+    /* From the top of the first page: a tall map that starts lower moves on to the next one whole. */
+    .mode-visual header { display: none; }
+    .mode-visual #pan { padding: 0; }
+    #visual svg { max-width: 100%; }
+    header .ctl, #q, #count, footer { display: none; }
+  }
 `;
 
 // Static runtime — no map content is interpolated here, so there is no XSS surface.

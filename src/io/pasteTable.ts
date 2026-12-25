@@ -67,9 +67,12 @@ export function parseTable(text: string): string[][] | null {
     if (rows.some(([cell]) => cell.includes("\n"))) return rows;
   }
   if (/^[ \t]+\S|^[-*+•]\s|^\d+[.)]\s/m.test(block)) return null;
-  // "Milk 12,50": a list of amounts, where the comma is a decimal one.
+  // "Milk 12,50" or a column of prices: a list of amounts, where the comma is a decimal one. Without a word
+  // before it, it takes a unit ("3,5 %") or two decimals to tell one from two columns of numbers.
   const amount = /^[^,]*\s[-+−]?\p{Sc}?\d[\d.]*,\d+[^,\d]*$/u;
-  if (block.split("\n").every((line) => !line.trim() || amount.test(line.trim()))) return null;
+  const bare = /^[-+−]?\p{Sc}?\s?\d[\d.]*,(?:\d\d|\d+\s*[^\d\s,][^\d,]*)$/u;
+  const isAmount = (line: string) => amount.test(line) || bare.test(line);
+  if (block.split("\n").every((line) => !line.trim() || isAmount(line.trim()))) return null;
   const rows = splitRows(block, ",");
   const cols = rows[0]?.length ?? 0;
   return rows.length > 1 && cols > 1 && rows.every((r) => r.length === cols) ? rows : null;

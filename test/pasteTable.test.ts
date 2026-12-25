@@ -176,12 +176,15 @@ describe("amounts with a decimal comma", () => {
     "Milk 12,50 kr\nBread 24,95 kr.",
     "Husleje 12.500,00\nMad -3.200,50",
     "Milk €12,50\nBread €8,00",
+    "12,50 kr.\n13,00 kr.",
+    "3,5 %\n-4,1 %",
+    "1.234,50\n99,00",
   ])("are topics: %j", (text) => {
     expect(parseTable(text)).toBeNull();
     expect(parsePaste(text).map((n) => n.topic)).toEqual(text.split("\n"));
     expect(parseTable(`${text.replace("\n", "\n\n")}\n`)).toBeNull();
   });
-  it.each(["Ann,30\nBo,40", "2024,100\n2025,200"])("but %j is a table", (text) => {
+  it.each(["Ann,30\nBo,40", "2024,100\n2025,200", "1,5\n2,5"])("but %j is a table", (text) => {
     expect(parseTable(text)?.[0]).toHaveLength(2);
   });
 });

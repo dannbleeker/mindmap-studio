@@ -404,6 +404,10 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The task checkbox on a topic shows in a dark app with a light canvas, and the other way round.
 - Choosing a custom theme is one undo step, and its preview in the designer looks as the canvas will.
 - The Background and Accent swatches in the Map panel show the colours in use.
+- Exported pictures keep a topic's priority, progress and date on one row, as on the canvas.
+- Importing from FreeMind or Freeplane keeps emoji.
+- A pasted column of prices such as "12,50 kr." becomes a topic for each, not split at the comma.
+- Find and the filter reach words on either side of a line break.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

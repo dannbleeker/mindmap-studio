@@ -149,3 +149,11 @@ it("gives a Freeplane clone what its original says", () => {
   expect(topics(root)).toEqual(["R", ["Costs", ["Rent"]], ["Q1", ["Costs", ["Rent"]], ["Costs"]]]);
   expect(root.children[1].children[0].hyperlink).toBe("https://example.com");
 });
+
+it("reads an emoji written in two halves, as FreeMind does", () => {
+  const xml =
+    '<map><node TEXT="Hi &#xd83d;&#xde00; K&#xf8;b &#55357;&#56832;"><richcontent TYPE="NOTE"><html><body><p>A&#xD83D;&#xDE00;</p></body></html></richcontent></node></map>';
+  const { root } = fromFreemind(xml);
+  expect(root.topic).toBe("Hi 😀 Køb 😀");
+  expect(root.note).toBe("A😀");
+});

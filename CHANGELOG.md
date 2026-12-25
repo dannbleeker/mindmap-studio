@@ -24,12 +24,24 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
   block made of a triple-clicked line leaves the next line alone.
 - Topics make room when they turn out bigger than guessed: a picture dropped on one, or an unfolded branch,
   no longer covers its neighbours.
-- One Escape closes only what is in front: a menu, dialog or editor, not the branch view, guided walk or
-  version playback behind it. Keys and pastes no longer change the map behind a dialog or presentation.
+- One Escape closes only what is in front: a menu, dialog, editor or the board, not the branch view, guided
+  walk or version playback behind it. Keys and pastes no longer change the map behind a dialog, presentation
+  or the board.
+- Outline: a row being edited stays in view when it no longer fits the filter, instead of emptying its topic
+  later on.
+- Renaming a tag keeps its colour and the style rules that look for it, and sorting children by priority counts
+  priority markers.
+- Notes: Highlight pressed again takes the highlight off instead of adding `==` to the text. Enter in an empty
+  web link field no longer removes a link to a topic.
+- An exported slide deck draws shadows, gradients and picture fills on every slide, not only the first. A topic
+  with a control character (Word's soft line break) no longer breaks SVG and PNG exports.
+- Relationships, boundaries and summaries made while looking at one branch say that they show on the whole map.
+- The wrap-width grip follows the pointer on topics left of the centre.
 - Arrow keys step over topics the filter hides. A new topic dropped again without a word keeps Redo.
 - Undoing a map delete from Start brings the map back in the list, and an Undo that comes too late says so.
 - Import: a Word table of contents no longer comes in as topics, and HTML pasted into a topic loses the line
-  wraps of its source. An Excel export stays within the length a cell can have. "Copy as table" keeps quotes.
+  wraps of its source. An Excel export stays within the length a cell can have, and pictures in notes come out
+  as their captions there, in Word, in speaker notes and in "Copy as table", which also keeps quotes.
 - Bold and italic over several lines leave lines that already have it alone.
 - Read-only: relationship, summary and callout labels no longer open for editing.
 - Security: a note's link text could smuggle an attribute into the rendered HTML (script injection in

@@ -453,6 +453,14 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A map inserted or pasted from a map in Free layout finds free space when Free layout is turned on later.
 - Opening a Markdown file says that text outside headings and lists is left out.
 - The linking hint goes away when the link is made with the mouse, and the drop zone on Start uses the app's font.
+- In an interactive .html, switching to the outline or searching after moving the map shows the outline in place,
+  and dragging the map no longer selects its text.
+- When storage is full, saving a named style says so instead of losing it on the next visit, and a name typed
+  before a styled topic is selected stays.
+- .mmap import: Windows line breaks in formatted topics are one break, and yellow, black and priority icons come
+  in as markers.
+- In an exported .svg, the link and note marks stay on the title's line in topics with tags.
+- A branch set to Fishbone keeps the map's line style at its head, and the linking hint goes away however linking ends.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

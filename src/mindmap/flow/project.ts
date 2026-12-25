@@ -156,6 +156,8 @@ export function project(
     // How many children the parent has (the fan size of the edge INTO this node) — thins the trunk for
     // dense fans so the shared origin doesn't blob.
     parentFan = 0,
+    // Whether the edge INTO this node is a bone of a fishbone, below those at its head.
+    bone = false,
   ): void => {
     // Conditional-formatting *actions* (view-only, like condStyle): rule-applied markers + branch
     // colour. Merged into the projected `icons` / `branchColor` here, so TopicNode AND the SVG export
@@ -249,8 +251,7 @@ export function project(
           crosslink: false,
           elbow: isOrg(edgeLayout),
           // The bones of a fishbone are stepped: only the ribbon finds its way around the names between.
-          connectorStyle:
-            edgeLayout === "fishbone" && parentId !== doc.root.id ? undefined : connectorStyle,
+          connectorStyle: bone ? undefined : connectorStyle,
           branchGrowth,
           fanCount: parentFan,
           dash: node.lineDash,
@@ -264,7 +265,19 @@ export function project(
     // The fan size carried on each child's edge = how many children share this node's origin.
     const fan = node.children.length;
     for (const child of node.children) {
-      emit(child, node.id, depth + 1, side, nodeColor, floating, false, true, childLayout, fan);
+      emit(
+        child,
+        node.id,
+        depth + 1,
+        side,
+        nodeColor,
+        floating,
+        false,
+        true,
+        childLayout,
+        fan,
+        childLayout === "fishbone" && edgeLayout === "fishbone",
+      );
     }
   };
 

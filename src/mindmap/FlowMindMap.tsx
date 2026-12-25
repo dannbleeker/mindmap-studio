@@ -508,7 +508,7 @@ function FlowInner({
     setEdgeMenu(null);
     setPaneMenu(null);
     setOverlayMenu(null);
-    setLinkingFrom(null);
+    stopLinking();
   }, [readOnly]);
   // While set, the next node click completes a relationship from this node (the "Link to…" gesture).
   const [linkingFrom, setLinkingFrom] = useState<string | null>(null);
@@ -627,6 +627,11 @@ function FlowInner({
   const onHistoryRef = useLatestRef(onHistory);
   const onDeleteRef = useLatestRef(onDelete);
   const onHintRef = useLatestRef(onHint);
+  /** End the "Link to…" gesture, and take its hint away. */
+  const stopLinking = useCallback(() => {
+    if (linkingFromRef.current) onHintRef.current?.("");
+    setLinkingFrom(null);
+  }, []);
   const onReadOnlyRef = useLatestRef(onReadOnly);
   // On mount, report the (possibly restored) history depths so the chrome's undo/redo buttons match a
   // restored tab session. A fresh canvas reports nothing-to-undo, which is also correct.
@@ -923,14 +928,14 @@ function FlowInner({
   const selectShape = useCallback(
     (id: string) => {
       setMenu(null);
-      setLinkingFrom(null);
+      stopLinking();
       selectOnly(null);
       fireSelect(null);
       clearEdgeSelection();
       clearOverlaySelection();
       setSelectedShapeId(id);
     },
-    [selectOnly, fireSelect, clearEdgeSelection, clearOverlaySelection],
+    [selectOnly, fireSelect, clearEdgeSelection, clearOverlaySelection, stopLinking],
   );
 
   // Mirror React Flow's own selection (marquee drag-select + Shift/Ctrl-click) into our set. It also reports
@@ -1609,7 +1614,7 @@ function FlowInner({
   // menu / link-draw gesture.
   const selectEdge = (id: string) => {
     setMenu(null);
-    setLinkingFrom(null);
+    stopLinking();
     selectOnly(null);
     fireSelect(null);
     clearOverlaySelection();
@@ -1619,8 +1624,7 @@ function FlowInner({
   };
 
   const selectNothing = () => {
-    if (linkingFromRef.current) onHintRef.current?.("");
-    setLinkingFrom(null);
+    stopLinking();
     selectOnly(null);
     fireSelect(null);
     clearEdgeSelection();
@@ -2552,8 +2556,7 @@ function FlowInner({
       if (intent.kind !== "clearLinking" && intent.kind !== "clearDropTarget") e.preventDefault();
       switch (intent.kind) {
         case "clearLinking":
-          setLinkingFrom(null);
-          onHintRef.current?.("");
+          stopLinking();
           break;
         case "startLinking":
           setLinkingFrom(intent.id);
@@ -2561,9 +2564,8 @@ function FlowInner({
           break;
         case "completeLink": {
           const from = linkingFromRef.current;
-          onHintRef.current?.("");
+          stopLinking();
           if (from && from !== intent.id) relate(from, intent.id);
-          setLinkingFrom(null);
           break;
         }
         case "nudge": {
@@ -2732,6 +2734,7 @@ function FlowInner({
     zoomIn,
     zoomOut,
     zoomTo,
+    stopLinking,
   ]);
 
   // (The context menu's own outside-pointerdown + Escape close lives in the ContextMenu primitive.)
@@ -2867,13 +2870,13 @@ function FlowInner({
   const selectOverlay = useCallback(
     (sel: { kind: SelectedOverlay["kind"]; id: string; nodeId?: string }) => {
       setMenu(null);
-      setLinkingFrom(null);
+      stopLinking();
       selectOnly(null);
       fireSelect(null);
       clearEdgeSelection();
       fireSelectOverlay(sel);
     },
-    [selectOnly, fireSelect, clearEdgeSelection, fireSelectOverlay],
+    [selectOnly, fireSelect, clearEdgeSelection, fireSelectOverlay, stopLinking],
   );
   // Right-click an overlay → select it (so the mutators target it) + open its context menu.
   const openOverlayMenu = useCallback(
@@ -3539,13 +3542,12 @@ function FlowInner({
             onNodeClick={(ev, node) => {
               // In "Link to…" mode, the next click on a *different* node completes the relationship —
               // silently (no modal), then opens the new line's label for inline editing.
-              if (linkingFrom) onHintRef.current?.("");
               if (linkingFrom && node.id !== linkingFrom) {
-                setLinkingFrom(null);
+                stopLinking();
                 relate(linkingFrom, node.id);
                 return;
               }
-              setLinkingFrom(null);
+              stopLinking();
               setMenu(null);
               clearOtherSelections();
               // Text left selected in a panel would keep Ctrl/⌘+C from copying this topic.
@@ -3596,7 +3598,7 @@ function FlowInner({
               // Select the edge (so the EdgeInspector reflects it, mirroring onEdgeClick) and open
               // the relationship context menu — no more jump-straight-to-delete confirm.
               setMenu(null);
-              setLinkingFrom(null);
+              stopLinking();
               selectOnly(null);
               fireSelect(null);
               clearOverlaySelection();

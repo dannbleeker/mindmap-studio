@@ -410,5 +410,13 @@ describe("flow project — fishbone lines", () => {
     const style = (target: string) => edges.find((e) => e.target === target)?.data?.connectorStyle;
     expect(style("a")).toBe("elbow");
     expect(style("a1")).toBeUndefined();
+    // In a branch that is a fishbone of its own, its topic is the head.
+    const own = structuredClone(doc);
+    own.meta = { connectorStyle: "elbow" };
+    own.root.children[0].layout = "fishbone";
+    own.root.children[0].children[0].children = [{ id: "a2", topic: "A2", children: [] }];
+    const lines = project(own).edges;
+    expect(lines.find((e) => e.target === "a1")?.data?.connectorStyle).toBe("elbow");
+    expect(lines.find((e) => e.target === "a2")?.data?.connectorStyle).toBeUndefined();
   });
 });

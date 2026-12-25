@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { MindMapHandle } from "../mindmap";
 import { findAnyNode } from "../mindmap/flow/ops";
-import { modalOpen, onBackgroundEscape } from "../modal";
+import { mapCovered, onBackgroundEscape } from "../modal";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { outlineRows } from "../outline";
 
@@ -118,7 +118,7 @@ export function useGuidedWalk(opts: {
           el.tagName === "SELECT");
       if (typing) return; // the field's own key
       // While walking, ←/→ step through topics.
-      if (walk != null && !modalOpen() && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      if (walk != null && !mapCovered() && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
         e.preventDefault();
         step(e.key === "ArrowRight" ? 1 : -1);
       }

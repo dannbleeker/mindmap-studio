@@ -17,7 +17,7 @@
 // ever needed replacing.
 
 /** Tags we toggle as inline formatting. Semantic, so the markdown serialiser recognises them. */
-export type InlineTag = "b" | "i" | "u" | "s";
+export type InlineTag = "b" | "i" | "u" | "s" | "mark";
 
 /** Block-level tags the editor produces. Shared by `formatBlock` and the list commands. */
 const BLOCKS = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote"]);
@@ -36,6 +36,7 @@ const FAMILY: Record<InlineTag, string> = {
   i: "i,em",
   u: "u",
   s: "s,del,strike",
+  mark: "mark",
 };
 
 /** A placeholder for a picture on a server: one thing, though it is drawn with text in it. */

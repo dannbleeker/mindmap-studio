@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { fileToMapImage } from "../io/image";
 import { parsePaste } from "../io/pasteTable";
 import type { MindMapHandle } from "../mindmap";
-import { modalOpen } from "../modal";
+import { mapCovered } from "../modal";
 
 // Smart Ctrl/⌘+V on the canvas (not while focused in a text field / note editor, where ordinary paste
 // wins). Routes by what's on the clipboard:
@@ -23,7 +23,7 @@ export function useClipboardImagePaste(
   useEffect(() => {
     if (!enabled) return;
     const onPaste = (e: ClipboardEvent) => {
-      if (modalOpen()) return; // the map is behind it
+      if (mapCovered()) return; // the map is behind it
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
         return;

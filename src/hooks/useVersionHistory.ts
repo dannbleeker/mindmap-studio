@@ -180,7 +180,7 @@ export function useVersionHistory({
   // Esc exits playback (matching the presentation overlay).
   useEffect(() => {
     if (!playback) return;
-    return onBackgroundEscape(() => setPlayback(null));
+    return onBackgroundEscape(() => setPlayback(null), 1);
   }, [playback]);
 
   return {

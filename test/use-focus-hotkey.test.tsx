@@ -2,6 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useFocusHotkey } from "../src/hooks/useFocusHotkey";
+import { onBackgroundEscape } from "../src/modal";
 
 // Focus mode (#9): Ctrl/⌘+. drills into the selected topic / exits if already drilled; Esc exits.
 
@@ -80,4 +81,15 @@ describe("useFocusHotkey", () => {
     press(".", { ctrlKey: true });
     expect(setDrillId).not.toHaveBeenCalled();
   });
+});
+
+it("Esc goes to the mode furthest in front", () => {
+  const [drill, playback] = [vi.fn(), vi.fn()];
+  const offs = [onBackgroundEscape(playback, 1), onBackgroundEscape(drill)];
+  press("Escape");
+  offs[0]();
+  expect([playback, drill].map((f) => f.mock.calls.length)).toEqual([1, 0]);
+  press("Escape");
+  offs[1]();
+  expect(drill).toHaveBeenCalledOnce();
 });

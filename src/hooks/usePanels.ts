@@ -7,6 +7,7 @@ import {
   type SavedFilter,
   isFilterActive,
 } from "../filter";
+import { cleanCriteria } from "../model/normalize";
 
 // Panel + filter UI state for the editor, extracted from App.tsx (behaviour-preserving). Owns:
 //   • the eight side-panel open/close toggles (outline / index / info / filter / styles / history /
@@ -68,19 +69,9 @@ function readSavedFilters(): SavedFilter[] {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVED_FILTERS_KEY) ?? "[]");
     if (!Array.isArray(raw)) return [];
-    const strings = (x: unknown) =>
-      Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : [];
     return raw
       .filter((f) => typeof f?.name === "string" && f.criteria && typeof f.criteria === "object")
-      .map((f) => ({
-        ...f,
-        criteria: {
-          ...f.criteria,
-          text: typeof f.criteria.text === "string" ? f.criteria.text : "",
-          markers: strings(f.criteria.markers),
-          tags: strings(f.criteria.tags),
-        },
-      }));
+      .map((f) => ({ ...f, criteria: cleanCriteria(f.criteria) }));
   } catch {
     return [];
   }

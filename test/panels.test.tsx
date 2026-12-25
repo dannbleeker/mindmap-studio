@@ -61,6 +61,26 @@ beforeEach(() => {
 });
 
 describe("OutlinePanel", () => {
+  it("keeps the row being edited when it no longer fits the filter", () => {
+    const onRename = vi.fn();
+    render(
+      <OutlinePanel
+        root={sampleRoot()}
+        filter="build"
+        onFilterChange={noop}
+        onPick={noop}
+        onRename={onRename}
+        onIndent={noop}
+        onMove={noop}
+        onAddChild={() => null}
+        onAddSibling={() => "a"}
+      />,
+    );
+    fireEvent.doubleClick(screen.getByText("Build"));
+    fireEvent.keyDown(screen.getByLabelText("Rename topic"), { key: "Enter" });
+    expect((screen.getByLabelText("Rename topic") as HTMLInputElement).value).toBe("");
+  });
+
   it("renders the filter box and a row for each topic", () => {
     render(<OutlinePanel root={sampleRoot()} filter="" onFilterChange={noop} onPick={noop} />);
     expect(screen.getByLabelText("Filter outline")).toBeTruthy();

@@ -97,7 +97,7 @@ import {
 } from "./mindmap";
 import { findAnyNode, newMapFromBranch } from "./mindmap/flow/ops";
 import { anyMobileSheetOpen, closeMobileSheets } from "./mobileSheets";
-import { modalOpen } from "./modal";
+import { mapCovered, modalOpen, onBackgroundEscape } from "./modal";
 import { sampleDoc } from "./model/sampleMap";
 import type { MapNode, MindMapDoc } from "./model/types";
 import { NavHistory, type NavPoint } from "./navHistory";
@@ -974,7 +974,7 @@ export function App() {
         setFindOpen(true);
       } else if (k === "," && !e.shiftKey) {
         e.preventDefault();
-        setSettingsOpen(true);
+        if (!modalOpen()) setSettingsOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1526,6 +1526,12 @@ export function App() {
     }
   }, [selected?.id, view]);
 
+  // Escape closes the board that lies over the map.
+  const { boardOpen, setBoardOpen } = panels;
+  useEffect(() => {
+    if (view === "editor" && boardOpen) return onBackgroundEscape(() => setBoardOpen(false), 2);
+  }, [view, boardOpen, setBoardOpen]);
+
   // Press "/" to open the Find & Replace overlay (ignored while typing in a field/node).
   // Editor-only, and not under a modal or the presentation, where it would open behind them.
   useEffect(() => {
@@ -1658,7 +1664,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return;
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      if (modalOpen()) return;
+      if (mapCovered()) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
         return;
@@ -2537,7 +2543,7 @@ export function App() {
               ) : null}
               {/* Kanban board overlays the canvas (the map stays mounted underneath). */}
               {panels.boardOpen && (
-                <div style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+                <div data-covers-map style={{ position: "absolute", inset: 0, zIndex: 10 }}>
                   <Suspense fallback={null}>
                     <Kanban
                       doc={liveDoc}

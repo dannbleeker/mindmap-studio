@@ -795,9 +795,12 @@ export function OutlinePanel({
 }) {
   const editable = !!(onRename && onIndent && onMove);
   const q = filter.trim().toLowerCase();
-  const rows = outlineRows(root).filter((row) => !q || row.topic.toLowerCase().includes(q));
-  const numbers = numbered ? outlineNumbers(root, numberStyle) : undefined;
   const [editId, setEditId] = useState<string | null>(null);
+  // The row being edited stays, whatever it says by now: its editor would go with it.
+  const rows = outlineRows(root).filter(
+    (row) => !q || row.id === editId || row.topic.toLowerCase().includes(q),
+  );
+  const numbers = numbered ? outlineNumbers(root, numberStyle) : undefined;
   const [draft, setDraft] = useState("");
   // The current drag's target + intent, for the drop indicator (cleared on drop / leave).
   const [drop, setDrop] = useState<{ id: string; where: "before" | "child" | "after" } | null>(
@@ -942,7 +945,7 @@ export function OutlinePanel({
     requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
   };
   const onTreeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (editId) return; // the inline rename input owns the keyboard
+    if (editId && rowIds.includes(editId)) return; // the inline rename input owns the keyboard
     const i = rows.findIndex((r) => r.id === activeRow);
     if (i < 0) return;
     // Shift+Arrows reorder / re-indent the active row (the keyboard equivalent of the ◂ ▸ drag-only
@@ -1778,8 +1781,8 @@ export function SlideDeckEditorPanel({
         </Select>
         <Button
           onClick={() => {
-            if (!addId) return;
-            onChange(addSlide(refs, addId));
+            // The topic picked may have been deleted since.
+            if (topics.some((topic) => topic.id === addId)) onChange(addSlide(refs, addId));
             setAddId("");
           }}
           style={{ fontSize: fontSize.sm }}
@@ -2662,7 +2665,10 @@ export function StylesPanel({
           </label>
           <Select
             value={kind}
-            onChange={(e) => setKind(e.target.value as RuleConditionKind)}
+            onChange={(e) => {
+              setKind(e.target.value as RuleConditionKind);
+              setValue(""); // it was picked for the other kind
+            }}
             aria-label={t("panel.ruleCondition")}
             style={{ width: "auto", flex: 1 }}
           >
@@ -3630,8 +3636,9 @@ export function InfoPanel({
                           key={`${node.id}:url:${webUrl}`}
                           defaultValue={webUrl}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter")
-                              onSetHyperlink((e.target as HTMLInputElement).value.trim());
+                            // The field shows only a web link: left as it was, a topic link stays.
+                            const v = e.currentTarget.value.trim();
+                            if (e.key === "Enter" && v !== webUrl) onSetHyperlink(v);
                           }}
                           onBlur={(e) => {
                             const v = e.target.value.trim();
@@ -4141,19 +4148,6 @@ export function NotesPanel({
     if (ref.current) formatBlock(ref.current, tag);
     serialize();
   };
-  // Highlight: wrap the current selection in <mark> (no execCommand for it). Serialises to ==text==.
-  const highlight = () => {
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
-    if (!ref.current?.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
-    const mark = document.createElement("mark");
-    try {
-      sel.getRangeAt(0).surroundContents(mark);
-    } catch {
-      return; // selection crossed element boundaries — leave it untouched
-    }
-    serialize();
-  };
   const insertChecklist = () => appendBlock("- [ ] To-do\n- [ ] To-do");
   const tbBtn = {
     padding: "2px 8px",
@@ -4253,7 +4247,7 @@ export function NotesPanel({
             </Button>
             <Button
               onMouseDown={(e) => e.preventDefault()}
-              onClick={highlight}
+              onClick={() => exec("mark")}
               title={t("panel.highlightSelection")}
               style={tbBtn}
             >

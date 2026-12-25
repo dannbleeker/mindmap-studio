@@ -261,6 +261,24 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Links to topics outside a roll-up or a branch saved as its own map open the map they are in.
 - Markdown keeps topics that are only dashes or stars. Links to `localhost` and to hosts with an `_` work.
 - The brainstorm timer keeps running across a visit to Start, and its menu closes on Escape or a click elsewhere.
+- A free-layout map opens with its topics in view, not on the spot where another layout would have put them.
+- "+ Add" in the slide deck stays within reach when the map has a long topic, and a long label in the relationships
+  panel no longer pushes the topics out.
+- Duplicating or renaming a map leaves a central topic that differs from the title as it is, wherever it is done.
+- Playing the version timeline keeps undo and the place on the canvas, and cancelling "Restore this" keeps playing.
+- Dragging with Shift or the space bar, double-clicking and right-clicking work on a background shape as beside it.
+- Presenting: the clock keeps time through a sleeping computer, Tab stays inside, and on a phone the presenter view
+  goes below the slide.
+- A saved view remembers "Hide non-matches", and opening several files from the desktop opens all of them.
+- Links to topics that "Extract matches" left behind open the map they are in.
+- With line jumps on, a relationship's label sits on its line. Tall topics no longer overlap in the fishbone layout.
+- Dark theme: the fold button of the central topic can be seen. A boundary's tint lies behind its topics.
+- Exported pictures keep a label with a joined emoji on its line.
+- Imports: line breaks and Markdown labels from Mermaid, newer MindMup files, and formatting after leading spaces from
+  MindManager. Excel exports keep the lines of a note.
+- A layout or theme from a shared link gives way to one picked afterwards. `Ctrl/⌘+.` waits for an open dialog.
+- "Make child of…" shows while dragging, the phone's zoom menu is in front of the minimap, "All maps" leaves an open
+  folder, and a finished task keeps its date on the schedule board.
 
 ### Changed
 - Security: `parse5` pinned to >=8.1.1 (GHSA-wp8c-jm64-5g84, tests only); the mail action in the book

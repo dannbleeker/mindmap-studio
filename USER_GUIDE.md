@@ -514,7 +514,7 @@ selection, so the current URL is always shareable.
 A view worth returning to — a particular zoom on a particular corner, a drill-in plus a filter —
 can be bookmarked: **View ▾ → Save current view…**, give it a name, and it joins the **Saved
 views** list in the same menu. Applying one restores the **pan/zoom**, any **drill-in**, and the
-**Power Filter** it was saved with; ✕ deletes it (with an undo toast). Views are per-map.
+**Power Filter** it was saved with, hidden or dimmed; ✕ deletes it (with an undo toast). Views are per-map.
 
 ### Map statistics & legend
 
@@ -717,7 +717,7 @@ backdrop you see on the canvas. The second **✕** removes the image.
     in the toolbar. Wherever two relationships cross, one of them draws a small semicircular **hop**
     over the other, so the lines clearly *pass over* rather than appear to join (you get one bump per
     crossing, never two). It's a per-map setting, saved with the map, and the hops are drawn into
-    every image export exactly as they appear on the canvas.
+    every image export exactly as they appear on the canvas. The lines are straight while it is on.
 - **Boundaries** — a shaded, rounded box grouping a node and its subtree. Select a node and
   click **⬚ Group** in the toolbar. With **2+ topics selected**, **Insert ▸ Group selection
   (boundary)** wraps the whole multi-selection in a single box instead. **Click the box (its rim or label) to select it** — the inspector

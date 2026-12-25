@@ -2306,7 +2306,7 @@ export function applyRollups(
 }
 
 /** Before `moving` are given a position in free-canvas mode: a topic without one is drawn in a stack beside
- *  its parent, so taking one out would shift the rest. Those that would shift get the position they are
+ *  its parent, clear of what is there, so any move could shift it. Every other topic gets the position it is
  *  drawn at. What hangs under a topic that moves goes along with it. */
 export function pinDrawn(
   doc: MindMapDoc,
@@ -2316,18 +2316,16 @@ export function pinDrawn(
   const next = copyOf(doc);
   const moved = new Set(moving);
   let changed = false;
-  // Returns whether the stack changes: one leaves it, or takes up less of it.
-  const walk = (stack: MapNode[]): boolean => {
-    const leaves = (n: MapNode) => moved.has(n.id) && !n.locked;
-    const shifts = stack.map((n) => (walk(n.children) || leaves(n)) && !n.pos).some(Boolean);
-    if (shifts)
-      for (const n of stack) {
-        const at = drawn.get(n.id);
-        if (n.pos || !at || leaves(n)) continue;
+  const walk = (stack: MapNode[]): void => {
+    for (const n of stack) {
+      if (moved.has(n.id) && !n.locked) continue;
+      const at = drawn.get(n.id);
+      if (!n.pos && at) {
         n.pos = { x: at.x, y: at.y };
         changed = true;
       }
-    return shifts;
+      walk(n.children);
+    }
   };
   walk([next.root, ...(next.floatingTopics ?? [])]);
   return changed ? next : doc;

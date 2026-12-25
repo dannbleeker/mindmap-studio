@@ -34,11 +34,12 @@ export function moveShapeAndCapture(
 }
 
 /** What is folded away in the topics `ids` goes along with a move of them, or it would turn up at its old
- *  place. `before` is the map they were moved in. */
+ *  place. `before` is the map they were moved in, `drawn` where a topic without a position was. */
 export function carryFolded(
   before: MindMapDoc,
   after: MindMapDoc,
   ids: Iterable<string>,
+  drawn?: Map<string, { x: number; y: number }>,
 ): MindMapDoc {
   const moves: { id: string; x: number; y: number }[] = [];
   const take = (nodes: MapNode[], dx: number, dy: number) => {
@@ -50,9 +51,10 @@ export function carryFolded(
   for (const id of ids) {
     const node = findAnyNode(before, id);
     const to = findAnyNode(after, id)?.pos;
-    if (!node?.collapsed || !node.pos || !to) continue;
-    const dx = to.x - node.pos.x;
-    const dy = to.y - node.pos.y;
+    const from = node?.pos ?? drawn?.get(id);
+    if (!node?.collapsed || !from || !to) continue;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
     if (dx || dy) take(node.children, dx, dy);
   }
   return setNodePositions(after, moves).doc;

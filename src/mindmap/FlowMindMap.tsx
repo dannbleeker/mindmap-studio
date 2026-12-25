@@ -1094,21 +1094,33 @@ function FlowInner({
         : docRef.current,
     [getNodes],
   );
+  // Free-canvas mode: put `ids` elsewhere in the tree, with every other topic staying where it is drawn.
+  const reordered = useCallback(
+    (ids: Iterable<string>, op: (doc: MindMapDoc) => OpResult): OpResult => {
+      const doc = placed(ids);
+      const result = op(doc);
+      return result.doc === doc ? { doc: docRef.current } : result;
+    },
+    [placed],
+  );
+  // Where the topics were when a drag began: by the end of it, what was dragged is drawn at its new place.
+  const dragFrom = useRef<Map<string, { x: number; y: number }> | null>(null);
   const applyPlaced = useCallback(
     (ids: Iterable<string>, op: (doc: MindMapDoc) => OpResult, coalesceKey?: string): boolean => {
       const moving = [...ids];
       const doc = placed(moving);
+      const drawn = dragFrom.current ?? new Map(getNodes().map((n) => [n.id, n.position]));
       const result = op(doc);
       return apply(
         result.doc === doc
           ? { doc: docRef.current }
-          : { ...result, doc: carryFolded(doc, result.doc, moving) },
+          : { ...result, doc: carryFolded(doc, result.doc, moving, drawn) },
         false,
         false,
         coalesceKey,
       );
     },
-    [apply, placed],
+    [apply, getNodes, placed],
   );
   // Detach a branch. In free-canvas mode it stays where it is drawn, and so do the others.
   const detach = useCallback(
@@ -2441,14 +2453,18 @@ function FlowInner({
         // not just the anchor — so multi-select restructuring matches multi-select Delete.
         case "outdent": {
           const ids = selectedIdsRef.current;
-          if (ids.size > 1) applyInView(outdentSelection(docRef.current, ids), [...ids]);
-          else applyInView(outdent(docRef.current, intent.id));
+          if (ids.size > 1)
+            applyInView(
+              reordered(ids, (doc) => outdentSelection(doc, ids)),
+              [...ids],
+            );
+          else applyInView(reordered([intent.id], (doc) => outdent(doc, intent.id)));
           break;
         }
         case "indent": {
           const ids = selectedIdsRef.current;
-          if (ids.size > 1) apply(indentSelection(docRef.current, ids));
-          else apply(indent(docRef.current, intent.id));
+          if (ids.size > 1) apply(reordered(ids, (doc) => indentSelection(doc, ids)));
+          else apply(reordered([intent.id], (doc) => indent(doc, intent.id)));
           break;
         }
         case "moveUp":
@@ -2534,6 +2550,7 @@ function FlowInner({
   }, [
     passable,
     applyPlaced,
+    reordered,
     applyInView,
     relate,
     hiddenIds,
@@ -2966,9 +2983,9 @@ function FlowInner({
       renameMap: (title) => apply({ doc: withTitle(docRef.current, title) }),
       renameNode: (id, topic) => apply(setTopic(docRef.current, id, topic)),
       indentNode: (id, dir) =>
-        apply(dir === "in" ? indent(docRef.current, id) : outdent(docRef.current, id)),
+        apply(reordered([id], (doc) => (dir === "in" ? indent(doc, id) : outdent(doc, id)))),
       moveOutlineNode: (dragId, targetId, where) =>
-        apply(moveInTree(docRef.current, dragId, targetId, where)),
+        apply(reordered([dragId], (doc) => moveInTree(doc, dragId, targetId, where))),
       addOutlineChild: (id) => {
         const res = addChild(docRef.current, id);
         return res.selectId && apply(res) ? res.selectId : null;
@@ -3109,6 +3126,7 @@ function FlowInner({
     [
       fireSelect,
       applyPlaced,
+      reordered,
       deleteSelectedLink,
       applyInView,
       detach,
@@ -3374,12 +3392,16 @@ function FlowInner({
               setMenu({ x: e.clientX, y: e.clientY, id: node.id });
             }}
             onNodeDrag={(_, node) => handleDrag(node.id, node.position)}
-            onNodeDragStop={(e, node) =>
+            onNodeDragStart={() => {
+              dragFrom.current = new Map(getNodes().map((n) => [n.id, n.position]));
+            }}
+            onNodeDragStop={(e, node) => {
               handleDragStop(node.id, node.position, {
                 shift: e.shiftKey,
                 ctrl: e.ctrlKey || e.metaKey,
-              })
-            }
+              });
+              dragFrom.current = null;
+            }}
             onEdgeContextMenu={(e, edge) => {
               e.preventDefault();
               if (edge.type !== "crosslink") return;

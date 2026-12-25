@@ -11,6 +11,7 @@ import { buildFlowSvg } from "../src/mindmap/flow/exportSvg";
 import {
   addShape,
   deleteShape,
+  pinDrawn,
   setShapeColor,
   setShapeKind,
   setShapeLabel,
@@ -227,6 +228,29 @@ describe("smart containers — capture + move (item 22)", () => {
     const moved = moveShapeAndCapture(d, "s1", 50, 60, rects).doc;
     const doc = carryFolded(d, moved, ["a"]);
     expect(doc.root.children[0].children[0].pos).toEqual({ x: 90 + 50, y: 150 + 60 });
+  });
+
+  it("takes it along from where a topic without a position was drawn", () => {
+    const d = docWithNodes();
+    const [a] = d.root.children;
+    a.collapsed = true;
+    a.children = [{ id: "a1", topic: "in", pos: { x: 90, y: 150 }, children: [] }];
+    const moved = moveShapeAndCapture(d, "s1", 50, 60, rects).doc;
+    a.pos = undefined;
+    const doc = carryFolded(d, moved, ["a"], new Map([["a", { x: 80, y: 80 }]]));
+    expect(doc.root.children[0].children[0].pos).toEqual({ x: 90 + 50, y: 150 + 60 });
+  });
+
+  it("moving a topic pins every other one where it is drawn, but not what hangs under it", () => {
+    const d = docWithNodes();
+    const [a, b] = d.root.children;
+    b.pos = undefined;
+    a.children = [{ id: "a1", topic: "under", children: [] }];
+    const drawn = new Map(["a", "a1", "b"].map((id, i) => [id, { x: i, y: i }]));
+    const [a2, b2] = pinDrawn(d, drawn, ["a"]).root.children;
+    expect(b2.pos).toEqual({ x: 2, y: 2 });
+    expect(a2.pos).toEqual({ x: 80, y: 80 });
+    expect(a2.children[0].pos).toBeUndefined();
   });
 
   it("a plain (non-container) shape moves alone, capturing nothing", () => {

@@ -15,6 +15,7 @@ import { downloadBlob } from "./download";
 import { safeFileStem } from "./fileName";
 import { parseDoc, serializeDoc } from "./json";
 import { tryParseLibrary } from "./library";
+import { readText } from "./readText";
 
 /** Native file extension (a custom extension is what lets Windows associate the PWA with it). */
 export const NATIVE_EXT = ".mmst";
@@ -62,7 +63,7 @@ export function suggestedFileName(doc: MindMapDoc): string {
 
 /** Parse a `.mmst`/`.json` File into a doc (throws on anything that isn't a MindMap Studio map). */
 export async function readMapFile(file: File): Promise<MindMapDoc> {
-  return parseDoc(await file.text());
+  return parseDoc(await readText(file));
 }
 
 /** Read the doc out of a live file handle (used by Open and by the file-association launch path). */
@@ -113,7 +114,7 @@ export async function openMapFile(): Promise<OpenResult | null> {
   }
   if (!handle) return null;
   if (!isNativeExt(handle.name)) return { kind: "import", handle };
-  const text = await (await handle.getFile()).text();
+  const text = await readText(await handle.getFile());
   if (tryParseLibrary(text)) return { kind: "library", handle };
   return { kind: "native", doc: parseDoc(text), handle };
 }

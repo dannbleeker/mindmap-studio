@@ -1,5 +1,5 @@
 import { compareText } from "./i18n";
-import { classifyLink } from "./mindmap/contract";
+import { type ResolvedLink, classifyLink } from "./mindmap/contract";
 import type { MapNode, MindMapDoc, NumberStyle } from "./model/types";
 import { progressMap, toPercent } from "./progress";
 
@@ -31,6 +31,14 @@ export function outlineRows(root: MapNode): OutlineRow[] {
   walk(root, 0);
   return rows;
 }
+
+/** The topic of this map that a link points at, in either form. */
+export const inMap = (link: ResolvedLink, mapId: string): string | undefined =>
+  link.kind === "node"
+    ? link.id
+    : link.kind === "map" && link.id === mapId
+      ? link.nodeId
+      : undefined;
 
 /** The rows of the central tree, then those of each floating topic. */
 export function mapOutlineRows(map: { root: MapNode; floatingTopics?: MapNode[] }): OutlineRow[] {
@@ -137,7 +145,7 @@ export function backlinksFor(doc: MindMapDoc, targetId: string): Backlink[] {
     if (n.id === targetId) continue;
     const points = nodeLinks(n).some((h) => {
       const link = classifyLink(h);
-      return link.kind === "node" && link.id === targetId;
+      return inMap(link, doc.id) === targetId;
     });
     if (points) out.push({ id: n.id, topic: n.topic, kind: "hyperlink" });
   }
@@ -178,12 +186,12 @@ export function outgoingLinksFor(doc: MindMapDoc, sourceId: string): OutgoingLin
   if (src) {
     const seen = new Set<string>();
     for (const h of nodeLinks(src)) {
-      const link = classifyLink(h);
-      if (link.kind !== "node" || link.id === sourceId || seen.has(link.id)) continue;
-      const tgt = byId.get(link.id);
+      const id = inMap(classifyLink(h), doc.id);
+      if (!id || id === sourceId || seen.has(id)) continue;
+      const tgt = byId.get(id);
       if (tgt) {
         out.push({ id: tgt.id, topic: tgt.topic, kind: "hyperlink" });
-        seen.add(link.id);
+        seen.add(id);
       }
     }
   }
@@ -283,11 +291,11 @@ export function mapLinks(doc: MindMapDoc): MapLink[] {
   for (const n of byId.values()) {
     const seen = new Set<string>();
     for (const h of nodeLinks(n)) {
-      const link = classifyLink(h);
-      if (link.kind !== "node" || link.id === n.id || seen.has(link.id)) continue; // in-map jumps only
-      const to = byId.get(link.id);
+      const id = inMap(classifyLink(h), doc.id);
+      if (!id || id === n.id || seen.has(id)) continue; // in-map jumps only
+      const to = byId.get(id);
       if (!to) continue;
-      seen.add(link.id);
+      seen.add(id);
       out.push({
         fromId: n.id,
         fromTopic: n.topic,

@@ -97,6 +97,7 @@ import {
 } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg, drawnRects, mapBounds } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
+import type { Rect } from "./flow/geometry";
 import {
   type History,
   createHistory,
@@ -105,7 +106,7 @@ import {
   undo as undoHistory,
 } from "./flow/history";
 import { keyIntent } from "./flow/keyIntent";
-import { DEFAULT_SIZE, computeLayout, estimateSizeOf } from "./flow/layout";
+import { DEFAULT_SIZE, FREE_GAP, computeLayout, estimateSizeOf, growsLeft } from "./flow/layout";
 import type { LinkCandidate } from "./flow/linkAutocomplete";
 import { LinkEditContext } from "./flow/linkEdit";
 import { FIT_MAX_ZOOM } from "./flow/nodeChrome";
@@ -569,8 +570,6 @@ function FlowInner({
     setViewport,
     screenToFlowPosition,
     zoomTo,
-    zoomIn,
-    zoomOut,
   } = useReactFlow();
   const flowStore = useStoreApi();
   const initialized = useNodesInitialized();
@@ -1026,9 +1025,11 @@ function FlowInner({
     const shown = getNodes();
     const onCanvas = new Set(shown.map((n) => n.id));
     const outside = drillIdRef.current ? wholeMapNodes().filter((n) => !onCanvas.has(n.id)) : [];
+    // In Free layout a topic that was just moved is on its new place in the map, but not yet on the canvas.
+    const { freeform } = docRef.current.meta ?? {};
     return [...shown, ...outside].map((n) => ({
       id: n.id,
-      ...n.position,
+      ...((freeform && findAnyNode(docRef.current, n.id)?.pos) || n.position),
       w: n.measured?.width ?? DEFAULT_SIZE.width,
       h: n.measured?.height ?? DEFAULT_SIZE.height,
     }));
@@ -1080,6 +1081,9 @@ function FlowInner({
     [mapBoxes, wholeMapNodes],
   );
   // In free-canvas mode a new topic gets a place of its own beside its parent, below what is there already.
+  // The new topic that got its place to the left of its parent, with that place and the parent's, until its
+  // text is done. Once either has been moved, the topic stays where it is.
+  const leftOfParentRef = useRef<{ id: string; x: number; from: number } | null>(null);
   const withSpot = useCallback(
     (added: OpResult): OpResult => {
       const id = added.selectId;
@@ -1089,7 +1093,19 @@ function FlowInner({
       // A floating topic's sibling goes below it.
       const beside = boxes.find((n) => n.id === (parent?.id ?? selectedRef.current));
       if (!beside) return added;
-      const x = parent ? beside.x + beside.w + 48 : beside.x;
+      const boxOf = (n: MapNode | null) => boxes.find((b) => n && b.id === n.id);
+      const left =
+        parent &&
+        growsLeft(
+          beside,
+          parent.children.flatMap((n) => (n.id !== id && boxOf(n)) || []),
+          boxOf(findParent(added.doc, parent.id)),
+        );
+      const x = left
+        ? beside.x - FREE_GAP - DEFAULT_SIZE.width
+        : parent
+          ? beside.x + beside.w + FREE_GAP
+          : beside.x;
       let y = parent ? beside.y : beside.y + beside.h + 16;
       boxes.push(...openingBoxes(parent, [id], boxes, x, beside.y));
       const inTheWay = (n: (typeof boxes)[number]) =>
@@ -1098,7 +1114,28 @@ function FlowInner({
         n.y < y + DEFAULT_SIZE.height + 8 &&
         n.y + n.h + 8 > y;
       for (let hit = boxes.find(inTheWay); hit; hit = boxes.find(inTheWay)) y = hit.y + hit.h + 16;
+      leftOfParentRef.current = left ? { id, x, from: beside.x } : null;
       return { ...added, doc: setNodePos(added.doc, id, x, y).doc };
+    },
+    [mapBoxes],
+  );
+  // The text of a topic that was edited. One just put to the left of its parent, with room for a blank one,
+  // grows away from it.
+  const named = useCallback(
+    (id: string, rich: string | undefined, plain: string): OpResult => {
+      const doc = docRef.current;
+      const result = setTopicRich(doc, id, rich, plain);
+      const node = findAnyNode(doc, id);
+      const parent = findParent(doc, id);
+      const placed = leftOfParentRef.current;
+      if (id !== placed?.id || node?.pos?.x !== placed.x || !parent) return result;
+      const boxes = mapBoxes();
+      const beside = boxes.find((b) => b.id === parent.id);
+      const own = boxes.find((b) => b.id === id);
+      if (beside?.x !== placed.from || !own) return result;
+      const x = beside.x - FREE_GAP - own.w;
+      placed.x = x;
+      return { ...result, doc: setNodePos(result.doc, id, x, node.pos.y).doc };
     },
     [mapBoxes],
   );
@@ -1780,14 +1817,29 @@ function FlowInner({
     [sync],
   );
 
+  // Where a zoom step that is still on its way goes: the next one counts from there, not from half way.
+  const zoomGoalRef = useRef({ zoom: 1, until: 0 });
+  const zoomBy = useCallback(
+    (factor: number) => {
+      const duration = reducedMotionRef.current ? 0 : motion.dur.viewport;
+      const { minZoom, maxZoom } = flowStore.getState();
+      const goal = zoomGoalRef.current;
+      const from = performance.now() < goal.until ? goal.zoom : getViewport().zoom;
+      const zoom = Math.min(maxZoom, Math.max(minZoom, from * factor));
+      zoomGoalRef.current = { zoom, until: performance.now() + duration };
+      void zoomTo(zoom, { duration });
+    },
+    [flowStore, getViewport, zoomTo],
+  );
+
   const centre = useCallback(
-    (id: string) => {
+    (id: string, zoom = 1) => {
       const n = getNodes().find((m) => m.id === id);
       if (!n) return;
       const w = n.measured?.width ?? 0;
       const h = n.measured?.height ?? 0;
       setCenter(n.position.x + w / 2, n.position.y + h / 2, {
-        zoom: 1,
+        zoom,
         duration: reducedMotionRef.current ? 0 : motion.dur.fit,
       });
     },
@@ -1799,17 +1851,48 @@ function FlowInner({
     const m = editingId ? s.nodeLookup.get(editingId)?.measured : undefined;
     return m ? `${m.width} ${m.height}` : "";
   });
+  // The right edge a topic on the left had when its editing began, and whether it was drawn elsewhere since.
+  const editRightRef = useRef<{ id: string; right: number } | null>(null);
+  const movedForEditRef = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: editingSize is the trigger, not an input.
   useEffect(() => {
-    if (!editingId) return;
+    if (!editingId) {
+      editRightRef.current = null;
+      return;
+    }
     let raf = 0;
     raf = requestAnimationFrame(() => {
       raf = requestAnimationFrame(() => {
-        const n = getNodes().find((m) => m.id === editingId);
+        let n = getNodes().find((m) => m.id === editingId);
         if (!n || n.hidden) return;
+        // A topic on the left grows away from its parent as it is typed, as it will be placed. Drawn only: the
+        // layout or, in Free layout, the text being set decides its place.
+        const own = n.measured?.width ?? DEFAULT_SIZE.width;
+        let at: number | undefined;
+        const placed = leftOfParentRef.current;
+        if (
+          editingId === placed?.id &&
+          findAnyNode(docRef.current, editingId)?.pos?.x === placed.x
+        ) {
+          const parent = findParent(docRef.current, editingId);
+          const beside = mapBoxes().find((b) => b.id === parent?.id);
+          if (beside?.x === placed.from) at = beside.x - FREE_GAP - own;
+        } else if (!docRef.current.meta?.freeform && n.data.tipLeft && !n.data.isRoot) {
+          if (editRightRef.current?.id !== editingId)
+            editRightRef.current = { id: editingId, right: n.position.x + own };
+          at = editRightRef.current.right - own;
+        }
+        if (at !== undefined && at !== n.position.x) {
+          const position = { x: at, y: n.position.y };
+          n = { ...n, position };
+          movedForEditRef.current = true;
+          setNodes((all) => all.map((m) => (m.id === editingId ? { ...m, position } : m)));
+        }
         const { x, y, zoom } = getViewport();
         const { width, height: full } = flowStore.getState();
-        const height = full - 48; // the view bar covers the bottom edge
+        // The view bar covers the bottom edge, and the minimap, when shown, the corner above it.
+        const right = (n.position.x + (n.measured?.width ?? DEFAULT_SIZE.width)) * zoom + x;
+        const height = full - (minimapOpen && right > width - 230 ? 210 : 48);
         const bar = 36 * zoom; // the format bar, over the topic
         const shift = (at: number, size: number, room: number, margin = 24): number => {
           const over = at + size + margin - room;
@@ -1833,7 +1916,17 @@ function FlowInner({
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [editingId, editingSize, getNodes, getViewport, setViewport, flowStore]);
+  }, [
+    editingId,
+    editingSize,
+    getNodes,
+    getViewport,
+    setViewport,
+    flowStore,
+    mapBoxes,
+    setNodes,
+    minimapOpen,
+  ]);
 
   // Move the camera to a topic that isn't drawn yet, or whose place may still change: once it is measured and
   // the layout has settled. Given up after a second, or a later edit would move the camera.
@@ -1844,7 +1937,7 @@ function FlowInner({
 
   // Centre + select a node by id (shared by the imperative handle and the in-map jump links).
   const focusNodeById = useCallback(
-    (id: string) => {
+    (id: string, zoom = 1) => {
       fitAfterRef.current = null;
       const n = getNodes().find((m) => m.id === id);
       if (!n) {
@@ -1856,7 +1949,7 @@ function FlowInner({
         if (!isFilteredOut(id)) {
           // In a folded branch: open it, and go there once the topic is drawn and measured.
           clearOtherSelections();
-          goWhenSettled(id, () => centre(id));
+          goWhenSettled(id, () => centre(id, zoom));
           const revealed = revealIdRef.current === id; // about to be drawn: leave the fold as it is
           apply({ doc: revealed ? docRef.current : unfoldTo(docRef.current, id), selectId: id });
           return;
@@ -1869,8 +1962,8 @@ function FlowInner({
       clearOtherSelections();
       selectOnly(id);
       fireSelect(id);
-      centre(id);
-      if (revealIdRef.current === id) goWhenSettled(id, () => centre(id));
+      centre(id, zoom);
+      if (revealIdRef.current === id) goWhenSettled(id, () => centre(id, zoom));
     },
     [
       getNodes,
@@ -1955,8 +2048,8 @@ function FlowInner({
           return false;
         }
         const n = findAnyNode(docRef.current, id);
-        if (changed(n, rich, plain))
-          apply(setTopicRich(docRef.current, id, rich, plain), false, false, `name:${id}`);
+        if (changed(n, rich, plain)) apply(named(id, rich, plain), false, false, `name:${id}`);
+        leftOfParentRef.current = null;
         tellIfHidden(id);
         return false;
       },
@@ -1976,8 +2069,8 @@ function FlowInner({
         justAddedRef.current = null;
         if (wasJustAdded && !plain.trim() && discardJustAdded(id)) return;
         const n = id ? findAnyNode(docRef.current, id) : null;
-        if (changed(n, rich, plain))
-          apply(setTopicRich(docRef.current, id, rich, plain), false, false, `name:${id}`);
+        if (changed(n, rich, plain)) apply(named(id, rich, plain), false, false, `name:${id}`);
+        leftOfParentRef.current = null;
         if (wasJustAdded) tellIfHidden(id);
       },
       saveEdit: (id: string, html: string) => {
@@ -1986,8 +2079,7 @@ function FlowInner({
         const added = addedRef.current;
         const justAdded = added?.after === docRef.current;
         // Still the same new topic: cleared and left empty after this, it goes without a trace as well.
-        const named = setTopicRich(docRef.current, id, rich, plain);
-        if (apply(named, false, false, `name:${id}`) && added && justAdded)
+        if (apply(named(id, rich, plain), false, false, `name:${id}`) && added && justAdded)
           added.after = docRef.current;
       },
       commitAndAdd: (id: string, html: string, what: "sibling" | "child") => {
@@ -1995,7 +2087,7 @@ function FlowInner({
         if (id === justAddedRef.current && plain.trim()) tellIfHidden(id);
         // A step of its own: a new topic left empty is dropped together with its undo step.
         if (changed(findAnyNode(docRef.current, id), rich, plain))
-          apply(setTopicRich(docRef.current, id, rich, plain), false, false, `name:${id}`);
+          apply(named(id, rich, plain), false, false, `name:${id}`);
         apply(what === "child" ? addChild(docRef.current, id) : newSibling(id), true);
       },
       toggleCollapse: (id: string) => apply(toggleCollapse(docRef.current, id), false, true),
@@ -2174,6 +2266,7 @@ function FlowInner({
       spellcheck,
     };
   }, [
+    named,
     tellIfHidden,
     newSibling,
     clearOtherSelections,
@@ -2502,13 +2595,16 @@ function FlowInner({
       });
       return () => cancelAnimationFrame(raf);
     }
-    const stale = nodes.some((n) => {
-      const { width, height } = n.measured ?? {};
-      if (!width || !height) return false;
-      const used = laidOutRef.current.get(n.id);
-      if (!used?.width || !used.height) return true;
-      return Math.abs(used.width - width) > 1 || Math.abs(used.height - height) > 1;
-    });
+    const stale =
+      movedForEditRef.current ||
+      nodes.some((n) => {
+        const { width, height } = n.measured ?? {};
+        if (!width || !height) return false;
+        const used = laidOutRef.current.get(n.id);
+        if (!used?.width || !used.height) return true;
+        return Math.abs(used.width - width) > 1 || Math.abs(used.height - height) > 1;
+      });
+    movedForEditRef.current = false;
     if (stale) sync(docRef.current, undefined, true);
     else arrive();
   }, [nodes, editingId, editSettled, sync]);
@@ -2689,10 +2785,10 @@ function FlowInner({
           );
           break;
         case "zoomIn":
-          void zoomIn({ duration: reducedMotionRef.current ? 0 : motion.dur.viewport });
+          zoomBy(1.2);
           break;
         case "zoomOut":
-          void zoomOut({ duration: reducedMotionRef.current ? 0 : motion.dur.viewport });
+          zoomBy(1 / 1.2);
           break;
         case "zoomReset":
           void zoomTo(1, { duration: reducedMotionRef.current ? 0 : motion.dur.viewport });
@@ -2756,7 +2852,7 @@ function FlowInner({
             intent.dir,
             (id) => !hidden.has(id),
           );
-          if (next) focusNodeById(next);
+          if (next) focusNodeById(next, getViewport().zoom); // moving about keeps the zoom
           break;
         }
         case "copyBranch": {
@@ -2829,8 +2925,8 @@ function FlowInner({
     fitView,
     fitMap,
     getNodes,
-    zoomIn,
-    zoomOut,
+    zoomBy,
+    getViewport,
     zoomTo,
     stopLinking,
   ]);
@@ -3036,6 +3132,7 @@ function FlowInner({
         const exportDoc = branch ?? (rootId ? docRef.current : shown);
         const keep = branch ? new Set(subtreeIds(branch.root)) : null;
         const rects = new Map<string, NodeRect>();
+        const around = new Map<string, Rect>();
         // Labels break in the export where the browser broke them (#187).
         const labels = new Map<string, Element>();
         const range = document.createRange();
@@ -3067,7 +3164,15 @@ function FlowInner({
             });
         }
         for (const n of relay ? wholeMapNodes() : getNodes()) {
-          if ((keep && !keep.has(n.id)) || n.hidden) continue; // hidden: filtered out of the canvas
+          if (n.hidden) continue; // filtered out of the canvas
+          const box = {
+            x: n.position.x,
+            y: n.position.y,
+            w: n.measured?.width ?? 0,
+            h: n.measured?.height ?? 0,
+          };
+          around.set(n.id, box);
+          if (keep && !keep.has(n.id)) continue;
           const label = labels.get(n.id);
           const d = n.data as TopicData;
           const cap = Number.parseFloat({ ...d.condStyle, ...d.style }.maxWidth ?? "") || 320;
@@ -3081,10 +3186,7 @@ function FlowInner({
                 ? d.topic.split("\n")
                 : undefined,
             ...inside.get(n.id),
-            x: n.position.x,
-            y: n.position.y,
-            w: n.measured?.width ?? 0,
-            h: n.measured?.height ?? 0,
+            ...box,
           });
         }
         // Not on the canvas (folded away, filtered out, or outside the branch drilled into): no picture.
@@ -3105,6 +3207,7 @@ function FlowInner({
           transparent,
           withSideHint(shown, sideHintRef.current),
           docRef.current,
+          around,
         );
         return new Blob([svg], { type: "image/svg+xml" });
       },
@@ -3154,15 +3257,21 @@ function FlowInner({
         return res.count;
       },
       replaceDoc: (next) => apply({ doc: next }),
-      setAllExpanded: (expanded) => apply(setAllExpanded(docRef.current, expanded), false, true),
+      setAllExpanded: (expanded) =>
+        apply(setAllExpanded(docRef.current, expanded, drilledRoot()), false, true),
       setExpandedToLevel: (level) =>
         apply(setExpandedToLevel(docRef.current, level, drilledRoot())),
       setNodeSide: (id, side) => applySide(id, side),
       // Forget where branches were last drawn, so every unpinned branch is balanced afresh — also when
       // nothing was pinned (balanceMap then leaves the doc as is, so re-sync explicitly).
       balanceMap: () => {
-        sideHintRef.current = new Map();
-        const result = balanceMap(docRef.current);
+        // The sides the topics were on so far no longer count; those outside the topic shown alone stay.
+        const top = drilledRoot();
+        const hints = new Map(top ? sideHintRef.current : []);
+        if (top)
+          for (const c of findAnyNode(docRef.current, top)?.children ?? []) hints.delete(c.id);
+        sideHintRef.current = hints;
+        const result = balanceMap(docRef.current, top);
         if (result.doc !== docRef.current) apply(result);
         else sync(docRef.current, undefined, true);
       },
@@ -3218,7 +3327,8 @@ function FlowInner({
         const id = selectedRef.current;
         return id ? (findAnyNode(docRef.current, id)?.style ?? {}) : null;
       },
-      shuffleBranchColors: () => apply(assignBranchColors(docRef.current, paletteRef.current)),
+      shuffleBranchColors: () =>
+        apply(assignBranchColors(docRef.current, paletteRef.current, drilledRoot())),
       alignSelection: (mode) =>
         applyPlaced(selectedIdsRef.current, (doc) =>
           alignNodes(doc, selectedIdsRef.current, mode, measuredSizes()),
@@ -3261,9 +3371,9 @@ function FlowInner({
         return Boolean(findAnyNode(docRef.current, id));
       },
       isolateBranch: (id) => {
-        const before = docRef.current;
-        apply(isolateBranch(docRef.current, id));
-        return docRef.current !== before;
+        const result = isolateBranch(docRef.current, id, drilledRoot());
+        apply(result);
+        return !!result.selectId; // also when the branch was isolated already
       },
       detachBranch: (id) => {
         const r = detach(id);
@@ -3863,10 +3973,8 @@ function FlowInner({
               onSetView={onSetView}
               compact={isMobile}
               zoom={{
-                zoomIn: () =>
-                  void zoomIn({ duration: reducedMotionRef.current ? 0 : motion.dur.viewport }),
-                zoomOut: () =>
-                  void zoomOut({ duration: reducedMotionRef.current ? 0 : motion.dur.viewport }),
+                zoomIn: () => zoomBy(1.2),
+                zoomOut: () => zoomBy(1 / 1.2),
                 reset: () =>
                   zoomTo(1, { duration: reducedMotionRef.current ? 0 : motion.dur.viewport }),
                 fitMap: () => fitMap(),

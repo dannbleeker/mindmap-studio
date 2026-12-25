@@ -48,5 +48,7 @@ export function canvasOwnsKey(e: KeyboardEvent): boolean {
   // The board edits the map too, so undo and redo still work from there.
   if (mapCovered()) return (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key);
   const inWidget = e.target instanceof Element && e.target.closest(KEY_WIDGET) !== null;
+  // The outline moves its own rows, with Ctrl/⌘ held as well.
+  if (inWidget && e.key.startsWith("Arrow")) return false;
   return !(inWidget || repeatsLostKey(e)) || e.ctrlKey || e.metaKey;
 }

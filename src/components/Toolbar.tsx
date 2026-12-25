@@ -531,7 +531,7 @@ export function Toolbar({
           }}
           aria-label={t("toolbar.openMap")}
           title={t("toolbar.openAMapFromYour")}
-          style={{ maxWidth: isMobile ? 116 : 200 }}
+          style={{ maxWidth: isMobile ? 122 : 200 }}
         >
           <option value="">{t("toolbar.openAMap")}</option>
           {map.mapOptions.map((mm) => (

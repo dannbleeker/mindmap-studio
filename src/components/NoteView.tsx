@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { classifyLink } from "../mindmap/contract";
 import { renderNote } from "../noteFormat";
 
 /** A note to read, formatted as the Notes panel shows it. A link to a topic or map goes to `onOpenLink`;
@@ -19,7 +20,7 @@ export function NoteView({
       style={style}
       onClick={(e) => {
         const href = (e.target as Element).closest("a")?.getAttribute("href");
-        if (!href?.startsWith("#")) return;
+        if (!href || classifyLink(href).kind === "external") return;
         e.preventDefault();
         onOpenLink(href);
       }}

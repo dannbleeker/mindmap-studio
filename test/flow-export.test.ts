@@ -590,6 +590,40 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
     expect(beside).toBeLessThan(b.y + b.h);
   });
 
+  it("keeps a branch's summary when the map shows a topic around it alone", () => {
+    const map = { ...doc, summaries: [{ id: "su1", nodeIds: ["b"], label: "Phase 1" }] };
+    const shown = { ...map, summaries: [], boundaries: [] };
+    const draw = (part: MindMapDoc) =>
+      buildFlowSvg(part, rects, palette, cssVar, false, "", undefined, "side", false, shown, map);
+    expect(draw(map)).toContain("Phase 1");
+    expect(draw(shown)).not.toContain("Phase 1");
+  });
+
+  it("runs labels in Hebrew or Arabic from right to left as well", () => {
+    const svg = buildFlowSvg(
+      {
+        ...doc,
+        root: { ...doc.root, callouts: [{ id: "co", text: "הערה!", dx: 40, dy: 0 }] },
+        summaries: [{ id: "s", nodeIds: ["b"], label: "סיכום." }],
+        boundaries: [{ id: "bo", nodeIds: ["a"], label: "גבול!" }],
+      },
+      rects,
+      palette,
+      cssVar,
+    );
+    expect(svg.match(/direction="rtl"/g)).toHaveLength(3);
+  });
+
+  it("runs a title that starts in Hebrew or Arabic from right to left", () => {
+    const draw = (topic: string) =>
+      buildFlowSvg({ ...doc, root: { ...doc.root, topic } }, rects, palette, cssVar);
+    expect(draw("12 שלום (x)!")).toContain('direction="rtl"');
+    expect(draw("x שלום")).not.toContain('direction="rtl"');
+    // Each line that was typed goes its own way.
+    expect(draw("שלום!\nHey!")).toMatch(/rtl"[^>]*>שלום!<.*<tspan [^>]*>Hey!</);
+    expect(draw("Hi!\n\nשלום!")).toMatch(/<tspan [^>]*>Hi!<.*rtl"[^>]*>שלום!</);
+  });
+
   it("draws a summary bracket (path) + its label, side-aware", () => {
     // Isolated doc so the shared-doc path count above stays branch+crosslink only.
     const withSummary = buildFlowSvg(

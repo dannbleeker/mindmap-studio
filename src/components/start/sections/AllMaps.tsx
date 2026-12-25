@@ -194,6 +194,11 @@ export function AllMaps({ ctx }: { ctx: StartContext }) {
                 }}
                 onClick={() => handleMapAction("open", e, ctx)}
               >
+                {e.pinned ? (
+                  <span aria-hidden="true" title={t("start.pinned")} style={{ marginRight: 5 }}>
+                    ★
+                  </span>
+                ) : null}
                 {e.title || t("common.untitled")}
               </button>
               <span className="st-card-meta">

@@ -72,16 +72,18 @@ export function parseOutline(text: string): MapNode[] {
     const indentStr = m?.[1] ?? "";
     let body = (m?.[2] ?? "").trim();
 
+    const indent = indentStr.replace(/\t/g, "  ").length;
     let key: number;
     const heading = body.match(/^(#{1,6})\s+(.*)$/);
     if (heading) {
-      key = heading[1].length; // # = 1, ## = 2, …
+      // # = 1, ## = 2, … but in a list item it stays there, over what follows it at the same indent.
+      const item = stack.some((row) => row.key >= 100 && row.key + 2 <= 100 + indent);
+      key = item ? 100 + indent - 0.5 : heading[1].length;
       body = heading[2]
         .trim()
         .replace(/(^|\s)#+$/, "")
         .trim();
     } else {
-      const indent = indentStr.replace(/\t/g, "  ").length;
       key = 100 + indent; // list/plain lines always sit below any heading
       const number = body.match(/^(\d+)[.)](?:\s|$)/)?.[1];
       const tabbed = /^\S+\t/.test(body); // as Word writes its lists

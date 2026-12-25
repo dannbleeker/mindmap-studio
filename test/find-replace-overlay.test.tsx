@@ -109,6 +109,15 @@ describe("FindReplaceOverlay", () => {
     expect(screen.queryByRole("button", { name: /List all/ })).toBeNull();
   });
 
+  it("takes the focus back when Find is asked for again", () => {
+    const find = makeFind();
+    const { rerender } = render(<FindReplaceOverlay find={find} asked={1} onClose={vi.fn()} />);
+    const box = screen.getByLabelText("Find node");
+    box.blur();
+    rerender(<FindReplaceOverlay find={find} asked={2} onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(box);
+  });
+
   it("closes on the × button and on Escape", async () => {
     const u = userEvent.setup();
     const onClose = vi.fn();

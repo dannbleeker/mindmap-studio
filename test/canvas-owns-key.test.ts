@@ -26,6 +26,8 @@ describe("canvasOwnsKey", () => {
     const row = document.getElementById("row") as Element;
     expect(press(row)).toBe(false);
     expect(press(row, { ctrlKey: true })).toBe(true);
+    // The tree moves its rows itself.
+    expect(press(row, { key: "ArrowUp", ctrlKey: true, shiftKey: true })).toBe(false);
   });
 
   it("leaves the next key alone when the control it was used in goes away or is disabled", () => {

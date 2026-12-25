@@ -55,7 +55,7 @@ export function editorThemeVars(dark: boolean, highContrast = false): CSSPropert
       "--ed-accent-ink": dark ? "#5fd39a" : "#0a6b40",
       "--ed-on-accent": dark ? "#0e0e14" : "#ffffff",
       "--ed-accent-hover": dark ? "#7ee0af" : "#085432",
-      "--ed-accent-tint": dark ? "rgba(95,211,154,0.26)" : "rgba(10,107,64,0.16)",
+      "--ed-accent-tint": dark ? "rgba(95,211,154,0.2)" : "rgba(10,107,64,0.16)",
       "--ed-accent-ring": dark ? "rgba(120,224,175,0.85)" : "rgba(10,107,64,0.85)",
       "--ed-danger": dark ? "#ff8a88" : "#8f1210",
       "--ed-toast-ink": dark ? "#dfe7f2" : "#1a1550",

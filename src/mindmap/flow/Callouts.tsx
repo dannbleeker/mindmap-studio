@@ -212,6 +212,7 @@ function Callouts({
                     ×
                   </button>
                   <span
+                    style={{ unicodeBidi: "plaintext" }}
                     onDoubleClick={() => {
                       if (!allowEdit()) return;
                       onEdit?.();

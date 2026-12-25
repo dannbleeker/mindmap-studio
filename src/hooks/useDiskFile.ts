@@ -12,7 +12,6 @@ import {
   writeMapToHandle,
 } from "../io/fileSystem";
 import { pickImportFiles } from "../io/importAccept";
-import { parseImport } from "../io/importDispatch";
 import { useLatestRef } from "../mindmap/flow/useLatestRef";
 import { contentOf } from "../model/content";
 import type { MindMapDoc } from "../model/types";
@@ -188,6 +187,7 @@ export function useDiskFile({
       // The same extension router as drag-drop / the <input>, so an .opml / .xmind / .docx chosen via
       // the picker's "All files" is read by its own importer, not forced through the .mmap one.
       // Lazy: keeps the importers out of the entry chunk.
+      const { parseImport } = await import("../io/importDispatch");
       const { doc: next, warnings } = await parseImport(file, () => import("../import/mmap"));
       next.id = crypto.randomUUID(); // an import is a new library map, not a re-openable native file
       const lead = handle.name.toLowerCase().endsWith(".mmap")

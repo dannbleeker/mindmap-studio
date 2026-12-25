@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { DOCK_MAX, DOCK_MIN } from "../hooks/usePanels";
+import { DOCK_MAX, DOCK_MIN, shownWidth } from "../hooks/usePanels";
 
 const clamp = (w: number) => Math.min(DOCK_MAX, Math.max(DOCK_MIN, w));
 
@@ -17,7 +17,7 @@ export function DockResizer({
     (e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
       const startX = e.clientX;
-      const startW = width;
+      const startW = shownWidth(e.currentTarget, width);
       const move = (ev: PointerEvent) => onResize(clamp(startW + (ev.clientX - startX)));
       const up = () => {
         window.removeEventListener("pointermove", move);
@@ -44,10 +44,10 @@ export function DockResizer({
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") {
           e.preventDefault();
-          onResize(clamp(width + 8));
+          onResize(clamp(shownWidth(e.currentTarget, width) + 8));
         } else if (e.key === "ArrowLeft") {
           e.preventDefault();
-          onResize(clamp(width - 8));
+          onResize(clamp(shownWidth(e.currentTarget, width) - 8));
         }
       }}
     />

@@ -60,9 +60,9 @@ import { fileToAttachment } from "./io/attachment";
 import { downloadBlob } from "./io/download";
 import { isNativeExt, readMapFromHandle } from "./io/fileSystem";
 import { fileToMapImage } from "./io/image";
-import { assertImportSize, parseImport } from "./io/importDispatch";
 import { parseLibraryFolders, serializeLibrary, tryParseLibrary } from "./io/library";
 import { toMarkdown } from "./io/markdown";
+import { readText } from "./io/readText";
 import { mapToTsv } from "./io/tableExport";
 import { isDangerousUrl } from "./io/urlSafety";
 import {
@@ -91,6 +91,7 @@ import { NavHistory, type NavPoint } from "./navHistory";
 import {
   backlinksFor,
   crossMapBacklinksFor,
+  inMap,
   mapOutlineRows,
   markerTagIndex,
   outgoingLinksFor,
@@ -266,6 +267,10 @@ const bannerLinkStyle: CSSProperties = {
   textDecoration: "underline",
   padding: 0,
 };
+
+/** Loaded with the first import: nothing on the first screen needs it. */
+const importDispatch = () => import("./io/importDispatch");
+const oneMore = (n: number) => n + 1;
 
 export function App() {
   const [doc, setDoc] = useState<MindMapDoc>(sampleDoc);
@@ -715,7 +720,7 @@ export function App() {
   }, []);
   const [searchAllOpen, setSearchAllOpen] = useState(false);
   // Find & Replace overlay (#…): opened with Ctrl/⌘+F, the "/" key, or the toolbar's Find button.
-  const [findOpen, setFindOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(0); // how many times it was asked for since it was closed
   // In-editor ⌘K command palette (the Start screen has its own); the hook owns the ⌘K hotkey.
   const [cmdkOpen, setCmdkOpen] = useCommandPaletteHotkey(view === "editor");
   // Focus mode (#9): Ctrl/⌘+. drills into the selected topic / Esc exits (drill carries its own crumb).
@@ -806,6 +811,7 @@ export function App() {
   async function copyDeepLink() {
     try {
       const url = new URL(window.location.href);
+      url.hash = "";
       url.searchParams.set("map", liveDocRef.current.id);
       const nodeId = selected?.id;
       if (nodeId) url.searchParams.set("node", nodeId);
@@ -1093,7 +1099,7 @@ export function App() {
         // "/" find shortcut's editing-context guard (Save/Open stay global on purpose).
         if (typing()) return;
         e.preventDefault();
-        setFindOpen(true);
+        setFindOpen(oneMore);
       } else if (k === "," && !e.shiftKey) {
         e.preventDefault();
         if (!modalOpen()) setSettingsOpen(true);
@@ -1175,8 +1181,8 @@ export function App() {
     if (files.length === 1 && files[0].name.toLowerCase().endsWith(".json")) {
       let text: string;
       try {
-        await assertImportSize(files[0]);
-        text = await files[0].text();
+        await (await importDispatch()).assertImportSize(files[0]);
+        text = await readText(files[0]);
       } catch (err) {
         return fail(importError(err));
       }
@@ -1237,6 +1243,7 @@ export function App() {
       // surface in the import banner alongside the lossy-import notes.
       for (const file of files) {
         try {
+          const { parseImport } = await importDispatch();
           const { doc: next, warnings } = await parseImport(file, importMmap);
           next.id = crypto.randomUUID(); // each import becomes its own library entry
           if (batch) await saveMap(next); // persist every map in a batch
@@ -1743,7 +1750,7 @@ export function App() {
     if (findOpen) setBoardOpen(false);
   }, [findOpen, setBoardOpen]);
   useEffect(() => {
-    if (boardOpen) setFindOpen(false);
+    if (boardOpen) setFindOpen(0);
   }, [boardOpen]);
 
   // Press "/" to open the Find & Replace overlay (ignored while typing in a field/node).
@@ -1755,7 +1762,7 @@ export function App() {
       if (modalOpen()) return;
       if (typing()) return;
       e.preventDefault();
-      setFindOpen(true);
+      setFindOpen(oneMore);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1928,7 +1935,7 @@ export function App() {
       openShortcuts: () => setShortcutsOpen(true),
       openSearchAll: () => setSearchAllOpen(true),
       openPaste: () => paste.setOpen(true),
-      openFind: () => setFindOpen(true),
+      openFind: () => setFindOpen(oneMore),
       openSettings: () => setSettingsOpen(true),
       reShowGettingStarted: reShowFirstRun,
       navBack,
@@ -2821,7 +2828,11 @@ export function App() {
               {!firstRunSeen ? <FirstRunCard onDismiss={dismissFirstRun} /> : null}
               {/* Find & Replace overlay — top-right of the canvas, non-modal (Ctrl/⌘+F or "/"). */}
               {findOpen ? (
-                <FindReplaceOverlay find={toolbarProps.find} onClose={() => setFindOpen(false)} />
+                <FindReplaceOverlay
+                  find={toolbarProps.find}
+                  asked={findOpen}
+                  onClose={() => setFindOpen(0)}
+                />
               ) : null}
               {/* Kanban board overlays the canvas (the map stays mounted underneath). */}
               {panels.boardOpen && (
@@ -2892,8 +2903,8 @@ export function App() {
                     topic={guidedWalk.node.topic}
                     note={guidedWalk.node.note}
                     onOpenLink={(href) => {
-                      const link = classifyLink(href);
-                      if (link.kind !== "node" || !guidedWalk.goTo(link.id)) followInAppLink(href);
+                      const id = inMap(classifyLink(href), liveDocRef.current.id);
+                      if (!id || !guidedWalk.goTo(id)) followInAppLink(href);
                     }}
                     onPrev={() => guidedWalk.step(-1)}
                     onNext={() => guidedWalk.step(1)}
@@ -3123,7 +3134,9 @@ export function App() {
         open={searchAllOpen}
         onClose={() => setSearchAllOpen(false)}
         onOpen={() => {
-          (document.querySelector('input[aria-label="Search query"]') as HTMLInputElement)?.focus();
+          (
+            document.querySelector('input[aria-label="Search query"]') as HTMLInputElement
+          )?.select();
           (async () => {
             const all = await getLibraryMaps().catch(() => [] as MindMapDoc[]);
             const live = liveDocRef.current;

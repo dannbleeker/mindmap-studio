@@ -21,6 +21,7 @@ const tabBase: CSSProperties = {
   fontSize: 11.5,
   fontWeight: 600,
   whiteSpace: "nowrap",
+  unicodeBidi: "plaintext", // as a topic's title: Hebrew and Arabic run from right to left
 };
 
 // The clickable border rim (px). The box interior stays pointer-transparent (so enclosed nodes still

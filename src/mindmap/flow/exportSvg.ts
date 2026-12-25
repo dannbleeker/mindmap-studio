@@ -146,6 +146,33 @@ function parseBorder(border: string | undefined): { width: number; color: string
 const weightAttr = (weight?: string) =>
   weight && weight !== "400" && weight !== "normal" ? ` font-weight="${esc(weight)}"` : "";
 
+/** Whether a text runs from right to left: its first letter is Hebrew, Arabic or the like. */
+const isRtl = (text: string) =>
+  /^\P{L}*(?=[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc])\p{L}/u.test(text);
+
+const RTL = ' direction="rtl" unicode-bidi="isolate"';
+/** The words of a one-line label, from right to left where that is how they run. */
+const labelText = (text: string) => (isRtl(text) ? `<tspan${RTL}>${esc(text)}</tspan>` : esc(text));
+
+/** For each drawn line of a title whether it runs from right to left. Every line that was typed has a direction
+ *  of its own, and the drawn lines it wraps to share that. */
+function rtlLines(lines: string[], title: string): boolean[] {
+  const size = (s: string) => s.replace(/\s/g, "").length;
+  const typed = title.split("\n");
+  let at = 0;
+  let taken = 0;
+  return lines.map((line) => {
+    if (line.trim()) while (at < typed.length - 1 && !typed[at].trim()) at++;
+    const rtl = isRtl(typed[at] ?? "");
+    taken += size(line);
+    if (at < typed.length - 1 && taken >= size(typed[at])) {
+      at++;
+      taken = 0;
+    }
+    return rtl;
+  });
+}
+
 /** A multi-line <text> centred vertically between top..bottom; left-aligned at x, or centred on x
  *  when `anchor` is "middle" (used for the root topic, whose label is horizontally centred). */
 function textBlock(
@@ -161,6 +188,7 @@ function textBlock(
   dimPrefix?: string,
   decoration?: string,
   tail = "",
+  rtl: boolean[] = [],
 ): string {
   if (lines.length === 0) return "";
   // As on the canvas, but closer where the export needed a line more than the box was made for.
@@ -176,10 +204,8 @@ function textBlock(
   const drawn = (line: string, i: number) => {
     const icons = i < lines.length - 1 ? "" : line === tail.trim() ? line : tail;
     const own = line.slice(0, line.length - icons.length);
-    const title =
-      decoration && own
-        ? `<tspan text-decoration="${esc(decoration)}">${esc(own)}</tspan>`
-        : esc(own);
+    const look = (decoration ? ` text-decoration="${esc(decoration)}"` : "") + (rtl[i] ? RTL : "");
+    const title = look && own ? `<tspan${look}>${esc(own)}</tspan>` : esc(own);
     return `${i === 0 ? lead : ""}${title}${icons}`;
   };
   if (lines.length === 1) {
@@ -266,16 +292,25 @@ function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
     const { stroke } = resolveBoundaryStyle(boundary.color, doc.meta?.accentColor);
     return [
       `<rect x="${r2(tab.x)}" y="${r2(tab.y)}" width="${r2(tab.w)}" height="${tab.h}" rx="6" fill="${esc(stroke)}"/>`,
-      `<text x="${r2(tab.x + 6)}" y="${r2(tab.y + 13.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="${readableTextOn(stroke)}">${esc(label)}</text>`,
+      `<text x="${r2(tab.x + 6)}" y="${r2(tab.y + 13.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="${readableTextOn(stroke)}">${labelText(label)}</text>`,
     ];
   });
 }
 
 /** Where each summary's bracket and label go: the place the canvas has them. */
-function summaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>, kind: LayoutKind) {
+function summaryBoxes(doc: MindMapDoc, rects: ReadonlyMap<string, Rect>, kind: LayoutKind) {
   const summaries = doc.summaries ?? [];
   return placeSummaries(summaries, rects, doc.root.id, kind, doc.boundaries).flatMap((place, i) =>
-    place ? [{ ...place, text: summaryLabel(summaries[i].label), color: summaries[i].color }] : [],
+    place
+      ? [
+          {
+            ...place,
+            id: summaries[i].id,
+            text: summaryLabel(summaries[i].label),
+            color: summaries[i].color,
+          },
+        ]
+      : [],
   );
 }
 
@@ -298,7 +333,7 @@ function emitSummaries(summaries: ReturnType<typeof summaryBoxes>): string[] {
     out.push(`<path d="M ${d}" fill="none" stroke="${esc(ss.stroke)}" stroke-width="2"/>`);
     out.push(
       `<rect x="${r2(label.x)}" y="${r2(label.y + 1)}" width="${r2(label.w)}" height="20" rx="8" fill="${esc(ss.labelBg)}" stroke="${esc(ss.labelBorder)}"/>`,
-      `<text x="${r2(label.x + 6)}" y="${r2(label.y + 15)}" font-family="sans-serif" font-size="12" font-weight="600" fill="${esc(ss.labelColor)}">${esc(text)}</text>`,
+      `<text x="${r2(label.x + 6)}" y="${r2(label.y + 15)}" font-family="sans-serif" font-size="12" font-weight="600" fill="${esc(ss.labelColor)}">${labelText(text)}</text>`,
     );
   }
   return out;
@@ -350,8 +385,12 @@ function emitCallouts(callouts: CalloutBox[]): string[] {
   const out: string[] = [];
   for (const c of callouts) {
     const cs = resolveCalloutStyle(c.color);
+    const rtl = rtlLines(c.lines, c.text);
+    const words = (l: string, i: number) => (rtl[i] ? `<tspan${RTL}>${esc(l)}</tspan>` : esc(l));
     const tspans = c.lines
-      .map((l, i) => `<tspan x="${r2(c.x + 8)}" y="${r2(c.y + 15 + i * 16)}">${esc(l)}</tspan>`)
+      .map(
+        (l, i) => `<tspan x="${r2(c.x + 8)}" y="${r2(c.y + 15 + i * 16)}">${words(l, i)}</tspan>`,
+      )
       .join("");
     out.push(
       `<line x1="${r2(c.ax)}" y1="${r2(c.ay)}" x2="${r2(c.x)}" y2="${r2(c.y + 10)}" stroke="${esc(cs.connector)}" stroke-width="1.5" stroke-dasharray="3 3"/>`,
@@ -385,6 +424,7 @@ export function mapBounds(
   rects: Map<string, NodeRect>,
   edges: FlowEdge[],
   kind: LayoutKind,
+  summaries = summaryBoxes(doc, rects, kind),
 ): { x: number; y: number; w: number; h: number } {
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
   let minX = Number.POSITIVE_INFINITY;
@@ -409,7 +449,7 @@ export function mapBounds(
     maxX = Math.max(maxX, c.x + c.w);
     maxY = Math.max(maxY, c.y + c.h);
   }
-  for (const { bracket: b, label: l } of summaryBoxes(doc, rects, kind)) {
+  for (const { bracket: b, label: l } of summaries) {
     minX = Math.min(minX, b.x, l.x);
     minY = Math.min(minY, b.y, l.y);
     maxX = Math.max(maxX, b.x + b.w, l.x + l.w);
@@ -481,11 +521,20 @@ export function buildFlowSvg(
   whole: MindMapDoc = doc,
   // The map that `whole` is itself a branch of, when that is shown alone on the canvas.
   map: MindMapDoc = whole,
+  // The boxes of all that `whole` shows: beside them each summary found its place on the canvas.
+  around: ReadonlyMap<string, Rect> = rects,
 ): string {
   const { nodes, edges: projected } = project(whole, palette, numbered, kind, undefined, map);
   const boundaries = boundaryBoxes(doc.boundaries ?? [], rects);
   const callouts = collectCallouts(doc, rects);
-  const summaries = summaryBoxes(doc, rects, kind);
+  const own = new Set(doc.summaries?.map((s) => s.id));
+  // A branch shown alone goes without the map's summaries and boundaries, an export of one inside it doesn't.
+  const { boundaries: allBoundaries, summaries: allSummaries } = map;
+  const summaries = summaryBoxes(
+    { ...whole, boundaries: allBoundaries, summaries: allSummaries },
+    around,
+    kind,
+  ).filter((s) => own.has(s.id));
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
   const nodeBg = cssVar["--bgcolor"] ?? "#ffffff";
   const color = cssVar["--color"] ?? "#2c2c2a";
@@ -525,7 +574,7 @@ export function buildFlowSvg(
     return { ...e, data: { ...e.data, attachSide, attachBow } };
   });
 
-  const bounds = mapBounds(doc, rects, edges, kind);
+  const bounds = mapBounds(doc, rects, edges, kind, summaries);
   let minX = bounds.x;
   const minY = bounds.y;
   const maxX = bounds.x + bounds.w;
@@ -668,7 +717,7 @@ export function buildFlowSvg(
         const w = linkLabelWidth(label);
         overLines.push(
           `<rect x="${r2(labelX - w / 2)}" y="${r2(labelY - 9)}" width="${r2(w)}" height="18" rx="4" fill="${esc(nodeBg)}"/>`,
-          `<text x="${r2(labelX)}" y="${r2(labelY + 4)}" text-anchor="middle" font-family="sans-serif" font-size="12" fill="${esc(clColor)}">${esc(label)}</text>`,
+          `<text x="${r2(labelX)}" y="${r2(labelY + 4)}" text-anchor="middle" font-family="sans-serif" font-size="12" fill="${esc(clColor)}">${labelText(label)}</text>`,
         );
       }
     } else if (!forked.has(e.source)) {
@@ -1003,6 +1052,7 @@ export function buildFlowSvg(
             numberPrefix,
             st?.textDecoration,
             ind,
+            rtlLines(text, d.topic),
           ),
         ),
       );

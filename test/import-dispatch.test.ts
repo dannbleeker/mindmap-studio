@@ -141,6 +141,10 @@ describe("text in other encodings", () => {
     expect((await imported("a.md", utf16("\ufeff# Møde\n- a"))).root.topic).toBe("Møde");
   });
 
+  it("reads what an older Windows program saved without saying so", async () => {
+    expect((await imported("a.md", latin1("# Rødgrød\n- a"))).root.topic).toBe("Rødgrød");
+  });
+
   it("falls back to UTF-8", async () => {
     const bytes = new TextEncoder().encode(opml("no-such-thing"));
     expect((await imported("a.opml", bytes)).root.topic).toBe("Smørrebrød");

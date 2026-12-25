@@ -3,6 +3,7 @@ import { normalizeDoc } from "../model/normalize";
 import type { MindMapDoc } from "../model/types";
 import { parseDoc } from "./json";
 import { tryParseLibrary } from "./library";
+import { readText } from "./readText";
 
 // Route an imported file to the right parser by extension, returning the parsed doc plus any lossy-
 // import warnings. Every non-native format is code-split (dynamic import) so a parser's deps only load
@@ -55,22 +56,6 @@ async function lossyNote(kind: LossyKind): Promise<string> {
     textbundle: t("io.warn.fromTextBundle"),
   };
   return notes[kind];
-}
-
-/** A file's text: UTF-16 by its byte order mark, or as its XML declaration says, or else UTF-8. */
-async function readText(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const [a, b] = bytes;
-  const start = String.fromCharCode(...bytes.subarray(0, 200));
-  const declared = start.match(/^\s*<\?xml[^>]*\sencoding=["']([\w-]+)["']/)?.[1] ?? "utf-8";
-  const marked = a === 0xff && b === 0xfe ? "utf-16le" : a === 0xfe && b === 0xff ? "utf-16be" : "";
-  // One that says it is UTF-16, but could be read as single bytes, isn't.
-  const encoding = marked || (/^utf-?16/i.test(declared) ? "utf-8" : declared);
-  try {
-    return new TextDecoder(encoding).decode(bytes);
-  } catch {
-    return new TextDecoder().decode(bytes); // a name the browser doesn't know
-  }
 }
 
 /** Largest file we will read into memory and parse for an import (imports run on the main thread). */

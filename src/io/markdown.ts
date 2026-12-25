@@ -201,11 +201,17 @@ export function fromMarkdown(md: string): MindMapDoc {
     open = null;
     if (fence || !raw.trim()) continue;
 
-    const heading = raw.match(/^ {0,3}(#{1,6})\s+(.*)$/);
-    const level = heading ? heading[1].length : underlinedLevel(lines, i, headed === i - 1);
+    // Up to three spaces in from the text around it, which in a list item is that of the item.
+    const indent = indentOf(raw);
+    const item = bullets.findLast((b) => b.indent + 2 <= indent);
+    const line = item && indent <= item.indent + 5 ? raw.trimStart() : raw;
+    const heading = line.match(/^ {0,3}(#{1,6})\s+(.*)$/);
+    const under = line === raw ? lines[i + 1] : lines[i + 1]?.trimStart();
+    const level = heading
+      ? heading[1].length
+      : underlinedLevel([lines[i - 1] ?? "", line, under ?? ""], 1, headed === i - 1);
     if (level) {
       headed = heading ? i : i + 1;
-      const indent = indentOf(raw);
       const text = heading
         ? heading[2]
             .trim()
@@ -213,7 +219,7 @@ export function fromMarkdown(md: string): MindMapDoc {
             .trim()
         : raw.trim();
       // Within a list item it is a topic there, over what follows it at the same indent: the list goes on after.
-      if (bullets.some((b) => b.indent + 2 <= indent)) {
+      if (item) {
         while (bullets[bullets.length - 1].indent >= indent - 0.5) bullets.pop();
         const node: MapNode = { id: nextId(), topic: plain(text), children: [] };
         bullets[bullets.length - 1].node.children.push(node);
@@ -252,7 +258,6 @@ export function fromMarkdown(md: string): MindMapDoc {
       continue;
     }
 
-    const indent = indentOf(raw);
     const isText = bullet[1] !== undefined && !counts(bullet[1], indent);
     const node: MapNode = {
       id: nextId(),

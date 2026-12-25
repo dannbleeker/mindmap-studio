@@ -286,6 +286,38 @@ describe("fromDocx structure of ordinary Word files", () => {
     expect(tree(fromDocx(bytes).root)).toBe("Rod[A[a1]]");
   });
 
+  it("reads a style of one's own that is based on a heading, or has an outline level", () => {
+    const style = (id: string, rest: string) => `<w:style w:styleId="${id}">${rest}</w:style>`;
+    const styles = [
+      style("H1", '<w:name w:val="heading 1"/>'),
+      style("Mine", '<w:name w:val="My Heading"/><w:basedOn w:val="H1"/>'),
+      style("Sub", '<w:name w:val="Sub"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr>'),
+      style("Toc", '<w:name w:val="TOC Heading"/><w:basedOn w:val="H1"/>'),
+      style("Loop", '<w:name w:val="Loop"/><w:basedOn w:val="Loop"/>'),
+    ].join("");
+    const body = [
+      plain("R") + styledPara("Toc", "Contents") + styledPara("Mine", "One") + plain("txt"),
+      '<w:p><w:pPr><w:ind w:left="-567"/></w:pPr><w:r><w:t>out</w:t></w:r></w:p>',
+      styledPara("Sub", "Deep") + styledPara("Loop", "t2") + styledPara("Mine", "Two"),
+    ].join("");
+    const bytes = zipSync({
+      "word/document.xml": strToU8(wrapDoc(body)),
+      "word/styles.xml": strToU8(`<w:styles ${XMLNS}>${styles}</w:styles>`),
+    });
+    expect(tree(fromDocx(bytes).root)).toBe("R[One[txt,out,Deep[t2]],Two]");
+  });
+
+  it("does not take a subtitle that is based on the title for a second title", () => {
+    const styles = `<w:styles ${XMLNS}><w:style w:styleId="Title"><w:name w:val="Title"/></w:style><w:style w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Title"/></w:style></w:styles>`;
+    const body =
+      styledPara("Title", "Report") + styledPara("Subtitle", "Look") + styledPara("Heading1", "A");
+    const bytes = zipSync({
+      "word/document.xml": strToU8(wrapDoc(body + plain("a1"))),
+      "word/styles.xml": strToU8(styles),
+    });
+    expect(tree(fromDocx(bytes).root)).toBe("Report[Look,A[a1]]");
+  });
+
   it("leaves out the table of contents, which repeats the headings", () => {
     const toc = `<w:sdt><w:sdtContent>${styledPara("TOCHeading", "Contents")}${styledPara("TOC1", "Intro 3")}</w:sdtContent></w:sdt>`;
     expect(read(styledPara("Title", "R") + toc + styledPara("Heading1", "Intro"))).toBe("R[Intro]");

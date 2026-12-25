@@ -72,7 +72,7 @@ export function CategoryPicker({
               aria-expanded={showMore}
               onClick={() => setMoreOpen((o) => !o)}
               disabled={priority !== undefined && !priorityHasName(priority)}
-              style={chipStyle(false, false, compact)}
+              style={{ ...chipStyle(false, false, compact), fontSize: fontSize.sm }}
             >
               {showMore ? t("panel.categoryFewer") : t("toolbar.trigger.more")}
             </button>

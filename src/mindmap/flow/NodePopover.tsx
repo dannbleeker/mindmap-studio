@@ -156,6 +156,12 @@ export function NodePopover({
       <div
         className="nodrag nopan"
         onKeyDownCapture={keepFocus}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || !categoriesOpen) return;
+          e.stopPropagation();
+          setCategoriesFor(null);
+          e.currentTarget.querySelector<HTMLElement>("[aria-expanded]")?.focus();
+        }}
         style={{
           display: "flex",
           flexDirection: "column",

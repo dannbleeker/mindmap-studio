@@ -6,6 +6,43 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- Characters typed with AltGr or Option (such as @ and €) now start editing the selected topic.
+- A topic on the left of the map grows away from its parent while you type, not over it.
+- In Guided walk, a note link to a topic of the same map moves the walk there, in either link form.
+- In Free layout, a topic marked with a "/" command before it is named still grows away from its parent.
+- The licence links on the Notices page open the licences.
+- In Free layout, a topic made with a "/" command and then moved stays put when it is renamed.
+- A copied topic link still works after "Skip to content" was used.
+- With the minimap shown, the topic you are typing is moved out from behind it.
+- In the Style tab, each group's name stays on the line of its first control.
+- The app's own topic address also works in notes, "Linked from", the relationships list, the presenter and the
+  warning before a map is deleted. Added as a link, it follows its topic when the branch is copied.
+- In Free layout, renaming a topic you have moved leaves it where it is, and a new topic to the left grows
+  away from its parent while you type.
+- Zoom steps add up when you press or hold the keys quickly, and arrow keys keep your zoom.
+- "Save as…" in the More menu stays on one line, and the map picker shows its whole label on a phone.
+- The address from "Copy link to this topic" works as a topic's link: it goes there in the app, not in a new tab.
+- Escape closes the category panel over a topic. Buttons and fields use the app's font everywhere.
+- Files saved as "ANSI" by older Windows programs keep their letters (æ, ø, å, é), on import and with Open.
+- A long word, such as a file name or an address, wraps within the topic while you type it.
+- In Free layout, a topic added to a branch left of the centre goes to its left, beside its siblings.
+  It stays there however long its title gets.
+- Labels of relationships, boundaries, summaries and callouts in Hebrew or Arabic run from right to left.
+- The list of all maps marks pinned maps, as the grid does. Dark high contrast makes accent text clearer.
+- `Ctrl/⌘+Shift+↑/↓` on a row of the Outline moves the topic one place, not two.
+- `Ctrl/⌘+F`, `/` and the Find button go to the Find box also when Find & Replace is open already. Before,
+  what you typed next replaced the title of the selected topic.
+- Text pasted into a topic's title takes the look of that topic. It no longer brings the ink and fill of the
+  topic or web page it was copied from. Bold, italic and underline stay. Rows copied from Excel stay on lines of their own.
+- "Search across every map" opens with the last search selected, so typing replaces it.
+- An exported branch keeps its summaries when a topic is shown on its own.
+- Topics that start in Hebrew or Arabic run from right to left, with the full stop at the left.
+  Each typed line of a title has its own direction.
+- The menus of `/`, `#` and `@` lie over the fold button.
+- A Word file whose subtitle style is based on its title style keeps its title and chapters in place.
+- Balance map, with one topic shown on its own, leaves the sides of the other branches as they were.
+- Isolate branch also works in a floating topic shown on its own, and no longer asks for a topic when the
+  branch is isolated already.
 - Callouts answer to the mouse again: click to select, double-click to edit, × to delete. The brace layout
   draws the line from a topic to its brace, and in free layout only one set of connectors.
 - Drilled into a branch, new topics land in that branch instead of somewhere off the canvas, and a topic isn't
@@ -525,7 +562,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Turning on Free layout, or exporting a deck, while drilled into a branch keeps every branch on its side of the map.
 - Text still being typed in a topic, or in another field, is kept when the page is closed or reloaded.
 - Markdown headings with up to three spaces before them, in a list item, or right under another heading, are imported.
-- "Show detail level" counts from the topic at the top of the canvas when drilled into a branch.
+- Drilled into a branch, "Show detail level" counts from the topic at the top of the canvas, and Collapse all, Expand
+  all, Isolate branch, Balance map and Auto-colour branches act on that branch instead of on what is hidden.
+- Word: headings in a style of your own are read as headings, and a paragraph left of the margin stays in its place.
+- Headings within a list item stay there when an outline is pasted, too.
+- A summary is on the same side in the export of a branch as on the map.
 - Wide side panels give way in a smaller window instead of covering the whole map.
 - A shape's toolbar stays on the screen when the shape reaches past the top of it.
 - An underlined topic no longer has its tags and dates underlined, and a due date is as bold in an export as on the map.

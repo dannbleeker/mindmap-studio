@@ -186,12 +186,23 @@ function listLevel(p: Xml, style: string): number {
 function styleNames(files: Record<string, Uint8Array>, main: string): Map<string, string> {
   const entry = files[relatedPart(files, main, "styles") ?? "word/styles.xml"];
   const styles = entry ? parseXml(strFromU8(entry))?.["w:styles"]?.["w:style"] : undefined;
-  return new Map(
-    asList(styles).map((s: Xml) => [
-      String(s?.["@_w:styleId"] ?? ""),
-      String(s?.["w:name"]?.["@_w:val"] ?? ""),
-    ]),
-  );
+  const byId = new Map(asList<Xml>(styles).map((s) => [String(s?.["@_w:styleId"] ?? ""), s]));
+  const nameOf = (s: Xml) => String(s?.["w:name"]?.["@_w:val"] ?? "");
+  // A style of someone's own is a heading by the outline level it has, or by the heading it is based on.
+  const heading = (first: Xml): string | null => {
+    if (/^toc/i.test(nameOf(first))) return null; // the contents list's own title
+    const seen = new Set<Xml>();
+    for (let s = first; s && !seen.has(s); s = byId.get(String(s["w:basedOn"]?.["@_w:val"]))) {
+      seen.add(s);
+      // Only headings are passed on: a subtitle is often based on the title, and is not a second one.
+      const depth = styleDepth(nameOf(s));
+      if (depth > 0 || (depth === 0 && s === first)) return nameOf(s);
+      const level = s["w:pPr"]?.["w:outlineLvl"]?.["@_w:val"];
+      if (level !== undefined) return Number(level) < 9 ? `heading ${Number(level) + 1}` : null;
+    }
+    return null;
+  };
+  return new Map([...byId].map(([id, s]) => [id, heading(s) ?? nameOf(s)]));
 }
 
 /** The name of a paragraph's style, or "" for none. */
@@ -267,7 +278,7 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
     if (sd >= 0) bodyDepth = sd + 1;
     else if (rows.length > 0) bodyDepth ||= 1;
     const list = listLevel(p, style);
-    const level = list >= 0 ? list : Math.round(indent / TWIPS_PER_LEVEL);
+    const level = list >= 0 ? list : Math.max(0, Math.round(indent / TWIPS_PER_LEVEL)); // or left of the margin
     const depth = sd >= 0 ? sd : bodyDepth + level;
     rows.push({ text, raw, depth, indent, italic: isAllItalic(p), heading: sd >= 0 });
   }

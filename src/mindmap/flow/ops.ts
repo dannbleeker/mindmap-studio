@@ -26,6 +26,7 @@ import { nodePriority, withPriorityIcon } from "../../priority";
 import { nodeProgress } from "../../progress";
 import { dropTagColor, renameTagInRules } from "../../tagColors";
 import { addDaysISO } from "../../taskDate";
+import { shortLink } from "../contract";
 import type { SelectionFields } from "../contract";
 import { isBoldTopic, resolveLevelBox } from "./levelBox";
 import { walkTree } from "./nodeWalk";
@@ -866,13 +867,19 @@ export function toggleLocked(doc: MindMapDoc, id: string): OpResult {
   });
 }
 
+/** The topic at the top of what is shown: `top`, or the central one. */
+const topOf = (doc: MindMapDoc, top?: string | null): MapNode =>
+  (top && findAnyNode(doc, top)) || doc.root;
+
 /** Collapse (false) or expand (true) every branch below the root. The root itself ends up open either way,
- *  and floating topics only take part in expanding. */
-export function setAllExpanded(doc: MindMapDoc, expanded: boolean): OpResult {
+ *  and floating topics only take part in expanding. With `top`, the topic that is shown alone, only what is
+ *  under that one. */
+export function setAllExpanded(doc: MindMapDoc, expanded: boolean, top?: string | null): OpResult {
   const next = copyOf(doc);
-  walkTree(next.root, (node, depth) => {
+  walkTree(topOf(next, top), (node, depth) => {
     if (depth > 0 && node.children.length > 0) node.collapsed = !expanded;
   });
+  if (top) return { doc: next };
   next.root.collapsed = undefined;
   if (expanded)
     for (const f of next.floatingTopics ?? [])
@@ -884,20 +891,21 @@ export function setAllExpanded(doc: MindMapDoc, expanded: boolean): OpResult {
 
 /** Isolate the branch containing `id`: collapse every *other* top-level branch and expand the path
  *  down to `id` so it's revealed — a fast "focus on this line" that stays editable in place (unlike
- *  drill-in, which re-roots the view). No-op when `id` is the root or isn't in the central tree. */
-export function isolateBranch(doc: MindMapDoc, id: string): OpResult {
-  const path = nodePath(doc, id);
+ *  drill-in, which re-roots the view). No-op when `id` is the root or isn't in its tree. `top` as above. */
+export function isolateBranch(doc: MindMapDoc, id: string, top?: string | null): OpResult {
+  const path = nodePath({ ...doc, root: topOf(doc, top) }, id);
   if (!path || path.depth === 0) return { doc }; // root or not found
-  // The depth-1 branch this node lives under (or the node itself when it IS a top branch).
-  const topId = path.ancestors[1]?.id ?? id;
+  const below = path.ancestors.slice(1);
+  // The top branch this node lives under (or the node itself when it IS a top branch).
+  const topId = below[0]?.id ?? id;
   // Every ancestor below the root + the node itself must be expanded so `id` is visible.
-  const reveal = new Set([...path.ancestors.slice(1).map((a) => a.id), id]);
+  const reveal = new Set([...below.map((a) => a.id), id]);
   const next = copyOf(doc);
-  next.root.collapsed = undefined;
-  for (const child of next.root.children) {
+  if (!top) next.root.collapsed = undefined;
+  for (const child of topOf(next, top).children) {
     child.collapsed = child.id === topId ? undefined : true;
   }
-  walkTree(next.root, (node) => {
+  walkTree(topOf(next, top), (node) => {
     if (reveal.has(node.id)) node.collapsed = undefined;
   });
   return { doc: next, selectId: id };
@@ -910,7 +918,7 @@ export function isolateBranch(doc: MindMapDoc, id: string): OpResult {
 export function setExpandedToLevel(doc: MindMapDoc, level: number, top?: string | null): OpResult {
   const lvl = Math.max(1, Math.trunc(level));
   const next = copyOf(doc);
-  walkTree((top && findAnyNode(next, top)) || next.root, (node, depth) => {
+  walkTree(topOf(next, top), (node, depth) => {
     if (depth > 0 && node.children.length > 0) node.collapsed = depth >= lvl;
   });
   if (!top) next.root.collapsed = undefined;
@@ -1552,11 +1560,15 @@ export function setBranchColor(doc: MindMapDoc, id: string, color: string): OpRe
 
 /** Auto-colour the map: give each top-level branch a distinct connector colour, cycling `colors`
  *  (their subtrees inherit it at render time). A one-click "restyle branches" — clears to a clean
- *  per-branch palette. No-op when `colors` is empty. */
-export function assignBranchColors(doc: MindMapDoc, colors: string[]): OpResult {
+ *  per-branch palette. No-op when `colors` is empty. `top` as in setAllExpanded. */
+export function assignBranchColors(
+  doc: MindMapDoc,
+  colors: string[],
+  top?: string | null,
+): OpResult {
   if (colors.length === 0) return { doc };
   const next = copyOf(doc);
-  next.root.children.forEach((child, i) => {
+  topOf(next, top).children.forEach((child, i) => {
     child.branchColor = colors[i % colors.length];
   });
   return { doc: next };
@@ -1584,7 +1596,7 @@ export function setHyperlink(doc: MindMapDoc, id: string, url: string): OpResult
   const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
-  node.hyperlink = url ? withScheme(url) : undefined;
+  node.hyperlink = url ? shortLink(withScheme(url), doc.id) : undefined;
   touch(node, opsClock());
   return { doc: next };
 }
@@ -1592,7 +1604,7 @@ export function setHyperlink(doc: MindMapDoc, id: string, url: string): OpResult
 /** Append an additional hyperlink to a node's `hyperlinks` (the extras beyond the primary). No-op for
  *  a blank/dangerous URL or an exact duplicate (of the primary or an existing extra). */
 export function addHyperlink(doc: MindMapDoc, id: string, url: string): OpResult {
-  const trimmed = withScheme(url.trim());
+  const trimmed = shortLink(withScheme(url.trim()), doc.id);
   if (!trimmed || isDangerousUrl(trimmed)) return { doc };
   const next = copyOf(doc);
   const node = findAnyNode(next, id);
@@ -2363,11 +2375,12 @@ export function setNodeSide(
 }
 
 /** Balance the two-sided map: clear every main branch's pinned `side` so the auto-balancer (assignSides)
- *  redistributes them evenly by subtree weight. A no-op (same doc) when nothing is pinned. */
-export function balanceMap(doc: MindMapDoc): OpResult {
+ *  redistributes them evenly by subtree weight. A no-op (same doc) when nothing is pinned. `top` as in
+ *  setAllExpanded. */
+export function balanceMap(doc: MindMapDoc, top?: string | null): OpResult {
   const next = copyOf(doc);
   let changed = false;
-  for (const child of next.root.children) {
+  for (const child of topOf(next, top).children) {
     if (child.side !== undefined) {
       child.side = undefined;
       changed = true;

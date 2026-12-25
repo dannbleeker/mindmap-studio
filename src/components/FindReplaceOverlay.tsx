@@ -10,7 +10,16 @@ import type { ToolbarFind } from "./Toolbar";
  * to the shared `useFind` hook via the `ToolbarFind` contract, so live highlighting and Replace
  * behave exactly as they did inline in the toolbar. Esc closes it.
  */
-export function FindReplaceOverlay({ find, onClose }: { find: ToolbarFind; onClose: () => void }) {
+export function FindReplaceOverlay({
+  find,
+  asked = 1,
+  onClose,
+}: {
+  find: ToolbarFind;
+  /** Goes up each time Find is asked for, also when it is open already. */
+  asked?: number;
+  onClose: () => void;
+}) {
   const queryRef = useRef<HTMLInputElement>(null);
   // The "all matches" list is a disclosure: collapsed by default to keep the panel compact.
   const [showList, setShowList] = useState(false);
@@ -24,11 +33,12 @@ export function FindReplaceOverlay({ find, onClose }: { find: ToolbarFind; onClo
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
   };
 
-  // Focus the Find box on open so you can type immediately.
+  // Focus the Find box whenever Find is asked for, so you can type immediately.
   useEffect(() => {
+    if (!asked) return;
     queryRef.current?.focus();
     queryRef.current?.select();
-  }, []);
+  }, [asked]);
 
   // Run a search AND remember the query in the recent-searches history.
   const runAndRecord = (e: React.FormEvent) => {

@@ -14,6 +14,7 @@ import {
   applyAcrossIds,
   applyRollups,
   assignBranchColors,
+  balanceMap,
   bulkToggleIcon,
   bulkToggleTag,
   clearBackdrop,
@@ -733,6 +734,28 @@ describe("flow ops — content", () => {
     const out = setExpandedToLevel(d, 1, "a").doc;
     const folded = (id: string) => !!findNode(out, id)?.collapsed;
     expect(["r", "a", "a1", "a2", "b"].map(folded)).toEqual([false, false, true, true, false]);
+  });
+
+  it("collapse all, isolate, balance and colours stay within the topic that is shown alone", () => {
+    const leaf = (id: string, children: MapNode[] = []): MapNode => ({ id, topic: id, children });
+    const root = leaf("r", [
+      leaf("a", [leaf("a1", [leaf("a11")]), leaf("a2", [leaf("a21")])]),
+      { ...leaf("b", [leaf("b1")]), side: "left" },
+    ]);
+    const d = { ...base(), root };
+    const folded = (doc: MindMapDoc) =>
+      ["a", "a1", "a2", "b"].filter((id) => findNode(doc, id)?.collapsed);
+    expect(folded(setAllExpanded(d, false, "a").doc)).toEqual(["a1", "a2"]);
+    expect(folded(isolateBranch(d, "a1", "a").doc)).toEqual(["a2"]);
+    expect(isolateBranch(d, "b", "a").doc).toBe(d);
+    expect(balanceMap(d, "a").doc).toBe(d);
+    const coloured = assignBranchColors(d, ["#111111", "#222222"], "a").doc;
+    expect(["a", "a1", "a2", "b"].map((id) => findNode(coloured, id)?.branchColor)).toEqual([
+      undefined,
+      "#111111",
+      "#222222",
+      undefined,
+    ]);
   });
 
   it("setExpandedToLevel collapses topics at/below the level, expands above it", () => {

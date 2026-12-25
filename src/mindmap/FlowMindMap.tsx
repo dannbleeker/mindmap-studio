@@ -97,6 +97,7 @@ import {
 } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg, drawnRects, mapBounds } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
+import type { Rect } from "./flow/geometry";
 import {
   type History,
   createHistory,
@@ -3036,6 +3037,7 @@ function FlowInner({
         const exportDoc = branch ?? (rootId ? docRef.current : shown);
         const keep = branch ? new Set(subtreeIds(branch.root)) : null;
         const rects = new Map<string, NodeRect>();
+        const around = new Map<string, Rect>();
         // Labels break in the export where the browser broke them (#187).
         const labels = new Map<string, Element>();
         const range = document.createRange();
@@ -3067,7 +3069,15 @@ function FlowInner({
             });
         }
         for (const n of relay ? wholeMapNodes() : getNodes()) {
-          if ((keep && !keep.has(n.id)) || n.hidden) continue; // hidden: filtered out of the canvas
+          if (n.hidden) continue; // filtered out of the canvas
+          const box = {
+            x: n.position.x,
+            y: n.position.y,
+            w: n.measured?.width ?? 0,
+            h: n.measured?.height ?? 0,
+          };
+          around.set(n.id, box);
+          if (keep && !keep.has(n.id)) continue;
           const label = labels.get(n.id);
           const d = n.data as TopicData;
           const cap = Number.parseFloat({ ...d.condStyle, ...d.style }.maxWidth ?? "") || 320;
@@ -3081,10 +3091,7 @@ function FlowInner({
                 ? d.topic.split("\n")
                 : undefined,
             ...inside.get(n.id),
-            x: n.position.x,
-            y: n.position.y,
-            w: n.measured?.width ?? 0,
-            h: n.measured?.height ?? 0,
+            ...box,
           });
         }
         // Not on the canvas (folded away, filtered out, or outside the branch drilled into): no picture.
@@ -3105,6 +3112,7 @@ function FlowInner({
           transparent,
           withSideHint(shown, sideHintRef.current),
           docRef.current,
+          around,
         );
         return new Blob([svg], { type: "image/svg+xml" });
       },
@@ -3154,7 +3162,8 @@ function FlowInner({
         return res.count;
       },
       replaceDoc: (next) => apply({ doc: next }),
-      setAllExpanded: (expanded) => apply(setAllExpanded(docRef.current, expanded), false, true),
+      setAllExpanded: (expanded) =>
+        apply(setAllExpanded(docRef.current, expanded, drilledRoot()), false, true),
       setExpandedToLevel: (level) =>
         apply(setExpandedToLevel(docRef.current, level, drilledRoot())),
       setNodeSide: (id, side) => applySide(id, side),
@@ -3162,7 +3171,7 @@ function FlowInner({
       // nothing was pinned (balanceMap then leaves the doc as is, so re-sync explicitly).
       balanceMap: () => {
         sideHintRef.current = new Map();
-        const result = balanceMap(docRef.current);
+        const result = balanceMap(docRef.current, drilledRoot());
         if (result.doc !== docRef.current) apply(result);
         else sync(docRef.current, undefined, true);
       },
@@ -3218,7 +3227,8 @@ function FlowInner({
         const id = selectedRef.current;
         return id ? (findAnyNode(docRef.current, id)?.style ?? {}) : null;
       },
-      shuffleBranchColors: () => apply(assignBranchColors(docRef.current, paletteRef.current)),
+      shuffleBranchColors: () =>
+        apply(assignBranchColors(docRef.current, paletteRef.current, drilledRoot())),
       alignSelection: (mode) =>
         applyPlaced(selectedIdsRef.current, (doc) =>
           alignNodes(doc, selectedIdsRef.current, mode, measuredSizes()),
@@ -3262,7 +3272,7 @@ function FlowInner({
       },
       isolateBranch: (id) => {
         const before = docRef.current;
-        apply(isolateBranch(docRef.current, id));
+        apply(isolateBranch(docRef.current, id, drilledRoot()));
         return docRef.current !== before;
       },
       detachBranch: (id) => {

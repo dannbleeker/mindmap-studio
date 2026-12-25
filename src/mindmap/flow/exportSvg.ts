@@ -272,10 +272,19 @@ function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
 }
 
 /** Where each summary's bracket and label go: the place the canvas has them. */
-function summaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>, kind: LayoutKind) {
+function summaryBoxes(doc: MindMapDoc, rects: ReadonlyMap<string, Rect>, kind: LayoutKind) {
   const summaries = doc.summaries ?? [];
   return placeSummaries(summaries, rects, doc.root.id, kind, doc.boundaries).flatMap((place, i) =>
-    place ? [{ ...place, text: summaryLabel(summaries[i].label), color: summaries[i].color }] : [],
+    place
+      ? [
+          {
+            ...place,
+            id: summaries[i].id,
+            text: summaryLabel(summaries[i].label),
+            color: summaries[i].color,
+          },
+        ]
+      : [],
   );
 }
 
@@ -385,6 +394,7 @@ export function mapBounds(
   rects: Map<string, NodeRect>,
   edges: FlowEdge[],
   kind: LayoutKind,
+  summaries = summaryBoxes(doc, rects, kind),
 ): { x: number; y: number; w: number; h: number } {
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
   let minX = Number.POSITIVE_INFINITY;
@@ -409,7 +419,7 @@ export function mapBounds(
     maxX = Math.max(maxX, c.x + c.w);
     maxY = Math.max(maxY, c.y + c.h);
   }
-  for (const { bracket: b, label: l } of summaryBoxes(doc, rects, kind)) {
+  for (const { bracket: b, label: l } of summaries) {
     minX = Math.min(minX, b.x, l.x);
     minY = Math.min(minY, b.y, l.y);
     maxX = Math.max(maxX, b.x + b.w, l.x + l.w);
@@ -481,11 +491,14 @@ export function buildFlowSvg(
   whole: MindMapDoc = doc,
   // The map that `whole` is itself a branch of, when that is shown alone on the canvas.
   map: MindMapDoc = whole,
+  // The boxes of all that `whole` shows: beside them each summary found its place on the canvas.
+  around: ReadonlyMap<string, Rect> = rects,
 ): string {
   const { nodes, edges: projected } = project(whole, palette, numbered, kind, undefined, map);
   const boundaries = boundaryBoxes(doc.boundaries ?? [], rects);
   const callouts = collectCallouts(doc, rects);
-  const summaries = summaryBoxes(doc, rects, kind);
+  const own = new Set(doc.summaries?.map((s) => s.id));
+  const summaries = summaryBoxes(whole, around, kind).filter((s) => own.has(s.id));
   const bd = doc.backdrop ? backdropGeometry(doc.backdrop) : null;
   const nodeBg = cssVar["--bgcolor"] ?? "#ffffff";
   const color = cssVar["--color"] ?? "#2c2c2a";
@@ -525,7 +538,7 @@ export function buildFlowSvg(
     return { ...e, data: { ...e.data, attachSide, attachBow } };
   });
 
-  const bounds = mapBounds(doc, rects, edges, kind);
+  const bounds = mapBounds(doc, rects, edges, kind, summaries);
   let minX = bounds.x;
   const minY = bounds.y;
   const maxX = bounds.x + bounds.w;

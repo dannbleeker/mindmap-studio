@@ -525,7 +525,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Turning on Free layout, or exporting a deck, while drilled into a branch keeps every branch on its side of the map.
 - Text still being typed in a topic, or in another field, is kept when the page is closed or reloaded.
 - Markdown headings with up to three spaces before them, in a list item, or right under another heading, are imported.
-- "Show detail level" counts from the topic at the top of the canvas when drilled into a branch.
+- Drilled into a branch, "Show detail level" counts from the topic at the top of the canvas, and Collapse all, Expand
+  all, Isolate branch, Balance map and Auto-colour branches act on that branch instead of on what is hidden.
+- Word: headings in a style of your own are read as headings, and a paragraph left of the margin stays in its place.
+- Headings within a list item stay there when an outline is pasted, too.
+- A summary is on the same side in the export of a branch as on the map.
 - Wide side panels give way in a smaller window instead of covering the whole map.
 - A shape's toolbar stays on the screen when the shape reaches past the top of it.
 - An underlined topic no longer has its tags and dates underlined, and a due date is as bold in an export as on the map.

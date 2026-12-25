@@ -158,10 +158,14 @@ export function useDiskFile({
       const mine = await loadMap(opened.id).catch(() => null);
       const kept = !!mine && contentOf(mine) !== contentOf(opened);
       if (kept) await saveVersion(mine, Date.now());
-      // Where the library keeps it isn't the file's to say, and opening it takes it out of the Trash.
-      if (mine)
-        opened.meta = { ...opened.meta, folderId: mine.meta?.folderId, pinned: mine.meta?.pinned };
-      if (opened.meta?.trashedAt) opened.meta = { ...opened.meta, trashedAt: undefined };
+      // Where the library keeps it isn't the file's to say (a colleague's pin is theirs), and opening it takes it
+      // out of the Trash.
+      opened.meta = {
+        ...opened.meta,
+        folderId: mine?.meta?.folderId,
+        pinned: mine?.meta?.pinned,
+        trashedAt: undefined,
+      };
       await bindFileHandle(opened.id, handle);
       await recordMtime(opened.id, handle); // baseline for later conflict detection
       await noteRecentFile(opened.id, handle.name).catch(() => {}); // Open Recent is best-effort

@@ -374,6 +374,18 @@ describe("useDiskFile — open / import", () => {
     mockedStore.loadMap.mockResolvedValue(null);
   });
 
+  it("Open leaves out the pin and folder of another library", async () => {
+    const file = { ...doc(), meta: { folderId: "theirs", pinned: true } };
+    mocked.openMapFile.mockResolvedValue({ kind: "native", doc: file, handle: fakeHandle() });
+    const { result, deps } = setup();
+    await act(async () => {
+      await result.current.openFile();
+    });
+    const opened = deps.load.mock.calls[0][0] as MindMapDoc;
+    expect(opened.meta?.folderId).toBeUndefined();
+    expect(opened.meta?.pinned).toBeUndefined();
+  });
+
   it("Open keeps the map where the library has it, and out of the Trash", async () => {
     mockedStore.loadMap.mockResolvedValue({
       ...doc(),

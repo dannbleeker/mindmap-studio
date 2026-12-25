@@ -6,6 +6,10 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 ## [Unreleased]
 
 ### Fixed
+- A Word file whose subtitle style is based on its title style keeps its title and chapters in place.
+- Balance map, with one topic shown on its own, leaves the sides of the other branches as they were.
+- Isolate branch also works in a floating topic shown on its own, and no longer asks for a topic when the
+  branch is isolated already.
 - Callouts answer to the mouse again: click to select, double-click to edit, × to delete. The brace layout
   draws the line from a topic to its brace, and in free layout only one set of connectors.
 - Drilled into a branch, new topics land in that branch instead of somewhere off the canvas, and a topic isn't

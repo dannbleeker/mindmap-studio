@@ -890,13 +890,11 @@ export function setAllExpanded(doc: MindMapDoc, expanded: boolean, top?: string 
 
 /** Isolate the branch containing `id`: collapse every *other* top-level branch and expand the path
  *  down to `id` so it's revealed — a fast "focus on this line" that stays editable in place (unlike
- *  drill-in, which re-roots the view). No-op when `id` is the root or isn't in the central tree. `top` as above. */
+ *  drill-in, which re-roots the view). No-op when `id` is the root or isn't in its tree. `top` as above. */
 export function isolateBranch(doc: MindMapDoc, id: string, top?: string | null): OpResult {
-  const path = nodePath(doc, id);
+  const path = nodePath({ ...doc, root: topOf(doc, top) }, id);
   if (!path || path.depth === 0) return { doc }; // root or not found
-  const from = top ? path.ancestors.findIndex((a) => a.id === top) : 0;
-  if (from < 0) return { doc };
-  const below = path.ancestors.slice(from + 1);
+  const below = path.ancestors.slice(1);
   // The top branch this node lives under (or the node itself when it IS a top branch).
   const topId = below[0]?.id ?? id;
   // Every ancestor below the root + the node itself must be expanded so `id` is visible.
@@ -906,7 +904,7 @@ export function isolateBranch(doc: MindMapDoc, id: string, top?: string | null):
   for (const child of topOf(next, top).children) {
     child.collapsed = child.id === topId ? undefined : true;
   }
-  walkTree(next.root, (node) => {
+  walkTree(topOf(next, top), (node) => {
     if (reveal.has(node.id)) node.collapsed = undefined;
   });
   return { doc: next, selectId: id };

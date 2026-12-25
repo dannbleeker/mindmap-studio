@@ -3170,8 +3170,13 @@ function FlowInner({
       // Forget where branches were last drawn, so every unpinned branch is balanced afresh — also when
       // nothing was pinned (balanceMap then leaves the doc as is, so re-sync explicitly).
       balanceMap: () => {
-        sideHintRef.current = new Map();
-        const result = balanceMap(docRef.current, drilledRoot());
+        // The sides the topics were on so far no longer count; those outside the topic shown alone stay.
+        const top = drilledRoot();
+        const hints = new Map(top ? sideHintRef.current : []);
+        if (top)
+          for (const c of findAnyNode(docRef.current, top)?.children ?? []) hints.delete(c.id);
+        sideHintRef.current = hints;
+        const result = balanceMap(docRef.current, top);
         if (result.doc !== docRef.current) apply(result);
         else sync(docRef.current, undefined, true);
       },
@@ -3271,9 +3276,9 @@ function FlowInner({
         return Boolean(findAnyNode(docRef.current, id));
       },
       isolateBranch: (id) => {
-        const before = docRef.current;
-        apply(isolateBranch(docRef.current, id, drilledRoot()));
-        return docRef.current !== before;
+        const result = isolateBranch(docRef.current, id, drilledRoot());
+        apply(result);
+        return !!result.selectId; // also when the branch was isolated already
       },
       detachBranch: (id) => {
         const r = detach(id);

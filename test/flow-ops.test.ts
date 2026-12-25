@@ -748,6 +748,10 @@ describe("flow ops — content", () => {
     expect(folded(setAllExpanded(d, false, "a").doc)).toEqual(["a1", "a2"]);
     expect(folded(isolateBranch(d, "a1", "a").doc)).toEqual(["a2"]);
     expect(isolateBranch(d, "b", "a").doc).toBe(d);
+    // The same with a floating topic shown alone.
+    const floating = { ...base(), floatingTopics: [root] };
+    const next = isolateBranch(floating, "a1", "a").doc;
+    expect(["a1", "a2", "b"].filter((id) => findAnyNode(next, id)?.collapsed)).toEqual(["a2"]);
     expect(balanceMap(d, "a").doc).toBe(d);
     const coloured = assignBranchColors(d, ["#111111", "#222222"], "a").doc;
     expect(["a", "a1", "a2", "b"].map((id) => findNode(coloured, id)?.branchColor)).toEqual([

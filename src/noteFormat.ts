@@ -356,7 +356,11 @@ function serializeNode(node: Node): string {
     case "mark":
       return markLines(inner, "==");
     case "code":
-      return markLines(inner, "`");
+      // Code shows what is in it as it is: a marker for bold would become part of the text.
+      return markLines(
+        el.querySelector("b,strong,i,em,s,del,strike,mark,a") ? (el.textContent ?? "") : inner,
+        "`",
+      );
     case "a": {
       const url = linkUrl(el.getAttribute("href") ?? "");
       return perLine(inner, (line) => `[${pairedBrackets(line)}](${url})`);

@@ -811,3 +811,36 @@ describe("toggleInline over a part of a formatted run", () => {
     expect(root.textContent).toBe("one two three");
   });
 });
+
+describe("the selection after a format over text that had it in part", () => {
+  it("is still all of it", () => {
+    root.innerHTML = "one <b>two</b> three";
+    const range = document.createRange();
+    range.setStart(root.firstChild as Text, 0);
+    range.setEnd(root.querySelector("b")?.firstChild as Text, 3);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    toggleInline(root, "b");
+    expect(window.getSelection()?.toString()).toBe("one two");
+    toggleInline(root, "b");
+    expect(root.innerHTML).toBe("one two three");
+  });
+});
+
+describe("a format on inline code", () => {
+  it("goes around all of the code, and comes off again", () => {
+    root.innerHTML = "Run <code>npm install</code> first";
+    selectSubstring("install");
+    toggleInline(root, "b");
+    expect(root.innerHTML).toBe("Run <b><code>npm install</code></b> first");
+    const note = htmlToNote(root.innerHTML);
+    expect(note).toBe("Run **`npm install`** first");
+    expect(renderNote(note)).toContain("<strong><code>npm install</code></strong>");
+    toggleInline(root, "b");
+    expect(root.innerHTML).toBe("Run <code>npm install</code> first");
+  });
+
+  it("that is inside the code already isn't written into it", () => {
+    expect(htmlToNote("Run <code>npm <b>install</b></code>")).toBe("Run `npm install`");
+  });
+});

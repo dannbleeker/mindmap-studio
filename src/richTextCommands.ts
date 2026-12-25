@@ -143,12 +143,12 @@ const isHollow = (part: ParentNode & Node): boolean =>
 
 /** The covered leaves (text, pictures) as runs that share a line: the same block, list item or cell, with
  *  no line break between them. Text nodes the range only partly covers are split at its ends. */
-function coveredLines(range: Range): Node[][] {
+function coveredLines(range: Range, whole = PICTURE): Node[][] {
   // A live range: it follows the splits, whichever node its ends are in.
   const covered = range.cloneRange();
   let common = covered.commonAncestorContainer;
   if (common.nodeType === 3 && common.parentNode) common = common.parentNode;
-  common = (common as Element).closest(PICTURE)?.parentNode ?? common;
+  common = (common as Element).closest(whole)?.parentNode ?? common;
   if (covered.endContainer.nodeType === 3)
     (covered.endContainer as Text).splitText(covered.endOffset);
   if (covered.startContainer.nodeType === 3 && covered.startOffset > 0)
@@ -165,9 +165,9 @@ function coveredLines(range: Range): Node[][] {
   const walker = document.createTreeWalker(common, NodeFilter.SHOW_ALL);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (isLineBreak(n)) flush();
-    const picture = n.nodeType === 1 && (n as Element).matches(`img,${PICTURE}`);
+    const picture = n.nodeType === 1 && (n as Element).matches(`img,${whole}`);
     if (!picture && (n.nodeType !== 3 || !n.textContent)) continue;
-    if (n.parentElement?.closest(PICTURE)) continue; // comes along with its picture
+    if (n.parentElement?.closest(whole)) continue; // comes along with its picture
     // Not `intersectsNode`, which also counts a text node the range only touches at its edge.
     const leaf = document.createRange();
     leaf.selectNodeContents(n);
@@ -193,9 +193,11 @@ function wrapRange(
   range: Range,
   make: () => HTMLElement,
   done: (run: Node[]) => boolean = () => false,
+  tidy: (el: HTMLElement) => void = () => {},
+  whole = PICTURE,
 ): HTMLElement[] {
   const made: HTMLElement[] = [];
-  const ends = coveredLines(range).map((run): [Node, Node] => {
+  const ends = coveredLines(range, whole).map((run): [Node, Node] => {
     if (done(run)) return [run[0], run[run.length - 1]];
     const part = document.createRange();
     part.setStartBefore(run[0]);
@@ -212,6 +214,7 @@ function wrapRange(
         !side.querySelector("img,br")
       )
         side.remove();
+    tidy(el); // before the selection is set, which it would move
     made.push(el);
     return [el, el];
   });
@@ -248,10 +251,12 @@ export function toggleInline(root: HTMLElement, tag: InlineTag): void {
   const range = rangeWithin(root);
   if (!range || range.collapsed) return;
   const isTag = (el: HTMLElement) => el.matches(FAMILY[tag]);
+  // Inline code shows markers as they are, so a format goes around all of it.
+  const whole = `${PICTURE},:not(pre) > code`;
   // Checking only `commonAncestorContainer` is NOT enough: select all of `<b>word</b>` and the common
   // ancestor is the editor root, not the <b> — which silently double-wrapped instead of toggling off.
   if (coveredTextNodes(range, root).every((n) => closestWithin(n, root, isTag))) {
-    const covered = coveredLines(range).flat();
+    const covered = coveredLines(range, whole).flat();
     if (covered.length === 0) return;
     // Only what is selected loses the format, not the rest of the run that it is a part of.
     for (;;) {
@@ -264,16 +269,17 @@ export function toggleInline(root: HTMLElement, tag: InlineTag): void {
     root.normalize(); // the selection goes along
     return;
   }
-  const made = wrapRange(
+  wrapRange(
     range,
     () => document.createElement(tag),
     (run) => run.every((n) => closestWithin(n, root, isTag)),
+    // Formatting a partly-formatted selection nests the same tag inside the new one. Harmless to render
+    // and to serialise, but it would pile up over repeated use — flatten it.
+    (el) => {
+      for (const nested of el.querySelectorAll<HTMLElement>(FAMILY[tag])) unwrap(nested);
+    },
+    whole,
   );
-  // Formatting a partly-formatted selection nests the same tag inside the new one. Harmless to render
-  // and to serialise, but it would pile up over repeated use — flatten it.
-  for (const el of made)
-    for (const nested of Array.from(el.querySelectorAll(FAMILY[tag])))
-      unwrap(nested as HTMLElement);
 }
 
 /** Colour the selection, mirroring `execCommand("foreColor", …)`. A `<span style="color:…">` is what
@@ -290,20 +296,25 @@ export function applyColor(root: HTMLElement, color: string): void {
   // Only reuse the span when the selection covers all of it — otherwise recolouring part of a
   // coloured run would silently restyle the whole run.
   const whole = existing && range.toString() === existing.textContent;
-  if (whole) existing.style.color = color;
-  const made = whole
-    ? [existing]
-    : wrapRange(range, () => {
-        const span = document.createElement("span");
-        span.style.color = color;
-        return span;
-      });
   // A word in it that had a colour of its own takes the new one too.
-  for (const el of made)
+  const tidy = (el: HTMLElement) => {
     for (const nested of el.querySelectorAll<HTMLElement>("span[style]")) {
       nested.style.color = "";
       if (!nested.getAttribute("style")) unwrap(nested);
     }
+  };
+  if (whole) {
+    existing.style.color = color;
+    tidy(existing);
+    selectContents(existing);
+    return;
+  }
+  const make = () => {
+    const span = document.createElement("span");
+    span.style.color = color;
+    return span;
+  };
+  wrapRange(range, make, undefined, tidy);
 }
 
 /** Insert plain text at the selection, mirroring `execCommand("insertText", …)` — used by the paste

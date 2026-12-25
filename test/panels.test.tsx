@@ -1112,6 +1112,15 @@ describe("MarkerTagIndex (interaction)", () => {
     expect(onRenameTag).toHaveBeenCalledWith("risk", "danger");
   });
 
+  it("gives the focus back to the tag's ✎ after Escape", async () => {
+    render(
+      <MarkerTagIndex root={sampleRoot()} onPick={noop} onRenameTag={noop} onDeleteTag={noop} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Rename tag risk" }));
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename tag risk" }));
+  });
+
   it("deletes a tag map-wide via the ✕ control", async () => {
     const onDeleteTag = vi.fn();
     render(

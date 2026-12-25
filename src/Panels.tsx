@@ -1242,6 +1242,8 @@ export function MarkerTagIndex({
   const manageTags = !!(onRenameTag && onDeleteTag);
   const [editTag, setEditTag] = useState<string | null>(null);
   const [tagDraft, setTagDraft] = useState("");
+  // The tag whose rename button gets the focus back when its field closes from the keyboard.
+  const refocusTag = useRef<string | null>(null);
 
   const jump = (hit: IndexHit, key: string) => (
     <button
@@ -1275,8 +1277,13 @@ export function MarkerTagIndex({
                 onChange={(e) => setTagDraft(e.target.value)}
                 onBlur={commitTagRename}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") commitTagRename();
-                  else if (e.key === "Escape") setEditTag(null);
+                  if (e.key === "Enter") {
+                    refocusTag.current = tagDraft.trim() || key;
+                    commitTagRename();
+                  } else if (e.key === "Escape") {
+                    refocusTag.current = key;
+                    setEditTag(null);
+                  }
                 }}
                 aria-label={t("panel.renameTagNamed", { tag: key })}
                 style={{ ...inputStyle, margin: "1px 10px", padding: "2px 6px", width: "auto" }}
@@ -1347,7 +1354,13 @@ export function MarkerTagIndex({
                     ) : null}
                     <button
                       type="button"
+                      ref={(el) => {
+                        if (!el || refocusTag.current !== key) return;
+                        refocusTag.current = null;
+                        el.focus();
+                      }}
                       onClick={() => {
+                        refocusTag.current = null;
                         setEditTag(key);
                         setTagDraft(key);
                       }}

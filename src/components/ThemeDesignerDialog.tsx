@@ -142,7 +142,7 @@ export function ThemeDesignerDialog({
                 key={t.id}
                 onClick={() => setDraft(t)}
                 aria-pressed={t.id === draft.id}
-                style={{ border: t.id === draft.id ? "1px solid var(--ed-accent)" : undefined }}
+                style={t.id === draft.id ? { border: "1px solid var(--ed-accent)" } : undefined}
               >
                 {t.name}
               </Button>
@@ -155,7 +155,11 @@ export function ThemeDesignerDialog({
       ) : null}
 
       <div
-        style={{ display: "grid", gap: 10, gridTemplateColumns: isMobile ? "1fr" : "1fr 180px" }}
+        style={{
+          display: "grid",
+          gap: 10,
+          gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "1fr 180px",
+        }}
       >
         {/* Controls */}
         <div style={{ display: "grid", gap: 8 }}>
@@ -170,7 +174,7 @@ export function ThemeDesignerDialog({
           </div>
           <div style={field}>
             <span style={{ width: 74 }}>{t("theme.palette")}</span>
-            <div style={{ display: "flex", gap: 4 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", flex: 1, gap: 4 }}>
               {Array.from({ length: 6 }, (_, i) => (
                 <input
                   // biome-ignore lint/suspicious/noArrayIndexKey: the six palette slots are positional + fixed.

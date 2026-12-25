@@ -148,7 +148,7 @@ const SCRIPT = `
   var modeBtn = document.getElementById('mode');
   function setMode(visual) {
     // The two share the pan and zoom, and one's would leave the other off-screen.
-    if (visual !== body.classList.contains('mode-visual')) { scale = 1; tx = 0; ty = 0; apply(); }
+    if (visual !== body.classList.contains('mode-visual')) resetView();
     body.classList.toggle('mode-visual', visual);
     body.classList.toggle('mode-outline', !visual);
     if (modeBtn) {
@@ -234,6 +234,7 @@ const SCRIPT = `
   var pan = document.getElementById('pan'), scroll = document.getElementById('scroll');
   var scale = 1, tx = 0, ty = 0, dragging = false, sx = 0, sy = 0;
   function apply() { pan.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')'; }
+  function resetView() { scale = 1; tx = 0; ty = 0; apply(); scroll.scrollTop = 0; scroll.scrollLeft = 0; }
   scroll.addEventListener('wheel', function (e) {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
@@ -247,7 +248,7 @@ const SCRIPT = `
   scroll.addEventListener('pointermove', function (e) { if (dragging) { tx = e.clientX - sx; ty = e.clientY - sy; apply(); } });
   scroll.addEventListener('pointerup', function () { dragging = false; });
   scroll.addEventListener('pointercancel', function () { dragging = false; });
-  document.getElementById('reset').addEventListener('click', function () { scale = 1; tx = 0; ty = 0; apply(); });
+  document.getElementById('reset').addEventListener('click', resetView);
 })();
 `;
 

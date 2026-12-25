@@ -34,9 +34,9 @@ export const IO_EN = {
   "io.warn.fromOpml":
     "Imported from OPML — an outline format; styling, markers and images aren’t included.",
   "io.warn.fromFreemind":
-    "Imported from FreeMind/Freeplane — some styling and icons may not map exactly.",
+    "Imported from FreeMind/Freeplane — icons, arrows, attributes and most styling aren't included.",
   "io.warn.fromXmind":
-    "Imported from XMind — styling, summary topics and some markers may not be fully preserved.",
+    "Imported from XMind — pictures and styling aren't included, and some markers may differ.",
   "io.warn.fromSimpleMind":
     "Imported from SimpleMind — styling and some elements may not be fully preserved.",
   "io.warn.fromWord":

@@ -3,6 +3,7 @@ import { relinkTopics } from "./model/topicLinks";
 import type { CompletionMode, DueMode, FilterCriteria, MapNode, MindMapDoc } from "./model/types";
 import { nodePriority, priorityLabel } from "./priority";
 import { progressMap } from "./progress";
+import { comparable } from "./search";
 import { isDueSoon, isOverdue, todayISO } from "./taskDate";
 
 // Read-only "Power Filter": given criteria (free text + required markers/tags), find which nodes
@@ -103,8 +104,7 @@ function nodeMatches(
 ): boolean {
   // Text matches topic or note, case-insensitive. (The Power Filter has dedicated marker/tag
   // pickers, so its free-text box stays scoped to the prose surfaces.)
-  if (q && !`${n.topic} ${picturesToCaptions(n.note ?? "")}`.toLowerCase().includes(q))
-    return false;
+  if (q && !comparable(`${n.topic} ${picturesToCaptions(n.note ?? "")}`).includes(q)) return false;
   // Marker / tag constraints are AND across categories, OR within one (any selected marker counts).
   if (c.markers.length && !c.markers.some((m) => n.icons?.includes(m))) return false;
   if (c.tags.length && !c.tags.some((t) => n.tags?.includes(t))) return false;
@@ -205,7 +205,7 @@ export function filterResult(
   // (an empty string would make every date comparison silently fail). Callers pass it for determinism.
   today = todayISO(),
 ): FilterResult {
-  const q = c.text.trim().toLowerCase();
+  const q = comparable(c.text.trim());
   // Effective (rolled-up) completion per node, so a "done" parent isn't flagged overdue.
   const prog = new Map(progressMap(doc.root));
   for (const f of doc.floatingTopics ?? []) for (const [k, v] of progressMap(f)) prog.set(k, v);

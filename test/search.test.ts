@@ -333,3 +333,16 @@ it("shows the note around the match itself when case counts", () => {
   const [hit] = findDocHits(doc, "Alpha", undefined, { matchCase: true });
   expect(hit.snippet).toMatch(/^….*Alpha$/);
 });
+
+it("finds words on either side of a line break", () => {
+  const doc: MindMapDoc = {
+    schemaVersion: 1,
+    id: "m",
+    title: "M",
+    root: { id: "r", topic: "Line\nbreak", note: "first\n\nsecond", children: [] },
+  };
+  expect(findDocMatches(doc, "line break")).toEqual(["r"]);
+  expect(findDocHits(doc, '"first second"')).toHaveLength(1);
+  expect(findDocHits(doc, "first  second")[0].snippet).toBe("first second");
+  expect(searchLibrary([doc], "line break")).toHaveLength(1);
+});

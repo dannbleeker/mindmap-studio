@@ -61,6 +61,8 @@ describe("filterResult", () => {
     expect([...r.lit].sort()).toEqual(["bg", "m", "r"]); // match + its ancestors
     // note text is searched too
     expect(filterResult(doc, crit({ text: "spend" })).matches).toBe(1);
+    const wrapped = { ...doc, root: { ...doc.root, topic: "Line\nbreak" } };
+    expect(filterResult(wrapped, crit({ text: "line break" })).matches).toBe(1);
   });
 
   it("matches a marker across the whole map, including floating topics", () => {

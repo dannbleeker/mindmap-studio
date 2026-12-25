@@ -310,3 +310,30 @@ describe("fromXlsx – values with attributes", () => {
     expect([root.topic, root.children[0].topic]).toEqual(["Root", "Child"]);
   });
 });
+
+describe("fromXlsx – files from other writers", () => {
+  it("reads cells without a reference, and prefixed tags", () => {
+    const text = (s: string) => `<x:c t="inlineStr"><x:is><x:t>${s}</x:t></x:is></x:c>`;
+    const rows = `<x:row>${text("Root")}</x:row><x:row><x:c/>${text("Child")}</x:row>`;
+    const sheet = `<x:worksheet xmlns:x="urn:x"><x:sheetData>${rows}</x:sheetData></x:worksheet>`;
+    const { root } = fromXlsx(makeXlsx(sheet));
+    expect([root.topic, root.children[0]?.topic]).toEqual(["Root", "Child"]);
+  });
+
+  it("keeps the children of a topic without text where they were", () => {
+    const back = fromXlsx(
+      buildXlsx({
+        ...roundTripDoc,
+        root: {
+          id: "r",
+          topic: "R",
+          children: [
+            { id: "a", topic: "A", children: [] },
+            { id: "b", topic: "", children: [{ id: "b1", topic: "B1", children: [] }] },
+          ],
+        },
+      }),
+    ).root;
+    expect(back.children.map((c) => c.children.length)).toEqual([0, 1]);
+  });
+});

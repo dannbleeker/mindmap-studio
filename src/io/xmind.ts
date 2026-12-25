@@ -108,7 +108,8 @@ const XMIND_MARKER_MAP: Record<string, string> = {
 /** The emoji for an XMind marker id, or the id itself when we have no mapping (kept, not dropped, so
  *  an unknown marker survives the import as a visible glyph). Pure + deterministic. */
 export function xmindMarkerToEmoji(id: string): string {
-  return XMIND_MARKER_MAP[id.trim().toLowerCase()] ?? id;
+  const key = id.trim().toLowerCase();
+  return Object.hasOwn(XMIND_MARKER_MAP, key) ? XMIND_MARKER_MAP[key] : id;
 }
 
 // Curated inverse for the `.xmind` writer. XMIND_MARKER_MAP is many-to-one (🚩 has 9 source ids, ⏳
@@ -151,7 +152,8 @@ const EMOJI_TO_XMIND: Record<string, string> = {
 /** A canonical XMind marker id for an emoji marker, or null when XMind has no equivalent (the
  *  `.xmind` writer then omits it). Pure + deterministic. */
 export function emojiToXmindMarker(emoji: string): string | null {
-  return EMOJI_TO_XMIND[emoji.trim()] ?? null;
+  const key = emoji.trim();
+  return Object.hasOwn(EMOJI_TO_XMIND, key) ? EMOJI_TO_XMIND[key] : null;
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: tolerant shape from arbitrary XMind JSON / XML

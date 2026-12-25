@@ -98,3 +98,17 @@ describe("blocks pasted into a topic", () => {
     expect(richToPlain(sanitizeRich(table))).toBe("a b\nc");
   });
 });
+
+describe("blocks inside inline tags", () => {
+  it.each([
+    ['<b style="font-weight:normal"><p><span>Hello</span></p></b>', "Hello"],
+    ["<b><p>One</p><p>Two</p></b><p>Three</p>", "One\nTwo\nThree"],
+    ["<span><div>a</div></span><div>b</div>", "a\nb"],
+    ["<b><div>a<br></div></b><div>b</div>", "a\nb"],
+    ["<div><br></div><div>a</div>", "a"],
+  ])("%s", (html, text) => {
+    const clean = sanitizeRich(html);
+    expect(richToPlain(clean)).toBe(text);
+    expect(sanitizeRich(clean)).toBe(clean);
+  });
+});

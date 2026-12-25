@@ -50,7 +50,9 @@ export function fromOpml(text: string): MindMapDoc {
   const opml = tree?.opml;
   if (!opml || opml.body === undefined) throw new Error(t("io.err.notOpml"));
 
-  const title = String(opml.head?.title || t("io.title.importedOutline"));
+  const rawTitle = opml.head?.title;
+  // A tag with attributes comes back as an object.
+  const title = String((rawTitle?.["#text"] ?? rawTitle) || t("io.title.importedOutline"));
   const toNode = (o: Xml): MapNode => {
     opmlId += 1;
     const node: MapNode = {

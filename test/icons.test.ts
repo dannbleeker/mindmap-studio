@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { markerAnswersTo, mergeMarkers, mindManagerIconToEmoji } from "../src/icons";
+import {
+  emojiToMindManagerIcon,
+  markerAnswersTo,
+  markerImage,
+  mergeMarkers,
+  mindManagerIconToEmoji,
+} from "../src/icons";
+import { emojiToXmindMarker, xmindMarkerToEmoji } from "../src/io/xmind";
 
 describe("mindManagerIconToEmoji", () => {
   it("maps common stock-icon names to emoji (case-insensitive)", () => {
@@ -32,5 +39,17 @@ describe("markerAnswersTo", () => {
     expect(markerAnswersTo("🚩", "flag")).toBe(true);
     expect(markerAnswersTo("🫥", "-")).toBe(false);
     expect(markerAnswersTo("🫥", "")).toBe(false);
+  });
+});
+
+describe("markers named after built-in object members", () => {
+  it("are unknown markers like any other", () => {
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      expect(mindManagerIconToEmoji(name)).toBe(name);
+      expect(emojiToMindManagerIcon(name)).toBeNull();
+      expect(markerImage(name)).toBeNull();
+      expect(xmindMarkerToEmoji(name)).toBe(name);
+      expect(emojiToXmindMarker(name)).toBeNull();
+    }
   });
 });

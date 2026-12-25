@@ -32,10 +32,13 @@ type OrderedXml = Record<string, unknown>;
 
 /** Parse an XML fragment keeping its document order. The default object shape groups children by tag
  *  name, which scrambles mixed content: "one <b>two</b> three" would read "one three two". */
-export function parseXmlOrdered(fragment: string): OrderedXml[] {
-  return new XMLParser({ ...TEXT_PRESERVING, preserveOrder: true, trimValues: false }).parse(
-    fragment,
-  );
+export function parseXmlOrdered(fragment: string, options: X2jOptions = {}): OrderedXml[] {
+  return new XMLParser({
+    ...TEXT_PRESERVING,
+    preserveOrder: true,
+    trimValues: false,
+    ...options,
+  }).parse(fragment);
 }
 
 /** Depth-first walk of an ordered parse. `visit` gets each text run (tag "#text") and each element on

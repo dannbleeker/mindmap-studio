@@ -164,11 +164,32 @@ function paraIndent(p: Xml): number {
   return Number(val) || 0;
 }
 
+/** The level of a list item (0 = outermost), or -1 for a paragraph outside any list. */
+function listLevel(p: Xml): number {
+  const numPr = p?.["w:pPr"]?.["w:numPr"];
+  if (!numPr || numPr["w:numId"]?.["@_w:val"] === "0") return -1; // numId 0 takes numbering off
+  return Number(numPr["w:ilvl"]?.["@_w:val"]) || 0;
+}
+
+/** Style id → style name. The id is in the language of the Word that wrote the file ("Overskrift1");
+ *  the name of a built-in style is always the English one. */
+function styleNames(files: Record<string, Uint8Array>): Map<string, string> {
+  const entry = files["word/styles.xml"];
+  const styles = entry ? parseXml(strFromU8(entry))?.["w:styles"]?.["w:style"] : undefined;
+  return new Map(
+    asList(styles).map((s: Xml) => [
+      String(s?.["@_w:styleId"] ?? ""),
+      String(s?.["w:name"]?.["@_w:val"] ?? ""),
+    ]),
+  );
+}
+
 /** Depth from a named style (Title → 0; Heading1 → 1; Heading2 → 2; …); -1 if none. */
-function styleDepth(p: Xml): number {
+function styleDepth(p: Xml, names: Map<string, string>): number {
   const style = p?.["w:pPr"]?.["w:pStyle"];
   if (style == null) return -1;
-  const val: string = String(style["@_w:val"] ?? style["@_w:styleId"] ?? style ?? "");
+  const id: string = String(style["@_w:val"] ?? style["@_w:styleId"] ?? style ?? "");
+  const val = names.get(id) || id;
   if (/^Title$/i.test(val)) return 0;
   const m = /^Heading\s*(\d+)$/i.exec(val);
   return m ? Number(m[1]) : -1;
@@ -196,25 +217,37 @@ export function fromDocx(bytes: Uint8Array): MindMapDoc {
   const xmlEntry = files["word/document.xml"];
   if (!xmlEntry) throw new Error(t("io.err.docxNoDocument"));
 
-  // Paragraphs are kept as raw markup and parsed one by one: their text needs document order.
-  const tree = parseXml(strFromU8(xmlEntry), { stopNodes: ["*.w:p"] });
-
-  // Navigate to w:body paragraphs.
-  const body = tree?.["w:document"]?.["w:body"] ?? tree?.document?.body;
-  const rawParas = asList(body?.["w:p"] ?? null);
+  // Paragraphs are kept as raw markup and parsed one by one: their text needs document order. They are
+  // collected in that order wherever they sit: in the body, a content control or a table cell.
+  const rawParas: string[] = [];
+  let inPara = false;
+  walkOrdered(
+    parseXmlOrdered(strFromU8(xmlEntry), { stopNodes: ["*.w:p"] }),
+    (tag, text) => {
+      if (tag === "w:p") inPara = true;
+      else if (inPara && tag === "#text") rawParas.push(text);
+    },
+    (tag) => {
+      if (tag === "w:p") inPara = false;
+    },
+  );
 
   if (rawParas.length === 0) throw new Error(t("io.err.docxNoParagraphs"));
 
   // Build (text, depth, indent, italic) rows — skip empty paragraphs.
+  const names = styleNames(files);
   const rows: ParaRow[] = [];
-  for (const rawPara of rawParas) {
-    const markup = typeof rawPara === "string" ? rawPara : String(rawPara?.["#text"] ?? "");
+  let bodyDepth = 0; // where plain text goes: under the heading it follows
+  for (const markup of rawParas) {
     const text = paraText(markup).trim();
     if (!text) continue;
     const p = parseXml(`<p>${markup}</p>`)?.p;
     const indent = paraIndent(p);
-    const sd = styleDepth(p);
-    const depth = sd >= 0 ? sd : Math.round(indent / TWIPS_PER_LEVEL);
+    const sd = styleDepth(p, names);
+    if (sd >= 0) bodyDepth = sd + 1;
+    const list = listLevel(p);
+    const level = list >= 0 ? list : Math.round(indent / TWIPS_PER_LEVEL);
+    const depth = sd >= 0 ? sd : bodyDepth + level;
     rows.push({ text, depth, indent, italic: isAllItalic(p) });
   }
 

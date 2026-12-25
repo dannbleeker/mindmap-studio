@@ -130,7 +130,7 @@ export function parseNaturalDate(input: string, today: string): string | null {
     return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : null; // an offset past year 9999 isn't storable
   }
   const wd = /^(?:next\s+)?([a-z]+)$/.exec(s);
-  if (wd && wd[1] in WEEKDAYS) {
+  if (wd && Object.hasOwn(WEEKDAYS, wd[1])) {
     const delta = (WEEKDAYS[wd[1]] - isoWeekday(today) + 7) % 7 || 7; // strictly future (1..7)
     return addDaysISO(today, delta);
   }

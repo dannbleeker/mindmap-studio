@@ -221,7 +221,8 @@ const EXT_MIME: Record<string, string> = {
   zip: "application/zip",
 };
 function mimeFromName(name: string): string {
-  return EXT_MIME[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  return Object.hasOwn(EXT_MIME, ext) ? EXT_MIME[ext] : "application/octet-stream";
 }
 
 // Browser-renderable raster image types (Metafile = EMF/WMF can't render in a browser).
@@ -239,7 +240,7 @@ function extractImage(topic: Xml, ctx: ParseContext): MapImage | undefined {
   const fromData = (d: Xml): MapImage | undefined => {
     if (!d) return undefined;
     const type = String(d[`${ATTR}ImageType`] ?? "").replace(/^urn:mindjet:/, "");
-    const mime = IMAGE_MIME[type];
+    const mime = Object.hasOwn(IMAGE_MIME, type) ? IMAGE_MIME[type] : undefined;
     if (!mime) return undefined; // e.g. MetafileImage — not browser-renderable
     const bytes = resolveBin(uriText(d.Uri), ctx.files);
     return bytes ? { url: `data:${mime};base64,${toBase64(bytes)}` } : undefined;

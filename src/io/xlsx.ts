@@ -56,7 +56,7 @@ function flatten(doc: MindMapDoc): { rows: OutlineRow[]; maxDepth: number } {
   const walk = (node: MapNode, depth: number) => {
     if (depth > maxDepth) maxDepth = depth;
     rows.push({
-      topic: node.topic,
+      topic: node.topic.trim() ? node.topic : t("common.untitled"), // an empty row can't hold a place
       depth,
       note: node.note?.trim().replace(/\s+/g, " ") || undefined,
     });
@@ -191,14 +191,15 @@ interface ParsedRow {
 
 /** Parse xl/sharedStrings.xml into a plain string array (index -> value). */
 function parseSharedStrings(xml: string): string[] {
-  const tree = parseXml(xml, { trimValues: false }); // rich-text runs carry significant spaces
+  // Rich-text runs carry significant spaces; some writers prefix every tag ("x:si").
+  const tree = parseXml(xml, { trimValues: false, removeNSPrefix: true });
   const sst = tree?.sst ?? tree;
   return asList(sst?.si).map(richString);
 }
 
 /** Parse xl/worksheets/sheet1.xml rows into (depth, topic, note?) tuples. */
 function parseRows(xml: string, sharedStrings: string[]): ParsedRow[] {
-  const tree = parseXml(xml, { trimValues: false });
+  const tree = parseXml(xml, { trimValues: false, removeNSPrefix: true });
   const sheetData = tree?.worksheet?.sheetData ?? tree?.sheetData;
   const allRows = asList(sheetData?.row);
 
@@ -210,12 +211,13 @@ function parseRows(xml: string, sharedStrings: string[]): ParsedRow[] {
 
     // Build a map of 0-based col index -> text for non-empty cells in this row
     const colMap = new Map<number, string>();
+    let col = -1;
     for (const c of cells) {
       const ref: string = c?.["@_r"] ?? "";
       const letters = colLettersFromRef(ref);
-      if (!letters) continue;
+      col = letters ? colIndex(letters) : col + 1; // the reference is optional: then it's the next one
       const text = cellValue(c, sharedStrings).trim();
-      if (text) colMap.set(colIndex(letters), text);
+      if (text) colMap.set(col, text);
     }
 
     if (colMap.size === 0) continue; // fully empty row

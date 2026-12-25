@@ -80,3 +80,12 @@ describe("OPML text fidelity", () => {
     expect(fromOpml(xml).root).toMatchObject({ topic: "a\nb", note: "l1\nl2" });
   });
 });
+
+describe("OPML titles", () => {
+  it("reads one that carries an attribute", () => {
+    const doc = fromOpml(
+      '<opml><head><title lang="en">My list</title></head><body><outline text="a"/></body></opml>',
+    );
+    expect(doc.title).toBe("My list");
+  });
+});

@@ -218,7 +218,8 @@ const MM_ICON_MAP: Record<string, string> = {
 };
 
 export function mindManagerIconToEmoji(name: string): string {
-  return MM_ICON_MAP[name.trim().toLowerCase()] ?? name;
+  const key = name.trim().toLowerCase();
+  return Object.hasOwn(MM_ICON_MAP, key) ? MM_ICON_MAP[key] : name;
 }
 
 /** Whether a marker answers to a name somebody types (`marker:flag`): the glyph itself, its catalogue
@@ -270,7 +271,8 @@ const EMOJI_TO_MM: Record<string, string> = {
 /** A canonical MindManager IconType for an emoji marker, or null when MindManager has no equivalent
  *  (the `.mmap` writer then omits it). Pure + deterministic. */
 export function emojiToMindManagerIcon(emoji: string): string | null {
-  return EMOJI_TO_MM[emoji.trim()] ?? null;
+  const key = emoji.trim();
+  return Object.hasOwn(EMOJI_TO_MM, key) ? EMOJI_TO_MM[key] : null;
 }
 
 // ── Flat vector marker icons ──────────────────────────────────────────────────────────────────────
@@ -329,8 +331,8 @@ const MARKER_BODY: Record<string, string> = {
 /** The flat vector icon for a marker as a `data:` URL, or null if it has no vector (→ render the
  *  literal character). Pure + deterministic. */
 export function markerImage(icon: string): string | null {
+  if (!Object.hasOwn(MARKER_BODY, icon)) return null; // a file can name a marker "constructor"
   const body = MARKER_BODY[icon];
-  if (!body) return null;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">${body}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

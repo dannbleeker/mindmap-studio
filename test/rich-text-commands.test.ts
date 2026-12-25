@@ -527,3 +527,15 @@ describe("rendered notes", () => {
     expect(md()).toBe("[a b c](https://third.test/)");
   });
 });
+
+describe("formatting lines of which some are done", () => {
+  it("leaves the formatted ones as they are and keeps them all selected", () => {
+    root.innerHTML = renderNote("**one**\n\ntwo\n\n**three**");
+    selectAll();
+    toggleInline(root, "b");
+    expect(htmlToNote(root.innerHTML)).toBe("**one**\n\n**two**\n\n**three**");
+    expect(window.getSelection()?.toString().replace(/\s/g, "")).toBe("onetwothree");
+    toggleInline(root, "b");
+    expect(htmlToNote(root.innerHTML)).toBe("one\n\ntwo\n\nthree");
+  });
+});

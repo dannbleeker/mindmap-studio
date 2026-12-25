@@ -64,7 +64,7 @@ function selectAcross(first: Node, last: Node): void {
   if (!sel) return;
   const r = document.createRange();
   r.setStart(first, 0);
-  r.setEnd(last, last.childNodes.length);
+  r.setEnd(last, last.nodeType === 3 ? (last as Text).length : last.childNodes.length);
   sel.removeAllRanges();
   sel.addRange(r);
 }
@@ -138,9 +138,16 @@ function coveredLines(range: Range): Node[][] {
 
 /** Wrap the range's contents in elements from `make`, one for each line it covers: a single one around
  *  several paragraphs or list items would swallow their boundaries, and markdown can't express it.
- *  `extractContents` (not `surroundContents`) so a selection that crosses inline elements still works. */
-function wrapRange(range: Range, make: () => HTMLElement): HTMLElement[] {
-  const made = coveredLines(range).map((run) => {
+ *  `extractContents` (not `surroundContents`) so a selection that crosses inline elements still works.
+ *  A line that is `done` already stays as it is, but stays selected with the others. */
+function wrapRange(
+  range: Range,
+  make: () => HTMLElement,
+  done: (run: Node[]) => boolean = () => false,
+): HTMLElement[] {
+  const made: HTMLElement[] = [];
+  const ends = coveredLines(range).map((run): [Node, Node] => {
+    if (done(run)) return [run[0], run[run.length - 1]];
     const part = document.createRange();
     part.setStartBefore(run[0]);
     part.setEndAfter(run[run.length - 1]);
@@ -156,9 +163,10 @@ function wrapRange(range: Range, make: () => HTMLElement): HTMLElement[] {
         !side.querySelector("img,br")
       )
         side.remove();
-    return el;
+    made.push(el);
+    return [el, el];
   });
-  if (made.length > 0) selectAcross(made[0], made[made.length - 1]);
+  if (ends.length > 0) selectAcross(ends[0][0], ends[ends.length - 1][1]);
   return made;
 }
 
@@ -199,7 +207,11 @@ export function toggleInline(root: HTMLElement, tag: InlineTag): void {
     for (const el of new Set(wrappers as HTMLElement[])) unwrap(el);
     return;
   }
-  const made = wrapRange(range, () => document.createElement(tag));
+  const made = wrapRange(
+    range,
+    () => document.createElement(tag),
+    (run) => run.every((n) => closestWithin(n, root, isTag)),
+  );
   // Formatting a partly-formatted selection nests the same tag inside the new one. Harmless to render
   // and to serialise, but it would pile up over repeated use — flatten it.
   for (const el of made)

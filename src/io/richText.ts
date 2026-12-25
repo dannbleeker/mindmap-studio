@@ -91,11 +91,37 @@ function cleanNode(node: Node): string {
 /** Return a safe inline-HTML subset of `html` (allowlisted tags + style; scripts/handlers gone). */
 export function sanitizeRich(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
-  return Array.from(doc.body.childNodes)
-    .map(cleanNode)
-    .join("")
-    .replace(/^\uE000+| *\uE000+$/g, "")
-    .replace(/ *(?:<br>)?\uE000+/g, "<br>");
+  return edgesToBreaks(Array.from(doc.body.childNodes).map(cleanNode).join(""));
+}
+
+/** Turn the block edges into line breaks: one for each boundary, however many blocks and inline tags
+ *  open or close there (`<b><p>one</p></b><p>two</p>`), and none before the first line or after the last. */
+function edgesToBreaks(marked: string): string {
+  const out: string[] = [];
+  let started = false;
+  let edge = -1; // where the break for the current boundary is, with only tags since
+  let lineBreak = -1; // the same for a <br>: a block that ends in one doesn't end twice
+  for (const token of marked.match(/\uE000+|<[^>]*>|[^<\uE000]+/g) ?? []) {
+    if (token === "<br>") {
+      if (!started) continue;
+      lineBreak = out.push(token) - 1;
+      edge = -1;
+    } else if (token.startsWith(EDGE)) {
+      if (!started || edge >= 0) continue;
+      const last = out.length - 1;
+      if (!out[last].startsWith("<")) out[last] = out[last].replace(/ +$/, "");
+      edge = lineBreak >= 0 ? lineBreak : out.push("<br>") - 1;
+      lineBreak = -1;
+    } else {
+      out.push(token);
+      if (token.startsWith("<")) continue;
+      started = true;
+      edge = -1;
+      lineBreak = -1;
+    }
+  }
+  if (edge >= 0) out[edge] = "";
+  return out.join("");
 }
 
 /** The plain-text equivalent of a rich-text fragment (for the `topic` fallback). */
@@ -103,7 +129,10 @@ export function richToPlain(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   for (const br of Array.from(doc.querySelectorAll("br"))) br.replaceWith("\n");
   // Contenteditable inserts non-breaking spaces; normalise them to plain spaces.
-  return (doc.body.textContent ?? "").split(NBSP).join(" ").replace(/\n+$/, "");
+  return (doc.body.textContent ?? "")
+    .split(NBSP)
+    .join(" ")
+    .replace(/^\n+|\n+$/g, "");
 }
 
 /** True if sanitised HTML carries any real inline formatting (else the plain topic suffices). */

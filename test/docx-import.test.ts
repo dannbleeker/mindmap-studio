@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { buildDocx, fromDocx } from "../src/io/docx";
-import type { MindMapDoc } from "../src/model/types";
+import type { MapNode, MindMapDoc } from "../src/model/types";
 
 // ---------------------------------------------------------------------------
 // Helper: make a minimal .docx ZIP from a hand-authored word/document.xml.
@@ -236,5 +236,50 @@ describe("fromDocx run details", () => {
     const { root } = fromDocx(makeDocx(wrapDoc(indentPara(0, "Root") + off)));
     expect(root.note).toBeUndefined();
     expect(root.children.map((c) => c.topic)).toEqual(["Child"]);
+  });
+});
+
+describe("fromDocx structure of ordinary Word files", () => {
+  const tree = (n: MapNode): string =>
+    n.topic + (n.children.length ? `[${n.children.map(tree).join(",")}]` : "");
+  const plain = (text: string, pPr = "") => `<w:p>${pPr}<w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const item = (level: number, text: string) =>
+    plain(text, `<w:pPr><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr></w:pPr>`);
+  const read = (body: string) => tree(fromDocx(makeDocx(wrapDoc(body))).root);
+
+  it("puts text and lists under the heading they follow", () => {
+    const body =
+      styledPara("Title", "Doc") +
+      styledPara("Heading1", "A") +
+      item(0, "a1") +
+      item(1, "a1x") +
+      styledPara("Heading1", "B") +
+      plain("b1");
+    expect(read(body)).toBe("Doc[A[a1[a1x]],B[b1]]");
+  });
+
+  it("nests a list by its levels in a file without headings", () => {
+    expect(read(plain("Trip") + item(0, "Pack") + item(1, "Socks") + item(0, "Go"))).toBe(
+      "Trip[Pack[Socks],Go]",
+    );
+  });
+
+  it("keeps the text of tables and content controls, in place", () => {
+    const table = `<w:tbl><w:tr><w:tc>${plain("cell")}</w:tc></w:tr></w:tbl>`;
+    const control = `<w:sdt><w:sdtContent>${plain("control")}</w:sdtContent></w:sdt>`;
+    expect(read(plain("R") + table + plain("middle") + control + plain("end"))).toBe(
+      "R[cell,middle,control,end]",
+    );
+  });
+
+  it("knows a heading by its style's name when the id is in another language", () => {
+    const styles = `<w:styles ${XMLNS}><w:style w:styleId="Overskrift1"><w:name w:val="heading 1"/></w:style></w:styles>`;
+    const bytes = zipSync({
+      "word/document.xml": strToU8(
+        wrapDoc(plain("Rod") + styledPara("Overskrift1", "A") + plain("a1")),
+      ),
+      "word/styles.xml": strToU8(styles),
+    });
+    expect(tree(fromDocx(bytes).root)).toBe("Rod[A[a1]]");
   });
 });

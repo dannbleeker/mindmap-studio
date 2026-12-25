@@ -30,7 +30,7 @@ import { escapeXmlAttr } from "./xml";
 // Now also round-trips (Phase 8, item 8): tags (Topic>TextLabels), task info (Task@TaskPriority /
 // TaskPercentage / StartDate / DeadlineDate / Resources), and embedded PNG/JPEG images (Topic>OneImage
 // + a bin/ archive entry) — each matched to the importer's own extractor.
-// Write-only (emitted but the importer doesn't read back): collapsed state. Dropped: rich text,
+// So does collapsed state. Dropped: rich text,
 // attachments, per-node style, callouts, freeform pos, per-branch layout, summaries, conditional
 // rules, backdrop, theme — none have a round-trip path today.
 

@@ -830,7 +830,10 @@ export function App() {
       sessionCache.current.delete(liveDocRef.current.id); // set aside for playback
       markFileBehindRef.current();
     },
-    beforePlayback: () => stashSession(liveDocRef.current),
+    beforePlayback: () => {
+      panels.setBoardOpen(false); // it covers the map, and shows it as it is now
+      stashSession(liveDocRef.current);
+    },
     flushEdits: () => flushNoteRef.current(),
     mayRestore: () => {
       if (viewOnly) showHint(t("hint.viewOnlyBlocked"));
@@ -1751,6 +1754,7 @@ export function App() {
     const id = pendingFocus.current;
     if (!id) return;
     pendingFocus.current = null;
+    setBoardOpen(false); // it covers the map
     const raf = requestAnimationFrame(() =>
       requestAnimationFrame(() => mapRef.current?.focusNode(id)),
     );
@@ -1775,6 +1779,7 @@ export function App() {
   const followInAppLink = useCallback(
     (url: string) => {
       const link = classifyLink(url);
+      if (link.kind !== "external") setBoardOpen(false);
       if (link.kind === "node") mapRef.current?.focusNode(link.id);
       else if (link.kind === "map") {
         // If the target IS the current map, focus directly — switchMap early-returns on the same id,
@@ -1789,7 +1794,7 @@ export function App() {
         window.open(link.url, "_blank", "noopener,noreferrer");
       }
     },
-    [switchMap],
+    [switchMap, setBoardOpen],
   );
 
   // Record each focused-topic location (map + node) into the back/forward history, so Alt+←/→ can
@@ -1822,6 +1827,7 @@ export function App() {
     (pt: NavPoint | null) => {
       if (!pt?.nodeId) return;
       pendingNav.current = pt;
+      setBoardOpen(false);
       if (pt.mapId === liveDocRef.current.id) {
         mapRef.current?.focusNode(pt.nodeId);
       } else {
@@ -1833,7 +1839,7 @@ export function App() {
         canForward: navHistory.current.canForward,
       });
     },
-    [switchMap],
+    [switchMap, setBoardOpen],
   );
   const navBack = useCallback(() => applyNav(navHistory.current.back()), [applyNav]);
   const navForward = useCallback(() => applyNav(navHistory.current.forward()), [applyNav]);
@@ -1915,7 +1921,10 @@ export function App() {
       layout,
       changeLayout,
       selected,
-      setFocus,
+      setFocus: (to) => {
+        panels.setBoardOpen(false);
+        setFocus(to);
+      },
       handleImage,
       handleBackgroundImage,
       copyFormat,
@@ -1931,10 +1940,15 @@ export function App() {
         panels.setInfoOpen(true);
       },
       drillIn: () => {
-        if (selected) setDrillId(selected.id);
+        if (!selected) return;
+        panels.setBoardOpen(false);
+        setDrillId(selected.id);
       },
       exportBranch: (id: string) => setBranchExportId(id),
-      startWalk: guidedWalk.start,
+      startWalk: () => {
+        panels.setBoardOpen(false);
+        guidedWalk.start();
+      },
       alignSelection: (mode) => mapRef.current?.alignSelection(mode),
       distributeSelection: (axis) => mapRef.current?.distributeSelection(axis),
       selectedCount,
@@ -2019,6 +2033,7 @@ export function App() {
       onApply: (id: string) => {
         const v = savedViews.list.find((x) => x.id === id);
         if (!v) return;
+        panels.setBoardOpen(false);
         setDrillId(v.drillId);
         mapRef.current?.setViewport(v.viewport);
         if (v.criteria) {
@@ -2387,6 +2402,7 @@ export function App() {
           // While drilled, the breadcrumb is the drill navigator: click an ancestor to re-root there,
           // or the map root to exit. Otherwise a crumb just centres that node.
           onPick={(id) => {
+            panels.setBoardOpen(false);
             if (drillId) setDrillId(id === liveDoc.root.id ? null : id);
             else mapRef.current?.focusNode(id);
           }}
@@ -2972,8 +2988,9 @@ export function App() {
                   if (!ok) showHint(t("hint.selectNodeForLink"));
                 }}
                 onAddHyperlink={(url) => {
-                  const ok = mapRef.current?.addSelectedHyperlink(url);
+                  const ok = !!mapRef.current?.addSelectedHyperlink(url);
                   if (!ok) showHint(t("hint.selectNodeForLink"));
+                  return ok;
                 }}
                 onRemoveHyperlink={(i) => mapRef.current?.removeSelectedHyperlink(i)}
                 maps={maps
@@ -2990,7 +3007,7 @@ export function App() {
                 crossLinkTopics={crossLinkTopics}
                 backlinks={backlinks}
                 outgoingLinks={outgoingLinks}
-                onFollowBacklink={(id) => mapRef.current?.focusNode(id)}
+                onFollowBacklink={showTopic}
                 crossMapBacklinks={crossMapBacklinks}
                 onFollowCrossMapBacklink={(mapId, nodeId) => {
                   pendingFocus.current = nodeId;

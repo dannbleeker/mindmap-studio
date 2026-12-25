@@ -125,6 +125,13 @@ function extractTags(topic: Xml): string[] {
   return [...seen];
 }
 
+/** Whether a part of the topic goes without what the rest has: then the parts have it, not the topic. */
+const turnedOff = (topic: Xml, what: "Bold" | "Underline"): boolean =>
+  asList(topic?.Text?.FontRange).some((r) => {
+    const v = r?.[`${ATTR}${what}`];
+    return v !== undefined && !truthyAttr(v);
+  });
+
 /** Explicit per-topic style overrides (fill/line colour + whole-topic font). Theme-inherited styling
  *  (no explicit attributes) is intentionally left to the canvas default — we don't resolve the theme. */
 function extractStyle(topic: Xml): NodeStyle | undefined {
@@ -141,8 +148,9 @@ function extractStyle(topic: Xml): NodeStyle | undefined {
     if (typeof name === "string" && name) style.fontFamily = name;
     const size = Number(font[`${ATTR}Size`]);
     if (Number.isFinite(size) && size > 0) style.fontSize = `${size}px`;
-    if (truthyAttr(font[`${ATTR}Bold`])) style.fontWeight = "bold";
-    if (truthyAttr(font[`${ATTR}Underline`])) style.textDecoration = "underline";
+    if (truthyAttr(font[`${ATTR}Bold`]) && !turnedOff(topic, "Bold")) style.fontWeight = "bold";
+    if (truthyAttr(font[`${ATTR}Underline`]) && !turnedOff(topic, "Underline"))
+      style.textDecoration = "underline";
   }
   const shape = mapShape(topic);
   if (shape) style.shape = shape;
@@ -345,13 +353,15 @@ function extractRich(topic: Xml, ctx: ParseContext): string | undefined {
   const plain = text.trim();
   const lead = text.indexOf(plain); // the ranges count the spaces in front as well
   const ranges = asList(topic?.Text?.FontRange);
-  // Bold and underline of the whole topic are in its style, which has no italic or strikethrough.
+  // Bold and underline of a whole topic are in its style, which has no italic or strikethrough.
   const font = topic?.Text?.Font;
   const whole: RunAttr = {
+    b: truthyAttr(font?.[`${ATTR}Bold`]) && turnedOff(topic, "Bold"),
+    u: truthyAttr(font?.[`${ATTR}Underline`]) && turnedOff(topic, "Underline"),
     i: truthyAttr(font?.[`${ATTR}Italic`]),
     s: truthyAttr(font?.[`${ATTR}Strikethrough`]),
   };
-  let any = !!(whole.i || whole.s);
+  let any = Object.values(whole).some(Boolean);
   if ((ranges.length === 0 && !any) || plain.length === 0) return undefined;
   ctx.formatted += (ranges.length || 1) * plain.length;
   if (ctx.formatted > 5_000_000) return undefined; // made to stall the import
@@ -363,9 +373,9 @@ function extractRich(topic: Xml, ctx: ParseContext): string | undefined {
       ? Math.min(plain.length, Math.trunc(toRaw) - lead)
       : plain.length;
     const a: RunAttr = {};
-    if (truthyAttr(r[`${ATTR}Bold`])) a.b = true;
+    if (r[`${ATTR}Bold`] !== undefined) a.b = truthyAttr(r[`${ATTR}Bold`]);
     if (r[`${ATTR}Italic`] !== undefined) a.i = truthyAttr(r[`${ATTR}Italic`]);
-    if (truthyAttr(r[`${ATTR}Underline`])) a.u = true;
+    if (r[`${ATTR}Underline`] !== undefined) a.u = truthyAttr(r[`${ATTR}Underline`]);
     if (r[`${ATTR}Strikethrough`] !== undefined) a.s = truthyAttr(r[`${ATTR}Strikethrough`]);
     const color = argbToHex(r[`${ATTR}Color`]);
     if (color) a.color = color;

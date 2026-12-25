@@ -9,13 +9,15 @@ import { presenterContext } from "./presenter";
 import { type Slide, resolveSlides } from "./slides";
 import { mmss, pacingColor } from "./timer";
 
+const named = (topic: string) => topic || t("common.untitled");
+
 function Bullets({ node }: { node: MapNode }) {
   if (node.children.length === 0) return null;
   return (
     <ul style={{ margin: "0.3em 0", paddingLeft: "1.2em", lineHeight: 1.6 }}>
       {node.children.map((child) => (
         <li key={child.id} style={{ marginBottom: "0.2em" }}>
-          {child.topic}
+          {named(child.topic)}
           <Bullets node={child} />
         </li>
       ))}
@@ -142,8 +144,10 @@ function PresenterSidebar({
       <section>
         <h2 style={sectionLabelStyle}>{t("present.nextUp")}</h2>
         <p style={{ fontSize: 17, fontWeight: 600, color: "#fff", margin: 0 }}>
-          {ctx.nextHeading ?? (
+          {ctx.nextHeading === undefined ? (
             <span style={{ color: "#7e78b8", fontWeight: 400 }}>{t("present.endOfMap")}</span>
+          ) : (
+            named(ctx.nextHeading)
           )}
         </p>
       </section>
@@ -249,7 +253,7 @@ function PresenterSidebar({
                 <span
                   style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                 >
-                  {item.heading}
+                  {named(item.heading)}
                 </span>
               </button>
             </li>
@@ -413,14 +417,14 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
           {/* Centred by its margins: unlike centred content, a long slide keeps its top within reach. */}
           <div style={{ margin: "auto 0", overflowWrap: "anywhere" }}>
             <h1 style={{ fontSize: "clamp(28px, 5vw, 48px)", margin: "0 0 0.4em", color: "#fff" }}>
-              {slide.heading}
+              {named(slide.heading)}
             </h1>
             {slide.isOverview ? (
               <ul
                 style={{ fontSize: "clamp(16px, 2.4vw, 24px)", lineHeight: 1.8, color: "#cecbf6" }}
               >
                 {doc.root.children.map((child) => (
-                  <li key={child.id}>{child.topic}</li>
+                  <li key={child.id}>{named(child.topic)}</li>
                 ))}
               </ul>
             ) : (

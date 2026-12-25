@@ -655,6 +655,20 @@ const richDoc = (): MindMapDoc => ({
   floatingTopics: [{ id: "f1", topic: "Floater", children: [] }],
 });
 
+it("keeps the part of a bold topic that isn't bold", () => {
+  const { doc } = parseMmap(
+    mmapOf(`${MAP_OPEN}
+  <ap:OneTopic>
+    <ap:Topic OId="1">
+      <ap:Text PlainText="ab"><ap:Font Bold="true" Underline="true" /><ap:FontRange From="0" To="1" Bold="false" /></ap:Text>
+    </ap:Topic>
+  </ap:OneTopic>
+</ap:Map>`),
+  );
+  expect(doc.root.topicRich).toBe("a<strong>b</strong>");
+  expect(doc.root.style).toEqual({ textDecoration: "underline" });
+});
+
 it("keeps the italic and strikethrough of a whole topic", () => {
   const { doc } = parseMmap(
     mmapOf(`${MAP_OPEN}

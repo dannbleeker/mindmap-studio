@@ -583,7 +583,7 @@ describe("InfoPanel", () => {
         onAddAttachment={noop}
         onRemoveAttachment={noop}
         onSetHyperlink={noop}
-        onAddHyperlink={noop}
+        onAddHyperlink={() => true}
         onRemoveHyperlink={noop}
         maps={[]}
         onLinkMap={noop}
@@ -1757,7 +1757,7 @@ describe("InfoPanel (interaction)", () => {
         onAddAttachment={noop}
         onRemoveAttachment={noop}
         onSetHyperlink={noop}
-        onAddHyperlink={noop}
+        onAddHyperlink={() => true}
         onRemoveHyperlink={noop}
         maps={[]}
         onLinkMap={noop}
@@ -1805,7 +1805,7 @@ describe("InfoPanel (interaction)", () => {
         onAddAttachment={noop}
         onRemoveAttachment={noop}
         onSetHyperlink={onSetHyperlink}
-        onAddHyperlink={noop}
+        onAddHyperlink={() => true}
         onRemoveHyperlink={noop}
         maps={[{ id: "other", title: "Other map" }]}
         onLinkMap={noop}

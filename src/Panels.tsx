@@ -2464,7 +2464,8 @@ export function InfoPanel({
   onRemoveAttachment: (index: number) => void;
   onSetHyperlink: (url: string) => void;
   /** Append an additional link (beyond the primary hyperlink) to the selected node. */
-  onAddHyperlink: (url: string) => void;
+  /** False when it was refused. */
+  onAddHyperlink: (url: string) => boolean;
   /** Remove the additional link at `index` from the selected node's extras. */
   onRemoveHyperlink: (index: number) => void;
   maps: { id: string; title: string }[];
@@ -3151,6 +3152,7 @@ export function InfoPanel({
                           onBlur={(e) => {
                             const v = e.target.value.trim();
                             if (v !== webUrl) onSetHyperlink(v);
+                            e.target.value = webUrl; // for when it was refused: a new link comes with a new field
                           }}
                           placeholder={t("panel.linkHttpsMailto")}
                           aria-label={t("panel.webLink")}
@@ -3295,10 +3297,7 @@ export function InfoPanel({
                               if (e.key === "Enter") {
                                 const el = e.target as HTMLInputElement;
                                 const v = el.value.trim();
-                                if (v) {
-                                  onAddHyperlink(v);
-                                  el.value = "";
-                                }
+                                if (v && onAddHyperlink(v)) el.value = "";
                               }
                             }}
                             placeholder={t("panel.addAnotherLinkPlaceholder")}

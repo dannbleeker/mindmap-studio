@@ -127,7 +127,7 @@ export function DialogHost() {
             onClick={() => close(inputRef.current?.value ?? "")}
             style={{
               background: colors.accent,
-              color: colors.white,
+              color: colors.onAccent,
               border: `1px solid ${colors.accent}`,
             }}
           >
@@ -157,12 +157,12 @@ export function DialogHost() {
             opts.danger
               ? {
                   background: colors.dangerFill,
-                  color: colors.white,
+                  color: "#fff",
                   border: `1px solid ${colors.dangerFill}`,
                 }
               : {
                   background: colors.accent,
-                  color: colors.white,
+                  color: colors.onAccent,
                   border: `1px solid ${colors.accent}`,
                 }
           }

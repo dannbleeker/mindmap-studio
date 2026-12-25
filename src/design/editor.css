@@ -104,7 +104,7 @@
   border-radius: 999px;
   margin-top: 4px;
   background: var(--ed-accent);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -336,11 +336,11 @@
 }
 .mm-tbtn-primary {
   background: var(--ed-accent);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
 }
 .mm-tbtn-primary:hover {
   background: var(--ed-accent-hover);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
 }
 /* Accent trigger — a subtle emerald-tinted button for the core "Insert" action so it reads as the
    primary creative control without shouting like the solid primary button. Fills on hover. */
@@ -351,7 +351,7 @@
 }
 .mm-tbtn-accent:hover {
   background: var(--ed-accent);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
 }
 
 .mm-vdiv {
@@ -538,7 +538,7 @@
   z-index: 100;
   padding: 8px 14px;
   background: var(--ed-accent);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
   border-radius: 0 0 8px 0;
   font-size: 13px;
   font-weight: 600;
@@ -841,7 +841,7 @@
 }
 .mm-inspector .mm-prim-btn:not(.mm-keep-color)[aria-pressed="true"] {
   background: var(--ed-accent) !important;
-  color: #fff !important;
+  color: var(--ed-on-accent, #fff) !important;
   border-color: var(--ed-accent) !important;
 }
 .mm-inspector .mm-prim-input,
@@ -868,7 +868,7 @@
 }
 .mm-inspector .mm-prim-chip[aria-pressed="true"] {
   background: var(--ed-accent) !important;
-  color: #fff !important;
+  color: var(--ed-on-accent, #fff) !important;
   border-color: var(--ed-accent) !important;
 }
 
@@ -1082,7 +1082,7 @@
   font-size: 11px;
   border-radius: 6px;
   background: var(--ed-accent, #1b8a5e);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
   box-shadow: var(--ed-shadow-pop, 0 8px 22px rgba(0, 0, 0, 0.18));
   pointer-events: none;
   z-index: 3;
@@ -1098,7 +1098,7 @@
   padding: 4px 10px;
   border-radius: 7px;
   background: var(--ed-accent, #1b8a5e);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -1327,7 +1327,7 @@
 .mm-menu-chip[data-on] {
   background: var(--ed-accent, #1b8a5e);
   border-color: var(--ed-accent, #1b8a5e);
-  color: #fff;
+  color: var(--ed-on-accent, #fff);
 }
 .mm-menu-chip:focus-visible {
   outline: 2px solid var(--ed-accent, #1b8a5e);
@@ -1611,7 +1611,12 @@
   outline: 3px solid var(--ed-accent-ring);
   outline-offset: 2px;
 }
-.high-contrast .mm-editor a {
+.high-contrast .start :focus-visible {
+  outline: 3px solid var(--st-accent-ring);
+  outline-offset: 2px;
+}
+.high-contrast .mm-editor a,
+.high-contrast .start a {
   text-decoration: underline;
 }
 
@@ -1623,10 +1628,44 @@
   .react-flow__viewport {
     forced-color-adjust: none;
   }
-  .mm-editor :focus-visible {
+  .mm-editor :focus-visible,
+  .start :focus-visible {
     outline: 3px solid Highlight;
     outline-offset: 2px;
   }
+  /* The browser drops our fills, so a pressed control needs a system one; without its own backing behind the
+     text, which would cover it. The class is repeated to win over the controls' own rules. A colour swatch
+     opts out in its style and keeps its colour. */
+  .mm-editor.mm-editor.mm-editor
+    :is([aria-pressed="true"], [aria-selected="true"]):not([style*="forced-color-adjust"]),
+  .start.start.start
+    :is([aria-pressed="true"], [aria-selected="true"]):not([style*="forced-color-adjust"]) {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .mm-editor.mm-editor.mm-editor
+    :is([aria-pressed="true"], [aria-selected="true"]):not([style*="forced-color-adjust"])
+    *,
+  .start.start.start
+    :is([aria-pressed="true"], [aria-selected="true"]):not([style*="forced-color-adjust"])
+    * {
+    color: inherit !important;
+  }
+  /* A transparent border gets the text colour here, which marked every open map as the current one. */
+  .mm-doctab:not([data-active]) {
+    border-bottom-color: Canvas;
+  }
+}
+
+/* The browser's own placeholder grey is too pale on a dark card. */
+.mm-editor ::placeholder {
+  color: var(--ed-muted);
+  opacity: 1;
+}
+.start ::placeholder {
+  color: var(--st-muted);
+  opacity: 1;
 }
 
 /* --- document tabs (open maps) --- */

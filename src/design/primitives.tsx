@@ -127,7 +127,7 @@ type ChipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "color"> & {
   selected?: boolean;
 };
 
-/** A selectable toggle chip (Filter panel). Selected = accent fill + white text + accent border;
+/** A selectable toggle chip (Filter panel). Selected = accent fill + its text colour + accent border;
  *  unselected = white fill, control border, ink text. */
 export function Chip({ selected, style, type, className, children, ...rest }: ChipProps) {
   return (
@@ -139,7 +139,7 @@ export function Chip({ selected, style, type, className, children, ...rest }: Ch
         ...CHIP_BASE,
         border: `1px solid ${selected ? colors.accent : colors.controlBorder}`,
         background: selected ? colors.accent : colors.white,
-        color: selected ? colors.white : colors.text,
+        color: selected ? colors.onAccent : colors.text,
         ...style,
       }}
       {...rest}

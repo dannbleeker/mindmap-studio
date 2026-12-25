@@ -163,6 +163,7 @@ export function OverlayInspector({
                   height: 22,
                   borderRadius: 6,
                   background: c,
+                  forcedColorAdjust: "none",
                   cursor: "pointer",
                   border: active ? "2px solid var(--ed-ink)" : "1px solid var(--ed-border)",
                   padding: 0,

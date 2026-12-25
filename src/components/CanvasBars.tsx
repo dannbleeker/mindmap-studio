@@ -193,7 +193,7 @@ export function WalkBar({
             aria-pressed={!!cinematic}
             style={{
               ...btn,
-              ...(cinematic ? { background: colors.accent, color: colors.white } : {}),
+              ...(cinematic ? { background: colors.accent, color: colors.onAccent } : {}),
             }}
             title={cinematic ? t("panel.cinematicZoomOn") : t("panel.cinematicZoomOff")}
           >

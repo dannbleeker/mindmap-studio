@@ -351,7 +351,7 @@ export function CollapsibleSection({
           {open ? "▾" : "▸"}
         </span>
         {label}
-        {count > 0 ? <span style={{ opacity: 0.6 }}>({count})</span> : null}
+        {count > 0 ? <span>({count})</span> : null}
       </button>
       {open ? children : null}
     </>
@@ -427,6 +427,7 @@ export function StyleBar({
         borderRadius: radius.xs,
         border: `1px solid ${colors.controlBorder}`,
         background: color,
+        forcedColorAdjust: "none",
         cursor: "pointer",
         padding: 0,
         ...(active ? { outline: "2px solid var(--ed-ink)", outlineOffset: 1 } : null),

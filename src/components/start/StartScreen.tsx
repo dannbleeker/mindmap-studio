@@ -36,6 +36,7 @@ const TITLES: Record<StartSection, string> = {
 
 export function StartScreen({
   dark,
+  highContrast,
   onOpen,
   onImportFiles,
   onCheckForUpdates,
@@ -43,6 +44,7 @@ export function StartScreen({
 }: {
   /** Resolved app appearance (Phase 8) — drives the Start chrome independently of the canvas theme. */
   dark: boolean;
+  highContrast?: boolean;
   onOpen: (doc: MindMapDoc, layout?: string) => void;
   onImportFiles: (files: File[]) => void;
   onCheckForUpdates?: () => void;
@@ -97,7 +99,11 @@ export function StartScreen({
   );
 
   return (
-    <div className="start" data-theme={dark ? "dark" : "light"} style={startThemeVars(dark)}>
+    <div
+      className="start"
+      data-theme={dark ? "dark" : "light"}
+      style={startThemeVars(dark, highContrast)}
+    >
       <StartSidebar
         active={section}
         mapCount={mapCount}

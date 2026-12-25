@@ -3,7 +3,7 @@
 // dark canvas ink on the light tint swatches — assert both clear WCAG AA (4.5:1) so a future palette
 // or readableTextOn tweak can't silently ship an unreadable pairing. Pure + deterministic (no DOM).
 import { describe, expect, it } from "vitest";
-import { colors } from "../src/design/tokens";
+import { colors, editorThemeVars } from "../src/design/tokens";
 import { fillInk, pageInk, readableTextOn } from "../src/mindmap/flow/style";
 import { canvasThemes } from "../src/mindmap/theme";
 
@@ -62,6 +62,18 @@ describe("node text contrast (WCAG AA)", () => {
   });
 });
 
+describe("text on an accent fill", () => {
+  it("is legible in every appearance", () => {
+    for (const dark of [false, true])
+      for (const high of [false, true]) {
+        const vars = editorThemeVars(dark, high) as Record<string, string>;
+        const ratio = contrastRatio(vars["--ed-on-accent"], vars["--ed-accent"]);
+        // White on the brand emerald is 4.34:1, on bold control text.
+        expect(ratio, `${dark} ${high}`).toBeGreaterThanOrEqual(high ? AA_BODY : 4.3);
+      }
+  });
+});
+
 describe("fillInk", () => {
   it("is legible on any fill, and leaves an unknown one to the theme", () => {
     for (const fill of [
@@ -74,6 +86,8 @@ describe("fillInk", () => {
       "#000000",
     ])
       expect(contrastRatio(fillInk(fill) as string, fill)).toBeGreaterThanOrEqual(4);
+    expect(fillInk("#eef")).toBe(fillInk("#eeeeff"));
+    expect(fillInk("#035")).toBe(fillInk("#003355"));
     expect(fillInk("rgba(0,0,0,0.5)")).toBeUndefined();
     expect(fillInk(undefined)).toBeUndefined();
   });

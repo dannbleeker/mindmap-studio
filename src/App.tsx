@@ -1695,6 +1695,13 @@ export function App() {
   useEffect(() => {
     if (view === "editor" && boardOpen) return onBackgroundEscape(() => setBoardOpen(false), 2);
   }, [view, boardOpen, setBoardOpen]);
+  // Find looks in the map, which the Board covers: whichever was opened last is shown.
+  useEffect(() => {
+    if (findOpen) setBoardOpen(false);
+  }, [findOpen, setBoardOpen]);
+  useEffect(() => {
+    if (boardOpen) setFindOpen(false);
+  }, [boardOpen]);
 
   // Press "/" to open the Find & Replace overlay (ignored while typing in a field/node).
   // Editor-only, and not under a modal or the presentation, where it would open behind them.
@@ -1753,6 +1760,7 @@ export function App() {
   function goToHit(hit: LibraryHit) {
     setSearchAllOpen(false);
     setLibQuery("");
+    setBoardOpen(false);
     if (hit.mapId === liveDocRef.current.id) {
       mapRef.current?.focusNode(hit.nodeId);
     } else {
@@ -1918,6 +1926,7 @@ export function App() {
       // theme / background / connectors / fonts / backdrop. A selection would take its place.
       openMapPanel: () => {
         mapRef.current?.clearSelection();
+        hadSelection.current = false; // or losing it would close the sheet this opens
         panels.setInfoMinimized(false);
         panels.setInfoOpen(true);
       },
@@ -2096,6 +2105,7 @@ export function App() {
   // To a topic picked in a panel, which covers the map on a phone.
   const showTopic = (id: string) => {
     if (isMobile) dismissSheets();
+    panels.setBoardOpen(false); // it covers the map
     mapRef.current?.focusNode(id);
   };
 
@@ -2415,7 +2425,10 @@ export function App() {
                       numberStyle={liveDoc.meta?.numberStyle}
                       selectedId={selected?.id ?? null}
                       onFilterChange={setOutlineFilter}
-                      onPick={(id) => mapRef.current?.focusNode(id)}
+                      onPick={(id) => {
+                        panels.setBoardOpen(false);
+                        mapRef.current?.focusNode(id);
+                      }}
                       onRename={(id, topic) => mapRef.current?.renameNode(id, topic)}
                       onIndent={(id, dir) => mapRef.current?.indentNode(id, dir)}
                       onMove={(dragId, targetId, where) =>
@@ -2454,10 +2467,11 @@ export function App() {
                       onFilterBy={(kind, key) => {
                         // Quick Filter (item 12): add this marker/tag to the Power Filter and open it,
                         // reusing the existing filter pipeline (no new matching logic).
+                        const was = kind === "marker" ? filter.markers : filter.tags;
                         if (kind === "marker") filter.toggleMarker(key);
                         else filter.toggleTag(key);
                         if (!panels.filterOpen) panels.toggleFilter();
-                        showHint(t("hint.filteringBy", { kind, key }));
+                        if (!was.includes(key)) showHint(t("hint.filteringBy", { kind, key }));
                       }}
                     />
                   ),
@@ -2517,7 +2531,10 @@ export function App() {
                   onClose: () => panels.setDeckEditorOpen(false),
                   node: (
                     <SlideDeckEditorPanel
-                      deck={deckRows(liveDoc)}
+                      deck={deckRows(liveDoc).map((row) => ({
+                        ...row,
+                        heading: row.heading || t("common.untitled"),
+                      }))}
                       topics={mapOutlineRows(liveDoc)}
                       isCustom={hasCustomDeck(liveDoc)}
                       onChange={(slides, key) => mapRef.current?.setSlides(slides, key)}

@@ -249,6 +249,7 @@ export function ThemeDesignerDialog({
         <div
           aria-label={t("theme.themePreview")}
           style={{
+            forcedColorAdjust: "none",
             background: draft.background,
             borderRadius: 10,
             border: "1px solid var(--ed-border)",

@@ -195,7 +195,9 @@ export function StylesPanel({
           type="button"
           onClick={() => onPick(selected === c ? "" : c)}
           title={c}
+          aria-pressed={selected === c}
           style={{
+            forcedColorAdjust: "none",
             width: 18,
             height: 18,
             borderRadius: radius.xs,
@@ -211,6 +213,7 @@ export function StylesPanel({
   );
   // The small colour preview shown beside each rule / named style (the fill+border chip).
   const previewSwatch = (style: NodeStyle): CSSProperties => ({
+    forcedColorAdjust: "none",
     width: 16,
     height: 16,
     borderRadius: radius.xs,

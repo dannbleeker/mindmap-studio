@@ -741,6 +741,7 @@ export function StyleBar({
                 borderRadius: radius.xs,
                 border: s.style.border ?? `1px solid ${colors.controlBorder}`,
                 background: s.style.background ?? colors.white,
+                forcedColorAdjust: "none",
                 cursor: "pointer",
                 padding: 0,
               }}
@@ -909,12 +910,18 @@ export function OutlinePanel({
     cancelTouchDrag();
   };
 
+  // The field holds one line. A topic of several keeps them until it is given another name.
+  const shownName = useRef("");
   const startEdit = (id: string, topic: string) => {
     setEditId(id);
-    setDraft(topic);
+    shownName.current = topic.replace(/\s*\n\s*/g, " ");
+    setDraft(shownName.current);
+  };
+  const rename = (id: string) => {
+    if (draft !== shownName.current) onRename?.(id, draft.trim());
   };
   const commitEdit = () => {
-    if (editId && onRename) onRename(editId, draft.trim());
+    if (editId) rename(editId);
     setEditId(null);
   };
   // Rapid keyboard entry while editing a row: commit the rename, then add a sibling/child (Enter/Tab)
@@ -923,7 +930,7 @@ export function OutlinePanel({
   const commitThen = (action: "sibling" | "child" | "outdent") => {
     const id = editId;
     if (!id) return;
-    if (onRename) onRename(id, draft.trim());
+    rename(id);
     if (action === "outdent") {
       onIndent?.(id, "out"); // the node keeps its id — stay in its editor
       return;
@@ -1146,7 +1153,7 @@ export function OutlinePanel({
                     onChange={(e) => setDraft(e.target.value)}
                     onBlur={commitEdit}
                     onKeyDown={(e) => {
-                      if (isSaveKey(e)) onRename?.(row.id, draft.trim());
+                      if (isSaveKey(e)) rename(row.id);
                       else if (e.key === "Enter") {
                         e.preventDefault();
                         if (rapid) commitThen("sibling");
@@ -1884,9 +1891,9 @@ export function SlideDeckEditorPanel({
           style={{ width: "auto", flex: 1, minWidth: 0 }}
         >
           <option value="">{t("panel.addASlide2")}</option>
-          {topics.map((t) => (
-            <option key={t.id} value={t.id}>
-              {`${"  ".repeat(t.depth)}${t.topic}`}
+          {topics.map((topic) => (
+            <option key={topic.id} value={topic.id}>
+              {`${"  ".repeat(topic.depth)}${topic.topic || t("common.untitled")}`}
             </option>
           ))}
         </Select>

@@ -12,13 +12,14 @@ export interface DropTarget {
 
 /** The drop target for a topic dragged to `dropPos` (its top-left): the first non-excluded node whose
  *  box contains the dragged node's centre, plus the band (before/child/after) the centre falls in.
- *  `excludeIds` is the dragged node + its subtree (you can't drop onto your own descendants). Pure. */
+ *  `excludeIds` is the dragged node + its subtree (you can't drop onto your own descendants), and
+ *  nothing goes beside those in `parentless`. Pure. */
 export function resolveDropTarget(
   nodes: readonly RfNodeRect[],
   draggedId: string,
   excludeIds: ReadonlySet<string>,
   dropPos: { x: number; y: number },
-  rootId: string,
+  parentless: ReadonlySet<string>,
 ): DropTarget | null {
   const dragged = nodes.find((n) => n.id === draggedId);
   const cx = dropPos.x + (dragged?.measured?.width ?? 0) / 2;
@@ -34,6 +35,6 @@ export function resolveDropTarget(
   if (!hit) return null;
   return {
     id: hit.id,
-    where: dropWhereInBox(cy, hit.position.y, hit.measured?.height ?? 0, hit.id === rootId),
+    where: dropWhereInBox(cy, hit.position.y, hit.measured?.height ?? 0, parentless.has(hit.id)),
   };
 }

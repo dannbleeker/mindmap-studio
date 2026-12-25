@@ -408,13 +408,17 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
       !!sel,
     );
 
+  const showTopic = (id: string) => {
+    panels.setBoardOpen(() => false); // it covers the map
+    m()?.focusNode(id);
+  };
   // Jump to any topic — fuzzy over the topic text AND its note (keywords), then select + centre it.
   for (const n of walkTopics(map.liveDoc.root))
     add(
       `jump:${n.id}`,
       t("cmd.goTo", { topic: topicLabel(n.topic) }),
       "topic",
-      () => m()?.focusNode(n.id),
+      () => showTopic(n.id),
       true,
       {
         keywords: `${n.topic} ${n.note ?? ""}`,
@@ -426,7 +430,7 @@ export function buildEditorCommands(props: ToolbarProps): Command[] {
         `jump:${n.id}`,
         t("cmd.goTo", { topic: topicLabel(n.topic) }),
         "topic",
-        () => m()?.focusNode(n.id),
+        () => showTopic(n.id),
         true,
         { keywords: `${n.topic} ${n.note ?? ""}` },
       );

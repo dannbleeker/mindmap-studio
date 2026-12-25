@@ -324,6 +324,16 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- MindManager import keeps which topics are folded, and italic and strikethrough of a whole topic.
+- A map or backup with a time that can't be read opens, where it could stop the app or the Start screen.
+- On a phone or tablet, Canvas → "Theme, design presets & backdrop…" opens the first time with a topic selected.
+- Editing a topic of several lines in the Outline panel shows them with spaces between, and leaving it unchanged
+  keeps the lines.
+- Going to a topic from a panel, a search or the command palette closes the Board that covered it, as Find does.
+- A topic dropped on the edge of a floating topic goes under it; before, nothing happened.
+- Windows contrast themes keep the colours in the Styles panel, the style presets and the theme preview.
+- Search results and the slide deck show "(untitled)" for a topic without text, and the quick filter for a marker
+  or tag no longer says "Filtering by" when it is switched off.
 - A mouse resting over the command palette, or over the list of a topic being typed in, no longer changes which
   item Enter takes; only moving it does.
 - Cells copied in Excel become topics, one for each row, and not a picture of the cells.

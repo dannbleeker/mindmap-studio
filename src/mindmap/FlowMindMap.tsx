@@ -1273,7 +1273,7 @@ function FlowInner({
   // Where a dragged topic would land: the node whose box contains the dragged node's centre (excluding
   // the dragged node + its own subtree), plus WHERE within it — the top quarter inserts the dragged
   // node as a sibling *before* the target, the bottom quarter *after* it, the broad middle nests it as
-  // a *child* (the same band rule the outline panel uses, via outlineDropWhere). The root has no parent,
+  // a *child* (the same band rule the outline panel uses, via outlineDropWhere). The root and the floating topics have no parent,
   // so before/after collapses to child there. Single source of truth for the live indicator + the drop.
   const findDropTarget = useCallback(
     (dragId: string, dropPos: { x: number; y: number }) =>
@@ -1282,7 +1282,10 @@ function FlowInner({
         dragId,
         subtreeIds(findAnyNode(docRef.current, dragId)),
         dropPos,
-        drilledRoot() ?? docRef.current.root.id,
+        new Set([
+          drilledRoot() ?? docRef.current.root.id,
+          ...(docRef.current.floatingTopics ?? []).map((f) => f.id),
+        ]),
       ),
     [getNodes, drilledRoot],
   );

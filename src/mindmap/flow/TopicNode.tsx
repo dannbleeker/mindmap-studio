@@ -19,7 +19,7 @@ import { Badge, DateChip } from "../../Badge";
 import { ProgressPie } from "../../ProgressPie";
 import { edit, startHistory } from "../../editHistory";
 import { t } from "../../i18n/registry";
-import { markerImage } from "../../icons";
+import { isWordMarker, markerImage } from "../../icons";
 import { foldSourceBreaks, sanitizeRich } from "../../io/richText";
 import { renderNote } from "../../noteFormat";
 import { pointerMoved } from "../../pointerMoved";
@@ -45,6 +45,7 @@ import { handleEditorKeyDown } from "./editorKeys";
 import {
   EXPORT_CHIPS_ATTR,
   EXPORT_INFO_ATTR,
+  EXPORT_MARKERS_ATTR,
   EXPORT_TAG_ATTR,
   EXPORT_TOPIC_ATTR,
 } from "./exportMeasure";
@@ -473,9 +474,13 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
   const boxRef = useRef<HTMLDivElement>(null);
   const [boxHeight, setBoxHeight] = useState(0);
   const [wrapDragging, setWrapDragging] = useState(false);
-  const wrapDrag = useRef<{ startX: number; startPx: number; zoom: number; last: number } | null>(
-    null,
-  );
+  const wrapDrag = useRef<{
+    startX: number;
+    startPx: number;
+    zoom: number;
+    last: number;
+    began: number;
+  } | null>(null);
   const singleSelected = selected && !multiSelected && !isEditing;
   // Measure the box HEIGHT while this node is the sole selection, and keep it current via a
   // ResizeObserver — so the clearance gate re-evaluates whenever the content that affects height
@@ -503,7 +508,7 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
     // the stored cap if the box hasn't measured yet.
     const rendered = boxRef.current?.offsetWidth ?? styleToWrapWidth(ownStyle?.maxWidth);
     const startPx = Math.min(WRAP_MAX, Math.max(WRAP_MIN, rendered));
-    wrapDrag.current = { startX: e.clientX, startPx, zoom, last: startPx };
+    wrapDrag.current = { startX: e.clientX, startPx, zoom, last: startPx, began: Date.now() };
     setWrapDragging(true);
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -514,7 +519,7 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
     const px = snapWrapWidth(d.startPx + ((tipLeft ? -1 : 1) * (e.clientX - d.startX)) / d.zoom);
     if (px !== d.last) {
       d.last = px;
-      editing?.setWrapWidth(id, wrapWidthToStyle(px));
+      editing?.setWrapWidth(id, wrapWidthToStyle(px), d.began);
     }
   };
   const onWrapPointerUp = (e: ReactPointerEvent) => {
@@ -1042,8 +1047,10 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
         ) : null}
         {icons?.length ? (
           <div
+            {...{ [EXPORT_MARKERS_ATTR]: "" }}
             style={{
               display: "flex",
+              flexWrap: "wrap",
               justifyContent: "center",
               alignItems: "center",
               gap: 2,
@@ -1062,7 +1069,20 @@ function TopicNodeImpl({ id, data, selected, width, height }: NodeProps<TopicNod
                   style={{ display: "block" }}
                 />
               ) : (
-                <span key={ic} style={{ fontSize: 13 }}>
+                <span
+                  key={ic}
+                  style={{
+                    fontSize: 13,
+                    // A word of another app's stays on one line, cut short where it doesn't fit.
+                    ...(isWordMarker(ic) && {
+                      lineHeight: "14px",
+                      maxWidth: "100%",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }),
+                  }}
+                >
                   {ic}
                 </span>
               );

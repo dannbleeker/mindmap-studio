@@ -190,3 +190,11 @@ describe("Mermaid's own label syntax", () => {
     expect(root.children.map((n) => n.topic)).toEqual(["b"]);
   });
 });
+
+it("refuses other diagrams, but not topics that are called like one", () => {
+  const other = "```mermaid\n---\ntitle: x\n---\n%% c\nflowchart TD\n  A[Start] --> B{OK?}\n```";
+  expect(() => fromMermaid(other)).toThrow();
+  expect(() => fromMermaid("sequenceDiagram\n  A->>B: hi")).toThrow();
+  expect(fromMermaid("Plan\n  timeline\n  gantt").root.children).toHaveLength(2);
+  expect(fromMermaid("mindmap\n  gantt").root.topic).toBe("gantt");
+});

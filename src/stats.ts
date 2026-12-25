@@ -1,4 +1,5 @@
 import type { MapNode, MindMapDoc } from "./model/types";
+import { countWords } from "./noteFormat";
 import { progressMap } from "./progress";
 import { isOverdue, todayISO } from "./taskDate";
 
@@ -39,12 +40,6 @@ export interface MapStats {
   words: number;
   /** Estimated reading time in minutes (words ÷ 200, rounded up; 0 for an empty map). */
   readingMinutes: number;
-}
-
-/** Whitespace-delimited word count of a string (empty/blank → 0). Pure. */
-export function countWords(text: string): number {
-  const t = text.trim();
-  return t ? t.split(/\s+/).length : 0;
 }
 
 /** Compute a map's statistics in a single walk of every topic, floating ones included (+ scalar doc tallies). Pure. */

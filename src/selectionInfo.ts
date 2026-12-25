@@ -1,9 +1,8 @@
 import { picturesToCaptions } from "./io/noteText";
 import { nodePath } from "./mindmap/flow/ops";
 import type { MapNode, MindMapDoc } from "./model/types";
-import { noteCounts } from "./noteFormat";
+import { countWords, noteCounts } from "./noteFormat";
 import { outlineNumbers } from "./outline";
-import { countWords } from "./stats";
 import { timeAgo } from "./ui";
 
 // Pure derivations behind the inspector header: the ancestor breadcrumb, the quick-facts line (outline

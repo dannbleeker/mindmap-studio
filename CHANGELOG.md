@@ -505,6 +505,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - SimpleMind import: a line break in the map's title is a space.
 - Notes in HTML and slide exports have links to topics and maps, which only the app can follow, as plain text.
 - In high contrast the Start screen's dialogs have an edge too.
+- A branch exported to Markdown keeps the outline numbers it has on the map.
+- In the guided walk, keys such as `Alt+Shift+→` edit the topic without also walking on.
+- Word counts leave out the signs of a note's lists and tables.
+- Opening a Mermaid file that isn't a mindmap says so, instead of making topics of its lines.
+- Pasting an outline with a Markdown table in it no longer makes a topic of the line under the table's head.
+- Markers kept as words wrap inside their topic, on the canvas and in exports, and never run into each other.
+- Dragging a topic's width is one step to undo, also with pauses in it.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

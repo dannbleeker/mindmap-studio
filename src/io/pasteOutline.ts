@@ -67,6 +67,7 @@ export function parseOutline(text: string): MapNode[] {
 
   for (const raw of splitLines(text)) {
     if (!raw.trim() || isRule(raw) || /^\s*={2,}\s*$/.test(raw)) continue; // also a heading's underline
+    if (raw.includes("|") && raw.includes("-") && /^[\s|:-]+$/.test(raw)) continue; // or under a table's head
     const m = raw.match(/^(\s*)(.*)$/);
     const indentStr = m?.[1] ?? "";
     let body = (m?.[2] ?? "").trim();

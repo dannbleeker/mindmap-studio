@@ -95,6 +95,17 @@ describe("useGuidedWalk", () => {
     expect(hook.result.current.node?.id).toBe("a1");
   });
 
+  it("leaves arrow keys with a modifier to the canvas", () => {
+    const { hook } = setup();
+    act(() => hook.result.current.start());
+    const press = (init: KeyboardEventInit) =>
+      act(() => void window.dispatchEvent(new KeyboardEvent("keydown", init)));
+    press({ key: "ArrowRight", altKey: true, shiftKey: true });
+    expect(hook.result.current.index).toBe(0);
+    press({ key: "ArrowRight" });
+    expect(hook.result.current.index).toBe(1);
+  });
+
   it("steps forward/back (clamped) and exposes the current node", () => {
     const { hook } = setup();
     act(() => hook.result.current.start());

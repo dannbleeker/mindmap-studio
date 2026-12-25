@@ -5,10 +5,15 @@
 
 import { withoutLastBreaks } from "./io/lines";
 
+/** The words of a text: what stands between spaces, but not the signs of a list or a table. Pure. */
+export function countWords(text: string): number {
+  return text.split(/\s+/).filter((w) => /[\p{L}\p{N}\p{M}]/u.test(w) && !/^\[x\]$/i.test(w))
+    .length;
+}
+
 /** Word + character counts for a note string — the inspector's per-node facts line. Pure. */
 export function noteCounts(text: string): { words: number; chars: number } {
-  const trimmed = text.trim();
-  return { words: trimmed ? trimmed.split(/\s+/).length : 0, chars: text.length };
+  return { words: countWords(text), chars: text.length };
 }
 
 function escapeHtml(s: string): string {

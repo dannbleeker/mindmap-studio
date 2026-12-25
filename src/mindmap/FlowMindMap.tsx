@@ -90,6 +90,7 @@ import {
   EXPORT_TOPIC_ATTR,
   chipWidths,
   labelLines,
+  markerWidths,
   tagWidths,
 } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg, drawnRects, mapBounds } from "./flow/exportSvg";
@@ -1956,10 +1957,14 @@ function FlowInner({
         apply(what === "child" ? addChild(docRef.current, id) : newSibling(id), true);
       },
       toggleCollapse: (id: string) => apply(toggleCollapse(docRef.current, id), false, true),
-      // On-canvas wrap-width grip (10b Layer 2): merge a maxWidth onto the node's style. Coalesced by
-      // node id so an entire drag collapses into ONE undo step (like a slider spree, S4).
-      setWrapWidth: (id: string, maxWidth: string) =>
-        apply(mergeStyle(docRef.current, id, { maxWidth }), false, false, `wrap:${id}`),
+      // On-canvas wrap-width grip (10b Layer 2): merge a maxWidth onto the node's style. An entire drag is
+      // ONE undo step, however long it takes; key presses are one when they come quickly (S4).
+      setWrapWidth: (id: string, maxWidth: string, began?: number) => {
+        const key = `wrap:${id}:${began ?? ""}`;
+        apply(mergeStyle(docRef.current, id, { maxWidth }), false, false, key);
+        const chain = coalesceRef.current;
+        if (began && chain?.key === key) chain.at = Number.POSITIVE_INFINITY;
+      },
       // Follow a node's hyperlink: jump within the map (#node=), open another map (#map=), or
       // open an external URL in a new tab. Dangerous schemes are refused (the app-wide XSS guard).
       openLink: (url: string) => {
@@ -2970,7 +2975,10 @@ function FlowInner({
         // Labels break in the export where the browser broke them (#187).
         const labels = new Map<string, Element>();
         const range = document.createRange();
-        const inside = new Map<string, Pick<NodeRect, "tagWidths" | "chipWidths" | "infoLines">>();
+        const inside = new Map<
+          string,
+          Pick<NodeRect, "tagWidths" | "chipWidths" | "markerWidths" | "infoLines">
+        >();
         const drawn = relay
           ? []
           : flowStore.getState().domNode?.querySelectorAll(".react-flow__node");
@@ -2983,6 +2991,7 @@ function FlowInner({
             inside.set(id, {
               tagWidths: tagWidths(node),
               chipWidths: chipWidths(node),
+              markerWidths: markerWidths(node),
               infoLines: info ? labelLines(info, range) : undefined,
             });
         }

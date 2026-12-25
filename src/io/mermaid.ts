@@ -86,6 +86,19 @@ function parseNodeText(line: string): string {
     .trim();
 }
 
+const OTHER_DIAGRAM =
+  /^\s*(?:(?:graph|flowchart)\s+(?:TB|TD|BT|RL|LR)|(?:sequence|class|state|er|requirement)Diagram(?:-v2)?|gantt|pie(?:\s+(?:showData|title\b.*))?|journey|gitGraph:?|timeline|quadrantChart|(?:xychart|sankey|block|packet|architecture)(?:-beta)?|C4\w+|kanban)\s*;?\s*$/;
+
+/** The first line that isn't blank, a comment, the front matter or the code fence it was copied with. */
+function firstLine(lines: string[]): string {
+  let frontMatter = false;
+  for (const line of lines) {
+    if (/^\s*---\s*$/.test(line)) frontMatter = !frontMatter;
+    else if (!frontMatter && line.trim() && !/^\s*(?:%%|```)/.test(line)) return line;
+  }
+  return "";
+}
+
 let mmId = 0;
 
 export function fromMermaid(text: string): MindMapDoc {
@@ -98,6 +111,8 @@ export function fromMermaid(text: string): MindMapDoc {
       break;
     }
   }
+  // Any other diagram has nothing to make topics of. Lines without a header are taken for a mindmap's.
+  if (start === 0 && OTHER_DIAGRAM.test(firstLine(lines))) throw new Error(t("io.err.notMermaid"));
   const stack: { indent: number; node: MapNode }[] = [];
   let root: MapNode | null = null;
   let unclosed = false;

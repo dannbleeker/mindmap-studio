@@ -19,11 +19,12 @@ export function toMarkdown(doc: MindMapDoc, numbers?: ReadonlyMap<string, string
   const title = (s: string) => inline(s).replaceAll("<!--", "\\<!--");
   // A topic of dashes or stars alone would read as a horizontal rule.
   const item = (s: string) => title(s).replace(/^[-*_](?=[-*_ ]*$)/, "\\$&");
-  const lines = [`# ${title(doc.root.topic)}`];
   const prefix = (id: string) => {
     const n = numbers?.get(id);
     return n ? `${n} ` : "";
   };
+  // A branch by itself has a number too.
+  const lines = [`# ${prefix(doc.root.id)}${title(doc.root.topic)}`];
   const walk = (node: MapNode, depth: number) => {
     for (const child of node.children) {
       lines.push(`${"  ".repeat(depth)}- ${prefix(child.id)}${item(child.topic)}`);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MindMapDoc } from "../src/model/types";
-import { countWords, mapStats } from "../src/stats";
+import { countWords } from "../src/noteFormat";
+import { mapStats } from "../src/stats";
 
 // mapStats summarises a map in one walk — structure, task health, and content tallies — for the
 // Map-statistics panel. Pure + deterministic (overdue is anchored on the passed `today`).
@@ -64,6 +65,7 @@ describe("mapStats", () => {
     expect(countWords("")).toBe(0);
     expect(countWords("  ")).toBe(0);
     expect(countWords("one two   three")).toBe(3);
+    expect(countWords("- one\n- [x] two\n\n| a | b |\n| --- | --- |\n| c | 4 |")).toBe(6);
     const big = Array.from({ length: 250 }, () => "w").join(" ");
     const s = mapStats({
       schemaVersion: 1,

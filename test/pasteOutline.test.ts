@@ -149,6 +149,15 @@ describe("parseOutline: lines that aren't topics", () => {
     expect(topics("- one\n- \n- [ ]\n[x]\n---\n* * *\n- two")).toEqual(["one", "two"]);
   });
 
+  it("skips the line under the head of a table", () => {
+    const table = "| Plan | Price |\n| --- | :-: |\n| Basic | 10 |\na | b\n--|--";
+    expect(parseOutline(table).map((n) => n.topic)).toEqual([
+      "| Plan | Price |",
+      "| Basic | 10 |",
+      "a | b",
+    ]);
+  });
+
   it("skips the line under a heading", () => {
     expect(topics("Plan\n=====\n- one")).toEqual(["Plan", "one"]);
   });

@@ -138,6 +138,7 @@ export function useGuidedWalk(opts: {
           el.tagName === "TEXTAREA" ||
           el.tagName === "SELECT");
       if (typing) return; // the field's own key
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return; // indenting a topic, say
       // While walking, ←/→ step through topics.
       if (walk != null && !mapCovered() && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
         e.preventDefault();

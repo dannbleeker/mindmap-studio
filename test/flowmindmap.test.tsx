@@ -2268,6 +2268,29 @@ describe("round 12: selection, undo and folds", () => {
     }
   });
 
+  it("takes a pause in dragging a topic's width as part of the same step", () => {
+    const { container, onChange, h } = mount(baseDoc());
+    run(() => fireEvent.click(nodeEl(container, "a")));
+    const box = nodeEl(container, "a").querySelector("[data-export-topic]") as Element;
+    run(() => fireEvent.pointerOver(box));
+    const grip = container.querySelector(".mm-wrap-handle") as HTMLElement;
+    grip.setPointerCapture = () => {};
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const pointer = (type: string, clientX: number) =>
+      run(() => fireEvent(grip, new MouseEvent(type, { bubbles: true, clientX })));
+    pointer("pointerdown", 300);
+    for (const clientX of [260, 220, 180]) {
+      pointer("pointermove", clientX);
+      now += 900;
+    }
+    run(() => fireEvent.pointerUp(grip));
+    expect(findAnyNode(last(onChange), "a")?.style?.maxWidth).toBeTruthy();
+    run(() => h.undo());
+    expect(findAnyNode(last(onChange), "a")?.style?.maxWidth).toBeUndefined();
+    clock.mockRestore();
+  });
+
   it("restyles a topic that is overdue the next day", () => {
     const doc = baseDoc();
     doc.root.children[0].task = { due: todayISO() };

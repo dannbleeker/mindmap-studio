@@ -181,7 +181,8 @@ export function useMapExports(
     },
     exportMarkdown() {
       const d = getDoc();
-      const nums = numbered?.() ? outlineNumbers(d.root, d.meta?.numberStyle) : undefined;
+      const whole = wholeMap();
+      const nums = numbered?.() ? outlineNumbers(whole.root, whole.meta?.numberStyle) : undefined;
       downloadBlob(new Blob([toMarkdown(d, nums)], { type: "text/markdown" }), `${baseName()}.md`);
     },
     async exportMermaid() {

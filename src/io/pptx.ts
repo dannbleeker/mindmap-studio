@@ -80,8 +80,15 @@ function collectBody(slide: { isOverview: boolean; node: MapNode }, doc: MindMap
   return out;
 }
 
+/** The title's size in hundredths of a point. It has a fixed place above the body, so a long one gets
+ *  smaller; a line break costs about as much as a full line. */
+function titleSize(title: string): number {
+  const length = title.length + 35 * (title.split("\n").length - 1);
+  return length <= 35 ? 4000 : length <= 100 ? 2800 : 2000;
+}
+
 function titlePara(title: string): string {
-  return `<a:p><a:r><a:rPr lang="${getLocale()}" sz="4000" b="1"><a:solidFill><a:srgbClr val="1F1B4D"/></a:solidFill></a:rPr><a:t>${escapeXml(title)}</a:t></a:r></a:p>`;
+  return `<a:p><a:r><a:rPr lang="${getLocale()}" sz="${titleSize(title)}" b="1"><a:solidFill><a:srgbClr val="1F1B4D"/></a:solidFill></a:rPr><a:t>${escapeXml(title)}</a:t></a:r></a:p>`;
 }
 
 function bodyPara(line: BodyLine): string {
@@ -129,7 +136,7 @@ function pictureSp(embed: string, img: BranchImage): string {
 
 // A slide: the title text box plus EITHER a branch map picture (live-map slide) or the bullet outline.
 function slideXml(title: string, body: BodyLine[], img?: BranchImage): string {
-  const titleSp = textBox(2, "Title", MARGIN, TITLE_Y, CONTENT_W, TITLE_H, titlePara(title));
+  const titleSp = textBox(2, "Title", MARGIN, TITLE_Y, CONTENT_W, TITLE_H, titlePara(title), true);
   const content = img
     ? pictureSp("rId3", img)
     : body.length

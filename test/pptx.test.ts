@@ -96,6 +96,17 @@ describe("buildPptx", () => {
     expect(text("ppt/slides/slide2.xml")).toContain("Alpha One");
   });
 
+  it("makes a long title smaller, so it stays above the body", () => {
+    const size = (title: string) => {
+      const { text } = open({ ...doc, title, root: { ...doc.root, topic: title } });
+      return Number(/sz="(\d+)" b="1"/.exec(text("ppt/slides/slide1.xml"))?.[1]);
+    };
+    expect(size("Plan")).toBe(4000);
+    expect(size("x".repeat(80))).toBe(2800);
+    expect(size("One\nTwo\nThree")).toBe(2800);
+    expect(size("x".repeat(180))).toBe(2000);
+  });
+
   it("escapes XML metacharacters in topics", () => {
     const evil: MindMapDoc = {
       schemaVersion: 1,

@@ -323,6 +323,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Excel numbers such as 2.3 no longer import as 2.2999999999999998.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
+- Dragging in any colour picker (map, relationship, boundary, tag, backdrop) is one undo step, not dozens.
+- A topic being named stays clear of the view bar, and in view as it grows.
+- A relationship's type sits on its line, and in exports no line crosses its type or label.
+- A click from a relationship's label field on a button beside it works the first time.
+- PowerPoint: a long slide title gets smaller instead of running into the text below it.
+- Buttons in dialogs, chips and field hints can be read in the dark appearance. High contrast also covers Start,
+  and Windows' own contrast themes show colours, pressed buttons and the open tab.
 - Text on a topic with a fill of its own is dark or white, whichever can be read on it, also in the Dark theme.
 - A new topic that lands outside the canvas is brought into view, so nobody types blind.
 - "Export .pdf (fit to map)" makes the page as large as the map, not twice that, and never larger than readers take.

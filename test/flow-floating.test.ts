@@ -165,6 +165,14 @@ describe("curveFromHandle (relationship reshape handle, #1)", () => {
     }
   });
 
+  it("puts the type pill on the curve, between the label and the arrowhead", () => {
+    const bowed = crosslinkBezier(0, 0, 200, 0, 40);
+    expect(bowed.pillX).toBeGreaterThan(bowed.labelX);
+    expect(bowed.pillX).toBeLessThan(200);
+    expect(bowed.pillY).toBeGreaterThan(20); // off the chord, with the line
+    expect(crosslinkBezier(0, 0, 200, 0, 0).pillY).toBe(0);
+  });
+
   it("ignores movement along the chord (only the perpendicular component bends it)", () => {
     // Horizontal chord: sliding the handle left/right along it changes nothing; only y matters.
     expect(curveFromHandle(0, 0, 200, 0, 100, 30)).toBeCloseTo(40, 5);

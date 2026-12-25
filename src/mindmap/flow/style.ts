@@ -133,9 +133,10 @@ export function boundaryLabel(label: string | undefined): string {
 
 const clampByte = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 const parseHex = (hex: string): [number, number, number] | null => {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
   if (!m) return null;
-  const n = Number.parseInt(m[1], 16);
+  const six = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]; // #eef is #eeeeff
+  const n = Number.parseInt(six, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 const toHex = (r: number, g: number, b: number) =>

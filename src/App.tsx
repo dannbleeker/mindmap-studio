@@ -2098,6 +2098,7 @@ export function App() {
         <Suspense fallback={null}>
           <StartScreen
             dark={chromeDark}
+            highContrast={highContrast}
             maps={maps}
             onOpen={openFromStart}
             onImportFiles={importFromStart}
@@ -2393,7 +2394,10 @@ export function App() {
                       }}
                       tagColorOf={(t) => tagColor(liveDoc.rules, t)}
                       onSetTagColor={(t, color) =>
-                        mapRef.current?.setRules(setTagColor(liveDoc.rules, t, color))
+                        mapRef.current?.setRules(
+                          setTagColor(liveDoc.rules, t, color),
+                          `tagColor:${t}`,
+                        )
                       }
                       onFilterBy={(kind, key) => {
                         // Quick Filter (item 12): add this marker/tag to the Power Filter and open it,

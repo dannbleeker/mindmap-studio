@@ -8,6 +8,7 @@ import {
   useNodesInitialized,
   useNodesState,
   useReactFlow,
+  useStore,
   useStoreApi,
 } from "@xyflow/react";
 import {
@@ -1492,8 +1493,13 @@ function FlowInner({
     },
     [getNodes, setCenter],
   );
-  // A topic being named has to be in view, also a new one that found its place outside the canvas: pan as far
-  // as it takes, once it is drawn.
+  // A topic being named has to be in view, also a new one that found its place outside the canvas, and one that
+  // grows as it is typed: pan as far as it takes, once it is drawn.
+  const editingSize = useStore((s) => {
+    const m = editingId ? s.nodeLookup.get(editingId)?.measured : undefined;
+    return m ? `${m.width} ${m.height}` : "";
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: editingSize is the trigger, not an input.
   useEffect(() => {
     if (!editingId) return;
     let raf = 0;
@@ -1502,7 +1508,8 @@ function FlowInner({
         const n = getNodes().find((m) => m.id === editingId);
         if (!n || n.hidden) return;
         const { x, y, zoom } = getViewport();
-        const { width, height } = flowStore.getState();
+        const { width, height: full } = flowStore.getState();
+        const height = full - 48; // the view bar covers the bottom edge
         const shift = (at: number, size: number, room: number): number => {
           const margin = 24;
           const over = at + size + margin - room;
@@ -1513,7 +1520,7 @@ function FlowInner({
         const w = (n.measured?.width ?? DEFAULT_SIZE.width) * zoom;
         const h = (n.measured?.height ?? DEFAULT_SIZE.height) * zoom;
         const inside = left >= 0 && top >= 0 && left + w <= width && top + h <= height;
-        if (inside || !width || !height) return;
+        if (inside || !width || height <= 0) return;
         const dx = left >= 0 && left + w <= width ? 0 : shift(left, w, width);
         const dy = top >= 0 && top + h <= height ? 0 : shift(top, h, height);
         setViewport(
@@ -1523,7 +1530,7 @@ function FlowInner({
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [editingId, getNodes, getViewport, setViewport, flowStore]);
+  }, [editingId, editingSize, getNodes, getViewport, setViewport, flowStore]);
 
   // Move the camera to a topic that isn't drawn yet, or whose place may still change: once it is measured and
   // the layout has settled. Given up after a second, or a later edit would move the camera.
@@ -2521,18 +2528,19 @@ function FlowInner({
   // Apply a pure cross-link op to the selected relationship edge (the edge-inspector path); false if
   // no edge is selected. Mirrors withSelected for nodes.
   const withSelectedLink = useCallback(
-    (op: (doc: MindMapDoc, id: string) => OpResult): boolean => {
+    (op: (doc: MindMapDoc, id: string) => OpResult, coalesceKey?: string): boolean => {
       const id = selectedEdgeIdRef.current;
-      return id !== null && apply(op(docRef.current, id));
+      if (id === null) return false;
+      return apply(op(docRef.current, id), false, false, coalesceKey && `${coalesceKey}:${id}`);
     },
     [apply],
   );
 
   // Apply a pure op to the selected overlay (the op picks the right transform by kind); false if none.
   const withSelectedOverlay = useCallback(
-    (op: (sel: SelectedOverlay) => OpResult): boolean => {
+    (op: (sel: SelectedOverlay) => OpResult, coalesceKey?: string): boolean => {
       const sel = selectedOverlayRef.current;
-      return !!sel && apply(op(sel));
+      return !!sel && apply(op(sel), false, false, coalesceKey && `${coalesceKey}:${sel.id}`);
     },
     [apply],
   );
@@ -2868,8 +2876,10 @@ function FlowInner({
         const res = addSibling(docRef.current, id);
         return res.selectId && apply(res) ? res.selectId : null;
       },
-      setBackground: (color) => apply(setBackground(docRef.current, color)),
-      setAccentColor: (color) => apply(setAccentColor(docRef.current, color)),
+      setBackground: (color) =>
+        apply(setBackground(docRef.current, color), false, false, "background"),
+      setAccentColor: (color) =>
+        apply(setAccentColor(docRef.current, color), false, false, "accentColor"),
       setBackgroundImage: (url) => apply(setBackgroundImage(docRef.current, url)),
       setLineJumps: (on) => apply(setLineJumps(docRef.current, on)),
       setSavedViews: (views) => apply({ doc: setSavedViews(docRef.current, views) }),
@@ -2880,7 +2890,8 @@ function FlowInner({
       setFontScale: (scale) => apply(setFontScale(docRef.current, scale)),
       setLegend: (on) => apply(setLegend(docRef.current, on)),
       setShowLinkTypes: (on) => apply(setShowLinkTypes(docRef.current, on)),
-      setRules: (rules) => apply(setRules(docRef.current, rules)),
+      setRules: (rules, coalesceKey) =>
+        apply(setRules(docRef.current, rules), false, false, coalesceKey),
       setSlides: (slides, coalesceKey) =>
         apply(setSlides(docRef.current, slides), false, false, coalesceKey),
       setSelectedTags: (tags) => withSelected((id) => apply(setTags(docRef.current, id, tags))),
@@ -2964,13 +2975,20 @@ function FlowInner({
       // Relationship (cross-link) edits — applied to the selected edge (false if none selected).
       setLinkLabel: (label) => withSelectedLink((doc, id) => setLinkLabel(doc, id, label)),
       setLinkArrow: (arrow) => withSelectedLink((doc, id) => setLinkArrow(doc, id, arrow)),
-      setLinkStyle: (patch) => withSelectedLink((doc, id) => setLinkStyle(doc, id, patch)),
+      setLinkStyle: (patch) =>
+        withSelectedLink(
+          (doc, id) => setLinkStyle(doc, id, patch),
+          `linkStyle:${Object.keys(patch).join()}`,
+        ),
       deleteLink: deleteSelectedLink,
       // Overlay (boundary / summary / callout) edits — applied to the selected overlay by kind.
       setOverlayLabel: (label) =>
         withSelectedOverlay((sel) => OVERLAY_OPS[sel.kind].label(docRef.current, sel, label)),
       setOverlayColor: (color) =>
-        withSelectedOverlay((sel) => OVERLAY_OPS[sel.kind].color(docRef.current, sel, color)),
+        withSelectedOverlay(
+          (sel) => OVERLAY_OPS[sel.kind].color(docRef.current, sel, color),
+          "overlayColor",
+        ),
       setOverlayShape: (shape) =>
         selectedOverlayRef.current?.kind === "boundary" &&
         withSelectedOverlay((sel) => setBoundaryShape(docRef.current, sel.id, shape)),
@@ -2978,7 +2996,8 @@ function FlowInner({
         selectedOverlayRef.current?.kind === "boundary" &&
         withSelectedOverlay((sel) => setBoundaryDash(docRef.current, sel.id, dash)),
       deleteOverlay: () => deleteSelectedOverlay(),
-      setBackdropColor: (color) => apply(setBackdropColor(docRef.current, color)),
+      setBackdropColor: (color) =>
+        apply(setBackdropColor(docRef.current, color), false, false, "backdropColor"),
     }),
     [
       applyPlaced,
@@ -3791,7 +3810,13 @@ function FlowInner({
                               aria-pressed={on}
                               data-on={on || undefined}
                               onClick={() => apply(setBranchColor(docRef.current, id, on ? "" : c))}
-                              style={{ background: c, width: 18, height: 18, padding: 0 }}
+                              style={{
+                                background: c,
+                                forcedColorAdjust: "none",
+                                width: 18,
+                                height: 18,
+                                padding: 0,
+                              }}
                             />
                           );
                         },
@@ -3939,7 +3964,7 @@ function FlowInner({
                           type="button"
                           className="mm-menu-chip"
                           aria-label={t("common.colourNamed", { colour: c })}
-                          style={{ background: c }}
+                          style={{ background: c, forcedColorAdjust: "none" }}
                           onClick={() => recolour(c)}
                         />
                       ))}

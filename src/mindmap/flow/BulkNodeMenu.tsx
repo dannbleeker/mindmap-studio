@@ -97,7 +97,7 @@ export function BulkNodeMenu({ ids, getDoc, apply, onDelete }: BulkNodeMenuProps
             className="mm-menu-chip"
             aria-label={t("canvas.bulk.branchColour", { colour: c })}
             onClick={() => across((d, i) => setBranchColor(d, i, c))}
-            style={{ background: c, width: 18, height: 18, padding: 0 }}
+            style={{ background: c, forcedColorAdjust: "none", width: 18, height: 18, padding: 0 }}
           />
         ))}
         <button

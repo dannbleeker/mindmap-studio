@@ -590,7 +590,8 @@ export function buildFlowSvg(
     }
   }
 
-  // Edges.
+  // Edges. The relationships' pills and labels are HTML over every line on the canvas, so they go last here.
+  const overLines: string[] = [];
   for (const e of edges) {
     const sr = rects.get(e.source);
     const tr = rects.get(e.target);
@@ -615,6 +616,8 @@ export function buildFlowSvg(
         path: bezier,
         labelX,
         labelY,
+        pillX,
+        pillY,
       } = crosslinkBezier(sx, sy, tx, ty, lineJumps ? 0 : e.data?.curve);
       const linePath = self ? hopPath(self, hopSegments) : bezier;
       const dashAttr = dasharray ? ` stroke-dasharray="${dasharray}"` : "";
@@ -630,20 +633,18 @@ export function buildFlowSvg(
         parts.push(`<path d="${arrowHeadPath(sx, sy, tx, ty, headSize)}" fill="${esc(clColor)}"/>`);
       const { linkType, showLinkTypes } = e.data;
       if (showLinkTypes && linkType && linkType !== "relates-to") {
-        // The type pill, where the canvas has it: 72% along the chord, clear of the label.
-        const px = sx + (tx - sx) * 0.72;
-        const py = sy + (ty - sy) * 0.72;
+        // The type pill, where the canvas has it: further along the curve, clear of the label.
         const w = estimateTextWidth(linkType, 10) + 12;
-        parts.push(
-          `<rect x="${r2(px - w / 2)}" y="${r2(py - 7.5)}" width="${r2(w)}" height="15" rx="7.5" fill="${esc(clColor)}"/>`,
-          `<text x="${r2(px)}" y="${r2(py + 3.5)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="600" fill="#ffffff">${esc(linkType)}</text>`,
+        overLines.push(
+          `<rect x="${r2(pillX - w / 2)}" y="${r2(pillY - 7.5)}" width="${r2(w)}" height="15" rx="7.5" fill="${esc(clColor)}"/>`,
+          `<text x="${r2(pillX)}" y="${r2(pillY + 3.5)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="600" fill="#ffffff">${esc(linkType)}</text>`,
         );
       }
       const label = typeof e.label === "string" ? e.label : "";
       if (label) {
         // Centred on the curve, on the same backing as the canvas edge's label.
         const w = linkLabelWidth(label);
-        parts.push(
+        overLines.push(
           `<rect x="${r2(labelX - w / 2)}" y="${r2(labelY - 9)}" width="${r2(w)}" height="18" rx="4" fill="${esc(nodeBg)}"/>`,
           `<text x="${r2(labelX)}" y="${r2(labelY + 4)}" text-anchor="middle" font-family="sans-serif" font-size="12" fill="${esc(clColor)}">${esc(label)}</text>`,
         );
@@ -663,6 +664,8 @@ export function buildFlowSvg(
       }
     }
   }
+
+  parts.push(...overLines);
 
   // Brace-map fork connectors (one per parent), from the shared geometry — canvas == export.
   if (braces) {

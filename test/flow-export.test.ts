@@ -1350,6 +1350,23 @@ describe("what the canvas shows is in the export", () => {
     expect(render({})).not.toContain(">blocks</text>");
   });
 
+  it("draws the words of a relationship over every line", () => {
+    const at = new Map([
+      ["r", box(0, 0)],
+      ["a", box(400, 0)],
+      ["b", box(400, 100)],
+    ]);
+    const links: CrossLink[] = [
+      { id: "l", from: "r", to: "a", type: "blocks", label: "why" },
+      { id: "m", from: "a", to: "b" },
+    ];
+    const svg = buildFlowSvg(map({ links, meta: { showLinkTypes: true } }), at, palette, cssVar);
+    const lastLine = svg.lastIndexOf("stroke-dasharray");
+    expect(lastLine).toBeGreaterThan(0);
+    expect(svg.indexOf(">blocks</text>")).toBeGreaterThan(lastLine);
+    expect(svg.indexOf(">why</text>")).toBeGreaterThan(lastLine);
+  });
+
   it("leaves room for a boundary's title and for the whole legend", () => {
     const at = new Map([["a", box(0, 0, 60, 30)]]);
     const label = "A boundary title much wider than its topic";

@@ -242,8 +242,9 @@ export interface MindMapHandle {
   setFontScale: (scale: FontScale) => void;
   /** Toggle the map legend (markers / tags / rules) on the canvas + in exports. */
   setLegend: (on: boolean) => void;
-  /** Replace the map's conditional-formatting rules (empty array clears them). */
-  setRules: (rules: ConditionalRule[]) => void;
+  /** Replace the map's conditional-formatting rules (empty array clears them). `coalesceKey` as in
+   *  `setSlides`: dragging in a tag's colour picker is one undo step. */
+  setRules: (rules: ConditionalRule[], coalesceKey?: string) => void;
   /** Replace the custom presentation deck (`meta.slides`); empty array clears it back to the auto deck.
    *  `coalesceKey` folds a run of same-key calls (typing a speaker note) into one undo step. */
   setSlides: (slides: SlideRef[], coalesceKey?: string) => void;

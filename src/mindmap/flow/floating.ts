@@ -267,19 +267,22 @@ export function taperedRibbonPath(
   ].join(" ");
 }
 
+/** How far along the relationship its type pill sits. */
+const PILL_AT = 0.72;
+
 /** The relationship (cross-link) curve: a cubic that bows along the X axis, with both control points
  *  pinned to the horizontal midpoint. Shared by the live canvas edge (BranchEdge's sibling
  *  CrosslinkEdge) AND the SVG exporter so a relationship bows the SAME way on screen and in every
  *  export — canvas == export. Without this the canvas used React Flow's default bottom/top handles
  *  (a vertical bow) while the exporter drew this horizontal S, so the two disagreed. The label sits at
- *  the curve's geometric midpoint. */
+ *  the curve's geometric midpoint; the type pill further along it, clear of the label and the arrowhead. */
 export function crosslinkBezier(
   sx: number,
   sy: number,
   tx: number,
   ty: number,
   curve?: number,
-): { path: string; labelX: number; labelY: number } {
+): { path: string; labelX: number; labelY: number; pillX: number; pillY: number } {
   // Bow PERPENDICULAR to the chord (not a fixed axis), so the arc leaves/enters each end smoothly
   // instead of looking pinned. `curve` is the signed perpendicular offset of the arc's midpoint (a
   // draggable handle / the inspector sets it); absent = a gentle auto-bow proportional to the span.
@@ -297,7 +300,11 @@ export function crosslinkBezier(
   // Label at the cubic's midpoint (t=0.5).
   const labelX = (sx + 3 * c1x + 3 * c2x + tx) / 8;
   const labelY = (sy + 3 * c1y + 3 * c2y + ty) / 8;
-  return { path, labelX, labelY };
+  const at = (p0: number, p1: number, p2: number, p3: number, t: number) =>
+    (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3;
+  const pillX = at(sx, c1x, c2x, tx, PILL_AT);
+  const pillY = at(sy, c1y, c2y, ty, PILL_AT);
+  return { path, labelX, labelY, pillX, pillY };
 }
 
 /** A React-Flow node reduced to what hit-testing needs: its top-left position + measured size. */

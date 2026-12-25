@@ -1197,6 +1197,19 @@ describe("FlowMindMap canvas", () => {
     expect(findAnyNode(undone, "a")?.task?.progress).toBe(0.25);
   });
 
+  it("makes a drag in a colour picker one undo step", () => {
+    const { ref, onChange } = mount();
+    const last = () => onChange.mock.calls.at(-1)?.[0] as MindMapDoc;
+    for (const c of ["#111111", "#222222", "#333333"]) run(() => ref.current?.setBackground(c));
+    for (const c of ["#444444", "#555555"]) run(() => ref.current?.setAccentColor(c));
+    expect(last().meta).toMatchObject({ background: "#333333", accentColor: "#555555" });
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    expect(last().meta?.accentColor).toBeUndefined();
+    expect(last().meta?.background).toBe("#333333");
+    run(() => fireEvent.keyDown(document, { key: "z", ctrlKey: true }));
+    expect(last().meta?.background).toBeUndefined();
+  });
+
   it("toggles the minimap, follows in-map / map links, and edits a relationship edge", () => {
     const doc: MindMapDoc = {
       schemaVersion: 1,

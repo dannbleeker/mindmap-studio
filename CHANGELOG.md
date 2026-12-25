@@ -516,6 +516,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A style rule for a tag finds it in other capitals, and adding a tag to several topics never doubles it.
 - Callouts, boundaries and summaries of a faded branch fade with it.
 - The **Wrap** slider goes back when the map is read-only.
+- A picture pasted while a topic is being named becomes the topic's picture. It used to vanish.
+- Text typed where a coloured part of a title was deleted keeps the colour it is shown in.
+- A tag too long for a narrow topic wraps in an export as it does on the map.
+- Long names no longer widen the Theme list, the theme designer or the command palette's labels.
+- The PDF of the book names the buttons that it can't draw.
 - Dates, tags and markers of a topic share a row in an export just where they do on the map.
 - A saved view with a filter is shown on a phone, not covered by the filter's sheet.
 - A tall map in a standalone HTML export prints from the first page on.

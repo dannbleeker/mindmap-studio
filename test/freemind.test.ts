@@ -84,6 +84,13 @@ describe("FreeMind text fidelity", () => {
     expect(doc.root.children[0].topic).toBe("Long formatted topic");
   });
 
+  it("reads the HTML that FreeMind 0.8 kept in TEXT, closed or not", () => {
+    const topic = (html: string) =>
+      fromFreemind(`<map><node TEXT="${html.replace(/</g, "&lt;")}"/></map>`).root.topic;
+    expect(topic("<html><body><p>Hi <b>you</b></p></body></html>")).toBe("Hi you");
+    expect(topic("<html><b>Hello</b> world")).toBe("Hello world");
+  });
+
   it("keeps a note's inline formatting in reading order and its numbers as typed", () => {
     const doc = fromFreemind(
       '<map><node TEXT="R"><richcontent TYPE="NOTE"><html><body>\n  <p>007</p>\n  <p>one <b>two</b> three</p></body></html></richcontent></node></map>',

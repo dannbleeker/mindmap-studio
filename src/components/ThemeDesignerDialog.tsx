@@ -151,7 +151,11 @@ export function ThemeDesignerDialog({
                 key={t.id}
                 onClick={() => setDraft(t)}
                 aria-pressed={t.id === draft.id}
-                style={t.id === draft.id ? { border: "1px solid var(--ed-accent)" } : undefined}
+                style={{
+                  maxWidth: "100%",
+                  overflowWrap: "anywhere",
+                  ...(t.id === draft.id ? { border: "1px solid var(--ed-accent)" } : null),
+                }}
               >
                 {t.name}
               </Button>
@@ -167,7 +171,7 @@ export function ThemeDesignerDialog({
         style={{
           display: "grid",
           gap: 10,
-          gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "1fr 180px",
+          gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(0, 1fr) 180px",
         }}
       >
         {/* Controls */}
@@ -272,6 +276,9 @@ export function ThemeDesignerDialog({
               color: inkFor(draft.palette[0]),
               borderRadius: 12,
               padding: "6px 14px",
+              boxSizing: "border-box",
+              maxWidth: "100%",
+              overflowWrap: "anywhere",
               fontWeight: 700,
               fontSize: 13,
             }}

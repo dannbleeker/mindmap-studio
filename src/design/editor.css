@@ -800,6 +800,7 @@
   flex-shrink: 0;
 }
 .mm-map-control {
+  min-width: 0;
   border: 1px solid var(--ed-border);
   background: var(--ed-page);
   color: var(--ed-ink);

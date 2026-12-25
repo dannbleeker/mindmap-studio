@@ -75,8 +75,10 @@ function richTextOf(o: Xml, type: "NODE" | "NOTE" | "DETAILS"): string {
   return xhtmlToText(body);
 }
 
-/** FreeMind 0.8 kept a formatted topic as HTML in its TEXT. */
-const plainText = (text: string) => (/^\s*<html>/i.test(text) ? xhtmlToText(text) : text);
+/** FreeMind 0.8 kept a formatted topic as HTML in its TEXT. A hand-typed one need not be closed, and the parser
+ *  leaves out what follows the last tag of one that isn't. */
+const plainText = (text: string) =>
+  (/^\s*<html>/i.test(text) && xhtmlToText(`${text}</html>`)) || text;
 
 let fmId = 0;
 

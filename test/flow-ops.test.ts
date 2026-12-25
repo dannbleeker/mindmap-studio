@@ -2351,6 +2351,28 @@ describe("newMapFromBranch", () => {
     expect(findNode(src, "a")?.children.length).toBe(2);
   });
 
+  it("takes along what is drawn inside the branch, and the rules", () => {
+    const src: MindMapDoc = {
+      ...base(),
+      links: [
+        { id: "l1", from: "a1", to: "a2", label: "causes" },
+        { id: "l2", from: "a1", to: "b" },
+      ],
+      boundaries: [
+        { id: "b1", nodeIds: ["a1", "a2"], label: "Group" },
+        { id: "b2", nodeIds: ["a"] },
+      ],
+      summaries: [{ id: "s1", nodeIds: ["a2"], label: "Sum" }],
+      rules: [{ id: "q", kind: "tag", value: "red", style: { background: "#ff0000" } }],
+    };
+    const fresh = newMapFromBranch(src, "a");
+    const [a1, a2] = fresh?.root.children.map((c) => c.id) ?? [];
+    expect(fresh?.links).toMatchObject([{ from: a1, to: a2, label: "causes" }]);
+    expect(fresh?.boundaries).toMatchObject([{ nodeIds: [a1, a2], label: "Group" }]);
+    expect(fresh?.summaries).toMatchObject([{ nodeIds: [a2], label: "Sum" }]);
+    expect(fresh?.rules).toEqual(src.rules);
+  });
+
   it("returns null for the central root or a missing node", () => {
     expect(newMapFromBranch(base(), "r")).toBeNull();
     expect(newMapFromBranch(base(), "nope")).toBeNull();

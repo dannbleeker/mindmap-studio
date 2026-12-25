@@ -671,7 +671,7 @@ function FlowInner({
   const wholeMapNodes = useCallback(
     (full = docRef.current, live: TopicNodeT[] = []): TopicNodeT[] => {
       const { nodes } = buildFlowState({
-        doc: full,
+        doc: withSideHint(full, sideHintRef.current),
         palette: paletteRef.current,
         numbered: numberedRef.current,
         kind: full.meta?.freeform ? "freeform" : directionRef.current,

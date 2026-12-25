@@ -799,8 +799,9 @@ they move back to the top level. Folder structure is included in the [library ba
 Two inverse moves keep a growing library well-factored (both in **⌘K**):
 
 - **New map from this topic** — copies the selected branch into a fresh, standalone library map
-  and opens it. Non-destructive: the source map keeps its branch, and no link is created. For the
-  branch that has outgrown its map.
+  and opens it, with the relationships, boundaries and summaries inside the branch and the map's rules.
+  Non-destructive: the source map keeps its branch, and no link is created. For the branch that has outgrown
+  its map.
 - **Insert map as branch: *map*** — the reverse: grafts another library map's whole tree under the
   selected topic (re-numbered, so ids never clash), with its floating topics, relationships, boundaries and
   summaries. For consolidating small maps into one.

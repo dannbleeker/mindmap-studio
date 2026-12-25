@@ -1045,6 +1045,26 @@ export function placeBranch(
   return next;
 }
 
+type Drawn = Pick<MindMapDoc, "links" | "boundaries" | "summaries">;
+
+/** What is drawn on topics, for their copies: `ids` is each topic's id and that of its copy. */
+function redrawn({ links, boundaries, summaries }: Drawn, ids: Map<string, string>): Drawn {
+  const copies = <T extends { nodeIds: string[] }>(groups?: T[]) =>
+    groups?.map((g) => ({
+      ...g,
+      id: makeId(),
+      nodeIds: g.nodeIds.flatMap((id) => ids.get(id) ?? []),
+    }));
+  return {
+    links: links?.flatMap((link) => {
+      const [from, to] = [ids.get(link.from), ids.get(link.to)];
+      return from && to ? [{ ...link, id: makeId(), from, to }] : [];
+    }),
+    boundaries: copies(boundaries),
+    summaries: copies(summaries),
+  };
+}
+
 /** Graft a forest of nodes (e.g. parsed from pasted text) as children of a node; expands it.
  *  The nodes are re-id'd, so the same parsed forest can be pasted repeatedly without id clashes. `drawn`: the
  *  relationships, boundaries and summaries that belong to them. */
@@ -1052,7 +1072,7 @@ export function addSubtree(
   doc: MindMapDoc,
   parentId: string,
   nodes: MapNode[],
-  drawn: Pick<MindMapDoc, "links" | "boundaries" | "summaries"> = {},
+  drawn: Drawn = {},
 ): OpResult {
   if (nodes.length === 0) return { doc };
   const next = copyOf(doc);
@@ -1064,34 +1084,35 @@ export function addSubtree(
   parent.children.push(...grafted);
   parent.collapsed = false;
   const out = regroup(doc, next);
-  const to = (id: string) => ids.get(id) ?? [];
-  for (const { from, to: end, ...link } of drawn.links ?? []) {
-    const [a, b] = [ids.get(from), ids.get(end)];
-    if (a && b) out.links = [...(out.links ?? []), { ...link, id: makeId(), from: a, to: b }];
-  }
-  const copies = <T extends { nodeIds: string[] }>(groups: T[] = []) =>
-    groups.map((g) => ({ ...g, id: makeId(), nodeIds: g.nodeIds.flatMap(to) }));
-  if (drawn.boundaries) out.boundaries = [...(out.boundaries ?? []), ...copies(drawn.boundaries)];
-  if (drawn.summaries) out.summaries = [...(out.summaries ?? []), ...copies(drawn.summaries)];
+  const { links, boundaries, summaries } = redrawn(drawn, ids);
+  if (links?.length) out.links = [...(out.links ?? []), ...links];
+  if (boundaries) out.boundaries = [...(out.boundaries ?? []), ...boundaries];
+  if (summaries) out.summaries = [...(out.summaries ?? []), ...summaries];
   return { doc: out, selectId: grafted[0]?.id };
 }
 
 /** Build a brand-new standalone map document from a node's branch ("New map from topic") — the subtree
  *  re-id'd as the new map's root, so the two maps never share ids. Returns null for the central root or
  *  a missing node. Non-destructive: the source map is untouched (the branch is COPIED). The caller
- *  assigns the library id + persists. Branch-internal relationships/boundaries aren't carried (they
- *  reference the source map's ids). */
+ *  assigns the library id + persists. What is drawn on topics inside the branch comes along, and so do the
+ *  rules; a boundary or summary of the branch itself doesn't, as it would be one of the whole map. */
 export function newMapFromBranch(doc: MindMapDoc, id: string): MindMapDoc | null {
   if (id === doc.root.id) return null;
-  const node = findAnyNode(doc, id);
-  if (!node) return null;
-  const [root] = reIdAll([node], (other) => `#map=${doc.id}&node=${other}`);
+  const branch = subtreeExportDoc(doc, id);
+  if (!branch) return null;
+  const ids = new Map<string, string>();
+  const [root] = reIdAll([branch.root], (other) => `#map=${doc.id}&node=${other}`, ids);
+  const inside = <T extends { nodeIds: string[] }>(groups?: T[]) =>
+    groups?.filter((g) => !g.nodeIds.includes(id));
+  const { links, boundaries, summaries } = branch;
   return {
     schemaVersion: doc.schemaVersion,
     id: makeId(),
-    title: node.topic || "Untitled map",
+    title: root.topic || "Untitled map",
     // What it was as a branch says nothing about a centre: folded, the new map would look empty.
     root: { ...root, collapsed: undefined, locked: undefined, side: undefined },
+    ...redrawn({ links, boundaries: inside(boundaries), summaries: inside(summaries) }, ids),
+    rules: structuredClone(doc.rules),
   };
 }
 

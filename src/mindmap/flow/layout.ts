@@ -107,7 +107,10 @@ export function computeLayout(
   const overrideRoots =
     kind === "freeform"
       ? []
-      : nodes.filter((n) => n.data.layout && !n.data.isRoot && n.data.layout !== kind);
+      : // A floating topic doesn't follow the map's layout, so the same kind is a choice as well.
+        nodes.filter(
+          (n) => n.data.layout && !n.data.isRoot && (n.data.floating || n.data.layout !== kind),
+        );
   return overrideRoots.length === 0
     ? computeLayoutPlain(nodes, edges, sizeOf, kind)
     : computeLayoutComposite(nodes, edges, sizeOf, kind, overrideRoots);

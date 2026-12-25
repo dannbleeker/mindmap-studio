@@ -27,8 +27,9 @@ import { nodeProgress } from "../../progress";
 import { dropTagColor, renameTagInRules } from "../../tagColors";
 import { addDaysISO } from "../../taskDate";
 import type { SelectionFields } from "../contract";
+import { isBoldTopic, resolveLevelBox } from "./levelBox";
 import { walkTree } from "./nodeWalk";
-import { isBoldTopic } from "./weight";
+import { isGeometric } from "./shapes";
 
 // Pure tree-edit transforms on the canonical MindMapDoc. Each returns a NEW doc (the input
 // is never mutated) plus, where relevant, the id to select next. This is the model-first
@@ -221,14 +222,19 @@ export function selectionFields(doc: MindMapDoc, ids: Iterable<string>): Selecti
   const due = new Set<string | undefined>();
   let count = 0;
   let bold = true;
-  let withRoot = false;
+  let boldByDefault = false;
+  const mains = new Set([...doc.root.children, ...(doc.floatingTopics ?? [])].map((n) => n.id));
   for (const id of ids) {
     const node = findAnyNode(doc, id);
     if (!node) continue;
     count++;
-    const isRoot = node.id === doc.root.id;
-    if (isRoot) withRoot = true;
-    if (!isBoldTopic(node.style?.fontWeight, isRoot)) bold = false;
+    const { style } = node;
+    const isRoot = id === doc.root.id;
+    const geom = isGeometric(style?.shape);
+    const byDefault =
+      isRoot || (mains.has(id) && resolveLevelBox({ isRoot, geom, depth: 1, style }).filledMain);
+    if (byDefault) boldByDefault = true;
+    if (!isBoldTopic(style?.fontWeight, byDefault)) bold = false;
     progress.add(node.task?.progress);
     priority.add(nodePriority(node));
     start.add(node.task?.start);
@@ -243,7 +249,7 @@ export function selectionFields(doc: MindMapDoc, ids: Iterable<string>): Selecti
       due: due.size > 1,
     },
     bold: bold && count > 0,
-    withRoot,
+    boldByDefault,
   };
 }
 

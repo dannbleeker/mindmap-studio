@@ -461,6 +461,10 @@ describe("a branch layout on a floating topic", () => {
     const pos = computeLayout(nodes, edges, size);
     expect(pos.get("f1")?.y).toBe(pos.get("f2")?.y);
     expect(pos.get("f1")?.y).toBeGreaterThan(pos.get("f")?.y ?? Number.NaN);
+    // Also when that is the map's: floating topics don't follow it by themselves.
+    const same = computeLayout(nodes, edges, size, "org-down");
+    expect(same.get("f1")?.y).toBe(same.get("f2")?.y);
+    expect(same.get("f1")?.y).toBeGreaterThan(same.get("f")?.y ?? Number.NaN);
   });
 });
 

@@ -1890,15 +1890,19 @@ describe("selectionFields", () => {
       count: 2,
       mixed: { progress: false, priority: false, start: false, due: false },
       bold: false,
-      withRoot: false,
+      boldByDefault: false,
     });
   });
 
-  it("says whether all are bold, the central topic by default", () => {
+  it("says whether all are bold, the central and main topics by default", () => {
     const d = base();
     const [first] = d.root.children;
-    first.style = { fontWeight: "700" };
-    expect(selectionFields(d, [d.root.id, first.id])).toMatchObject({ bold: true, withRoot: true });
+    const both = { bold: true, boldByDefault: true };
+    expect(selectionFields(d, [d.root.id, first.id])).toMatchObject(both);
+    first.style = { background: "#fde2e2" }; // a card, and those are regular
+    expect(selectionFields(d, [first.id])).toMatchObject({ bold: false, boldByDefault: false });
+    first.style.fontWeight = "700";
+    expect(selectionFields(d, [d.root.id, first.id])).toMatchObject(both);
     d.root.style = { fontWeight: "400" };
     expect(selectionFields(d, [d.root.id, first.id]).bold).toBe(false);
   });

@@ -52,9 +52,9 @@ export interface SelectionFields {
   count: number;
   /** True when the selected nodes hold more than one distinct value for that field. */
   mixed: { progress: boolean; priority: boolean; start: boolean; due: boolean };
-  /** Whether all of them are bold, and whether the central topic, bold by default, is one of them. */
+  /** Whether all of them are bold, and whether one is bold by default, as the central and main topics are. */
   bold: boolean;
-  withRoot: boolean;
+  boldByDefault: boolean;
 }
 
 /** A relationship (cross-link) edge surfaced to the app's inspector when one is selected. Resolved —
@@ -257,7 +257,7 @@ export interface MindMapHandle {
   setLegend: (on: boolean) => void;
   /** Replace the map's conditional-formatting rules (empty array clears them). `coalesceKey` as in
    *  `setSlides`: dragging in a tag's colour picker is one undo step. */
-  setRules: (rules: ConditionalRule[], coalesceKey?: string) => void;
+  setRules: (rules: ConditionalRule[], coalesceKey?: string) => boolean;
   /** Replace the custom presentation deck (`meta.slides`); empty array clears it back to the auto deck.
    *  `coalesceKey` folds a run of same-key calls (typing a speaker note) into one undo step. */
   setSlides: (slides: SlideRef[], coalesceKey?: string) => void;

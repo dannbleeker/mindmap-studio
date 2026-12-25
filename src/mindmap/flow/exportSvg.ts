@@ -38,6 +38,7 @@ import {
   svgId,
 } from "./geometry";
 import { INFO_FONT } from "./layout";
+import { resolveLevelBox } from "./levelBox";
 import { type HopSegment, hopPath } from "./lineJumps";
 import { project } from "./project";
 import { isGeometric, shapeInset, shapeOverlayPath, shapePath } from "./shapes";
@@ -50,7 +51,6 @@ import {
   readableTextOn,
   resolveBoundaryStyle,
   resolveCalloutStyle,
-  resolveLevelBox,
   resolveLinkStyle,
   resolveSummaryStyle,
   resolveTopicFill,
@@ -991,7 +991,7 @@ export function buildFlowSvg(
 
   // Map legend (top-left), drawn on top of everything when meta.legend is on — the same rows the
   // on-canvas LegendPanel shows (shared buildLegend), so the legend reads the same on screen + export.
-  const legend = emitLegend(legendRows, vbX, vbY);
+  const legend = emitLegend(legendRows, vbX, vbY, nodeBg, color);
 
   // Inject the drop-shadow filter def once, only when a topic actually uses it (#4) — keeps the export
   // byte-stable + minimal for maps with no raised topics.
@@ -1023,14 +1023,20 @@ function fitLabel(label: string, room: number): string {
 
 /** SVG for the map legend box anchored at the viewBox's top-left — one row per marker / tag / rule
  *  (the shared buildLegend rows). Markers draw their vector tile; tags/rules a coloured swatch. */
-function emitLegend(entries: LegendRows, vbX: number, vbY: number): string {
+function emitLegend(
+  entries: LegendRows,
+  vbX: number,
+  vbY: number,
+  back: string,
+  ink: string,
+): string {
   if (entries.length === 0) return "";
   const x = vbX + LEGEND_INSET;
   const y = vbY + LEGEND_INSET;
   const { w, h } = legendSize(entries);
   const out: string[] = [
-    `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" rx="6" fill="#ffffff" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>`,
-    `<text x="${r2(x + 9)}" y="${r2(y + 15)}" font-family="sans-serif" font-size="11" font-weight="600" fill="#6b6b6b">Legend</text>`,
+    `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" rx="6" fill="${esc(back)}" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>`,
+    `<text x="${r2(x + 9)}" y="${r2(y + 15)}" font-family="sans-serif" font-size="11" font-weight="600" fill="${esc(ink)}" opacity="0.7">Legend</text>`,
   ];
   entries.forEach((e, i) => {
     const ry = y + 24 + i * LEGEND_ROW;
@@ -1049,7 +1055,7 @@ function emitLegend(entries: LegendRows, vbX: number, vbY: number): string {
       );
     }
     out.push(
-      `<text x="${r2(x + 25)}" y="${r2(ry + 10)}" font-family="sans-serif" font-size="11" fill="#23211c">${esc(fitLabel(e.label, w - 34))}</text>`,
+      `<text x="${r2(x + 25)}" y="${r2(ry + 10)}" font-family="sans-serif" font-size="11" fill="${esc(ink)}">${esc(fitLabel(e.label, w - 34))}</text>`,
     );
   });
   return out.join("");

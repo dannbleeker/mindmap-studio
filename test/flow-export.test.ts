@@ -14,12 +14,12 @@ import type { LayoutKind } from "../src/mindmap/contract";
 import { arrowHeadPath } from "../src/mindmap/flow/arrowhead";
 import { EXPORT_MARGIN, type NodeRect, buildFlowSvg } from "../src/mindmap/flow/exportSvg";
 import { crosslinkBezier, floatingPoints } from "../src/mindmap/flow/floating";
+import { resolveLevelBox } from "../src/mindmap/flow/levelBox";
 import { shapePath } from "../src/mindmap/flow/shapes";
 import {
   CROSSLINK_COLOR,
   resolveBoundaryStyle,
   resolveCalloutStyle,
-  resolveLevelBox,
   resolveSummaryStyle,
 } from "../src/mindmap/flow/style";
 import { widthUnits } from "../src/mindmap/flow/text";
@@ -1132,6 +1132,10 @@ describe("flow exportSvg — map legend", () => {
     expect(out).toContain(">q3</text>"); // the tag row
     expect(out).toContain(">tag q3</text>"); // the rule row (describeRule)
     expect(out).toContain('fill="#fee2e2"'); // the rule's colour swatch
+    const dark = { ...cssVar, "--bgcolor": "#15161a", "--color": "#eceae4" };
+    const night = buildFlowSvg(d, rr("a", 120, 44), palette, dark);
+    expect(night).toMatch(/rx="6" fill="#15161a"/);
+    expect(night).toContain('fill="#eceae4">q3</text>');
   });
 
   it("stands beside a boundary's name, not on it", () => {

@@ -37,6 +37,7 @@ import {
   wrapWidthToStyle,
 } from "../../wrapWidth";
 import { MARKER_DND_TYPE } from "../contract";
+import { resolveLevelBox } from "./levelBox";
 import "./messages"; // registers the canvas catalogue into this (lazy) chunk
 import { useEditing } from "./editing";
 import { handleEditorKeyDown } from "./editorKeys";
@@ -66,7 +67,6 @@ import {
   fillInk,
   levelFontSize,
   readableTextOn,
-  resolveLevelBox,
   resolveTopicFill,
   rootFill,
 } from "./style";

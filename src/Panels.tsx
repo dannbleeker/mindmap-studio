@@ -44,8 +44,8 @@ import {
   buildMapLink,
 } from "./mindmap";
 import { isSaveKey } from "./mindmap/flow/editorKeys";
+import { isBoldTopic } from "./mindmap/flow/levelBox";
 import { shapeOverlayPath, shapePath } from "./mindmap/flow/shapes";
-import { isBoldTopic } from "./mindmap/flow/weight";
 import type { MapNode, NodeShape, NodeStyle, NumberStyle } from "./model/types";
 import { htmlToNote, linkUrl, pairedBrackets, renderNote } from "./noteFormat";
 import {
@@ -379,7 +379,7 @@ export function StyleBar({
    *  so it reflects current values (MindManager's context toolbar) instead of being write-only. Undefined
    *  in bulk mode (a mixed selection has no single "active" state to show). */
   style?: NodeStyle;
-  /** The central topic is bold unless its style says otherwise. */
+  /** The central and main topics are bold unless their style says otherwise. */
   boldByDefault?: boolean;
   /** In bulk mode: whether all the selected topics are bold. */
   allBold?: boolean;
@@ -1332,7 +1332,6 @@ export function InfoPanel({
   fields,
   openNoteNonce,
   node,
-  isRoot,
   noteDraft,
   onNoteChange,
   onNoteBlur,
@@ -1389,7 +1388,7 @@ export function InfoPanel({
   /** Number of nodes selected on the canvas; >1 puts the panel in bulk-edit mode. */
   selectedCount?: number;
   /** Per-field "mixed" summary of the selection (bulk mode) — a field whose selected topics disagree
-   *  renders blank + a "Mixed" hint instead of the anchor's value. Ignored for a single selection. */
+   *  renders blank + a "Mixed" hint instead of the anchor's value. */
   fields?: SelectionFields | null;
   /** Bumped when a node's 📝 indicator is clicked — switches the panel to its Notes tab. */
   openNoteNonce?: number;
@@ -1403,8 +1402,6 @@ export function InfoPanel({
   /** Second facts line: created / modified times (only when the node carries them). */
   times?: string;
   node: MapNode | null;
-  /** Whether that's the central topic. */
-  isRoot?: boolean;
   noteDraft: string;
   onNoteChange: (value: string) => void;
   onNoteBlur: () => void;
@@ -1716,7 +1713,7 @@ export function InfoPanel({
                     fillColor={node?.style?.background}
                     branchColor={node?.branchColor}
                     style={multi ? undefined : (node?.style ?? {})}
-                    boldByDefault={multi ? fields?.withRoot : isRoot}
+                    boldByDefault={fields?.boldByDefault}
                     allBold={multi && fields?.bold}
                   />
                   {!multi && (

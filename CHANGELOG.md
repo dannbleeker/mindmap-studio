@@ -483,6 +483,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A damaged theme file without colours is refused instead of crashing the editor.
 - The Reduce motion setting also stops topics sliding when a branch is folded.
 - "Add another link" says so when it refuses an unsafe address.
+- Undo, Find and the other shortcuts work right after using a slider, checkbox or dropdown in a panel.
+- "Marker … on selected topic" in the command palette marks every selected topic.
+- A floating topic takes the branch layout picked for it also when the map has the same one.
+- The legend in exported pictures has the theme's colours, as on the canvas.
+- The Bold button is on for main topics, which are drawn bold, and turns it off.
+- A conditional rule refused in view-only mode stays in the form.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

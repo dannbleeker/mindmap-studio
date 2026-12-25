@@ -408,7 +408,7 @@ describe("StylesPanel", () => {
         rules={[]}
         markers={["⭐", "🚩"]}
         namedStyles={[]}
-        onAddRule={noop}
+        onAddRule={() => true}
         onDeleteRule={noop}
         onSaveStyle={() => true}
         onApplyStyle={noop}
@@ -426,7 +426,7 @@ describe("StylesPanel", () => {
         rules={[]}
         markers={[]}
         namedStyles={named}
-        onAddRule={noop}
+        onAddRule={() => true}
         onDeleteRule={noop}
         onSaveStyle={() => true}
         onApplyStyle={noop}
@@ -833,7 +833,7 @@ describe("InfoPanel", () => {
       count: 3,
       mixed: { progress: true, priority: true, start: false, due: true },
       bold: false,
-      withRoot: false,
+      boldByDefault: false,
     });
     // The due date is NOT pre-filled with the anchor's value (would silently overwrite all on edit).
     expect((screen.getByLabelText("Due date") as HTMLInputElement).value).toBe("");
@@ -876,7 +876,7 @@ describe("InfoPanel", () => {
       count: 2,
       mixed: { progress: false, priority: false, start: false, due: false },
       bold: false,
-      withRoot: false,
+      boldByDefault: false,
     });
     expect((screen.getByLabelText("Due date") as HTMLInputElement).value).toBe("2026-07-01");
     expect(screen.queryByText("Mixed")).toBeNull();
@@ -1979,7 +1979,7 @@ describe("StylesPanel (interaction)", () => {
         rules={[]}
         markers={["⭐"]}
         namedStyles={[]}
-        onAddRule={noop}
+        onAddRule={() => true}
         onDeleteRule={noop}
         onSaveStyle={() => true}
         onApplyStyle={noop}
@@ -2000,7 +2000,7 @@ describe("StylesPanel (interaction)", () => {
         rules={[]}
         markers={[]}
         namedStyles={named}
-        onAddRule={noop}
+        onAddRule={() => true}
         onDeleteRule={noop}
         onSaveStyle={() => true}
         onApplyStyle={noop}
@@ -2019,7 +2019,7 @@ describe("StylesPanel (interaction)", () => {
         rules={[]}
         markers={[]}
         namedStyles={named}
-        onAddRule={noop}
+        onAddRule={() => true}
         onDeleteRule={noop}
         onSaveStyle={() => true}
         onApplyStyle={onApplyStyle}

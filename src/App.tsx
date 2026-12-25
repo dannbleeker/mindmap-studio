@@ -2228,6 +2228,7 @@ export function App() {
         <button
           type="button"
           className="mm-fs-exit"
+          data-to-map
           title={t("toolbar.exitFullscreen")}
           aria-label={t("toolbar.exitFullscreen")}
           onClick={fullscreen.exit}
@@ -2398,6 +2399,7 @@ export function App() {
             </span>
             <button
               type="button"
+              data-to-map
               onClick={() => setDrillId(null)}
               style={{ ...controlStyle, padding: "1px 8px", fontSize: 12, flexShrink: 0 }}
             >

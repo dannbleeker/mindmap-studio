@@ -50,9 +50,9 @@ describe("canvasOwnsKey", () => {
     }
   });
 
-  it("goes on in the canvas after Escape, or after a dialog", () => {
+  it("goes on in the canvas with another key, or after a dialog", () => {
     document.body.innerHTML =
-      '<button type="button"></button><dialog><button type="button" id="ok"></button></dialog>';
+      '<div class="react-flow"></div><button type="button"></button><dialog><button type="button" id="ok"></button></dialog>';
     const ok = document.getElementById("ok") as HTMLButtonElement;
     press(ok, { key: "Enter" });
     ok.remove();
@@ -60,9 +60,22 @@ describe("canvasOwnsKey", () => {
     const button = document.querySelector("button") as HTMLButtonElement;
     press(button, { key: "Enter" });
     button.remove();
-    expect(press(document.body)).toBe(false);
-    press(document.body, { key: "Escape" });
-    expect(press(document.body)).toBe(true);
+    expect(press(document.body, { key: "Enter" })).toBe(false);
+    expect(press(document.body, { key: "Tab" })).toBe(true);
+    expect(press(document.body, { key: "Enter" })).toBe(true);
+  });
+
+  it("goes on in the canvas at once from the start screen, the board, or a button back to the map", () => {
+    for (const html of [
+      '<button type="button"></button>',
+      '<div class="react-flow"></div><div data-covers-map><button type="button"></button></div>',
+      '<div class="react-flow"></div><button type="button" data-to-map></button>',
+    ]) {
+      document.body.innerHTML = html;
+      press(document.querySelector("button") as Element, { key: "Enter" });
+      document.body.innerHTML = '<div class="react-flow"></div>';
+      expect(press(document.body, { key: "Enter" })).toBe(true);
+    }
   });
 
   it("is false while a modal covers the map", () => {

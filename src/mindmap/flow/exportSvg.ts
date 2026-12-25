@@ -479,11 +479,12 @@ export function buildFlowSvg(
   const boxes = new Map(
     [...rects].map(([id, r]) => [id, { ...boxOf(r), outline: outlines.get(id) }] as const),
   );
+  const forked = new Set(braces?.map((b) => b.parentId));
   const edges = projected.map((e): FlowEdge => {
     const parent = boxes.get(e.source);
     const child = boxes.get(e.target);
     // Brace map replaces the tapered ribbons with "{" forks, so they need no way around anything.
-    if (!e.data || e.data.crosslink || !parent || !child || braces) return e;
+    if (!e.data || e.data.crosslink || !parent || !child || forked.has(e.source)) return e;
     const attachSide = attachSideFor(parent, child, axisByParent.get(e.source) ?? "h");
     // Only the tapered ribbon honours the bow, so skip it for the other styles (as sync does).
     const attachBow = isTaperBranch(e.data)
@@ -613,7 +614,7 @@ export function buildFlowSvg(
           `<text x="${r2(labelX)}" y="${r2(labelY + 4)}" text-anchor="middle" font-family="sans-serif" font-size="12" fill="${esc(clColor)}">${esc(label)}</text>`,
         );
       }
-    } else if (!braces) {
+    } else if (!forked.has(e.source)) {
       // Brace map replaces the tapered ribbons with "{" forks (drawn below), so skip them here.
       const side: AttachSide = e.data?.attachSide ?? "right";
       // A filled ribbon for the organic taper; a uniform stroke for elbow/curved/straight/dashed.

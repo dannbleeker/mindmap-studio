@@ -346,6 +346,51 @@ function deleteSelected(root: HTMLElement, range: Range): void {
   if (list && root.contains(list) && !list.querySelector("li")) list.remove();
 }
 
+const BOX = ':scope > input[type="checkbox"]';
+
+/** The checklist item the caret is in. */
+export function taskAtCaret(root: HTMLElement): HTMLElement | null {
+  const at = rangeWithin(root)?.startContainer;
+  const li = (at instanceof Element ? at : at?.parentElement)?.closest<HTMLElement>("li");
+  return li && root.contains(li) && li.querySelector(BOX) ? li : null;
+}
+
+/** Enter in a checklist: another item to tick off, or out of the list from an empty one. */
+export function splitTask(root: HTMLElement): void {
+  const range = rangeWithin(root);
+  if (!range) return;
+  deleteSelected(root, range);
+  const li = taskAtCaret(root);
+  const box = li?.querySelector(BOX);
+  const list = li?.closest("ul,ol");
+  if (!li || !box || !list) return;
+  const sel = window.getSelection();
+  if (!li.textContent?.trim() && !li.querySelector("img")) {
+    const line = document.createElement("p");
+    line.append(document.createElement("br"));
+    const rest = list.cloneNode(false) as Element;
+    while (li.nextSibling) rest.append(li.nextSibling);
+    list.after(line);
+    if (rest.querySelector("li")) line.after(rest);
+    li.remove();
+    if (!list.querySelector("li")) list.remove();
+    sel?.collapse(line, 0);
+    return;
+  }
+  const tail = document.createRange();
+  tail.selectNodeContents(li);
+  tail.setStartAfter(box);
+  if (range.comparePoint(box, 0) < 0) tail.setStart(range.startContainer, range.startOffset);
+  const next = document.createElement("li");
+  const nextBox = document.createElement("input");
+  nextBox.type = "checkbox";
+  nextBox.disabled = true;
+  const gap = document.createTextNode("\u00a0"); // a plain space at the end of a line takes no caret
+  next.append(nextBox, gap, tail.extractContents());
+  li.after(next);
+  sel?.collapse(gap, 1);
+}
+
 function insertNodes(root: HTMLElement, nodes: Node[]): void {
   const range = rangeWithin(root);
   if (!range || nodes.length === 0) return;

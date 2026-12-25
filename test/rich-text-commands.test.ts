@@ -13,6 +13,8 @@ import {
   insertHtml,
   insertText,
   rangeWithin,
+  splitTask,
+  taskAtCaret,
   toggleInline,
   toggleList,
 } from "../src/richTextCommands";
@@ -719,4 +721,36 @@ it("recolours a word that had a colour of its own", () => {
   applyColor(root, "blue");
   expect(root.querySelectorAll("span")).toHaveLength(1);
   expect(root.querySelector("span")?.textContent).toBe("one two");
+});
+
+describe("Enter in a checklist", () => {
+  const caret = (text: string, offset: number) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode())
+      if (walker.currentNode.textContent === text)
+        window.getSelection()?.collapse(walker.currentNode, offset);
+  };
+
+  it("starts another item to tick off, with what followed the caret", () => {
+    root.innerHTML = renderNote("- [x] one two\n- [ ] three");
+    caret(" one two", 4);
+    splitTask(root);
+    insertText(root, "Z");
+    expect(htmlToNote(root.innerHTML)).toBe("- [x] one\n- [ ] Z two\n- [ ] three");
+  });
+
+  it("leaves the list from an empty item", () => {
+    root.innerHTML = renderNote("- [ ] one\n- [ ] two");
+    caret(" one", 4);
+    splitTask(root);
+    splitTask(root);
+    insertText(root, "Z");
+    expect(htmlToNote(root.innerHTML)).toBe("- [ ] one\n\nZ\n\n- [ ] two");
+  });
+
+  it("is for checklist items only", () => {
+    root.innerHTML = renderNote("- plain");
+    caret("plain", 2);
+    expect(taskAtCaret(root)).toBeNull();
+  });
 });

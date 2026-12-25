@@ -30,17 +30,30 @@ export function moveShapeAndCapture(
   const moves = rects
     .filter((r) => captured.has(r.id))
     .map((r) => ({ id: r.id, x: r.x + dx, y: r.y + dy }));
-  // What is folded away inside goes along too, or it would turn up at its old place.
-  const drawn = new Set(rects.map((r) => r.id));
-  const takeHidden = (nodes: MapNode[]) => {
+  return setNodePositions(moved, moves);
+}
+
+/** What is folded away in the topics `ids` goes along with a move of them, or it would turn up at its old
+ *  place. `before` is the map they were moved in. */
+export function carryFolded(
+  before: MindMapDoc,
+  after: MindMapDoc,
+  ids: Iterable<string>,
+): MindMapDoc {
+  const moves: { id: string; x: number; y: number }[] = [];
+  const take = (nodes: MapNode[], dx: number, dy: number) => {
     for (const n of nodes) {
-      if (n.pos && !drawn.has(n.id)) moves.push({ id: n.id, x: n.pos.x + dx, y: n.pos.y + dy });
-      takeHidden(n.children);
+      if (n.pos) moves.push({ id: n.id, x: n.pos.x + dx, y: n.pos.y + dy });
+      take(n.children, dx, dy);
     }
   };
-  for (const id of captured) {
-    const node = findAnyNode(doc, id);
-    if (node?.collapsed) takeHidden(node.children);
+  for (const id of ids) {
+    const node = findAnyNode(before, id);
+    const to = findAnyNode(after, id)?.pos;
+    if (!node?.collapsed || !node.pos || !to) continue;
+    const dx = to.x - node.pos.x;
+    const dy = to.y - node.pos.y;
+    if (dx || dy) take(node.children, dx, dy);
   }
-  return setNodePositions(moved, moves);
+  return setNodePositions(after, moves).doc;
 }

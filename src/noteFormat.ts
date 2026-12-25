@@ -272,14 +272,11 @@ function serializeList(listEl: Element, ordered: boolean): string {
       const checkbox = !ordered
         ? ((li as Element).querySelector('input[type="checkbox"]') as HTMLInputElement | null)
         : null;
-      let marker: string;
-      if (checkbox) {
-        marker = checkbox.checked ? "- [x] " : "- [ ] ";
-        checkbox.remove();
-      } else {
-        marker = ordered ? `${i++}. ` : "- ";
-      }
-      s += `${marker}${serializeChildren(li).trim()}\n`;
+      checkbox?.remove();
+      const text = serializeChildren(li).trim();
+      if (!text) continue; // a marker alone would come back as text
+      const bullet = checkbox ? `- [${checkbox.checked ? "x" : " "}]` : "-";
+      s += `${ordered ? `${i++}.` : bullet} ${text}\n`;
     }
   }
   return s;

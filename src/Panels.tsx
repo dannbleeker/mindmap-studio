@@ -85,6 +85,8 @@ import {
   formatBlock,
   insertText,
   rangeWithin,
+  splitTask,
+  taskAtCaret,
   toggleInline,
   toggleList,
 } from "./richTextCommands";
@@ -3517,6 +3519,14 @@ export function NoteEditorPanel({
   );
 }
 
+/** Enter in a checklist item of a note. The browser would make the next one a plain bullet. */
+function continueChecklist(e: InputEvent) {
+  const el = e.currentTarget as HTMLElement;
+  if (e.inputType !== "insertParagraph" || !taskAtCaret(el)) return;
+  e.preventDefault();
+  editAs(el, () => splitTask(el));
+}
+
 export function NotesPanel({
   selected,
   value,
@@ -3559,6 +3569,7 @@ export function NotesPanel({
     if (sameNode && el.innerHTML === html) return;
     el.innerHTML = html;
     startHistory(el);
+    el.addEventListener("beforeinput", continueChecklist); // the same one again is ignored
   }, [value, selected?.id]);
 
   const serialize = () => {

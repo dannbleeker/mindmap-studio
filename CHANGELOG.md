@@ -324,6 +324,15 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- After a save that failed, a new, duplicated, imported or pasted map no longer takes the place of the one with
+  the unsaved edits: the save is tried again, and the map stays open if that fails too.
+- Pasted lines that end in an amount with a decimal comma ("Milk 12,50") are topics, not a table.
+- An empty list item in a note is left out, instead of coming back as a "-" or "2." of its own.
+- Enter in a checklist of a note starts another item to tick off; in an empty one it ends the list.
+- In a Brace map, a branch with its own layout has ordinary connectors instead of misplaced braces.
+- In free layout, moving a folded topic (drag, Ctrl+arrow, align) takes along the topics folded away in it.
+- Text that starts with "Data:" can be dropped on the canvas again.
+- The corners of a selected shape are large enough for a finger on a touch screen.
 - Word, PowerPoint, Excel and MindManager exports work in every time zone. Before, they made no file anywhere
   west of Greenwich, the Americas included. An export that fails now says so.
 - Import: text files in UTF-16 or with another encoding in their XML declaration keep their letters.

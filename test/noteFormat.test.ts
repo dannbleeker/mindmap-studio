@@ -419,3 +419,10 @@ describe("numbers in a note", () => {
     expect(htmlToNote(renderNote("1. a\n1. b\n1. c"))).toBe("1. a\n2. b\n3. c");
   });
 });
+
+it("leaves out list items without contents", () => {
+  const box = '<input type="checkbox" disabled>';
+  expect(htmlToNote("<ul><li>a</li><li><br></li><li>b</li></ul>")).toBe("- a\n- b");
+  expect(htmlToNote("<ol><li>a</li><li></li><li>b</li></ol>")).toBe("1. a\n2. b");
+  expect(htmlToNote(`<ul><li>${box} a</li><li>${box}&nbsp;</li></ul>`)).toBe("- [ ] a");
+});

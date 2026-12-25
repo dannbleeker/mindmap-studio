@@ -1,5 +1,6 @@
 import type { MindMapDoc } from "../../model/types";
 import type { LayoutKind } from "../contract";
+import { computeBraces } from "./brace";
 import {
   type Box,
   attachSideFor,
@@ -94,7 +95,7 @@ export function buildFlowState(args: BuildFlowStateArgs): {
   }));
 
   // Brace map hides the tapered branch ribbons (the "{" forks replace them); cross-links stay.
-  const brace = kind === "brace";
+  const forked = new Set(kind === "brace" ? computeBraces(doc).map((b) => b.parentId) : []);
   // Each node's box, computed ONCE per pass and reused for the attach-side fan + obstacle bow.
   const boxById = new Map<string, Box>();
   for (const n of proj.nodes) {
@@ -128,9 +129,9 @@ export function buildFlowState(args: BuildFlowStateArgs): {
     if (e.data?.crosslink && doc.meta?.accentColor) {
       data = { ...(data as EdgeData), accent: doc.meta.accentColor };
     }
-    // Hide an edge when the brace map hides ribbons OR (in hide-filter mode) either endpoint is unlit.
+    // Hide an edge when a fork stands for its ribbon OR (in hide-filter mode) either endpoint is unlit.
     const hidden =
-      (brace && !e.data?.crosslink) ||
+      (!e.data?.crosslink && forked.has(e.source)) ||
       (hideUnmatched && litIds ? !(litIds.has(e.source) && litIds.has(e.target)) : false);
     return {
       ...e,

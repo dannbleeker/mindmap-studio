@@ -169,3 +169,16 @@ describe("lists as Word puts them on the clipboard", () => {
     expect(parseTable("1.\tAnn\tNorth\n2.\tBo\tSouth")?.[1]).toEqual(["2.", "Bo", "South"]);
   });
 });
+
+describe("amounts with a decimal comma", () => {
+  it.each(["Mælk 12,50\nBrød 24,95", "Milk 12,50 kr\nBread 24,95 kr."])(
+    "are topics: %j",
+    (text) => {
+      expect(parseTable(text)).toBeNull();
+      expect(parsePaste(text).map((n) => n.topic)).toEqual(text.split("\n"));
+    },
+  );
+  it.each(["Ann,30\nBo,40", "2024,100\n2025,200"])("but %j is a table", (text) => {
+    expect(parseTable(text)?.[0]).toHaveLength(2);
+  });
+});

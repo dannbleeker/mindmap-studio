@@ -228,7 +228,7 @@ import {
   resolveSelectedNode,
   resolveSelectedOverlay,
 } from "./flow/selectionResolve";
-import { capturedBy, moveShapeAndCapture } from "./flow/shapeCapture";
+import { capturedBy, carryFolded, moveShapeAndCapture } from "./flow/shapeCapture";
 import { type GuideLine, computeSnap } from "./flow/snap";
 import { pageInk } from "./flow/style";
 import type { EdgeData, FlowEdge, TopicData, TopicNode as TopicNodeT } from "./flow/types";
@@ -1094,10 +1094,13 @@ function FlowInner({
   );
   const applyPlaced = useCallback(
     (ids: Iterable<string>, op: (doc: MindMapDoc) => OpResult, coalesceKey?: string): boolean => {
-      const doc = placed(ids);
+      const moving = [...ids];
+      const doc = placed(moving);
       const result = op(doc);
       return apply(
-        result.doc === doc ? { doc: docRef.current } : result,
+        result.doc === doc
+          ? { doc: docRef.current }
+          : { ...result, doc: carryFolded(doc, result.doc, moving) },
         false,
         false,
         coalesceKey,
@@ -3186,7 +3189,7 @@ function FlowInner({
             const first = raw.split(/\r?\n/).find((l) => l && !l.startsWith("#")) ?? "";
             if (!first) return;
             e.preventDefault();
-            if (/^(data|blob):/i.test(first)) return; // a picture of the app itself, not an address
+            if (/^(data:[\w.+-]+\/|blob:\S)/i.test(first)) return; // a picture of the app itself, not an address
             let topic = first;
             let link: string | undefined;
             if (/^https?:\/\//i.test(first) && !isDangerousUrl(first)) {

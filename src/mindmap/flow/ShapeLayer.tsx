@@ -1,6 +1,6 @@
 import { t } from "../../i18n/registry";
 import "./messages";
-import { ViewportPortal, useReactFlow } from "@xyflow/react";
+import { ViewportPortal, useReactFlow, useStore } from "@xyflow/react";
 import {
   type ReactElement,
   type PointerEvent as ReactPointerEvent,
@@ -188,6 +188,13 @@ interface Props {
 
 type Corner = "nw" | "ne" | "sw" | "se";
 
+/** Room for a finger on a grip, whatever the zoom, though no more than leaves the shape a middle to drag. */
+function FingerArea({ cx, cy, most }: { cx: number; cy: number; most: number }) {
+  const zoom = useStore((s) => s.transform[2]);
+  const size = Math.max(12, Math.min(36 / zoom, most * 0.6));
+  return <rect x={cx - size / 2} y={cy - size / 2} width={size} height={size} fill="transparent" />;
+}
+
 function ShapeLayer({
   shapes,
   selectedId,
@@ -313,20 +320,24 @@ function ShapeLayer({
   };
   const selBounds = selected ? geometryOf(selected).bbox : null;
   const grip = (shape: CanvasShape, corner: Corner, cx: number, cy: number) => (
-    <rect
+    <g
       key={corner}
-      x={cx - 6}
-      y={cy - 6}
-      width={12}
-      height={12}
-      rx={2}
-      fill="#fff"
-      stroke="var(--ed-accent, #4f46e5)"
-      strokeWidth={2}
       className="nodrag nopan"
       style={{ cursor: `${corner}-resize`, pointerEvents: "all", touchAction: "none" }}
       onPointerDown={(e) => beginDrag(e, shape, corner)}
-    />
+    >
+      <rect
+        x={cx - 6}
+        y={cy - 6}
+        width={12}
+        height={12}
+        rx={2}
+        fill="#fff"
+        stroke="var(--ed-accent, #4f46e5)"
+        strokeWidth={2}
+      />
+      {byTouch ? <FingerArea cx={cx} cy={cy} most={Math.min(shape.size.w, shape.size.h)} /> : null}
+    </g>
   );
 
   return (

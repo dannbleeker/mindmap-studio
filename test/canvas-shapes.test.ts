@@ -17,7 +17,7 @@ import {
   setShapePos,
   setShapeSize,
 } from "../src/mindmap/flow/ops";
-import { moveShapeAndCapture } from "../src/mindmap/flow/shapeCapture";
+import { carryFolded, moveShapeAndCapture } from "../src/mindmap/flow/shapeCapture";
 import type { CanvasShape, MindMapDoc } from "../src/model/types";
 
 const shape = (over: Partial<CanvasShape> = {}): CanvasShape => ({
@@ -224,7 +224,8 @@ describe("smart containers — capture + move (item 22)", () => {
     const [a] = d.root.children;
     a.collapsed = true;
     a.children = [{ id: "a1", topic: "in", pos: { x: 90, y: 150 }, children: [] }];
-    const { doc } = moveShapeAndCapture(d, "s1", 50, 60, rects);
+    const moved = moveShapeAndCapture(d, "s1", 50, 60, rects).doc;
+    const doc = carryFolded(d, moved, ["a"]);
     expect(doc.root.children[0].children[0].pos).toEqual({ x: 90 + 50, y: 150 + 60 });
   });
 

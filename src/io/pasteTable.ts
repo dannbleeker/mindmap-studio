@@ -60,6 +60,9 @@ export function parseTable(text: string): string[][] | null {
     return rows.some((r) => r.length > 1) ? rows : null;
   }
   if (/^[ \t]+\S|^[-*+•]\s|^\d+[.)]\s/m.test(block)) return null;
+  // "Milk 12,50": a list of amounts, where the comma is a decimal one.
+  if (block.split("\n").every((line) => /^[^,]*\s\d+,\d+\s*[^,\d]*$/.test(line.trim())))
+    return null;
   const rows = splitRows(block, ",");
   const cols = rows[0]?.length ?? 0;
   return rows.length > 1 && cols > 1 && rows.every((r) => r.length === cols) ? rows : null;

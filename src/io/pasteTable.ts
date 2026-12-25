@@ -68,9 +68,10 @@ export function parseTable(text: string): string[][] | null {
   }
   if (/^[ \t]+\S|^[-*+•]\s|^\d+[.)]\s/m.test(block)) return null;
   // "Milk 12,50" or a column of prices: a list of amounts, where the comma is a decimal one. Without a word
-  // before it, it takes a unit ("3,5 %") or two decimals to tell one from two columns of numbers.
-  const amount = /^[^,]*\s[-+−]?\p{Sc}?\d[\d.]*,\d+[^,\d]*$/u;
-  const bare = /^[-+−]?\p{Sc}?\s?\d[\d.]*,(?:\d\d|\d+\s*[^\d\s,][^\d,]*)$/u;
+  // before it, it takes a unit ("3,5 %") or two decimals to tell one from two columns of numbers. "12,-" is a
+  // price too, and a quantity can follow in brackets.
+  const amount = /^[^,]*\s[-+−]?\p{Sc}?\d[\d.]*,(?:\d+|[-–])[^,\d(]*(?:\([^,)]*\))?$/u;
+  const bare = /^[-+−]?\p{Sc}?\s?\d[\d.]*,(?:\d\d|[-–][^\d,]*|\d+\s*[^\d\s,][^\d,]*)$/u;
   const isAmount = (line: string) => amount.test(line) || bare.test(line);
   if (block.split("\n").every((line) => !line.trim() || isAmount(line.trim()))) return null;
   const rows = splitRows(block, ",");

@@ -449,7 +449,7 @@ export const CORE_EN = {
   // for its object can't be served by swapping one word.
   "cmd.copy-deep-link.topic": "Copy link to this topic",
   "cmd.copy-deep-link.map": "Copy link to this map",
-  "hint.stickyAdded": "Sticky note added — drag it anywhere.",
+  "hint.stickyAdded": "Sticky note added. In Free layout you can drag it anywhere.",
   "hint.mapPartInserted": "Inserted the {name} map part.",
   "hint.selectTopicFirst": "Select a topic first.",
   "hint.viewOnlyOn": "Read-only — the map is locked (folding still works)",

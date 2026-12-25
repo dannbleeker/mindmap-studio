@@ -406,8 +406,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The Background and Accent swatches in the Map panel show the colours in use.
 - Exported pictures keep a topic's priority, progress and date on one row, as on the canvas.
 - Importing from FreeMind or Freeplane keeps emoji.
-- A pasted column of prices such as "12,50 kr." becomes a topic for each, not split at the comma.
-- Find and the filter reach words on either side of a line break.
+- A pasted column of prices such as "12,50 kr." or "12,-" becomes a topic for each, not split at the comma.
+- Find and Replace, the filters, the text style rule and the search in an interactive .html reach words on either side
+  of a line break.
+- Replace in notes leaves a web address alone when it would get a space and stop being a link.
+- A long line of dates and people on a topic stays inside its box in exported pictures.
+- The hint after adding a sticky note says that it can be dragged anywhere in Free layout.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

@@ -179,6 +179,9 @@ describe("amounts with a decimal comma", () => {
     "12,50 kr.\n13,00 kr.",
     "3,5 %\n-4,1 %",
     "1.234,50\n99,00",
+    "Mælk 12,-\nBrød 25,-",
+    "12,-\n25,- kr",
+    "Milk 12,50 (2 stk)\nBread 8,25 (1 stk)",
   ])("are topics: %j", (text) => {
     expect(parseTable(text)).toBeNull();
     expect(parsePaste(text).map((n) => n.topic)).toEqual(text.split("\n"));

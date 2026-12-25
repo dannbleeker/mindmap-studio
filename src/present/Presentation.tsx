@@ -1,8 +1,9 @@
 import { t } from "../i18n/registry";
 import "./presentMessages";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { NoteView } from "../components/NoteView";
+import { classifyLink } from "../mindmap/contract";
 import type { MapNode, MindMapDoc } from "../model/types";
-import { renderNote } from "../noteFormat";
 import { useIsMobile } from "../useIsMobile";
 import { presenterContext } from "./presenter";
 import { type Slide, resolveSlides } from "./slides";
@@ -62,6 +63,16 @@ const sectionLabelStyle = {
   margin: "0 0 0.5em",
 } as const;
 
+// The speaker notes: the note styles, in this panel's dark colours whatever the app's theme.
+const NOTES_STYLE = {
+  fontSize: 16,
+  lineHeight: 1.65,
+  color: "#ecebfb",
+  colorScheme: "dark",
+  "--ed-border": "#4a4490",
+  "--ed-hover": "rgba(255,255,255,0.08)",
+} as CSSProperties;
+
 function PresenterSidebar({
   slides,
   index,
@@ -104,12 +115,15 @@ function PresenterSidebar({
       <section>
         <h2 style={sectionLabelStyle}>{t("present.speakerNotes")}</h2>
         {ctx.notes ? (
-          <div
-            style={{ fontSize: 16, lineHeight: 1.65, color: "#ecebfb" }}
-            // Same trusted, sanitised renderer the Notes panel uses (HTML is
-            // escaped before the markdown transforms) — no XSS surface here.
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: renderNote escapes HTML first.
-            dangerouslySetInnerHTML={{ __html: renderNote(ctx.notes) }}
+          <NoteView
+            note={ctx.notes}
+            style={NOTES_STYLE}
+            // To the topic's slide. The talk isn't left for a topic without one, or for another map.
+            onOpenLink={(href) => {
+              const link = classifyLink(href);
+              const to = link.kind === "node" ? slides.findIndex((s) => s.node.id === link.id) : -1;
+              if (to >= 0) onJump(to);
+            }}
           />
         ) : (
           <p style={{ fontSize: 15, color: "#7e78b8", fontStyle: "italic", margin: 0 }}>

@@ -34,6 +34,8 @@ export interface UseGuidedWalk {
   exit: () => void;
   /** Move `delta` steps (clamped to the ends); no-op when not walking. */
   step: (delta: number) => void;
+  /** Move to a topic's step. False when it has none. */
+  goTo: (id: string) => boolean;
   /** Cinematic mode: frame each step's whole branch with an animated zoom (Prezi-style) instead of
    *  centring the single topic at 100%. Remembered across sessions. */
   cinematic: boolean;
@@ -85,6 +87,15 @@ export function useGuidedWalk(opts: {
     (delta: number) =>
       setWalk((i) => (i == null ? i : Math.max(0, Math.min(walkOrder.length - 1, i + delta)))),
     [walkOrder.length],
+  );
+
+  const goTo = useCallback(
+    (id: string) => {
+      const at = walkOrder.indexOf(id);
+      if (at >= 0) setWalk(at);
+      return at >= 0;
+    },
+    [walkOrder],
   );
 
   // Opening another map ends the walk.
@@ -147,6 +158,7 @@ export function useGuidedWalk(opts: {
     start,
     exit,
     step,
+    goTo,
     cinematic,
     toggleCinematic,
   };

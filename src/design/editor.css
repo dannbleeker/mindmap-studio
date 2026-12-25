@@ -911,7 +911,7 @@
 /* Highlight, fenced code block, and checklist items (#10). */
 .mm-note-editor mark {
   background: #fff3a3;
-  color: inherit;
+  color: #23211c;
   border-radius: 2px;
   padding: 0 1px;
 }

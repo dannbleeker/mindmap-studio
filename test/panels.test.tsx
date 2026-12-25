@@ -1285,12 +1285,14 @@ describe("WalkBar", () => {
     const onNext = vi.fn();
     const onPrev = vi.fn();
     const onExit = vi.fn();
+    const onOpenLink = vi.fn();
     render(
       <WalkBar
         index={1}
         total={4}
         topic="Second"
-        note="speaker **note**"
+        note="speaker **note** [to B](#node=b)"
+        onOpenLink={onOpenLink}
         onPrev={onPrev}
         onNext={onNext}
         onExit={onExit}
@@ -1298,7 +1300,9 @@ describe("WalkBar", () => {
     );
     expect(screen.getByText("Second")).toBeTruthy();
     expect(screen.getByText("2 / 4")).toBeTruthy();
-    expect(screen.getByText("note").parentElement?.textContent).toBe("speaker note");
+    expect(screen.getByText("note").parentElement?.textContent).toBe("speaker note to B");
+    await userEvent.click(screen.getByText("to B"));
+    expect(onOpenLink).toHaveBeenCalledWith("#node=b");
     await userEvent.click(screen.getByRole("button", { name: "Next topic" }));
     expect(onNext).toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Exit" }));
@@ -1307,17 +1311,43 @@ describe("WalkBar", () => {
 
   it("disables Prev on the first topic and Next on the last", () => {
     const { rerender } = render(
-      <WalkBar index={0} total={3} topic="A" onPrev={noop} onNext={noop} onExit={noop} />,
+      <WalkBar
+        index={0}
+        total={3}
+        topic="A"
+        onOpenLink={noop}
+        onPrev={noop}
+        onNext={noop}
+        onExit={noop}
+      />,
     );
     expect(screen.getByRole("button", { name: "Previous topic" })).toHaveProperty("disabled", true);
-    rerender(<WalkBar index={2} total={3} topic="C" onPrev={noop} onNext={noop} onExit={noop} />);
+    rerender(
+      <WalkBar
+        index={2}
+        total={3}
+        topic="C"
+        onOpenLink={noop}
+        onPrev={noop}
+        onNext={noop}
+        onExit={noop}
+      />,
+    );
     expect(screen.getByRole("button", { name: "Next topic" })).toHaveProperty("disabled", true);
   });
 
   it("shows a cinematic-zoom toggle (only when wired) that reflects + fires its state", async () => {
     // No handler → no toggle (keeps the bar clean when cinematic isn't available).
     const { rerender } = render(
-      <WalkBar index={0} total={2} topic="A" onPrev={noop} onNext={noop} onExit={noop} />,
+      <WalkBar
+        index={0}
+        total={2}
+        topic="A"
+        onOpenLink={noop}
+        onPrev={noop}
+        onNext={noop}
+        onExit={noop}
+      />,
     );
     expect(screen.queryByRole("button", { name: "🎬" })).toBeNull();
 
@@ -1327,6 +1357,7 @@ describe("WalkBar", () => {
         index={0}
         total={2}
         topic="A"
+        onOpenLink={noop}
         onPrev={noop}
         onNext={noop}
         onExit={noop}
@@ -1343,6 +1374,7 @@ describe("WalkBar", () => {
         index={0}
         total={2}
         topic="A"
+        onOpenLink={noop}
         onPrev={noop}
         onNext={noop}
         onExit={noop}

@@ -90,6 +90,15 @@ describe("useGuidedWalk", () => {
     expect(hook.result.current.index).toBe(0);
   });
 
+  it("goes to a topic's step, if it has one", () => {
+    const { hook } = setup();
+    act(() => hook.result.current.start());
+    act(() => expect(hook.result.current.goTo("nope")).toBe(false));
+    expect(hook.result.current.index).toBe(0);
+    act(() => expect(hook.result.current.goTo(doc.root.children[0].id)).toBe(true));
+    expect(hook.result.current.node?.id).toBe(doc.root.children[0].id);
+  });
+
   it("Esc exits the walk and clears the spotlight + drill", () => {
     const { hook, setFocus, setDrillId } = setup();
     act(() => hook.result.current.start());

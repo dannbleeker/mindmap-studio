@@ -313,6 +313,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - `Ctrl+K` lists names with the typed words before names that only have the letters.
 - The label field of a new relationship opens over the topics. Dropping the grip on a side panel draws nothing.
 - Blank lines in callouts show in exported pictures. The guided walk shows notes formatted.
+- Free layout, turned off and on again, brings the hand-placed positions back, as the guide says.
+- Topics without a box stay readable on a page colour the theme's text wasn't made for, on screen and exported.
+- Word files with several chapters and no title keep the chapters side by side.
+- Mermaid files: comments after a topic, ids in any script and a closing code fence are understood.
+- An imported or extracted map no longer comes in pinned.
+- Links to topics work in the guided walk and the presenter's notes, and both show pictures and tables well.
 - `Esc` while drawing a relationship ends only that. A click on a relationship counts when it also ends an edit.
 - `Ctrl/⌘`-dragging a topic copies the selected ones along when, and only when, it was one of them.
 - A blank line within a topic shows in exported pictures. The slide deck's topic list has the floating topics too.

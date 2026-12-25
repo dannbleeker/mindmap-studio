@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { Button } from "../design/primitives";
 import { colors, fontSize, fontWeight, radius } from "../design/tokens";
 import { t } from "../i18n";
-import { renderNote } from "../noteFormat";
+import { NoteView } from "./NoteView";
 
 // The bars laid over the foot of the canvas while something plays: the version history, the guided walk.
 
@@ -108,6 +108,7 @@ export function WalkBar({
   total,
   topic,
   note,
+  onOpenLink,
   onPrev,
   onNext,
   onExit,
@@ -118,6 +119,8 @@ export function WalkBar({
   total: number;
   topic: string;
   note?: string;
+  /** Follow a link in the note to a topic or map. */
+  onOpenLink: (href: string) => void;
   onPrev: () => void;
   onNext: () => void;
   onExit: () => void;
@@ -200,7 +203,10 @@ export function WalkBar({
         </Button>
       </div>
       {note?.trim() ? (
-        <div
+        <NoteView
+          key={index} // each note starts at its top
+          note={note}
+          onOpenLink={onOpenLink}
           style={{
             maxHeight: 96,
             overflowY: "auto",
@@ -209,8 +215,6 @@ export function WalkBar({
             borderTop: `1px solid ${colors.border}`,
             paddingTop: 5,
           }}
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: renderNote escapes HTML first.
-          dangerouslySetInnerHTML={{ __html: renderNote(note) }}
         />
       ) : null}
     </div>

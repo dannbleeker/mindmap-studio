@@ -2768,6 +2768,10 @@ export function App() {
                     total={guidedWalk.total}
                     topic={guidedWalk.node.topic}
                     note={guidedWalk.node.note}
+                    onOpenLink={(href) => {
+                      const link = classifyLink(href);
+                      if (link.kind !== "node" || !guidedWalk.goTo(link.id)) followInAppLink(href);
+                    }}
                     onPrev={() => guidedWalk.step(-1)}
                     onNext={() => guidedWalk.step(1)}
                     onExit={guidedWalk.exit}

@@ -1212,6 +1212,7 @@ export function Toolbar({
                         padding: 0,
                         borderRadius: 4,
                         background: sw.background,
+                        forcedColorAdjust: "none",
                         border: sw.border,
                       }}
                     />

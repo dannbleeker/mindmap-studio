@@ -539,6 +539,7 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
             border: "none",
             cursor: "pointer",
             background: blackout === "black" ? "#000" : "#fff",
+            forcedColorAdjust: "none", // a contrast theme would make both the same
           }}
         />
       )}

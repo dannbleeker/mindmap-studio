@@ -137,6 +137,7 @@ export function Kanban({
       <div
         style={{
           display: "flex",
+          flexWrap: "wrap", // the smallest phones have no room for all three
           justifyContent: "space-between",
           alignItems: "center",
           gap: 10,

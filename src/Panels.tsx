@@ -113,6 +113,10 @@ import {
 
 // The per-topic fill/border swatch palettes live in the design tokens now (shared with the rest of
 // the chrome). Aliased here so the StyleBar + StylesPanel call-sites read unchanged.
+/** A row's edge while nothing is dragged over it: holds the drop marker's place. A contrast theme colours a
+ *  plain transparent border (see editor.css). */
+const IDLE_EDGE = "2px solid var(--mm-idle-edge, transparent)";
+
 const FILL_SWATCHES = colors.fillSwatches;
 const BORDER_SWATCHES = colors.borderSwatches;
 
@@ -1086,10 +1090,8 @@ export function OutlinePanel({
                   alignItems: "center",
                   paddingLeft: row.depth * 14,
                   background: dropHere === "child" ? "var(--ed-accent-tint)" : undefined,
-                  borderTop:
-                    dropHere === "before" ? "2px solid var(--ed-accent)" : "2px solid transparent",
-                  borderBottom:
-                    dropHere === "after" ? "2px solid var(--ed-accent)" : "2px solid transparent",
+                  borderTop: dropHere === "before" ? "2px solid var(--ed-accent)" : IDLE_EDGE,
+                  borderBottom: dropHere === "after" ? "2px solid var(--ed-accent)" : IDLE_EDGE,
                 }}
                 draggable={canDrag && !isEditing}
                 // Touch drag-reorder (A6) — long-press to pick up, slide, lift to drop (mouse ignores these

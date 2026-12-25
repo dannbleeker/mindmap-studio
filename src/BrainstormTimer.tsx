@@ -66,6 +66,7 @@ export function BrainstormTimer() {
     setRunning(false);
     setFinished(false);
     setLeft(0);
+    buttonRef.current?.focus(); // the button pressed goes away
   };
 
   const label = finished ? "⏱ Time's up!" : left > 0 ? `⏱ ${mmss(left)}` : "⏱ Timer";

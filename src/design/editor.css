@@ -1651,8 +1651,17 @@
     :is([aria-pressed="true"], [aria-selected="true"]):not([style*="forced-color-adjust"])
     * {
     color: inherit !important;
+    background: transparent !important;
   }
-  /* A transparent border gets the text colour here, which marked every open map as the current one. */
+  /* The page behind a dialog isn't dimmed here, so the dialog needs an edge. */
+  dialog {
+    border: 1px solid CanvasText !important;
+  }
+  /* A transparent border gets the text colour here, which marked every open map as the current one and every
+     Outline row as a place to drop. */
+  .mm-editor {
+    --mm-idle-edge: Canvas;
+  }
   .mm-doctab:not([data-active]) {
     border-bottom-color: Canvas;
   }

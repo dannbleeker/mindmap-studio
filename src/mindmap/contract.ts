@@ -202,7 +202,7 @@ export interface MindMapHandle {
   /** Detach a branch into a free-floating topic (re-attach by dragging it back in). False if the node
    *  is the root or already floating. */
   detachBranch: (id: string) => boolean;
-  /** Rename the map — sets the root topic; doc.title follows (the same path as inline root rename). */
+  /** Rename the map. The central topic goes along when it is the title (see `withTitle`). */
   renameMap: (title: string) => void;
   /** Set a specific node's topic text by id (the editable outline's inline rename); root rename
    *  updates doc.title too. No-op if the id isn't found. */

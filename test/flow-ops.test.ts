@@ -646,6 +646,35 @@ describe("flow ops — content", () => {
     expect(nextSelectionId(d, "ghost", "left")).toBeNull(); // unknown id
   });
 
+  it("nextSelectionId moves inside a floating topic's branch too", () => {
+    const f1 = { id: "f1", topic: "F1", children: [] };
+    const f2 = { id: "f2", topic: "F2", children: [] };
+    const d = { ...base(), floatingTopics: [{ id: "f", topic: "F", children: [f1, f2] }] };
+    expect(nextSelectionId(d, "f", "right")).toBe("f1");
+    expect(nextSelectionId(d, "f1", "down")).toBe("f2");
+    expect(nextSelectionId(d, "f2", "left")).toBe("f");
+    expect(nextSelectionId(d, "f", "left")).toBeNull();
+  });
+
+  it("the fold commands open a folded central topic, and Expand all the floating ones", () => {
+    const d = base();
+    d.root.collapsed = true;
+    d.floatingTopics = [
+      { id: "f", topic: "F", children: [base().root.children[0]], collapsed: true },
+    ];
+    const all = setAllExpanded(d, true).doc;
+    expect(all.root.collapsed).toBeFalsy();
+    expect(all.floatingTopics?.[0].collapsed).toBeFalsy();
+    expect(setExpandedToLevel(d, 2).doc.root.collapsed).toBeFalsy();
+    expect(isolateBranch(d, "a1").doc.root.collapsed).toBeFalsy();
+  });
+
+  it("replaceTopics renames the map only when it changed the central topic", () => {
+    const d = { ...base(), title: "Launch 2027" };
+    expect(replaceTopics(d, "A1", "Z").doc.title).toBe("Launch 2027");
+    expect(replaceTopics(d, "Root", "Plan").doc.title).toBe("Plan");
+  });
+
   it("nextSelectionId steps over topics that aren't shown", () => {
     const d = base();
     const without = (hidden: string) => (id: string) => id !== hidden;

@@ -56,14 +56,15 @@ import type { TopicNode } from "./types";
 // export matches the screen, and it carries arrow + boundary *labels* (which a foreignObject-
 // based export drops).
 
-/** A node's on-screen box, the export's input (alias of the shared Rect). */
-export type NodeRect = Rect & { unwrappedText?: string };
+/** A node's on-screen box and the lines its label was drawn in, the export's input. */
+export type NodeRect = Rect & { labelLines?: string[] };
 
 // Exporter-specific spacing: text/image insets inside a node box, and the viewBox margin.
 const PAD = 12;
 const ROOT_PAD = 18;
 /** The height one row of tag chips takes. */
 const TAG_ROW = 18;
+const CHIP_ROW = 20;
 const LEGEND_INSET = 12;
 const LEGEND_ROW = 17;
 /** Padding around the map bounds in the export viewBox; shared with the on-canvas background-image
@@ -238,11 +239,11 @@ function boundaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>): BoundaryB
   return out;
 }
 
-/** SVG for every boundary enclosure (shape path + soft gradient + title-tab), sized to its members'
+/** SVG for every boundary enclosure (shape path + soft gradient), sized to its members'
  *  rects — the same geometry + resolver the canvas overlay uses (canvas == export). */
 function emitBoundaries(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
   const out: string[] = [];
-  for (const { boundary: b, x, y, w, h, label, tabW } of boxes) {
+  for (const { boundary: b, x, y, w, h } of boxes) {
     const bs = resolveBoundaryStyle(b.color, doc.meta?.accentColor);
     const gid = svgId("bgrad", b.id);
     const da = dashArray(b.dash);
@@ -251,14 +252,18 @@ function emitBoundaries(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
       `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${esc(bs.fillTop)}"/><stop offset="1" stop-color="${esc(bs.fillBottom)}"/></linearGradient></defs>`,
       `<path d="${boundaryPath(b.shape, x, y, w, h)}" fill="url(#${gid})" stroke="${esc(bs.stroke)}" stroke-width="1.5"${dashAttr}/>`,
     );
-    if (label) {
-      out.push(
-        `<rect x="${r2(x + 14)}" y="${r2(y - 19)}" width="${r2(tabW)}" height="19" rx="6" fill="${esc(bs.stroke)}"/>`,
-        `<text x="${r2(x + 20)}" y="${r2(y - 5.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
-      );
-    }
   }
   return out;
+}
+
+/** The boundaries' title-tabs, which lie in front of the topics as on the canvas. */
+function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
+  return boxes
+    .filter((box) => box.label)
+    .flatMap(({ boundary, x, y, label, tabW }) => [
+      `<rect x="${r2(x + 14)}" y="${r2(y - 19)}" width="${r2(tabW)}" height="19" rx="6" fill="${esc(resolveBoundaryStyle(boundary.color, doc.meta?.accentColor).stroke)}"/>`,
+      `<text x="${r2(x + 20)}" y="${r2(y - 5.5)}" font-family="sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
+    ]);
 }
 
 interface SummaryBox {
@@ -781,7 +786,6 @@ export function buildFlowSvg(
       durationDays: d.durationDays,
       resources: d.resources,
     });
-    const chipRow = d.progress || d.due || d.priority || d.attachmentCount ? 20 : 0;
 
     const fontSize =
       Number.parseFloat(st?.fontSize ?? "") || levelFontSize(d.depth) * (d.fontScale ?? 1);
@@ -805,6 +809,41 @@ export function buildFlowSvg(
       tags.push({ tag, x: tagLeft + tagX, w, row: tagRow });
       tagX += w + 4;
     }
+    // So do the task chips, on rows of their own above the tags.
+    const chips: { x: number; row: number; draw: (x: number, y: number) => string[] }[] = [];
+    let chipX = 0;
+    let chipRows = 0;
+    const addChip = (w: number, draw: (x: number, y: number) => string[]) => {
+      // A box is often just as wide as its chips: a few px of doubt mustn't start a row the canvas lacks.
+      if (chipX > 0 && chipX + w > contentW + 4) chipX = 0;
+      if (chipX === 0) chipRows += 1;
+      chips.push({ x: chipX, row: chipRows - 1, draw });
+      chipX += w + 6;
+    };
+    const chipSvg = (w: number, bg: string, ink: string, label: string, inset = 5, bold = "") =>
+      addChip(w, (x, y) => [
+        `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="16" rx="5" fill="${bg}"/>`,
+        `<text x="${r2(x + inset)}" y="${r2(y + 12)}" font-family="sans-serif" font-size="10.5"${bold} fill="${ink}">${esc(label)}</text>`,
+      ]);
+    if (d.priority) {
+      const label = priorityLabel(d.priority);
+      const w = widthUnits(label) * 6.4 + 8;
+      chipSvg(w, priorityColor(d.priority), "#ffffff", label, 4, ' font-weight="600"');
+    }
+    const { progress } = d;
+    if (progress) addChip(16, (x, y) => [pieSvg(x + 8, y + 8, 8, progress.progress)]);
+    if (d.due) {
+      const over = isOverdue(d.due, d.progress?.progress ?? 0, today);
+      const label = `📅 ${formatDateShort(d.due)}`; // match the canvas DateChip (Badge.tsx) — keep the glyph
+      const w = widthUnits(label) * 5.6 + 10;
+      if (over) chipSvg(w, "#fde2e2", "#b42318", label);
+      else chipSvg(w, "rgba(0,0,0,0.06)", esc(textColor), label);
+    }
+    if (d.attachmentCount) {
+      const label = `📎 ${d.attachmentCount}`;
+      chipSvg(widthUnits(label) * 5.2 + 8, "rgba(0,0,0,0.06)", esc(textColor), label);
+    }
+    const chipRow = chipRows * CHIP_ROW;
     const tagTop = r.y + r.h - ins.bottom - (tags.length ? (tagRow + 1) * TAG_ROW : 0);
     const bottom = tagTop - (taskInfo ? 15 : 0); // of the chips
     for (const { tag, x, w, row } of tags) {
@@ -817,17 +856,21 @@ export function buildFlowSvg(
     // The outline number prefixes the title, drawn de-emphasised via textBlock (markers — incl. emoji
     // — now all draw in the marker row above, so they no longer prefix the title text).
     const numberPrefix = d.number ? String(d.number) : "";
-    // A label the canvas didn't wrap isn't wrapped here (#187), even when the glyph estimate says a line
-    // is a hair too wide, as long as the estimate still fits inside the box (padding included), so a
-    // rasterizer's wider fallback font can't push it past the box edge.
-    const ownLines = d.topic.split("\n");
-    const unwrapped =
-      r.unwrappedText === d.topic &&
-      ownLines.every((line, i) => {
-        const text = numberPrefix && i === 0 ? `${numberPrefix} ${line}` : line;
-        return estimateTextWidth(text, fontSize) <= contentW + 2 * hpad;
-      });
-    const lines = unwrapped ? ownLines : wrapText(d.topic, contentW, fontSize);
+    // A label breaks where the canvas broke it (#187), even when the glyph estimate says a line is a hair
+    // too wide, as long as the estimate still fits inside the box (padding included), so a rasterizer's
+    // wider fallback font can't push it past the box edge. When it doesn't, the label is wrapped anew, unless
+    // that takes more lines than the box has room for.
+    const drawn = r.labelLines;
+    const wrapped = wrapText(d.topic, contentW, fontSize);
+    const asDrawn =
+      drawn &&
+      drawn.join("").replace(/\s+/g, "") === d.topic.replace(/\s+/g, "") &&
+      (wrapped.length * fontSize * 1.2 > bottom - chipRow - textTop ||
+        drawn.every((line, i) => {
+          const text = numberPrefix && i === 0 ? `${numberPrefix} ${line}` : line;
+          return estimateTextWidth(text, fontSize) <= contentW + 2 * hpad;
+        }));
+    const lines = asDrawn ? drawn : wrapped;
     const nonEmpty = lines.filter((l) => l.length > 0);
     // Note / hyperlink indicators inline after the title (mirrors the canvas), so the export keeps the
     // "has a note / link" cue it used to drop.
@@ -853,42 +896,8 @@ export function buildFlowSvg(
         ),
       );
     }
-    let badgeX = r.x + pad + ins.left;
-    if (d.priority) {
-      const label = priorityLabel(d.priority);
-      const w = widthUnits(label) * 6.4 + 8;
-      parts.push(
-        `<rect x="${r2(badgeX)}" y="${r2(bottom - 20)}" width="${r2(w)}" height="16" rx="5" fill="${priorityColor(d.priority)}"/>`,
-        `<text x="${r2(badgeX + 4)}" y="${r2(bottom - 8)}" font-family="sans-serif" font-size="10.5" font-weight="600" fill="#ffffff">${esc(label)}</text>`,
-      );
-      badgeX += w + 4;
-    }
-    if (d.progress) {
-      parts.push(pieSvg(badgeX + 8, bottom - 12, 8, d.progress.progress));
-      badgeX += 22;
-    }
-    if (d.due) {
-      const over = isOverdue(d.due, d.progress?.progress ?? 0, today);
-      const label = `📅 ${formatDateShort(d.due)}`; // match the canvas DateChip (Badge.tsx) — keep the glyph
-      const chipW = widthUnits(label) * 6.2 + 10;
-      const chipY = bottom - 20;
-      parts.push(
-        `<rect x="${r2(badgeX)}" y="${r2(chipY)}" width="${r2(chipW)}" height="16" rx="5" fill="${over ? "#fde2e2" : "rgba(0,0,0,0.06)"}"/>`,
-        `<text x="${r2(badgeX + 5)}" y="${r2(chipY + 12)}" font-family="sans-serif" font-size="10.5" fill="${over ? "#b42318" : esc(textColor)}">${esc(label)}</text>`,
-      );
-      badgeX += chipW + 4;
-    }
-    if (d.attachmentCount) {
-      // Attachment count chip — drawn in the export too (the canvas had it; the export dropped it).
-      const label = `📎 ${d.attachmentCount}`;
-      const chipW = widthUnits(label) * 6.6 + 8;
-      const chipY = bottom - 20;
-      parts.push(
-        `<rect x="${r2(badgeX)}" y="${r2(chipY)}" width="${r2(chipW)}" height="16" rx="5" fill="rgba(0,0,0,0.06)"/>`,
-        `<text x="${r2(badgeX + 5)}" y="${r2(chipY + 12)}" font-family="sans-serif" font-size="10.5" fill="${esc(textColor)}">${esc(label)}</text>`,
-      );
-      badgeX += chipW + 4;
-    }
+    for (const { x, row, draw } of chips)
+      parts.push(...draw(r.x + pad + ins.left + x, bottom - chipRow + row * CHIP_ROW));
     // Inline task-info line (start ▸ duration ▸ resources), just below the chip strip — mirrors the
     // canvas TopicNode line (canvas == export).
     if (taskInfo) {
@@ -914,6 +923,7 @@ export function buildFlowSvg(
     const r = rects.get(n.id);
     if (r) emitNode(n, r);
   }
+  parts.push(...emitBoundaryLabels(doc, boundaries));
 
   // Callouts (anchored bubbles, drawn on top) — extracted emitter (canvas == export).
   parts.push(...emitCallouts(callouts));

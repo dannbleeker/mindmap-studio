@@ -254,6 +254,11 @@ function ShapeLayer({
   const moveListener = useCallback((e: PointerEvent) => onPointerMove.current(e), []);
   const upListener = useCallback((e: PointerEvent) => endDrag.current(e), []);
 
+  // A finger moves only the selected shape. On another one it pans, pinches and presses as on the canvas,
+  // or a shape that fills a phone's screen would take every gesture; a tap selects it.
+  const [byTouch, setByTouch] = useState(false);
+  const inert = (shape: CanvasShape) => readOnly || (byTouch && shape.id !== selectedId);
+
   const beginDrag = useCallback(
     (e: ReactPointerEvent, shape: CanvasShape, mode: "move" | Corner) => {
       if (e.button !== 0 || !e.isPrimary) return; // the main button, or the first finger
@@ -346,18 +351,24 @@ function ShapeLayer({
             <title>{t("canvas.shapeTitle", { kind: shapeKindLabel(shape.kind) })}</title>
             {/* An invisible hit-rect over the whole box: click to select, drag the body to move.
                 nopan + touch-action keep that drag from panning the canvas as well. */}
+            {/* biome-ignore lint/a11y/useKeyWithClickEvents: a finger's tap; by keyboard it is Tab and Enter elsewhere */}
             <rect
               x={bbox.x}
               y={bbox.y}
               width={bbox.w}
               height={bbox.h}
               fill="transparent"
-              className={`${SHAPE_HIT} nodrag${readOnly ? "" : " nopan"}`}
+              className={`${SHAPE_HIT} nodrag${inert(shape) ? "" : " nopan"}`}
               style={{
                 pointerEvents: "all",
                 ...(readOnly ? {} : { cursor: "move", touchAction: "none" }),
               }}
-              onPointerDown={(e) => beginDrag(e, shape, "move")}
+              onPointerDown={(e) => {
+                const touch = e.pointerType === "touch";
+                setByTouch(touch); // rendered before the browser goes on to the touch events
+                if (!touch || readOnly || shape.id === selectedId) beginDrag(e, shape, "move");
+              }}
+              onClick={() => byTouch && onSelect(shape.id)}
             />
             {prims.map(primEl)}
           </svg>

@@ -1558,6 +1558,22 @@ describe("FlowMindMap canvas", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it("a finger moves only a selected shape: on another one it pans, and a tap selects", () => {
+    const doc = baseDoc();
+    doc.shapes = [{ id: "s1", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 100, h: 80 } }];
+    const { container } = mount(doc);
+    const hit = container.querySelector(".mm-shape-hit") as Element;
+    const press = () =>
+      fireEvent.pointerDown(hit, { pointerId: 1, pointerType: "touch", isPrimary: true });
+    run(press);
+    expect(hit.matches(".nopan")).toBe(false); // left to the canvas
+    expect(screen.queryByLabelText("Delete shape")).toBeNull();
+    run(() => fireEvent.click(hit));
+    expect(screen.getByLabelText("Delete shape")).toBeTruthy();
+    run(press);
+    expect(hit.matches(".nopan")).toBe(true);
+  });
+
   it("a pinch or a right-button drag over a shape doesn't move it", () => {
     const doc = baseDoc();
     doc.shapes = [{ id: "s1", kind: "rect", pos: { x: 0, y: 0 }, size: { w: 100, h: 80 } }];

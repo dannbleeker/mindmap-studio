@@ -34,6 +34,7 @@ import "./flow/messages";
 import { parseOutline } from "../io/pasteOutline";
 import { hasFormatting, richToPlain, sanitizeRich } from "../io/richText";
 import { isDangerousUrl } from "../io/urlSafety";
+import { withTitle } from "../model/duplicate";
 import type { Boundary, CanvasShape, MapNode, MindMapDoc, Summary } from "../model/types";
 import { PRIORITY_LEVELS, cyclePriority, nodePriority, priorityLabel } from "../priority";
 import { cycleTaskProgress, nextProgressLevel } from "../progress";
@@ -78,7 +79,7 @@ import { buildFlowState } from "./flow/buildFlowState";
 import { canvasOwnsKey } from "./flow/canvasOwnsKey";
 import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
-import { EXPORT_TOPIC_ATTR, unwrappedLabel } from "./flow/exportMeasure";
+import { EXPORT_TOPIC_ATTR, labelLines } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
 import {
@@ -1294,6 +1295,25 @@ function FlowInner({
 
   // Drag a node onto another to re-parent it; an invalid/empty drop snaps it back. In free-canvas
   // mode a drag instead persists the node's new (alignment-snapped) position (no re-parenting).
+  // Beside a main branch of the two-sided map means on its side: the pin says so, or the branch would go
+  // back to where it was and only the order would change, out of sight.
+  const besideTarget = useCallback(
+    (r: OpResult, ids: Iterable<string>, target: { id: string; where: string }): OpResult => {
+      if (target.where === "child" || directionRef.current !== "side") return r;
+      const sideOf = (id: string) => (getNodes().find((n) => n.id === id)?.data as TopicData)?.side;
+      const side = sideOf(target.id);
+      const centre = drillIdRef.current ?? r.doc.root.id;
+      const isMain = (d: MindMapDoc, id: string) => findParent(d, id)?.id === centre;
+      if (!side || !isMain(r.doc, target.id)) return r;
+      let doc = r.doc;
+      for (const id of ids)
+        if (isMain(doc, id) && !(isMain(docRef.current, id) && sideOf(id) === side))
+          doc = setNodeSide(doc, id, side).doc;
+      return { ...r, doc };
+    },
+    [getNodes],
+  );
+
   const handleDragStop = useCallback(
     (
       dragId: string,
@@ -1354,7 +1374,8 @@ function FlowInner({
           const first = c.selectId;
           const copies = (findParent(c.doc, first)?.children ?? []).slice(-nodes.length);
           const ids = copies.map((n) => n.id);
-          c = { ...moveSelectionInTree(c.doc, ids, first, t.id, t.where), selectId: first };
+          c = besideTarget(moveSelectionInTree(c.doc, ids, first, t.id, t.where), ids, t);
+          c.selectId = first;
         }
         if (c.doc !== docRef.current) apply(c);
         else sync(docRef.current);
@@ -1365,10 +1386,11 @@ function FlowInner({
       const r = group
         ? moveSelectionInTree(docRef.current, [...sel], dragId, t.id, t.where)
         : moveInTree(docRef.current, dragId, t.id, t.where);
-      const moved = r.doc !== docRef.current && applyInView(r, group ? [...sel] : [dragId]);
+      const ids = group ? [...sel] : [dragId];
+      const moved = r.doc !== docRef.current && applyInView(besideTarget(r, ids, t), ids);
       if (!moved) sync(docRef.current); // snap back to the computed layout
     },
-    [applyInView, applyPlaced, apply, sync, findDropTarget, snapFor, getNodes],
+    [applyInView, applyPlaced, apply, sync, findDropTarget, snapFor, getNodes, besideTarget],
   );
 
   // Pressing on a topic ends the edit in another one, which can lay the map out anew and move the
@@ -2558,7 +2580,7 @@ function FlowInner({
         const exportDoc = branch ?? (rootId ? docRef.current : shown);
         const keep = branch ? new Set(subtreeIds(branch.root)) : null;
         const rects = new Map<string, NodeRect>();
-        // Labels the browser didn't wrap aren't wrapped in the export either (#187).
+        // Labels break in the export where the browser broke them (#187).
         const labels = new Map<string, Element>();
         for (const node of flowStore.getState().domNode?.querySelectorAll(".react-flow__node") ??
           []) {
@@ -2576,7 +2598,11 @@ function FlowInner({
           // cap, so in one below that nothing wrapped.
           const unwrapped = !label && (n.measured?.width ?? cap) < cap - 1;
           rects.set(n.id, {
-            unwrappedText: label ? unwrappedLabel(label, range) : unwrapped ? d.topic : undefined,
+            labelLines: label
+              ? labelLines(label, range)
+              : unwrapped
+                ? d.topic.split("\n")
+                : undefined,
             x: n.position.x,
             y: n.position.y,
             w: n.measured?.width ?? 0,
@@ -2747,7 +2773,7 @@ function FlowInner({
         const r = detach(id);
         return r.doc !== docRef.current && applyInView(r);
       },
-      renameMap: (title) => apply(setTopic(docRef.current, docRef.current.root.id, title)),
+      renameMap: (title) => apply({ doc: withTitle(docRef.current, title) }),
       renameNode: (id, topic) => apply(setTopic(docRef.current, id, topic)),
       indentNode: (id, dir) =>
         apply(dir === "in" ? indent(docRef.current, id) : outdent(docRef.current, id)),

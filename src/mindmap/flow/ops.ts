@@ -170,14 +170,14 @@ export type SelectDir = "up" | "down" | "left" | "right";
 /** The id selection should move to from `id` in a logical tree direction (arrow-key nav): left =
  *  parent, right = first child (unless collapsed), up = previous sibling, down = next sibling. Null
  *  when there's no target (root has no parent, a leaf / collapsed node no child, the ends of a sibling
- *  row). Topics that `shown` turns down (the filter hides them) are stepped over. Central-tree only. Pure. */
+ *  row). Topics that `shown` turns down (the filter hides them) are stepped over. Pure. */
 export function nextSelectionId(
   doc: MindMapDoc,
   id: string,
   dir: SelectDir,
   shown: (id: string) => boolean = () => true,
 ): string | null {
-  const loc = locate(doc.root, id);
+  const loc = locateSib(doc, id);
   if (!loc) return null;
   const { node, parent, index } = loc;
   const first = (nodes: MapNode[]) => nodes.find((n) => shown(n.id))?.id ?? null;
@@ -771,12 +771,19 @@ export function toggleLocked(doc: MindMapDoc, id: string): OpResult {
   });
 }
 
-/** Collapse (false) or expand (true) every branch below the root. */
+/** Collapse (false) or expand (true) every branch below the root. The root itself ends up open either way,
+ *  and floating topics only take part in expanding. */
 export function setAllExpanded(doc: MindMapDoc, expanded: boolean): OpResult {
   const next = copyOf(doc);
   walkTree(next.root, (node, depth) => {
     if (depth > 0 && node.children.length > 0) node.collapsed = !expanded;
   });
+  next.root.collapsed = undefined;
+  if (expanded)
+    for (const f of next.floatingTopics ?? [])
+      walkTree(f, (node) => {
+        node.collapsed = undefined;
+      });
   return { doc: next };
 }
 
@@ -791,6 +798,7 @@ export function isolateBranch(doc: MindMapDoc, id: string): OpResult {
   // Every ancestor below the root + the node itself must be expanded so `id` is visible.
   const reveal = new Set([...path.ancestors.slice(1).map((a) => a.id), id]);
   const next = copyOf(doc);
+  next.root.collapsed = undefined;
   for (const child of next.root.children) {
     child.collapsed = child.id === topId ? undefined : true;
   }
@@ -809,6 +817,7 @@ export function setExpandedToLevel(doc: MindMapDoc, level: number): OpResult {
   walkTree(next.root, (node, depth) => {
     if (depth > 0 && node.children.length > 0) node.collapsed = depth >= lvl;
   });
+  next.root.collapsed = undefined;
   return { doc: next };
 }
 
@@ -1836,7 +1845,7 @@ export function replaceTopics(
   };
   walk(next.root);
   for (const f of next.floatingTopics ?? []) walk(f); // Find searches floating topics, so Replace must too
-  if (count > 0) next.title = next.root.topic || next.title;
+  if (next.root.topic !== doc.root.topic) next.title = next.root.topic || next.title;
   return { doc: count > 0 ? next : doc, count };
 }
 

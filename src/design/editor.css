@@ -1097,6 +1097,11 @@
   pointer-events: none;
 }
 
+/* What a hover shows under a topic lies over the topics below it. */
+.react-flow__node:has(output) {
+  z-index: 1001 !important;
+}
+
 /* Space-bar pan (A1): while the space bar is held the canvas wrapper gets `.mm-space-pan`. Topics go
    pointer-inert so a left drag falls through to React Flow's pane and pans even when it starts over a
    topic (a plain node drag would re-parent it in tree mode); the pane shows a grab / grabbing cursor.

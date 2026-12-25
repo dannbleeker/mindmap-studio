@@ -239,6 +239,7 @@ function Column({
           fontWeight: 700,
           color: "var(--ed-ink)",
           borderBottom: "1px solid var(--ed-border)",
+          overflowWrap: "anywhere",
         }}
       >
         {col.label}{" "}
@@ -286,7 +287,7 @@ function Column({
                 gap: 4,
               }}
             >
-              <span>{card.topic || t("common.untitled")}</span>
+              <span style={{ overflowWrap: "anywhere" }}>{card.topic || t("common.untitled")}</span>
               {card.progress !== undefined || card.due ? (
                 <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11 }}>
                   {card.progress !== undefined ? (

@@ -310,7 +310,7 @@ describe("flow exportSvg (model + rects → native-text SVG)", () => {
     // width so the emoji can't silently start overflowing its own chip again.
     const label = "📅 20 Jun";
     expect(widthUnits(label)).toBeGreaterThan(label.length); // the pill grew, it didn't shrink
-    expect(out).toContain(`width="${Number((widthUnits(label) * 6.2 + 10).toFixed(2))}"`);
+    expect(out).toContain(`width="${Number((widthUnits(label) * 5.6 + 10).toFixed(2))}"`);
   });
 
   it("renders a completed task as a filled pie with a check tick, a partial one as a wedge", () => {
@@ -1154,21 +1154,49 @@ describe("PNG export fidelity", () => {
   it("keeps a measured single-line title intact even when estimated glyphs overflow", () => {
     const map = { ...doc, root: { ...doc.root, topic: "Project" } };
     const boxes = new Map(rects);
-    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, unwrappedText: "Project" });
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, labelLines: ["Project"] });
     expect(buildFlowSvg(map, boxes, palette, cssVar)).toContain(">Project<");
   });
   it("keeps a numbered single-line title intact too", () => {
     const map = { ...doc, root: { ...doc.root, topic: "Project" } };
     const boxes = new Map(rects);
-    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, unwrappedText: "Project" });
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, labelLines: ["Project"] });
     expect(buildFlowSvg(map, boxes, palette, cssVar, true)).toContain(">Project<");
   });
   it("still wraps a 'single-line' title that couldn't fit inside its box", () => {
     const title = "A much longer title than this box could ever hold";
     const map = { ...doc, root: { ...doc.root, topic: title } };
     const boxes = new Map(rects);
-    boxes.set("r", { x: 0, y: 0, w: 107, h: 45, unwrappedText: title });
+    boxes.set("r", { x: 0, y: 0, w: 107, h: 400, labelLines: [title] });
     expect(buildFlowSvg(map, boxes, palette, cssVar)).not.toContain(`>${title}<`);
+  });
+  it("breaks a title where the canvas broke it", () => {
+    const map = { ...doc, root: { ...doc.root, topic: "Leaf at forty pixels" } };
+    const boxes = new Map(rects);
+    boxes.set("r", { x: 0, y: 0, w: 160, h: 45, labelLines: ["Leaf at", "forty pixels"] });
+    const svg = buildFlowSvg(map, boxes, palette, cssVar);
+    expect(svg).toContain(">Leaf at<");
+    expect(svg).toContain(">forty pixels<");
+  });
+  it("gives task chips that don't fit side by side rows of their own", () => {
+    const task = { priority: 1 as const, progress: 0.5, due: "2030-01-01" };
+    const attachments = [
+      { id: "f", name: "a.txt", mime: "text/plain", size: 1, dataUrl: "data:," },
+    ];
+    const map = { ...doc, root: { ...doc.root, task, attachments } };
+    const chipRows = (w: number) => {
+      const boxes = new Map(rects);
+      boxes.set("r", { x: 0, y: 0, w, h: 90 });
+      const svg = buildFlowSvg(map, boxes, palette, cssVar);
+      const chips = [
+        ...svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="16"/g),
+      ];
+      expect(chips).toHaveLength(3);
+      for (const [, x, , cw] of chips) expect(Number(x) + Number(cw)).toBeLessThanOrEqual(w);
+      return new Set(chips.map((c) => c[2])).size;
+    };
+    expect(chipRows(320)).toBe(1);
+    expect(chipRows(140)).toBeGreaterThan(1);
   });
   it("omits the page colour and image only when transparency is requested", () => {
     const map = { ...doc, meta: { background: "#abc123", backgroundImage: PNG } };

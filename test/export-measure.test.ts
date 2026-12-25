@@ -1,46 +1,63 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { unwrappedLabel } from "../src/mindmap/flow/exportMeasure";
+import { labelLines } from "../src/mindmap/flow/exportMeasure";
 
-// unwrappedLabel (#187): reads from the canvas DOM whether the browser laid a topic label out on one
-// line. jsdom has no layout, so the Range's client rects are stubbed per case.
+// labelLines (#187): reads from the canvas DOM where the browser broke a topic label. jsdom has no layout,
+// so the Range is stubbed: `topAt` says how far down the character at an offset of the label is drawn.
 
 const label = (html: string) => {
   const el = document.createElement("span");
   el.innerHTML = html;
+  document.body.append(el);
   return el;
 };
-const rangeWith = (rects: { top: number; height: number }[]) =>
-  ({ selectNodeContents: () => {}, getClientRects: () => rects }) as unknown as Range;
+const rangeOver = (el: Element, topAt: (offset: number) => number) => {
+  const offsetOf = (node: Node, at: number) => {
+    const before = document.createRange();
+    before.setStart(el, 0);
+    before.setEnd(node, at);
+    return before.toString().length;
+  };
+  let from = 0;
+  let to = 0;
+  return {
+    selectNodeContents: () => {
+      from = 0;
+      to = el.textContent?.length ?? 0;
+    },
+    setStart: (node: Node, at: number) => {
+      from = offsetOf(node, at);
+    },
+    setEnd: (node: Node, at: number) => {
+      to = offsetOf(node, at);
+    },
+    getClientRects: () =>
+      Array.from({ length: to - from }, (_, i) => ({ top: topAt(from + i), height: 18 })),
+  } as unknown as Range;
+};
+const linesOf = (html: string, topAt: (offset: number) => number) => {
+  const el = label(html);
+  return labelLines(el, rangeOver(el, topAt));
+};
 
-describe("unwrappedLabel", () => {
-  it("returns the text when every fragment sits on one line", () => {
-    const r = rangeWith([
-      { top: 10, height: 18 },
-      { top: 11.5, height: 18 },
-    ]); // emoji fallback nudge
-    expect(unwrappedLabel(label("Project 🚀"), r)).toBe("Project 🚀");
+describe("labelLines", () => {
+  it("is one line when every fragment sits on it, give or take an emoji's nudge", () => {
+    expect(linesOf("Project 🚀", (i) => (i > 7 ? 11.5 : 10))).toEqual(["Project 🚀"]);
   });
-  it("returns undefined when the label wrapped", () => {
-    const r = rangeWith([
-      { top: 10, height: 18 },
-      { top: 28, height: 18 },
-    ]);
-    expect(unwrappedLabel(label("Milestones"), r)).toBeUndefined();
+  it("breaks where the browser did, also inside formatting", () => {
+    const wrapped = (i: number) => (i < 8 ? 10 : 28);
+    expect(linesOf("Leaf at forty pixels", wrapped)).toEqual(["Leaf at", "forty pixels"]);
+    expect(linesOf("Leaf <b>at forty</b> pixels", wrapped)).toEqual(["Leaf at", "forty pixels"]);
   });
-  it("returns undefined when nothing was laid out", () => {
-    expect(unwrappedLabel(label("Hidden"), rangeWith([]))).toBeUndefined();
+  it("breaks a long word that the browser broke", () => {
+    expect(linesOf("Donaudampf", (i) => (i < 5 ? 10 : 28))).toEqual(["Donau", "dampf"]);
   });
-});
-
-describe("unwrappedLabel: a label with line breaks of its own", () => {
-  it("counts as unwrapped as long as the browser added none", () => {
-    const el = label("One\nTwo longer");
-    const two = [
-      { top: 10, height: 18 },
-      { top: 28, height: 18 },
-    ];
-    expect(unwrappedLabel(el, rangeWith(two))).toBe("One\nTwo longer");
-    expect(unwrappedLabel(el, rangeWith([...two, { top: 46, height: 18 }]))).toBeUndefined();
+  it("keeps the label's own line breaks", () => {
+    expect(linesOf("One\n\nTwo", (i) => (i < 4 ? 10 : 46))).toEqual(["One", "", "Two"]);
+  });
+  it("is undefined when nothing was laid out", () => {
+    const el = label("Hidden");
+    const range = { selectNodeContents: () => {}, getClientRects: () => [] } as unknown as Range;
+    expect(labelLines(el, range)).toBeUndefined();
   });
 });

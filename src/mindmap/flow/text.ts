@@ -125,7 +125,7 @@ function splitWord(word: string, maxUnits: number): string[] {
  *  is hard-split. Returns at least one (possibly empty) line. */
 export function wrapText(text: string, maxWidth: number, fontSize: number): string[] {
   const charW = fontSize * NARROW_EM;
-  const maxUnits = Math.max(1, Math.floor(maxWidth / charW));
+  const maxUnits = Math.max(1, maxWidth / charW);
   const out: string[] = [];
   for (const para of text.split("\n")) {
     const words = para.split(/\s+/).filter((w) => w.length > 0);

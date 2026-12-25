@@ -55,11 +55,21 @@ export function RelationshipsPanel({
               >
                 {l.kind === "relationship" ? "↬" : "↪"}
               </span>
-              <button type="button" onClick={() => onPick(l.fromId)} style={linkBtn}>
+              <button
+                type="button"
+                title={l.fromTopic}
+                onClick={() => onPick(l.fromId)}
+                style={linkBtn}
+              >
                 {l.fromTopic || t("common.untitled")}
               </button>
               <span style={{ color: colors.muted }}>→</span>
-              <button type="button" onClick={() => onPick(l.toId)} style={linkBtn}>
+              <button
+                type="button"
+                title={l.toTopic}
+                onClick={() => onPick(l.toId)}
+                style={linkBtn}
+              >
                 {l.toTopic || t("common.untitled")}
               </button>
               {l.label ? (
@@ -70,7 +80,8 @@ export function RelationshipsPanel({
                     whiteSpace: "nowrap",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
-                    flexShrink: 99, // before the topics do
+                    flex: "1 1 0", // it gets what the topics leave
+                    minWidth: 0,
                   }}
                 >
                   · {l.label}

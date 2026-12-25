@@ -83,6 +83,7 @@ export const START_EN = {
   "start.learnMindMapping": "Learn mind mapping",
   "start.pinned": "Pinned",
   "start.mapActions": "Map actions",
+  "start.mapActionsNamed": "Map actions: {name}",
   "start.pinToTop": "Pin to top",
   "start.open": "Open",
   "start.duplicate": "Duplicate",
@@ -184,6 +185,8 @@ export const START_EN = {
   "start.yourMapsNewestFirst": "Your maps, newest first.",
   "start.searchTemplates": "Search templates…",
   "start.deleteForever": "Delete forever",
+  "start.deleteForeverNamed": "Delete forever: {name}",
+  "start.restoreNamed": "Restore: {name}",
   "start.deleteForeverConfirm":
     "Delete “{name}” and its version history for good? This can't be undone.",
   "start.emptyTrash": "Empty Trash",

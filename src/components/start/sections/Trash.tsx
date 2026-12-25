@@ -75,12 +75,20 @@ export function Trash({ ctx }: { ctx: StartContext }) {
                 >
                   {e.title || t("common.untitled")}
                 </span>
-                <button type="button" className="st-btn" onClick={() => restore(e.id)}>
+                <button
+                  type="button"
+                  className="st-btn"
+                  aria-label={t("start.restoreNamed", { name: e.title || t("common.untitled") })}
+                  onClick={() => restore(e.id)}
+                >
                   {t("common.restore")}
                 </button>
                 <button
                   type="button"
                   className="st-btn"
+                  aria-label={t("start.deleteForeverNamed", {
+                    name: e.title || t("common.untitled"),
+                  })}
                   onClick={() => setDoomed(e)}
                   style={{ color: "var(--st-danger)" }}
                 >

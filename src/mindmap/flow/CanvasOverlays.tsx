@@ -312,10 +312,12 @@ export function LegendPanel({ doc }: { doc: MindMapDoc }) {
   const entries = buildLegend(doc);
   if (entries.length === 0) return null;
   return (
-    <Panel position="top-left">
+    // A long one scrolls: it ends above the status bar.
+    <Panel position="top-left" style={{ display: "flex", maxHeight: "calc(100% - 64px)" }}>
       <div
-        className="nodrag nopan"
+        className="nodrag nopan nowheel"
         style={{
+          overflowY: "auto",
           font: "11px system-ui, sans-serif",
           padding: "6px 9px",
           borderRadius: 6,

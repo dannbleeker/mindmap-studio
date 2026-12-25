@@ -43,7 +43,7 @@ describe("Trash section", () => {
     render(<Trash ctx={mkCtx({ onLibraryChange })} />);
     expect(screen.getByText("Gone")).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("button", { name: "Restore" }));
+    await userEvent.click(screen.getByRole("button", { name: "Restore: Gone" }));
     expect(restoreMapFromTrash).toHaveBeenCalledWith("a");
     // Both permanent deletes ask first, and Cancel leaves everything.
     const press = (name: RegExp) => {

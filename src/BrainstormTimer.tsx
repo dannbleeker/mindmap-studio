@@ -106,6 +106,9 @@ export function BrainstormTimer() {
       >
         {label}
       </button>
+      <span className="mm-sr-only" aria-live="polite">
+        {finished ? "Time's up!" : ""}
+      </span>
       {open && (
         <div
           style={{

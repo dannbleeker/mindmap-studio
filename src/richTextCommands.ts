@@ -281,6 +281,8 @@ export function insertText(root: HTMLElement, text: string): void {
     return i > 0 ? [document.createElement("br"), ...words] : words;
   });
   insertNodes(root, nodes);
+  const li = nodes.length > 1 ? itemAtCaret(root) : null;
+  if (li) splitLinesOf(li);
 }
 
 /** Insert markup at the selection, caret after it. The caller has sanitised it. */
@@ -348,22 +350,52 @@ function deleteSelected(root: HTMLElement, range: Range): void {
 
 const BOX = ':scope > input[type="checkbox"]';
 
-/** The checklist item the caret is in. */
-export function taskAtCaret(root: HTMLElement): HTMLElement | null {
-  const at = rangeWithin(root)?.startContainer;
-  const li = (at instanceof Element ? at : at?.parentElement)?.closest<HTMLElement>("li");
-  return li && root.contains(li) && li.querySelector(BOX) ? li : null;
+export const isTask = (li: HTMLElement) => !!li.querySelector(BOX);
+
+/** An item of the same kind as `li`, still to be ticked off. */
+function itemLike(li: HTMLElement): HTMLElement {
+  const next = document.createElement("li");
+  if (!isTask(li)) return next;
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.disabled = true;
+  next.append(box, "\u00a0"); // a plain space at the end of a line takes no caret
+  return next;
 }
 
-/** Enter in a checklist: another item to tick off, or out of the list from an empty one. */
-export function splitTask(root: HTMLElement): void {
+/** Give each line of a list item an item of its own, as the note is saved. */
+function splitLinesOf(li: HTMLElement): void {
+  const sel = window.getSelection();
+  const at = sel?.anchorNode;
+  const offset = sel?.anchorOffset ?? 0;
+  let last = li;
+  for (const br of li.querySelectorAll(":scope > br")) {
+    const next = itemLike(li);
+    while (br.nextSibling) next.append(br.nextSibling);
+    br.remove();
+    last.after(next);
+    last = next;
+  }
+  if (at?.nodeType === 3) sel?.collapse(at, offset);
+  else if (last !== li) sel?.collapse(last, isTask(last) ? 2 : 0);
+}
+
+/** The list item the caret is in. */
+export function itemAtCaret(root: HTMLElement): HTMLElement | null {
+  const at = rangeWithin(root)?.startContainer;
+  const li = (at instanceof Element ? at : at?.parentElement)?.closest<HTMLElement>("li");
+  return li && root.contains(li) ? li : null;
+}
+
+/** Enter in a list: another item of its kind, or out of the list from an empty one. */
+export function splitItem(root: HTMLElement): void {
   const range = rangeWithin(root);
   if (!range) return;
   deleteSelected(root, range);
-  const li = taskAtCaret(root);
+  const li = itemAtCaret(root);
   const box = li?.querySelector(BOX);
   const list = li?.closest("ul,ol");
-  if (!li || !box || !list) return;
+  if (!li || !list) return;
   const sel = window.getSelection();
   if (!li.textContent?.trim() && !li.querySelector("img")) {
     const line = document.createElement("p");
@@ -379,16 +411,15 @@ export function splitTask(root: HTMLElement): void {
   }
   const tail = document.createRange();
   tail.selectNodeContents(li);
-  tail.setStartAfter(box);
-  if (range.comparePoint(box, 0) < 0) tail.setStart(range.startContainer, range.startOffset);
-  const next = document.createElement("li");
-  const nextBox = document.createElement("input");
-  nextBox.type = "checkbox";
-  nextBox.disabled = true;
-  const gap = document.createTextNode("\u00a0"); // a plain space at the end of a line takes no caret
-  next.append(nextBox, gap, tail.extractContents());
+  if (box) tail.setStartAfter(box);
+  if (!box || range.comparePoint(box, 0) < 0)
+    tail.setStart(range.startContainer, range.startOffset);
+  const next = itemLike(li);
+  const own = next.childNodes.length;
+  next.append(tail.extractContents());
+  if (!next.textContent?.trim() && !box) next.append(document.createElement("br"));
   li.after(next);
-  sel?.collapse(gap, 1);
+  sel?.collapse(next, own);
 }
 
 function insertNodes(root: HTMLElement, nodes: Node[]): void {
@@ -673,6 +704,9 @@ export function toggleList(root: HTMLElement, ordered: boolean): void {
     if (others.length > 0) {
       for (const list of others) {
         const next = document.createElement(wanted);
+        // A numbered item can't be ticked off.
+        if (ordered)
+          for (const box of list.querySelectorAll('input[type="checkbox"]')) box.remove();
         while (list.firstChild) next.appendChild(list.firstChild);
         list.replaceWith(next);
       }

@@ -13,8 +13,7 @@ import {
   insertHtml,
   insertText,
   rangeWithin,
-  splitTask,
-  taskAtCaret,
+  splitItem,
   toggleInline,
   toggleList,
 } from "../src/richTextCommands";
@@ -734,7 +733,7 @@ describe("Enter in a checklist", () => {
   it("starts another item to tick off, with what followed the caret", () => {
     root.innerHTML = renderNote("- [x] one two\n- [ ] three");
     caret(" one two", 4);
-    splitTask(root);
+    splitItem(root);
     insertText(root, "Z");
     expect(htmlToNote(root.innerHTML)).toBe("- [x] one\n- [ ] Z two\n- [ ] three");
   });
@@ -742,15 +741,33 @@ describe("Enter in a checklist", () => {
   it("leaves the list from an empty item", () => {
     root.innerHTML = renderNote("- [ ] one\n- [ ] two");
     caret(" one", 4);
-    splitTask(root);
-    splitTask(root);
+    splitItem(root);
+    splitItem(root);
     insertText(root, "Z");
     expect(htmlToNote(root.innerHTML)).toBe("- [ ] one\n\nZ\n\n- [ ] two");
   });
 
-  it("is for checklist items only", () => {
-    root.innerHTML = renderNote("- plain");
-    caret("plain", 2);
-    expect(taskAtCaret(root)).toBeNull();
+  it("splits a plain item too", () => {
+    root.innerHTML = renderNote("1. onetwo\n2. three");
+    caret("onetwo", 3);
+    splitItem(root);
+    expect(htmlToNote(root.innerHTML)).toBe("1. one\n2. two\n3. three");
+  });
+
+  it("pastes lines as items of the same kind", () => {
+    root.innerHTML = renderNote("- [x] one\n- [ ] two");
+    caret(" one", 4);
+    insertText(root, "\nx\ny");
+    insertText(root, "Z");
+    expect(root.querySelectorAll("li")).toHaveLength(4);
+    expect(htmlToNote(root.innerHTML)).toBe("- [x] one\n- [ ] x\n- [ ] yZ\n- [ ] two");
+  });
+
+  it("goes when the list is numbered instead", () => {
+    root.innerHTML = renderNote("- [x] one\n- [ ] two");
+    selectAll();
+    toggleList(root, true);
+    expect(root.querySelector("input")).toBeNull();
+    expect(htmlToNote(root.innerHTML)).toBe("1. one\n2. two");
   });
 });

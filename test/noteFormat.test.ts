@@ -426,3 +426,8 @@ it("leaves out list items without contents", () => {
   expect(htmlToNote("<ol><li>a</li><li></li><li>b</li></ol>")).toBe("1. a\n2. b");
   expect(htmlToNote(`<ul><li>${box} a</li><li>${box}&nbsp;</li></ul>`)).toBe("- [ ] a");
 });
+
+it("saves the lines of a list item as items", () => {
+  expect(htmlToNote("<ol><li>a<br>b</li><li>c</li></ol>")).toBe("1. a\n2. b\n3. c");
+  expect(htmlToNote("<ul><li>a<ul><li>b</li></ul></li></ul>")).toBe("- a\n- b");
+});

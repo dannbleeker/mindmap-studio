@@ -276,7 +276,11 @@ function serializeList(listEl: Element, ordered: boolean): string {
       const text = serializeChildren(li).trim();
       if (!text) continue; // a marker alone would come back as text
       const bullet = checkbox ? `- [${checkbox.checked ? "x" : " "}]` : "-";
-      s += `${ordered ? `${i++}.` : bullet} ${text}\n`;
+      // An item is one line: the others become items too, unless they are (a list or table inside it).
+      for (const line of text.split("\n").filter((l) => l.trim())) {
+        const whole = s && line !== text && /^(?:[-*]|\d+\.|\|)\s/.test(line);
+        s += `${whole ? "" : `${ordered ? `${i++}.` : bullet} `}${line}\n`;
+      }
     }
   }
   return s;

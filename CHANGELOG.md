@@ -324,9 +324,13 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- "Export this branch" in a Brace map draws the connectors of the canvas, and braces stay behind the topics.
+- A line break in a list item of a note, typed or pasted, makes another item, so the list stays in one piece.
+- Making a checklist a numbered list takes its boxes away at once, not when the note is next opened.
 - After a save that failed, a new, duplicated, imported or pasted map no longer takes the place of the one with
   the unsaved edits: the save is tried again, and the map stays open if that fails too.
-- Pasted lines that end in an amount with a decimal comma ("Milk 12,50") are topics, not a table.
+- Pasted lines that end in an amount with a decimal comma ("Milk 12,50") are topics, not a table,
+  also with a sign, a currency or a blank line.
 - An empty list item in a note is left out, instead of coming back as a "-" or "2." of its own.
 - Enter in a checklist of a note starts another item to tick off; in an empty one it ends the list.
 - In a Brace map, a branch with its own layout has ordinary connectors instead of misplaced braces.

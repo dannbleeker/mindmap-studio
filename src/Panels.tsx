@@ -84,9 +84,10 @@ import {
   createLink,
   formatBlock,
   insertText,
+  isTask,
+  itemAtCaret,
   rangeWithin,
-  splitTask,
-  taskAtCaret,
+  splitItem,
   toggleInline,
   toggleList,
 } from "./richTextCommands";
@@ -3519,12 +3520,15 @@ export function NoteEditorPanel({
   );
 }
 
-/** Enter in a checklist item of a note. The browser would make the next one a plain bullet. */
-function continueChecklist(e: InputEvent) {
+/** Enter in a checklist item of a note, where the browser would make the next one a plain bullet, and
+ *  Shift+Enter in any item: a note has no lines inside those. */
+function continueList(e: InputEvent) {
   const el = e.currentTarget as HTMLElement;
-  if (e.inputType !== "insertParagraph" || !taskAtCaret(el)) return;
+  const li = itemAtCaret(el);
+  if (!li || !(e.inputType === "insertParagraph" ? isTask(li) : e.inputType === "insertLineBreak"))
+    return;
   e.preventDefault();
-  editAs(el, () => splitTask(el));
+  editAs(el, () => splitItem(el));
 }
 
 export function NotesPanel({
@@ -3569,7 +3573,7 @@ export function NotesPanel({
     if (sameNode && el.innerHTML === html) return;
     el.innerHTML = html;
     startHistory(el);
-    el.addEventListener("beforeinput", continueChecklist); // the same one again is ignored
+    el.addEventListener("beforeinput", continueList); // the same one again is ignored
   }, [value, selected?.id]);
 
   const serialize = () => {

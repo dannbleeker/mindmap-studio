@@ -171,13 +171,16 @@ describe("lists as Word puts them on the clipboard", () => {
 });
 
 describe("amounts with a decimal comma", () => {
-  it.each(["Mælk 12,50\nBrød 24,95", "Milk 12,50 kr\nBread 24,95 kr."])(
-    "are topics: %j",
-    (text) => {
-      expect(parseTable(text)).toBeNull();
-      expect(parsePaste(text).map((n) => n.topic)).toEqual(text.split("\n"));
-    },
-  );
+  it.each([
+    "Mælk 12,50\nBrød 24,95",
+    "Milk 12,50 kr\nBread 24,95 kr.",
+    "Husleje 12.500,00\nMad -3.200,50",
+    "Milk €12,50\nBread €8,00",
+  ])("are topics: %j", (text) => {
+    expect(parseTable(text)).toBeNull();
+    expect(parsePaste(text).map((n) => n.topic)).toEqual(text.split("\n"));
+    expect(parseTable(`${text.replace("\n", "\n\n")}\n`)).toBeNull();
+  });
   it.each(["Ann,30\nBo,40", "2024,100\n2025,200"])("but %j is a table", (text) => {
     expect(parseTable(text)?.[0]).toHaveLength(2);
   });

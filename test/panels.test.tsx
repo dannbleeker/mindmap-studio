@@ -88,6 +88,28 @@ describe("OutlinePanel", () => {
     expect((screen.getByLabelText("Rename topic") as HTMLInputElement).value).toBe("");
   });
 
+  it("keeps a correction made after Ctrl+S in a row", () => {
+    const onRename = vi.fn();
+    render(
+      <OutlinePanel
+        root={sampleRoot()}
+        filter=""
+        onFilterChange={noop}
+        onPick={noop}
+        onRename={onRename}
+        onIndent={noop}
+        onMove={noop}
+      />,
+    );
+    fireEvent.doubleClick(screen.getByText("Build"));
+    const field = screen.getByLabelText("Rename topic");
+    fireEvent.change(field, { target: { value: "Builds" } });
+    fireEvent.keyDown(field, { key: "s", ctrlKey: true });
+    fireEvent.change(field, { target: { value: "Build" } });
+    fireEvent.blur(field);
+    expect(onRename.mock.calls.map((c) => c[1])).toEqual(["Builds", "Build"]);
+  });
+
   it("renders the filter box and a row for each topic", () => {
     render(<OutlinePanel root={sampleRoot()} filter="" onFilterChange={noop} onPick={noop} />);
     expect(screen.getByLabelText("Filter outline")).toBeTruthy();
@@ -965,6 +987,18 @@ describe("StyleBar", () => {
     expect(bold.style.border).not.toBe(before);
     rerender(<StyleBar onStyle={noop} style={{}} />);
     expect(bold.style.border).toBe(before);
+  });
+
+  it("turns the bold of the central topic off and on", async () => {
+    const onStyle = vi.fn();
+    const { rerender } = render(<StyleBar onStyle={onStyle} style={{}} boldByDefault />);
+    const bold = screen.getByRole("button", { name: "Bold" });
+    expect(bold.getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(bold);
+    expect(onStyle).toHaveBeenLastCalledWith({ fontWeight: "400" });
+    rerender(<StyleBar onStyle={onStyle} style={{ fontWeight: "400" }} boldByDefault />);
+    await userEvent.click(bold);
+    expect(onStyle).toHaveBeenLastCalledWith({ fontWeight: "bold" });
   });
 
   it("puts the font back to the default", () => {

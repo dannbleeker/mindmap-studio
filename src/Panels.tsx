@@ -360,6 +360,7 @@ export function StyleBar({
   fillColor,
   branchColor,
   style,
+  boldByDefault,
 }: {
   onStyle: (patch: Partial<NodeStyle>) => void;
   /** Set the per-node branch/connector colour (separate from NodeStyle); enables the Branch picker. */
@@ -376,6 +377,8 @@ export function StyleBar({
    *  so it reflects current values (MindManager's context toolbar) instead of being write-only. Undefined
    *  in bulk mode (a mixed selection has no single "active" state to show). */
   style?: NodeStyle;
+  /** The central topic is bold unless its style says otherwise. */
+  boldByDefault?: boolean;
 }) {
   // The Wrap slider is the one StyleBar control that reflects current state (the rest are write-only); seed
   // it from the selection and re-seed when the selected node changes.
@@ -506,7 +509,7 @@ export function StyleBar({
   const isTint = reflect && s?.fill === "tint";
   const isGradient = reflect && s?.fill === "gradient";
   const noBorder = reflect && !s?.border;
-  const isBold = reflect && s?.fontWeight === "bold";
+  const isBold = reflect && (s?.fontWeight || (boldByDefault ? "bold" : "")) === "bold";
   const isRaised = reflect && s?.shadow === true;
   const isFlat = reflect && !s?.shadow;
   const fillEq = (c: string) => reflect && (s?.background ?? "").toLowerCase() === c.toLowerCase();
@@ -638,7 +641,7 @@ export function StyleBar({
         aria-pressed={isBold}
         title={t("panel.bold")}
         aria-label={t("panel.bold")}
-        onClick={() => onStyle({ fontWeight: isBold ? "" : "bold" })}
+        onClick={() => onStyle({ fontWeight: !isBold ? "bold" : boldByDefault ? "400" : "" })}
       >
         <b>B</b>
       </button>
@@ -910,7 +913,9 @@ export function OutlinePanel({
     setDraft(shownName.current);
   };
   const rename = (id: string) => {
-    if (draft !== shownName.current) onRename?.(id, draft.trim());
+    if (draft === shownName.current) return;
+    onRename?.(id, draft.trim());
+    shownName.current = draft; // the editor can stay open (Ctrl/⌘+S), and the old name come back
   };
   const commitEdit = () => {
     if (editId) rename(editId);
@@ -1323,6 +1328,7 @@ export function InfoPanel({
   fields,
   openNoteNonce,
   node,
+  isRoot,
   noteDraft,
   onNoteChange,
   onNoteBlur,
@@ -1393,6 +1399,8 @@ export function InfoPanel({
   /** Second facts line: created / modified times (only when the node carries them). */
   times?: string;
   node: MapNode | null;
+  /** Whether that's the central topic. */
+  isRoot?: boolean;
   noteDraft: string;
   onNoteChange: (value: string) => void;
   onNoteBlur: () => void;
@@ -1701,6 +1709,7 @@ export function InfoPanel({
                     fillColor={node?.style?.background}
                     branchColor={node?.branchColor}
                     style={multi ? undefined : (node?.style ?? {})}
+                    boldByDefault={isRoot}
                   />
                   {!multi && (
                     // Markers lead the Details tab in single + bulk; Style keeps the per-item sticker

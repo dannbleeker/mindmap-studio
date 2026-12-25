@@ -599,6 +599,8 @@ describe("flow ops — content", () => {
       findNode(setHyperlink(base(), "a", "java\tscript:alert(1)").doc, "a")?.hyperlink,
     ).toBeUndefined();
     expect(findNode(setHyperlink(base(), "a", "").doc, "a")?.hyperlink).toBeUndefined();
+    const linked = setHyperlink(base(), "a", "https://keep.me").doc;
+    expect(setHyperlink(linked, "a", "javascript:alert(1)").doc).toBe(linked); // refused, not cleared
   });
 
   it("addHyperlink appends extras, dedups, and rejects blank/dangerous URLs", () => {

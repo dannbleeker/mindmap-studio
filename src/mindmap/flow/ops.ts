@@ -1527,14 +1527,15 @@ export function setLineDash(
   return { doc: next };
 }
 
-/** Set a node's hyperlink ("" clears it). */
+/** Set a node's hyperlink ("" clears it). One that could run a script is refused, and the old one stays. */
 export function setHyperlink(doc: MindMapDoc, id: string, url: string): OpResult {
+  // At the store boundary (mirrors the import + canvas-sync guards), so a javascript:/data:/vbscript:
+  // URL never persists on the node or in the lossless .json export.
+  if (isDangerousUrl(url)) return { doc };
   const next = copyOf(doc);
   const node = findAnyNode(next, id);
   if (!node) return { doc };
-  // Drop a script-bearing scheme at the store boundary (mirrors the import + canvas-sync guards) so a
-  // javascript:/data:/vbscript: URL never persists on the node or in the lossless .json export.
-  node.hyperlink = url && !isDangerousUrl(url) ? withScheme(url) : undefined;
+  node.hyperlink = url ? withScheme(url) : undefined;
   touch(node, opsClock());
   return { doc: next };
 }

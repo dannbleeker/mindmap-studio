@@ -8,9 +8,17 @@ import {
   curveFromHandle,
   floatingPoints,
   nodeAtPoint,
+  outlineOf,
   pillSpot,
 } from "../src/mindmap/flow/floating";
 import type { NodeShape } from "../src/model/types";
+
+it("takes the central topic's outline as any other's", () => {
+  const diamond = { shape: "diamond" as const };
+  expect(outlineOf({ style: diamond })).toBe("diamond");
+  expect(outlineOf({ condStyle: diamond })).toBe("diamond");
+  expect(outlineOf({})).toBeUndefined();
+});
 
 describe("floatingPoints (border-to-border geometry)", () => {
   it("connects two well-separated boxes", () => {

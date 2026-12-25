@@ -20,11 +20,9 @@ export interface Box {
 }
 
 /** The outline a topic is drawn as, if any: a branch has to enter it at the middle of a side. */
-export function outlineOf(
-  d: Pick<TopicData, "isRoot" | "style" | "condStyle">,
-): NodeShape | undefined {
+export function outlineOf(d: Pick<TopicData, "style" | "condStyle">): NodeShape | undefined {
   const shape = d.style?.shape ?? d.condStyle?.shape;
-  return !d.isRoot && isGeometric(shape) ? shape : undefined;
+  return isGeometric(shape) ? shape : undefined;
 }
 
 export interface FloatingPoints {

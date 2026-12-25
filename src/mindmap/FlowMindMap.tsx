@@ -3128,7 +3128,10 @@ function FlowInner({
         ),
       toggleLocked: (id) => apply(toggleLocked(docRef.current, id)),
       setSelectedHyperlink: (url) =>
-        withSelected((id) => apply(setHyperlink(docRef.current, id, url))),
+        withSelected((id) => {
+          if (isDangerousUrl(url)) onHintRef.current?.(t("canvas.hint.unsafeLink"));
+          else apply(setHyperlink(docRef.current, id, url));
+        }),
       addSelectedHyperlink: (url) =>
         withSelected((id) => apply(addHyperlink(docRef.current, id, url))),
       removeSelectedHyperlink: (index) =>

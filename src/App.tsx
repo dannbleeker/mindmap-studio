@@ -2978,6 +2978,7 @@ export function App() {
                 facts={inspectorInfo.facts}
                 times={inspectorInfo.times}
                 node={selectedNode}
+                isRoot={selectedNode?.id === liveDoc.root.id}
                 noteDraft={noteDraft}
                 onNoteChange={onNoteChange}
                 onNoteBlur={flushNote}

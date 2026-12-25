@@ -324,6 +324,14 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- A boundary or summary around a branch follows it: new topics come in, topics moved elsewhere go out.
+- A summary inside a summarised branch no longer covers the outer one's label.
+- A change of layout always fits the map to the window, also on a slow machine.
+- A topic made narrow takes its picture along, and a topic's picture can be removed (Style tab).
+- Pasted lists numbered "a." or "1.1." become topics instead of a table, and a heading's "=====" is left out.
+- OPML files without a title are named after their only top topic.
+- Long web addresses wrap on slides. The guided walk leaves a branch view, and survives deleted topics.
+- Moving or removing a slide with the keyboard keeps your place in the Slide deck panel.
 - A summary moves to a side with room instead of lying on the topics beside its branch: in Org chart, Timeline,
   Grid, Fishbone, Free layout and a branch with a layout of its own.
 - A border of 0 px stays invisible in exports.

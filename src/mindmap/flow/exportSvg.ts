@@ -56,7 +56,7 @@ import {
   resolveTopicFill,
   summaryLabel,
 } from "./style";
-import { placeSummary } from "./summaryGeometry";
+import { placeSummaries } from "./summaryGeometry";
 import { estimateTextWidth, widthUnits, wrapText } from "./text";
 import type { FlowEdge, TopicNode } from "./types";
 
@@ -282,11 +282,10 @@ function emitBoundaryLabels(doc: MindMapDoc, boxes: BoundaryBox[]): string[] {
 
 /** Where each summary's bracket and label go: the place the canvas has them. */
 function summaryBoxes(doc: MindMapDoc, rects: Map<string, NodeRect>, kind: LayoutKind) {
-  return (doc.summaries ?? []).flatMap((s) => {
-    const text = summaryLabel(s.label);
-    const place = placeSummary(s.nodeIds, rects, doc.root.id, kind, text);
-    return place ? [{ ...place, text, color: s.color }] : [];
-  });
+  const summaries = doc.summaries ?? [];
+  return placeSummaries(summaries, rects, doc.root.id, kind).flatMap((place, i) =>
+    place ? [{ ...place, text: summaryLabel(summaries[i].label), color: summaries[i].color }] : [],
+  );
 }
 
 /** SVG for every summary bracket (a "[" / "]" spine + label beside a node subtree), sized to its

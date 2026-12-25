@@ -67,6 +67,31 @@ describe("useGuidedWalk", () => {
     expect(focusNode).toHaveBeenCalledWith("r");
   });
 
+  it("leaves a branch view, so every topic it visits is on the canvas", () => {
+    const { hook, setDrillId } = setup();
+    act(() => hook.result.current.start());
+    expect(setDrillId).toHaveBeenCalledWith(null);
+  });
+
+  it("keeps going when the topics it stood on are deleted", () => {
+    const still = { mapRef: { current: null }, setFocus: vi.fn(), setDrillId: vi.fn() };
+    const hook = renderHook(
+      ({ d }: { d: MindMapDoc }) =>
+        useGuidedWalk({
+          liveDoc: d,
+          liveDocRef: { current: d },
+          ...still,
+        }),
+      { initialProps: { d: doc } },
+    );
+    act(() => hook.result.current.start());
+    act(() => hook.result.current.step(99));
+    expect(hook.result.current.node?.id).toBe("b");
+    hook.rerender({ d: { ...doc, root: { ...doc.root, children: [doc.root.children[0]] } } });
+    expect(hook.result.current.index).toBe(2);
+    expect(hook.result.current.node?.id).toBe("a1");
+  });
+
   it("steps forward/back (clamped) and exposes the current node", () => {
     const { hook } = setup();
     act(() => hook.result.current.start());

@@ -2851,6 +2851,7 @@ export function App() {
                   const ok = mapRef.current?.setSelectedImage(stickerImage(s));
                   if (!ok) showHint(t("hint.selectNodeForSticker"));
                 }}
+                onRemoveImage={() => mapRef.current?.setSelectedImage(undefined)}
                 onStyle={(patch) => {
                   const ok = mapRef.current?.setSelectedStyle(patch);
                   if (!ok) showHint(t("hint.selectNodeForStyle"));

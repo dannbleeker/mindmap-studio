@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LayoutKind } from "../src/mindmap/contract";
-import { placeSummary } from "../src/mindmap/flow/summaryGeometry";
+import { placeSummaries } from "../src/mindmap/flow/summaryGeometry";
 
 const box = (x: number, y: number) => ({ x, y, w: 80, h: 30 });
 const side = (
@@ -9,11 +9,11 @@ const side = (
   label = "Sum",
 ) => {
   const rects = new Map(Object.entries(topics).map(([id, p]) => [id, box(p.x, p.y)]));
-  return placeSummary(["a"], rects, "root", kind, label)?.side;
+  return placeSummaries([{ nodeIds: ["a"], label }], rects, "root", kind)[0]?.side;
 };
 const root = { x: 0, y: 0 };
 
-describe("placeSummary", () => {
+describe("placeSummaries", () => {
   it("goes away from the root, or past the far end where branches stand side by side", () => {
     expect(side("side", { root, a: { x: 300, y: 0 } })).toBe("right");
     expect(side("side", { root, a: { x: -300, y: 0 } })).toBe("left");
@@ -47,5 +47,24 @@ describe("placeSummary", () => {
 
   it("has no place without a topic on the canvas", () => {
     expect(side("side", { root })).toBeUndefined();
+  });
+
+  it("puts a summary outside the one over a part of its topics", () => {
+    const rects = new Map([
+      ["root", box(0, 0)],
+      ["a", box(300, 0)],
+      ["b", box(300, 60)],
+    ]);
+    const [outer, inner] = placeSummaries(
+      [
+        { nodeIds: ["a", "b"], label: "Phase 2" },
+        { nodeIds: ["b"], label: "Later" },
+      ],
+      rects,
+      "root",
+      "side",
+    );
+    expect(inner?.side).toBe("right");
+    expect(outer?.bracket.x).toBeGreaterThan((inner?.label.x ?? 0) + (inner?.label.w ?? 0));
   });
 });

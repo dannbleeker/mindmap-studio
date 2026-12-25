@@ -5,6 +5,7 @@
 // so they keep passing after the panels are rebuilt on shared primitives.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AgendaPanel,
@@ -444,6 +445,28 @@ describe("SlideDeckEditorPanel", () => {
     expect(screen.getByRole("button", { name: /Restore default/ })).toBeTruthy();
   });
 
+  it("keeps the keyboard's place when a slide is removed", async () => {
+    const Deck = () => {
+      const [refs, setRefs] = useState(deck.map((d) => d.ref));
+      return (
+        <SlideDeckEditorPanel
+          deck={refs.map((ref) => ({ ref, heading: ref.nodeId }))}
+          topics={topics}
+          isCustom={true}
+          onChange={setRefs}
+          onRestoreDefault={noop}
+        />
+      );
+    };
+    render(<Deck />);
+    const panel = document.activeElement;
+    const last = [...document.querySelectorAll<HTMLElement>("[data-slide-act]")].at(-1);
+    last?.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).not.toBe(panel);
+    expect(document.activeElement?.closest("[data-slide-act]")).toBeTruthy();
+  });
+
   it("commits reorder / remove / note edits and adds a slide from the picker", () => {
     const onChange = vi.fn();
     render(
@@ -667,6 +690,34 @@ describe("InfoPanel", () => {
     expect(screen.getByText("Shape")).toBeTruthy();
     expect(screen.getByText(/Stickers/)).toBeTruthy();
     expect(screen.queryByText("Tags")).toBeNull();
+  });
+
+  it("offers to remove the picture of a topic that has one", async () => {
+    const onRemoveImage = vi.fn();
+    const image = { url: "data:image/png;base64,AA==", width: 10, height: 10 };
+    const { unmount } = renderInfo(
+      selected,
+      node,
+      1,
+      0,
+      undefined,
+      [],
+      noop,
+      undefined,
+      undefined,
+      {
+        onRemoveImage,
+      },
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "Style" }));
+    expect(screen.queryByRole("button", { name: "Remove picture" })).toBeNull();
+    unmount();
+    renderInfo(selected, { ...node, image }, 1, 0, undefined, [], noop, undefined, undefined, {
+      onRemoveImage,
+    });
+    await userEvent.click(screen.getByRole("tab", { name: "Style" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove picture" }));
+    expect(onRemoveImage).toHaveBeenCalledOnce();
   });
 
   it("enters bulk mode for a multi-selection (banner shown, per-item editors hidden, no Notes tab)", () => {
@@ -1110,6 +1161,15 @@ describe("MarkerTagIndex (interaction)", () => {
     await userEvent.clear(input);
     await userEvent.type(input, "danger{Enter}");
     expect(onRenameTag).toHaveBeenCalledWith("risk", "danger");
+  });
+
+  it("keeps Enter from pressing the ✎ that gets the focus back", async () => {
+    render(
+      <MarkerTagIndex root={sampleRoot()} onPick={noop} onRenameTag={noop} onDeleteTag={noop} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Rename tag risk" }));
+    const input = screen.getByRole("textbox", { name: "Rename tag risk" });
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
   });
 
   it("gives the focus back to the tag's ✎ after Escape", async () => {

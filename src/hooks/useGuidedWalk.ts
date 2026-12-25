@@ -52,7 +52,7 @@ export function useGuidedWalk(opts: {
   setDrillId: Dispatch<SetStateAction<string | null>>;
 }): UseGuidedWalk {
   const { liveDoc, liveDocRef, mapRef, setFocus, setDrillId } = opts;
-  const [walk, setWalk] = useState<number | null>(null);
+  const [at, setWalk] = useState<number | null>(null);
   const walkedMap = useRef<string | null>(null); // the map `walk` is a position in
   const [cinematic, setCinematic] = useState<boolean>(() => {
     try {
@@ -73,27 +73,33 @@ export function useGuidedWalk(opts: {
     });
   }, []);
   const walkOrder = useMemo(() => outlineRows(liveDoc.root).map((r) => r.id), [liveDoc]);
+  // Deleting topics can leave it past the end: the walk is then at the last one.
+  const walk = at == null || walkOrder.length === 0 ? null : Math.min(at, walkOrder.length - 1);
   const node = walk != null ? findAnyNode(liveDoc, walkOrder[walk] ?? "") : null;
 
   const start = useCallback(() => {
     walkedMap.current = liveDocRef.current.id;
     if (walkOrder.length > 0) setWalk(0);
-  }, [walkOrder.length, liveDocRef]);
+    setDrillId(null); // it goes through the whole map
+  }, [walkOrder.length, liveDocRef, setDrillId]);
   const exit = useCallback(() => {
     setWalk(null);
     setFocus(null);
   }, [setFocus]);
   const step = useCallback(
     (delta: number) =>
-      setWalk((i) => (i == null ? i : Math.max(0, Math.min(walkOrder.length - 1, i + delta)))),
+      setWalk((i) => {
+        const last = walkOrder.length - 1;
+        return i == null ? i : Math.max(0, Math.min(last, Math.min(last, i) + delta));
+      }),
     [walkOrder.length],
   );
 
   const goTo = useCallback(
     (id: string) => {
-      const at = walkOrder.indexOf(id);
-      if (at >= 0) setWalk(at);
-      return at >= 0;
+      const place = walkOrder.indexOf(id);
+      if (place >= 0) setWalk(place);
+      return place >= 0;
     },
     [walkOrder],
   );

@@ -240,10 +240,59 @@ function batch(doc: MindMapDoc, edits: (copy: MindMapDoc) => MindMapDoc): MindMa
   batchRoot = copy.root;
   try {
     const next = edits(copy);
-    return next === copy ? doc : next;
+    batchRoot = null;
+    return next === copy ? doc : regroup(doc, next);
   } finally {
     batchRoot = null;
   }
+}
+
+/** Boundaries and summaries follow a branch they hold all of: a topic that comes into it is taken in, one that
+ *  leaves it is let go. A hand-picked selection that holds only some of a branch stays as it was picked.
+ *  `after` is the map `before` became; a running `batch` does this once, at its end. */
+function regroup(before: MindMapDoc, after: MindMapDoc): MindMapDoc {
+  if (batchRoot || !(before.boundaries?.length || before.summaries?.length)) return after;
+  const parentWas = new Map<string, string>();
+  const note = (n: MapNode) => {
+    for (const c of n.children) {
+      parentWas.set(c.id, n.id);
+      note(c);
+    }
+  };
+  const tops = (doc: MindMapDoc) => [doc.root, ...(doc.floatingTopics ?? [])];
+  for (const top of tops(before)) note(top);
+
+  const follow = <T extends { id: string; nodeIds: string[] }>(
+    were: T[] | undefined,
+    are: T[] | undefined,
+  ): T[] | undefined =>
+    are?.map((group) => {
+      const held = new Set(were?.find((g) => g.id === group.id)?.nodeIds);
+      if (held.size === 0) return group; // new
+      const whole = new Set<string>(); // the topics it held with everything under them
+      const check = (n: MapNode): boolean => {
+        const all = n.children.map(check).every(Boolean) && held.has(n.id);
+        if (all) whole.add(n.id);
+        return all;
+      };
+      for (const top of tops(before)) check(top);
+      const now = new Set<string>();
+      const walk = (n: MapNode, parent: { in: boolean; whole: boolean }) => {
+        const partOfBranch = whole.has(parentWas.get(n.id) ?? "");
+        const isIn = parent.whole || (held.has(n.id) && (parent.in || !partOfBranch));
+        if (isIn) now.add(n.id);
+        for (const c of n.children)
+          walk(c, { in: isIn, whole: parent.whole || (isIn && whole.has(n.id)) });
+      };
+      for (const top of tops(after)) walk(top, { in: false, whole: false });
+      const kept = group.nodeIds.filter((id) => now.has(id));
+      return kept.length === group.nodeIds.length && now.size === kept.length
+        ? group
+        : { ...group, nodeIds: [...new Set([...kept, ...now])] };
+    });
+  after.boundaries = follow(before.boundaries, after.boundaries);
+  after.summaries = follow(before.summaries, after.summaries);
+  return after;
 }
 
 /** Every topic by its id, the first holder of one. */
@@ -379,7 +428,7 @@ export function addSibling(doc: MindMapDoc, id: string): OpResult {
   const sib: MapNode = { id: makeId(), topic: "", children: [] };
   birth(sib, opsClock());
   loc.container.splice(loc.index + 1, 0, sib);
-  return { doc: next, selectId: sib.id };
+  return { doc: regroup(doc, next), selectId: sib.id };
 }
 
 /** Append an empty child to `id` and expand it (works on a floating topic too). */
@@ -391,7 +440,7 @@ export function addChild(doc: MindMapDoc, id: string): OpResult {
   birth(child, opsClock());
   node.children.push(child);
   node.collapsed = false;
-  return { doc: next, selectId: child.id };
+  return { doc: regroup(doc, next), selectId: child.id };
 }
 
 /** Move `id` up to be a sibling of its parent. For a direct child of a top-level floating topic this
@@ -405,7 +454,7 @@ export function outdent(doc: MindMapDoc, id: string): OpResult {
   if (!grand || !grand.container) return { doc };
   loc.container.splice(loc.index, 1);
   grand.container.splice(grand.index + 1, 0, loc.node);
-  return { doc: next, selectId: loc.node.id };
+  return { doc: regroup(doc, next), selectId: loc.node.id };
 }
 
 /** Move `id` under its previous sibling (no-op if it's the first child). Floating-aware: a top-level
@@ -418,7 +467,7 @@ export function indent(doc: MindMapDoc, id: string): OpResult {
   loc.container.splice(loc.index, 1);
   prev.children.push(loc.node);
   prev.collapsed = false;
-  return { doc: next, selectId: loc.node.id };
+  return { doc: regroup(doc, next), selectId: loc.node.id };
 }
 
 /** The movable part of a multi-selection: maximal branches only (a selected child travels with its
@@ -615,7 +664,7 @@ export function reparent(
   destParent.collapsed = false;
   // A floating topic moved into the tree empties the array; drop it so the doc stays clean (lossless).
   if (next.floatingTopics && next.floatingTopics.length === 0) next.floatingTopics = undefined;
-  return { doc: next, selectId: id };
+  return { doc: regroup(doc, next), selectId: id };
 }
 
 /** Reorder / restructure from an outline or canvas drag: place `dragId` relative to
@@ -651,7 +700,7 @@ export function moveInTree(
   }
   touch(src.node, opsClock());
   if (next.floatingTopics && next.floatingTopics.length === 0) next.floatingTopics = undefined;
-  return { doc: next, selectId: dragId };
+  return { doc: regroup(doc, next), selectId: dragId };
 }
 
 /** Group drag in tree mode: move every selected branch to `targetId` (as a child, or before/after the
@@ -891,7 +940,7 @@ export function addSubtree(doc: MindMapDoc, parentId: string, nodes: MapNode[]):
   for (const branch of grafted) shiftClear(next, branch);
   parent.children.push(...grafted);
   parent.collapsed = false;
-  return { doc: next, selectId: grafted[0]?.id };
+  return { doc: regroup(doc, next), selectId: grafted[0]?.id };
 }
 
 /** Build a brand-new standalone map document from a node's branch ("New map from topic") — the subtree
@@ -957,7 +1006,7 @@ export function pasteBranch(doc: MindMapDoc, parentId: string | null, node: MapN
     if (parent) {
       parent.children.push(fresh);
       parent.collapsed = false;
-      return { doc: next, selectId: fresh.id };
+      return { doc: regroup(doc, next), selectId: fresh.id };
     }
   }
   next.floatingTopics = [...(next.floatingTopics ?? []), fresh];
@@ -1052,7 +1101,7 @@ export function detachBranch(doc: MindMapDoc, id: string): OpResult {
     src.node.pos = { x: 60 + n * 24, y: 60 + n * 24 };
   }
   next.floatingTopics = [...(next.floatingTopics ?? []), src.node];
-  return { doc: next, selectId: id };
+  return { doc: regroup(doc, next), selectId: id };
 }
 
 /** Replace a node's tags (an empty array clears them). */
@@ -1430,11 +1479,11 @@ export function removeAttachment(doc: MindMapDoc, id: string, index: number): Op
   return { doc: next };
 }
 
-/** Set a node's image. */
-export function setImage(doc: MindMapDoc, id: string, image: MapImage): OpResult {
+/** Set a node's image, or take it away. */
+export function setImage(doc: MindMapDoc, id: string, image: MapImage | undefined): OpResult {
   const next = copyOf(doc);
   const node = findAnyNode(next, id);
-  if (!node) return { doc };
+  if (!node || (!image && !node.image)) return { doc };
   node.image = image;
   touch(node, opsClock());
   return { doc: next };
@@ -2242,7 +2291,7 @@ export function applyRollups(
   for (const f of next.floatingTopics ?? []) walk(f);
   const gone = [...topicsById(doc).keys()].filter((id) => !taken.has(id));
   if (gone.length > 0) dropReferences(next, new Set(gone));
-  return { doc: count > 0 ? next : doc, count };
+  return { doc: count > 0 ? regroup(doc, next) : doc, count };
 }
 
 /** Before `moving` are given a position in free-canvas mode: a topic without one is drawn in a stack beside

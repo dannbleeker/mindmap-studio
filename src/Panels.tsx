@@ -1278,6 +1278,7 @@ export function MarkerTagIndex({
                 onBlur={commitTagRename}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
+                    e.preventDefault(); // or it would press the button that gets the focus
                     refocusTag.current = tagDraft.trim() || key;
                     commitTagRename();
                   } else if (e.key === "Escape") {
@@ -1780,13 +1781,31 @@ export function SlideDeckEditorPanel({
 }) {
   const [addId, setAddId] = useState("");
   const refs = deck.map((d) => d.ref);
+  // Moving or removing a slide takes the button pressed away: which one goes on from there.
+  const list = useRef<HTMLDivElement>(null);
+  const refocus = useRef<{ row: number; act: "up" | "down" | "remove" } | null>(null);
+  const button = (row: number, act: string) =>
+    list.current?.querySelector<HTMLButtonElement>(`[data-slide-act="${row} ${act}"]:enabled`);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the deck shows the change
+  useEffect(() => {
+    const to = refocus.current;
+    refocus.current = null;
+    if (!to || (document.activeElement && document.activeElement !== document.body)) return;
+    const row = Math.min(to.row, deck.length - 1);
+    const other = to.act === "up" ? "down" : "up";
+    (button(row, to.act) ?? button(row, other))?.focus();
+  }, [deck]);
+  const change = (slides: SlideRef[], row: number, act: "up" | "down" | "remove") => {
+    refocus.current = { row, act };
+    onChange(slides);
+  };
   return (
     <Panel>
       <div style={panelTitle}>🎞 {t("panel.slideDeck")}</div>
       <div style={{ padding: "0 10px 4px", fontSize: fontSize.sm, color: colors.faint }}>
         {t("panel.deckExplain")}
       </div>
-      <div style={{ overflowY: "auto", padding: "0 0 8px" }}>
+      <div ref={list} style={{ overflowY: "auto", padding: "0 0 8px" }}>
         {deck.map((row, i) => (
           <div
             key={`${row.ref.nodeId}:${i}`}
@@ -1806,7 +1825,8 @@ export function SlideDeckEditorPanel({
                 {row.ref.nodeId === OVERVIEW_SLIDE_ID ? " (overview)" : ""}
               </span>
               <Button
-                onClick={() => onChange(reorderSlides(refs, i, i - 1))}
+                data-slide-act={`${i} up`}
+                onClick={() => change(reorderSlides(refs, i, i - 1), i - 1, "up")}
                 disabled={i === 0}
                 title={t("panel.moveUp")}
                 aria-label={t("panel.moveSlideUp", { name: row.heading })}
@@ -1815,7 +1835,8 @@ export function SlideDeckEditorPanel({
                 ↑
               </Button>
               <Button
-                onClick={() => onChange(reorderSlides(refs, i, i + 1))}
+                data-slide-act={`${i} down`}
+                onClick={() => change(reorderSlides(refs, i, i + 1), i + 1, "down")}
                 disabled={i === deck.length - 1}
                 title={t("panel.moveDown")}
                 aria-label={t("panel.moveSlideDown", { name: row.heading })}
@@ -1824,7 +1845,8 @@ export function SlideDeckEditorPanel({
                 ↓
               </Button>
               <Button
-                onClick={() => onChange(removeSlide(refs, i))}
+                data-slide-act={`${i} remove`}
+                onClick={() => change(removeSlide(refs, i), i, "remove")}
                 title={t("panel.removeSlide")}
                 aria-label={t("panel.removeNamed", { name: row.heading })}
                 style={{ padding: "0 6px", fontSize: fontSize.sm }}
@@ -2749,6 +2771,7 @@ export function InfoPanel({
   onSetGroupMarker,
   onBulkToggleTag,
   onPickSticker,
+  onRemoveImage,
   onStyle,
   onBranchColor,
   namedStyles,
@@ -2821,6 +2844,8 @@ export function InfoPanel({
   onSetGroupMarker: (group: string, marker: string | undefined) => void;
   onBulkToggleTag?: (tag: string) => void;
   onPickSticker: (sticker: Sticker) => void;
+  /** Take the selected topic's picture away. */
+  onRemoveImage?: () => void;
   onStyle: (patch: Partial<NodeStyle>) => void;
   /** Set the selected node's branch/connector colour (drives the StyleBar Branch colour picker). */
   onBranchColor?: (color: string) => void;
@@ -3105,6 +3130,17 @@ export function InfoPanel({
                     // grid + fill image (both single-node).
                     <>
                       <StickerBar onPick={onPickSticker} />
+                      {node?.image && onRemoveImage ? (
+                        <div style={{ padding: "4px 10px" }}>
+                          <button
+                            type="button"
+                            onClick={onRemoveImage}
+                            style={{ ...styleBtn, fontSize: fontSize.sm }}
+                          >
+                            {t("panel.removeImage")}
+                          </button>
+                        </div>
+                      ) : null}
                       {onSetFillImage ? (
                         <div
                           style={{

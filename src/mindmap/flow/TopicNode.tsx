@@ -965,7 +965,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
               // the export's preserveAspectRatio="meet" (no stretch) — so the two never diverge.
               width: Math.min(image.width ?? 120, 200),
               height: Math.min(image.height ?? 120, 140),
-              maxWidth: 200,
+              maxWidth: "min(100%, 200px)", // a topic made narrow takes its picture along
               maxHeight: 140,
               objectFit: "contain",
               borderRadius: 4,

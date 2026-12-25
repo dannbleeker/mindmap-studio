@@ -233,8 +233,9 @@ arrow instead shows a connector editor (see [Relationships](#relationships-bound
 - **Stickers** — click a sticker in the grid (star, heart, check / cross badge, flag, idea, warning,
   info, speech bubble, thumbs up / down, target, rocket, lock, key, clock, pin, fire, question, arrow)
   to drop a built-in illustration on the node — no file needed. A sticker becomes the node's
-  [image](#images), so it shows on the canvas and carries into every export. To swap or remove it,
-  pick another image/sticker (a sticker replaces the node's current picture).
+  [image](#images), so it shows on the canvas and carries into every export. To swap it,
+  pick another image/sticker (a sticker replaces the node's current picture); **Remove picture** below the
+  grid takes it away.
 - **Tags** — type a tag and press **Enter** to add it (the field **autocompletes** from every tag
   already in the map); click a chip's ✕ to remove it. Tags feed Find, the
   [marker & tag index](#marker--tag-index), and the [Power Filter](#power-filter). Map-wide tag
@@ -727,7 +728,7 @@ backdrop you see on the canvas. The second **✕** removes the image.
   both round-trip and persist.
 - **Summary topics** — a labelled **bracket** beside a branch (rather than a box around it). Select a
   node and click **⊐ Summary** (or right-click → **Summarize branch**); the bracket auto-sizes to the
-  branch and sits on the matching side. **Double-click its label** to rename it (clear the label to
+  branch, also as topics come and go, and sits on a side with room. **Double-click its label** to rename it (clear the label to
   remove the summary). Summaries persist and are drawn into image exports.
 - **Callouts** — a small sticky-note annotation pinned beside a node. Right-click a node →
   **Add callout**, then double-click the bubble to edit its text (the **×** removes it). Callouts

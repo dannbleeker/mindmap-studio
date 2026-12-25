@@ -1477,7 +1477,11 @@ describe("flow ops — content fill (hyperlink / image / rich text / meta toggle
 
   it("setImage attaches an image to a node", () => {
     const img = { url: "data:image/png;base64,AA==", width: 100, height: 80 };
-    expect(findNode(setImage(base(), "a", img).doc, "a")?.image).toEqual(img);
+    const withImage = setImage(base(), "a", img).doc;
+    expect(findNode(withImage, "a")?.image).toEqual(img);
+    expect(findNode(setImage(withImage, "a", undefined).doc, "a")?.image).toBeUndefined();
+    const plain = base();
+    expect(setImage(plain, "a", undefined).doc).toBe(plain); // nothing to take away
   });
 
   it("setTopicRich stores rich HTML + plain fallback, and clears rich when empty", () => {

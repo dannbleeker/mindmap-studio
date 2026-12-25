@@ -704,6 +704,8 @@ function FlowInner({
   // Re-project + refit when the drill target changes (enter / exit / switch). Skips the initial mount
   // so it doesn't fight the restored-session viewport; thereafter a drill change re-roots and fits.
   const drillMounted = useRef(false);
+  // A new layout is fitted to the window once it is drawn: until the nodes are others than these, it isn't.
+  const fitAfterRef = useRef<typeof nodes | null>(null);
   const viewportSetRef = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: sync reads drillIdRef; refit only on change.
   useEffect(() => {
@@ -713,11 +715,8 @@ function FlowInner({
     }
     sync(docRef.current);
     if (viewportSetRef.current) return; // a saved view brings its own
-    const raf = requestAnimationFrame(() =>
-      fitView({ duration: reducedMotionRef.current ? 0 : motion.dur.fit, maxZoom: FIT_MAX_ZOOM }),
-    );
-    return () => cancelAnimationFrame(raf);
-  }, [drillId, sync, fitView]);
+    fitAfterRef.current = nodes;
+  }, [drillId, sync]);
 
   // The guided walk moved on, or ended.
   const revealedRef = useRef(revealId);
@@ -1543,6 +1542,7 @@ function FlowInner({
   // Centre + select a node by id (shared by the imperative handle and the in-map jump links).
   const focusNodeById = useCallback(
     (id: string) => {
+      fitAfterRef.current = null;
       const n = getNodes().find((m) => m.id === id);
       if (!n) {
         if (!findAnyNode(docRef.current, id)) return;
@@ -1588,6 +1588,7 @@ function FlowInner({
     (id: string, opts?: { duration?: number; padding?: number }) => {
       const node = findAnyNode(docRef.current, id);
       if (!node) return;
+      fitAfterRef.current = null;
       clearOtherSelections();
       selectOnly(id);
       fireSelect(id);
@@ -2030,11 +2031,8 @@ function FlowInner({
       return;
     }
     sync(docRef.current);
-    const raf = requestAnimationFrame(() =>
-      fitView({ duration: reducedMotionRef.current ? 0 : motion.dur.fit, maxZoom: FIT_MAX_ZOOM }),
-    );
-    return () => cancelAnimationFrame(raf);
-  }, [direction, sync, fitView]);
+    fitAfterRef.current = nodes;
+  }, [direction, sync]);
 
   // Re-project + re-layout when auto-numbering is toggled (number prefixes change node widths).
   const firstNumberRun = useRef(true);
@@ -2124,6 +2122,16 @@ function FlowInner({
     if (editingId) wasEditing.current = true;
     if (!refined.current || editingId || layoutRaf.current != null) return;
     const arrive = () => {
+      if (fitAfterRef.current && fitAfterRef.current !== nodes) {
+        requestAnimationFrame(() => {
+          if (!fitAfterRef.current) return; // went to a topic instead
+          fitAfterRef.current = null;
+          fitView({
+            duration: reducedMotionRef.current ? 0 : motion.dur.fit,
+            maxZoom: FIT_MAX_ZOOM,
+          });
+        });
+      }
       const jump = jumpRef.current;
       if (!jump || !nodes.find((n) => n.id === jump.id)?.measured?.width) return;
       jumpRef.current = null;

@@ -4,7 +4,7 @@ import type { Summary } from "../../model/types";
 import type { LayoutKind } from "../contract";
 import type { Rect } from "./geometry";
 import { type ResolvedSummaryStyle, resolveSummaryStyle, summaryLabel } from "./style";
-import { type SummarySide, placeSummary } from "./summaryGeometry";
+import { type SummarySide, placeSummaries } from "./summaryGeometry";
 
 // Summary brackets: a labelled bracket drawn to one side of a node's subtree, in flow space via
 // ViewportPortal (so it pans/zooms with the map), on the side that ./summaryGeometry picks.
@@ -115,13 +115,13 @@ function Summaries({
         rects.set(n.id, { ...n.position, w: n.measured?.width ?? 0, h: n.measured?.height ?? 0 });
     const rootId = nodes.find((n) => (n.data as { isRoot?: boolean })?.isRoot)?.id ?? "";
     const out: PlacedSummary[] = [];
-    for (const s of summaries) {
-      const label = summaryLabel(s.label);
-      const place = placeSummary(s.nodeIds, rects, rootId, kind, label);
+    const places = placeSummaries(summaries, rects, rootId, kind);
+    for (const [i, s] of summaries.entries()) {
+      const place = places[i];
       if (!place) continue;
       out.push({
         id: s.id,
-        label,
+        label: summaryLabel(s.label),
         rawLabel: s.label ?? "",
         side: place.side,
         bracket: place.bracket,

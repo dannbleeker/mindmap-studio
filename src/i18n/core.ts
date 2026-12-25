@@ -76,6 +76,7 @@ export const CORE_EN = {
   "panel.perTopicFieldsHidden":
     "Per-topic fields (note, links, attachments) are hidden — select one topic to edit them.",
   "panel.fillImage": "Fill image…",
+  "panel.removeImage": "Remove picture",
   "panel.openInDock": "Open in dock",
   "panel.taskStart": "Start",
   "panel.taskDue": "Due",

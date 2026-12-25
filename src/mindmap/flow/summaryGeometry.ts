@@ -1,5 +1,6 @@
 import type { LayoutKind } from "../contract";
 import type { Rect } from "./geometry";
+import { summaryLabel } from "./style";
 import { widthUnits } from "./text";
 
 // Where a summary's bracket goes. Shared by the canvas and the SVG export (canvas == export).
@@ -57,35 +58,74 @@ function labelAt(b: Rect, side: SummarySide, w: number): Rect {
 const hit = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** Where a summary over the topics in `ids` goes, or null when none of them is drawn. Its usual side, unless
+export interface SummaryPlace {
+  side: SummarySide;
+  bracket: Rect;
+  label: Rect;
+}
+
+/** Where each of `summaries` goes; null for one with none of its topics drawn. That is its usual side, unless
  *  another topic is there and a different side has room: in Free layout, next to a floating topic, or in a
- *  branch with a layout of its own. */
-export function placeSummary(
-  ids: readonly string[],
+ *  branch with a layout of its own. A summary goes outside those over a part of its topics. */
+export function placeSummaries(
+  summaries: readonly { nodeIds: readonly string[]; label?: string }[],
+  rects: ReadonlyMap<string, Rect>,
+  rootId: string,
+  kind: LayoutKind,
+): (SummaryPlace | null)[] {
+  const covered = summaries.map((s) => new Set(s.nodeIds.filter((id) => rects.has(id))));
+  const out: (SummaryPlace | null)[] = summaries.map(() => null);
+  const order = covered.map((_, i) => i).sort((a, b) => covered[a].size - covered[b].size);
+  order.forEach((i, nth) => {
+    if (covered[i].size === 0) return;
+    const inner = order
+      .slice(0, nth)
+      .filter((j) => [...covered[j]].every((id) => covered[i].has(id)))
+      .map((j) => out[j])
+      .filter((p): p is SummaryPlace => !!p);
+    out[i] = placeOne(covered[i], inner, rects, rootId, kind, summaryLabel(summaries[i].label));
+  });
+  return out;
+}
+
+function placeOne(
+  covered: ReadonlySet<string>,
+  inner: SummaryPlace[],
   rects: ReadonlyMap<string, Rect>,
   rootId: string,
   kind: LayoutKind,
   label: string,
-): { side: SummarySide; bracket: Rect; label: Rect } | null {
-  const covered = new Set(ids.filter((id) => rects.has(id)));
-  if (covered.size === 0) return null;
+): SummaryPlace {
   const own: Rect[] = [];
   const others: Rect[] = [];
   for (const [id, r] of rects) (covered.has(id) ? own : others).push(r);
   const x = Math.min(...own.map((r) => r.x));
   const y = Math.min(...own.map((r) => r.y));
-  const w = Math.max(...own.map((r) => r.x + r.w)) - x;
-  const h = Math.max(...own.map((r) => r.y + r.h)) - y;
-  const range = { x, y, w, h };
+  const right = Math.max(...own.map((r) => r.x + r.w));
+  const bottom = Math.max(...own.map((r) => r.y + r.h));
+  const range = { x, y, w: right - x, h: bottom - y };
   const root = rects.get(rootId);
   const rootCenter = root ? { x: root.x + root.w / 2, y: root.y + root.h / 2 } : { x: 0, y: 0 };
 
   const labelW = widthUnits(label) * 7 + 12;
-  const at = (side: SummarySide) => {
-    const bracket = bracketAt(range, side);
+  const at = (side: SummarySide): SummaryPlace => {
+    // Beyond the label of an inner summary on the same side.
+    const past = { ...range };
+    for (const { side: s, label: l } of inner) {
+      if (s !== side) continue;
+      if (side === "left") {
+        past.w += Math.max(0, past.x - l.x);
+        past.x = Math.min(past.x, l.x);
+      } else if (side === "right") past.w = Math.max(past.w, l.x + l.w - past.x);
+      else if (side === "top") {
+        past.h += Math.max(0, past.y - l.y);
+        past.y = Math.min(past.y, l.y);
+      } else past.h = Math.max(past.h, l.y + l.h - past.y);
+    }
+    const bracket = bracketAt(past, side);
     return { side, bracket, label: labelAt(bracket, side, labelW) };
   };
-  const away = x + w / 2 < rootCenter.x ? "left" : "right";
+  const away = range.x + range.w / 2 < rootCenter.x ? "left" : "right";
   const back = away === "left" ? "right" : "left";
   let best = at(usualSide(kind, range, rootCenter));
   let fewest = Number.POSITIVE_INFINITY;

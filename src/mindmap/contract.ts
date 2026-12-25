@@ -110,8 +110,8 @@ export interface MindMapHandle {
   getViewport: () => { x: number; y: number; zoom: number };
   /** Restore a viewport (pan/zoom), animated — the Saved Views "jump to" action. */
   setViewport: (viewport: { x: number; y: number; zoom: number }) => void;
-  /** Apply an image to the currently-selected node; false if nothing is selected. */
-  setSelectedImage: (image: MapImage) => boolean;
+  /** Apply an image to the currently-selected node, or take its image away; false if nothing changed. */
+  setSelectedImage: (image: MapImage | undefined) => boolean;
   /** Apply an image to a specific node by id (the drag-a-file-onto-a-topic path); false if not found. */
   setNodeImage: (id: string, image: MapImage) => boolean;
   /** Attach a file to a specific node by id (the drag-a-file-onto-a-topic path); false if not found. */

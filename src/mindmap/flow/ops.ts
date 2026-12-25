@@ -1822,14 +1822,14 @@ function expandReplacement(replacement: string, args: unknown[]): string {
   });
 }
 
-/** `note` with what `pattern` finds put through `replacement`. The data of each picture stored in the note
- *  is held back as one character (from Unicode's private range, in neither text), and a match that takes
+/** `note` with what `pattern` finds put through `replacement`. The data of each picture stored in the note, and
+ *  the target of a link to a topic, which nobody sees, are held back as one character (from Unicode's private range, in neither text), and a match that takes
  *  in that character without the whole picture is left alone: it would drop the picture's data. */
 function replaceProse(note: string, pattern: RegExp, replacement: string | (() => string)): string {
   const held = new Map<string, string>();
   const taken = note + (typeof replacement === "string" ? replacement : replacement());
   let code = 0xe000;
-  const text = note.replace(/(\]\()(data:[^\s)]*)/g, (whole, open, data) => {
+  const text = note.replace(/(\]\()(data:[^\s)]*|#(?:node|map)=[^\s)]*)/g, (whole, open, data) => {
     while (code <= 0xf8ff && taken.includes(String.fromCharCode(code))) code++;
     if (code > 0xf8ff) return whole;
     const stand = String.fromCharCode(code++);
@@ -2252,6 +2252,7 @@ export function applyRollups(
   doc: MindMapDoc,
   sources: Map<string, MapNode[]>,
 ): { doc: MindMapDoc; count: number } {
+  const before = topicsById(doc);
   const next = copyOf(doc);
   const pulled = (n: MapNode) => !!n.rollup && sources.has(n.rollup);
   // The topics outside the roll-ups, one dragged out of a roll-up among them: their ids are taken.
@@ -2268,6 +2269,7 @@ export function applyRollups(
     const id = `${under}~${n.id}`;
     if (!taken.has(id)) copy.id = id;
     taken.add(copy.id);
+    copy.pos = before.get(copy.id)?.pos; // where it is on this canvas, not on that of its own map
     copy.children = n.children.map((c) => mirror(c, under, ids));
     ids.set(n.id, copy.id);
     return copy;

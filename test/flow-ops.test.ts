@@ -1289,6 +1289,19 @@ describe("flow ops — roll-ups", () => {
     expect(b?.children[0].id).not.toBe("s1"); // re-id'd
   });
 
+  it("applyRollups leaves the places on the source map's canvas there", () => {
+    const d = setRollup(base(), "a", "m2").doc;
+    const sources = new Map([
+      ["m2", [{ id: "x", topic: "X", pos: { x: 260, y: -60 }, children: [] }]],
+    ]);
+    const first = applyRollups(d, sources).doc;
+    const pulled = findNode(first, "a")?.children[0];
+    expect(pulled?.pos).toBeUndefined();
+    const moved = setNodePos(first, pulled?.id ?? "", 5, 6).doc;
+    const again = applyRollups(moved, sources).doc;
+    expect(findNode(again, "a")?.children[0].pos).toEqual({ x: 5, y: 6 }); // put there on this one
+  });
+
   it("applyRollups is a no-op (same ref) when no source matches", () => {
     const d = setRollup(base(), "b", "m1").doc;
     const { doc, count } = applyRollups(d, new Map());
@@ -1634,6 +1647,15 @@ describe("flow ops — groupBranch + replaceTopics", () => {
     const a = findNode(withNote, "a");
     if (a) a.note = "alpha note";
     // "A" topic contains 'a', but notes-only must not touch it.
+    const linked = setNote(
+      base(),
+      "a",
+      "See [Budget](#node=b) or [Map](#map=m&node=b) for a node",
+    ).doc;
+    const out = replaceTopics(linked, "node", "item", { notes: true, topics: false }).doc;
+    expect(findNode(out, "a")?.note).toBe(
+      "See [Budget](#node=b) or [Map](#map=m&node=b) for a item",
+    );
     const { doc, count } = replaceTopics(withNote, "a", "X", { notes: true, topics: false });
     expect(count).toBe(1); // only the note changed
     expect(findNode(doc, "a")?.topic).toBe("A"); // topic untouched

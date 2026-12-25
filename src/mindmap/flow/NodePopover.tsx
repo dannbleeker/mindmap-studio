@@ -10,22 +10,32 @@ import { nodePriority } from "../../priority";
 import { popoverAlign, popoverShift } from "./nodeChrome";
 import { findAnyNode } from "./ops";
 
+const BELOW = 26; // under a topic: clear of its ＋
 // Upper bound on the bar's width (touch: 8 buttons × 41px + padding) — only used to decide whether a
 // centred bar would overflow the pane, so erring wide just anchors a little earlier.
 const BAR_W_MAX = 340;
+// The same for its height, closed and with the categories open.
+const BAR_H = 52;
+const BAR_H_OPEN = 170;
 
-/** The NodeToolbar alignment and shift that keep the bar inside the pane (see popoverAlign). A stable string,
+/** The NodeToolbar alignment, shift and side that keep the bar inside the pane (see popoverAlign). A stable string,
  *  so pan/zoom only re-renders the popover when the answer actually flips. */
-function useBarPlace(nodeId: string) {
-  return useStore((s): `${"start" | "center" | "end"} ${number}` => {
-    const n = s.nodeLookup.get(nodeId);
-    if (!n) return "center 0";
-    const [tx, , zoom] = s.transform;
-    const left = n.internals.positionAbsolute.x * zoom + tx;
-    const right = left + (n.measured?.width ?? 0) * zoom;
-    const at = [left, right, s.width, BAR_W_MAX] as const;
-    return `${popoverAlign(...at)} ${popoverShift(...at)}`;
-  });
+function useBarPlace(nodeId: string, height: number) {
+  return useStore(
+    (s): `${"start" | "center" | "end"} ${number} ${Position.Top | Position.Bottom}` => {
+      const n = s.nodeLookup.get(nodeId);
+      if (!n) return `center 0 ${Position.Top}`;
+      const [tx, ty, zoom] = s.transform;
+      const left = n.internals.positionAbsolute.x * zoom + tx;
+      const right = left + (n.measured?.width ?? 0) * zoom;
+      const at = [left, right, s.width, BAR_W_MAX] as const;
+      const top = n.internals.positionAbsolute.y * zoom + ty;
+      const bottom = top + (n.measured?.height ?? 0) * zoom;
+      const under = top >= 0 && top < height && bottom + height + BELOW < s.height;
+      const side = under ? Position.Bottom : Position.Top;
+      return `${popoverAlign(...at)} ${popoverShift(...at)} ${side}`;
+    },
+  );
 }
 
 /** One button in the inline node popover (the on-selection quick-action toolbar). Renders an
@@ -130,7 +140,7 @@ export function NodePopover({
   const categoriesOpen = categoriesFor === sid;
   const isRoot = sid === doc.root.id;
   return (
-    <AlignedToolbar nodeId={sid}>
+    <AlignedToolbar nodeId={sid} height={categoriesOpen ? BAR_H_OPEN : BAR_H}>
       {/* The transient contextual action bar (UI-3): the high-value per-node edits surface here on
           selection — note / priority / link — replacing the hover pill that used to pop in over the
           node. Add child/sibling are the on-node ＋ affordances for a mouse; on touch those would cover
@@ -205,14 +215,22 @@ export function NodePopover({
   );
 }
 
-function AlignedToolbar({ nodeId, children }: { nodeId: string; children: ReactNode }) {
-  const [align, shift] = useBarPlace(nodeId).split(" ") as ["start" | "center" | "end", string];
+function AlignedToolbar({
+  nodeId,
+  height,
+  children,
+}: { nodeId: string; height: number; children: ReactNode }) {
+  const [align, shift, side] = useBarPlace(nodeId, height).split(" ") as [
+    "start" | "center" | "end",
+    string,
+    Position,
+  ];
   return (
     <NodeToolbar
       nodeId={nodeId}
       isVisible
-      position={Position.Top}
-      offset={10}
+      position={side}
+      offset={side === Position.Top ? 10 : BELOW}
       align={align}
       style={{ translate: `${shift}px` }}
     >

@@ -14,7 +14,9 @@ import { resolveBoundaryStyle } from "./style";
 // pill). Colours come per-box from the resolved style, so a recoloured boundary re-tints its tab too.
 const tabBase: CSSProperties = {
   position: "absolute",
+  boxSizing: "border-box",
   padding: "2px 9px",
+  lineHeight: "15px",
   fontSize: 11.5,
   fontWeight: 600,
   whiteSpace: "nowrap",
@@ -74,6 +76,7 @@ function Boundaries({
           ...tabBase,
           left: (spot?.x ?? x) - x,
           top: (spot?.y ?? y) - y,
+          height: spot?.h,
           borderRadius: spot?.y === y ? "0 0 7px 7px" : "7px 7px 0 0",
           background: style.stroke,
         };

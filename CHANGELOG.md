@@ -324,6 +324,12 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- Notes: the list, heading and code buttons keep the caret where it is. Before, they selected the line, and
+  the next key replaced it. The list buttons also start a list in an empty note.
+- Deleting a map also warns about maps that link to it from a note.
+- Imported notes keep table cells apart, and Markdown titles in front matter are read with their quotes undone.
+- Files exported while the history plays all have the version on screen.
+- The bar above a topic near the top of the canvas goes below it.
 - Topics pulled in by a roll-up no longer land on your own topics in Free layout, and stay where you put them.
 - Replace all in notes leaves the targets of links to topics and maps alone.
 - The name of a boundary goes to the right or inside when a topic is above it, instead of over that topic.

@@ -1540,7 +1540,7 @@ export function App() {
     exportXlsx,
   } = useMapExports(
     mapRef,
-    () => liveDocRef.current,
+    () => (playback ? playback.snaps[playback.index].doc : liveDocRef.current), // the one on screen
     () => panels.numbered,
     showHint,
     undefined,

@@ -27,6 +27,20 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - One Escape closes only what is in front: a menu, dialog, editor or the board, not the branch view, guided
   walk or version playback behind it. Keys and pastes no longer change the map behind a dialog, presentation
   or the board.
+- Phones: Present shows its Exit, panels open from the Panels menu without the menu on top of them, and a
+  relationship opens its details again after they were dismissed. The topic bar stays on the screen, All maps
+  fits its width, and submenus stay open after a tap.
+- Touch: a second finger during a drag puts the topic back instead of leaving it adrift, and a pinch over a
+  background shape no longer moves it or opens a menu.
+- Windows between a phone and a desktop in width no longer scroll sideways as a whole.
+- Dialogs stay open when selecting text ends outside them.
+- Find & Replace leaves the pictures in a note alone, and Find and the filter no longer match inside them.
+- Renaming a tag renames it in the map's saved views.
+- A file dropped on a topic just added keeps that topic. Holding an arrow key in free layout is one step to undo.
+- Editing is much quicker on maps where one topic has many children.
+- A deck that shows a topic twice draws it right both times, and a map file with a number for a text weight
+  exports.
+- A `.mmap` that names one picture hundreds of times can no longer fill the memory.
 - Outline: a row being edited stays in view when it no longer fits the filter, instead of emptying its topic
   later on.
 - Renaming a tag keeps its colour and the style rules that look for it, and sorting children by priority counts

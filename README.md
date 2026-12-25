@@ -96,14 +96,14 @@ GitHub Pages).
 - **Layouts** — beyond the two-sided map: all-left / all-right, org-chart (down/up), radial,
   timeline, fishbone, a **grid / matrix** (tiles the first-level branches into a grid — a
   2×2 for SWOT / Eisenhower frames), and a **brace map** (left-to-right tree with `{` fork
-  connectors), switchable from the toolbar and remembered per session. **Per-branch layout**:
+  connectors), and **swimlanes**, switchable from the toolbar and remembered. **Per-branch layout**:
   right-click a branch → *Branch layout* to give just that subtree a different layout (e.g. an
   org-chart branch inside a radial map).
 - **Free-canvas (whiteboard) mode** — **🧲 Free layout** turns any map into a free canvas: drag
   topics anywhere and they stay (the auto-layout pauses). With shapes + directional arrows it makes
   place-anywhere flowcharts, concept maps, and whiteboards; positions persist on the node and flip
   back to auto-layout cleanly.
-- **Diagram backdrops** — **◎ Diagram** draws a geometric frame behind your topics — **onion**
+- **Diagram backdrops** — the **Map** panel draws a geometric frame behind your topics — **onion**
   (concentric rings), **funnel** (stacked stages), or **Venn** (2 or 3 overlapping circles) — and
   switches to free layout so you drop topics into its regions; **−/+** changes the ring/stage count.
   The frame renders into image exports too.
@@ -145,7 +145,7 @@ GitHub Pages).
   Imported `.mmap` relationships render too.
 - **Links** — from the **ℹ Info** panel, give a node a clickable 🔗 to another **topic** in the
   same map, to another **map**, or to a **web page**; click the 🔗 to follow it.
-- **Boundaries** — a toolbar **⬚ Group** draws a shaded, rounded box around the selected
+- **Boundaries** — **Insert → Group branch** draws a shaded, rounded box around the selected
   branch and its subtree (double-click the box's chip to label it); imported MindManager
   boundaries render the same way, and boundaries you draw round-trip back into the model.
 - **Callouts** — anchored sticky-note annotations on any node (right-click → Add callout),
@@ -161,8 +161,8 @@ GitHub Pages).
   **slide deck** and a **PowerPoint** (`.pptx`) deck (both render **each branch as its actual map
   image**, not a bullet outline, and carry per-slide **speaker notes**), a Word **`.docx`**
   outline document, an Excel **`.xlsx`** outline sheet, direct **PDF** (fit / A4 / Letter, portrait
-  or landscape) as well as print-to-PDF. **Export a single branch** in any of these formats from
-  the node's context menu.
+  or landscape) as well as print-to-PDF. **Export a single branch** in the most
+  common of these formats from the node's context menu.
 - **Copy outline / copy image** — copy the map as a Markdown outline, or as a **PNG image**,
   straight to the clipboard (no file) for pasting into an email, chat, or doc.
 - **Present** — a Walk-Through mode that steps through the map as fullscreen slides, plus a
@@ -226,8 +226,8 @@ open work.
 
 `.mmap` is a ZIP of `Document.xml` (Mindjet's proprietary, partly-binary schema). The import is
 **one-way and lossy by design** — it recovers the topic tree, notes, icons, hyperlinks,
-relationships, and boundaries (field-mapped from the bundled MindManager XSD), warns about
-out-of-scope data (e.g. tasks), and flags any topics it leaves behind. Validated against a real
+relationships, and boundaries (field-mapped from the bundled MindManager XSD), reads tags
+and a task's dates, priority and progress, and flags any topics it leaves behind. Validated against a real
 MindManager export (a 25-topic map imported with zero content loss) plus synthetic unit fixtures
 and a CI-safe, env-gated (`MMAP_FILE`) integration test. A paired **`.mmap` writer** (`src/io/mmap.ts`)
 exports maps back out — round-tripping topics, notes, links, icons, tags, task metadata, and embedded

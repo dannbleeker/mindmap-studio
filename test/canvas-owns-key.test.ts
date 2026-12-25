@@ -28,6 +28,43 @@ describe("canvasOwnsKey", () => {
     expect(press(row, { ctrlKey: true })).toBe(true);
   });
 
+  it("leaves the next key alone when the control it was used in goes away or is disabled", () => {
+    for (const lose of [
+      (b: HTMLButtonElement) => b.remove(),
+      (b: HTMLButtonElement) => {
+        b.disabled = true;
+      },
+    ]) {
+      document.body.innerHTML = '<div class="react-flow"></div><button type="button"></button>';
+      const button = document.querySelector("button") as HTMLButtonElement;
+      button.focus();
+      press(button, { key: "Enter" });
+      button.blur();
+      lose(button);
+      expect(press(document.body, { key: "Enter" })).toBe(false);
+      expect(press(document.body, { key: "z", ctrlKey: true })).toBe(true);
+      document
+        .querySelector(".react-flow")
+        ?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      expect(press(document.body, { key: "Enter" })).toBe(true);
+    }
+  });
+
+  it("goes on in the canvas after Escape, or after a dialog", () => {
+    document.body.innerHTML =
+      '<button type="button"></button><dialog><button type="button" id="ok"></button></dialog>';
+    const ok = document.getElementById("ok") as HTMLButtonElement;
+    press(ok, { key: "Enter" });
+    ok.remove();
+    expect(press(document.body)).toBe(true);
+    const button = document.querySelector("button") as HTMLButtonElement;
+    press(button, { key: "Enter" });
+    button.remove();
+    expect(press(document.body)).toBe(false);
+    press(document.body, { key: "Escape" });
+    expect(press(document.body)).toBe(true);
+  });
+
   it("is false while a modal covers the map", () => {
     document.body.innerHTML = '<div role="dialog" aria-modal="true"></div>';
     expect(press(document.body, { ctrlKey: true })).toBe(false);

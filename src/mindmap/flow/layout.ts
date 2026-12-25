@@ -1,4 +1,5 @@
 import { hierarchy, tree } from "d3-hierarchy";
+import { taskInfoLine } from "../../taskDate";
 import type { LayoutKind } from "../contract";
 import { levelFontSize } from "./style";
 import { widthUnits, wrapText } from "./text";
@@ -27,6 +28,8 @@ const VCOL_GAP = 26; // horizontal gap between siblings (vertical layouts)
 const GRID_GAP = 90; // gap between grid/matrix cells
 const FLOAT_GAP = 72; // under the map: room for a summary there
 export const DEFAULT_SIZE: LayoutSize = { width: 120, height: 36 };
+/** What the rows with a task's details mostly take up. */
+const TASK_WIDTH = 145;
 /** Lower than any topic with text in it. */
 const BLANK_HEIGHT = 18;
 
@@ -57,6 +60,9 @@ export function estimateSizeOf(nodes: TopicNode[]): SizeOf {
       Math.max(64, longest * fs * 0.46 + 30, (d.icons?.length ?? 0) * 16 + 12),
     );
     if (cap && Number.isFinite(cap)) width = Math.min(width, Math.max(64, cap));
+    // The rows with a task's details, as TopicNode draws them.
+    const chips = d.progress || d.due || d.priority || d.attachmentCount;
+    const info = taskInfoLine(d);
     // Reserve height for the WRAPPED line count (the box wraps at ~width), not just the explicit
     // newlines — so a long single-line topic that wraps on screen doesn't overflow its reserved box.
     const wrapped = wrapText(d.topic, Math.max(16, width - 30), fs);
@@ -65,8 +71,10 @@ export function estimateSizeOf(nodes: TopicNode[]): SizeOf {
       markerRow +
       wrapped.length * (fs * 1.25) +
       16 +
-      (d.tags?.length ? 22 : 0);
-    const size = { width, height };
+      (d.tags?.length ? 22 : 0) +
+      (chips ? 20 : 0) +
+      (info ? 18 : 0);
+    const size = { width: chips || info ? Math.max(width, TASK_WIDTH) : width, height };
     cache.set(id, size);
     return size;
   };

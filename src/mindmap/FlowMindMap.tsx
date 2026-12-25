@@ -271,6 +271,26 @@ function withLiveFlags(target: TopicNodeT, shown: TopicNodeT): TopicNodeT {
 const openedAt = (doc: MindMapDoc, branch: MapNode) =>
   unfoldTo(doc, branch.children[0]?.id ?? branch.id);
 
+/** A folded parent opens when a topic is added to it, so what was in it is in the way of the `added` ones as
+ *  well: at its place, or stacked beside the parent. */
+function openingBoxes(
+  parent: MapNode | null,
+  added: string[],
+  boxes: { id: string }[],
+  x: number,
+  y: number,
+) {
+  const known = new Set([...added, ...boxes.map((n) => n.id)]);
+  const opening: { id: string; x: number; y: number; w: number; h: number }[] = [];
+  let stacked = 0;
+  for (const child of (parent?.children ?? []).filter((n) => !known.has(n.id)))
+    walkNodeTree(child, (n) => {
+      const at = n.pos ?? (n === child ? { x, y: y + 56 * stacked++ } : null);
+      if (at) opening.push({ id: n.id, ...at, w: DEFAULT_SIZE.width, h: DEFAULT_SIZE.height });
+    });
+  return opening;
+}
+
 const positionsOf = (nodes: Pick<TopicNodeT, "id" | "position">[]) =>
   new Map(nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y }]));
 
@@ -991,8 +1011,14 @@ function FlowInner({
       const siblings = parentId
         ? findAnyNode(pasted.doc, parentId)?.children
         : pasted.doc.floatingTopics;
+      const copies = (siblings ?? []).slice(-clips.length);
+      if (beside && !point) {
+        const parent = findAnyNode(pasted.doc, beside.id);
+        const fresh = copies.map((n) => n.id);
+        boxes.push(...openingBoxes(parent, fresh, boxes, at.x, at.y));
+      }
       let doc = pasted.doc;
-      for (const [i, copy] of (siblings ?? []).slice(-clips.length).entries())
+      for (const [i, copy] of copies.entries())
         if (point || (copy.pos && !findAnyNode(docRef.current, clips[i].id)))
           doc = placeBranch(doc, copy.id, at, boxes, sizeOf);
       return { ...pasted, doc };
@@ -1011,15 +1037,7 @@ function FlowInner({
       if (!beside) return added;
       const x = parent ? beside.x + beside.w + 48 : beside.x;
       let y = parent ? beside.y : beside.y + beside.h + 16;
-      // A folded parent opens, so what is in it counts as well: at its place, or stacked beside the parent.
-      const drawn = new Set(boxes.map((n) => n.id));
-      const opening = (parent?.children ?? []).filter((n) => n.id !== id && !drawn.has(n.id));
-      let stacked = 0;
-      for (const child of opening)
-        walkNodeTree(child, (n) => {
-          const at = n.pos ?? (n === child ? { x, y: beside.y + 56 * stacked++ } : null);
-          if (at) boxes.push({ id: n.id, ...at, w: DEFAULT_SIZE.width, h: DEFAULT_SIZE.height });
-        });
+      boxes.push(...openingBoxes(parent, [id], boxes, x, beside.y));
       const inTheWay = (n: (typeof boxes)[number]) =>
         n.x < x + DEFAULT_SIZE.width &&
         n.x + n.w > x &&

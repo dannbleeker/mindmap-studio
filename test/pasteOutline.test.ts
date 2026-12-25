@@ -88,3 +88,13 @@ describe("parseMdShorthand asterisks", () => {
     expect(parseMdShorthand("2 * 3 * 4").topic).toBe("2 * 3 * 4");
   });
 });
+
+describe("parseOutline with other line endings", () => {
+  it("splits at a lone carriage return, and keeps a line with a Unicode separator in it", () => {
+    expect(shape(parseOutline("- One\r  - Two\r- Three"))).toEqual([
+      { topic: "One", children: [leaf("Two")] },
+      leaf("Three"),
+    ]);
+    expect(shape(parseOutline("- One\u2028more\n- Two"))).toEqual([leaf("One more"), leaf("Two")]);
+  });
+});

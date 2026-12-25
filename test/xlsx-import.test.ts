@@ -371,3 +371,12 @@ describe("fromXlsx – files from other writers", () => {
     expect(fromXlsx(buildXlsx({ ...roundTripDoc, root })).root.topic).toBe("code _x0041_ here");
   });
 });
+
+describe("fromXlsx — a small file that would grow huge", () => {
+  it("is refused when its cells name one long string too often", () => {
+    const cells = '<row><c t="s"><v>0</v></c></row>'.repeat(80);
+    const long = `<sst><si><t>${"x".repeat(1024 * 1024)}</t></si></sst>`;
+    const zip = makeXlsx(`<worksheet><sheetData>${cells}</sheetData></worksheet>`, long);
+    expect(() => fromXlsx(zip)).toThrow(/64/);
+  });
+});

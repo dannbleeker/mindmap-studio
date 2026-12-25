@@ -106,3 +106,12 @@ describe("wrapText with non-Latin text", () => {
     expect(wrapText("第", 4, 16)).toEqual(["第"]);
   });
 });
+
+describe("wrapText on one endless word", () => {
+  it("takes time in step with its length", () => {
+    const start = performance.now();
+    const lines = wrapText("x".repeat(300_000), 200, 14);
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(lines.join("")).toHaveLength(300_000);
+  });
+});

@@ -1,4 +1,5 @@
 import type { MindMapDoc } from "../model/types";
+import { splitLines } from "./lines";
 import { fromMarkdown } from "./markdown";
 
 // Markmap <-> canonical model.
@@ -13,7 +14,7 @@ import { fromMarkdown } from "./markdown";
 
 /** Extract a `title:` value from a YAML frontmatter string, or return null. */
 function parseFrontmatterTitle(frontmatter: string): string | null {
-  for (const line of frontmatter.split(/\r?\n/)) {
+  for (const line of splitLines(frontmatter)) {
     const m = line.match(/^title\s*:\s*(.+)$/);
     if (m) return m[1].trim().replace(/^["']|["']$/g, "");
   }

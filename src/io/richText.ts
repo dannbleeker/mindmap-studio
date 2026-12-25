@@ -129,6 +129,12 @@ export function sanitizeRich(html: string): string {
   return edgesToBreaks(Array.from(doc.body.childNodes).map(cleanNode).join(""));
 }
 
+const trimEndSpaces = (s: string): string => {
+  let end = s.length;
+  while (s[end - 1] === " ") end--;
+  return s.slice(0, end);
+};
+
 /** Turn the block edges into line breaks: one for each boundary, however many blocks and inline tags
  *  open or close there (`<b><p>one</p></b><p>two</p>`), and none before the first line or after the last. */
 function edgesToBreaks(marked: string): string {
@@ -144,7 +150,7 @@ function edgesToBreaks(marked: string): string {
     } else if (token.startsWith(EDGE)) {
       if (!started || edge >= 0) continue;
       const last = out.length - 1;
-      if (!out[last].startsWith("<")) out[last] = out[last].replace(/ +$/, "");
+      if (!out[last].startsWith("<")) out[last] = trimEndSpaces(out[last]);
       edge = lineBreak >= 0 ? lineBreak : out.push("<br>") - 1;
       lineBreak = -1;
     } else {

@@ -1,5 +1,12 @@
 import { isDangerousUrl } from "../io/urlSafety";
-import type { ConditionalRule, FilterCriteria, MapAttachment, MapNode, MindMapDoc } from "./types";
+import type {
+  ConditionalRule,
+  CrossLink,
+  FilterCriteria,
+  MapAttachment,
+  MapNode,
+  MindMapDoc,
+} from "./types";
 
 // Defensive normalisation for docs entering the app from an UNTRUSTED store — IndexedDB (which can
 // hold a partially-written or schema-drifted map) or a hand-edited .json file. The model is a tree the
@@ -87,11 +94,15 @@ function normalizeNested(node: MapNode): void {
   if (node.branchColor !== undefined) node.branchColor = plainPaints(node).branchColor;
   if (node.image !== undefined && !(isObject(node.image) && typeof node.image.url === "string"))
     node.image = undefined;
+  if (node.image && [node.image.width, node.image.height].some((n) => n != null && !(n > 0)))
+    node.image = { ...node.image, width: undefined, height: undefined };
   if (node.callouts !== undefined)
-    node.callouts = plainList(cleanList(node.callouts, (c) => typeof c.text === "string"))?.map(
-      (c) =>
+    node.callouts = withIds(
+      plainList(cleanList(node.callouts, (c) => typeof c.text === "string"))?.map((c) =>
         // Written into the exported SVG as coordinates.
         Number.isFinite(c.dx) && Number.isFinite(c.dy) ? c : { ...c, dx: 0, dy: 0 },
+      ),
+      "callout",
     );
   if (node.pos !== undefined && !(isObject(node.pos) && isPoint(node.pos))) node.pos = undefined;
   if (node.task !== undefined) {
@@ -131,7 +142,10 @@ const isPoint = (p: Record<string, unknown>): boolean =>
 function normalizeNode(value: unknown, seen: Set<string>): MapNode {
   const o = (value && typeof value === "object" ? value : {}) as Partial<MapNode> &
     Record<string, unknown>;
-  const id = typeof o.id === "string" && o.id && !seen.has(o.id) ? o.id : newId();
+  let id = typeof o.id === "string" ? o.id : "";
+  // The same new id each time, or opening a file would look like an edit to it.
+  if (!id || seen.has(id)) id = `topic-${seen.size + 1}`;
+  while (seen.has(id)) id += "x";
   seen.add(id);
   const children = Array.isArray(o.children)
     ? o.children.filter((c) => c && typeof c === "object").map((c) => normalizeNode(c, seen))
@@ -187,14 +201,34 @@ function normalizeNode(value: unknown, seen: Set<string>): MapNode {
   return node;
 }
 
-/** Overlays and links are looked up and drawn by their id. */
-const withIds = <T extends { id: string }>(list: T[] | undefined): T[] | undefined =>
-  list?.every((x) => typeof x.id === "string" && x.id)
-    ? list
-    : list?.map((x) => (typeof x.id === "string" && x.id ? x : { ...x, id: newId() }));
+/** A list whose entries each have an id of their own, which they are looked up and drawn by. A missing or
+ *  repeated one is made from the entry's place: the same each time, or opening a file would look like an
+ *  edit to it. */
+function withIds<T extends { id: string }>(list: T[] | undefined, kind: string): T[] | undefined {
+  if (!list) return list;
+  const taken = new Set(list.map((x) => x.id));
+  const seen = new Set<string>();
+  const out = list.map((x, i) => {
+    if (typeof x.id === "string" && x.id && !seen.has(x.id)) {
+      seen.add(x.id);
+      return x;
+    }
+    let id = `${kind}-${i + 1}`;
+    while (taken.has(id)) id += "x";
+    taken.add(id);
+    return { ...x, id };
+  });
+  return out.some((x, i) => x !== list[i]) ? out : list;
+}
 
-const labelled = <T extends { id: string }>(list: T[] | undefined): T[] | undefined =>
-  withIds(stringOrNone(plainList(list), "label"));
+const labelled = <T extends { id: string }>(list: T[] | undefined, kind: string): T[] | undefined =>
+  withIds(stringOrNone(plainList(list), "label"), kind);
+
+/** A link's bend and width are numbers, or the exported SVG would have NaN in it. */
+const cleanLink = (link: CrossLink): CrossLink =>
+  [link.curve, link.width].every((n) => n === undefined || Number.isFinite(n))
+    ? link
+    : { ...link, curve: undefined, width: undefined };
 
 const hasNodeIds = (x: Record<string, unknown>): boolean =>
   Array.isArray(x.nodeIds) && x.nodeIds.every((id) => typeof id === "string");
@@ -209,13 +243,14 @@ function normalizeMeta(raw: MindMapDoc["meta"]): MindMapDoc["meta"] {
         ? { ...v, criteria: cleanCriteria(v.criteria) }
         : { ...v, criteria: null },
   );
+  const named = withIds(views, "view");
   const refs = stringOrNone(
     cleanList(slides, (s) => typeof s.nodeId === "string"),
     "note",
   );
-  return views === savedViews && refs === slides
+  return named === savedViews && refs === slides
     ? meta
-    : { ...meta, savedViews: views, slides: refs };
+    : { ...meta, savedViews: named, slides: refs };
 }
 
 /** Make a loaded/parsed doc safe to project: guarantees `root` and every node carry a real children
@@ -227,11 +262,18 @@ export function normalizeDoc(doc: MindMapDoc): MindMapDoc {
     id: typeof doc.id === "string" && doc.id ? doc.id : newId(),
     title: typeof doc.title === "string" ? doc.title : "",
     links: labelled(
-      cleanList(doc.links, (l) => typeof l.from === "string" && typeof l.to === "string"),
+      stringOrNone(
+        cleanList(doc.links, (l) => typeof l.from === "string" && typeof l.to === "string"),
+        "type",
+      )?.map(cleanLink),
+      "link",
     ),
-    boundaries: labelled(cleanList(doc.boundaries, hasNodeIds)),
-    summaries: labelled(cleanList(doc.summaries, hasNodeIds)),
-    rules: plainList(cleanList(doc.rules, (r) => isObject(r.style)))?.map(cleanRule),
+    boundaries: labelled(cleanList(doc.boundaries, hasNodeIds), "boundary"),
+    summaries: labelled(cleanList(doc.summaries, hasNodeIds), "summary"),
+    rules: withIds(
+      plainList(cleanList(doc.rules, (r) => isObject(r.style)))?.map(cleanRule),
+      "rule",
+    ),
     shapes: labelled(
       cleanList(
         doc.shapes,
@@ -242,6 +284,7 @@ export function normalizeDoc(doc: MindMapDoc): MindMapDoc {
           Number.isFinite(s.size.w) &&
           Number.isFinite(s.size.h),
       ),
+      "shape",
     ),
     backdrop: isObject(doc.backdrop) ? plainPaints(doc.backdrop) : undefined,
     meta: normalizeMeta(doc.meta),

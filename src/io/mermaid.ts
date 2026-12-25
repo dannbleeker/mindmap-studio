@@ -1,5 +1,6 @@
 import { t } from "../i18n/registry";
 import type { MapNode, MindMapDoc } from "../model/types";
+import { splitLines } from "./lines";
 
 // Mermaid `mindmap` <-> canonical model.
 //
@@ -54,7 +55,7 @@ let mmId = 0;
 
 export function fromMermaid(text: string): MindMapDoc {
   mmId = 0;
-  const lines = text.split(/\r?\n/);
+  const lines = splitLines(text);
   let start = 0;
   for (let i = 0; i < lines.length; i++) {
     if (lines[i].trim().toLowerCase().startsWith("mindmap")) {

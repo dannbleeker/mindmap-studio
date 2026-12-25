@@ -69,6 +69,10 @@ interface ParseContext {
   calloutCount: number;
   /** Bytes put into the map so far: many topics can name one small file in the archive. */
   embedded: number;
+  /** Text formatting worked through so far, in characters times ranges. */
+  formatted: number;
+  /** The archive's file names, in lower case, with and without their folder. */
+  binNames?: Map<string, string>;
 }
 
 function asList<T>(x: T | T[] | undefined | null): T[] {
@@ -192,15 +196,21 @@ function uriText(u: Xml): string | undefined {
 }
 
 /** Resolve an `mmarch://bin/<uuid>.bin` reference to the archive entry's bytes (case/basename tolerant). */
-function resolveBin(uri: unknown, files: Record<string, Uint8Array>): Uint8Array | undefined {
+function resolveBin(uri: unknown, ctx: ParseContext): Uint8Array | undefined {
+  const { files } = ctx;
   if (typeof uri !== "string") return undefined;
   const path = uri.replace(/^mmarch:\/\//i, "").replace(/^\/+/, "");
   if (files[path]) return files[path];
   const lower = path.toLowerCase();
-  const base = lower.split("/").pop();
-  const key = Object.keys(files).find(
-    (k) => k.toLowerCase() === lower || k.toLowerCase().split("/").pop() === base,
-  );
+  if (!ctx.binNames) {
+    ctx.binNames = new Map();
+    for (const key of Object.keys(files)) {
+      const name = key.toLowerCase();
+      for (const known of [name, name.split("/").pop() ?? ""])
+        if (!ctx.binNames.has(known)) ctx.binNames.set(known, key);
+    }
+  }
+  const key = ctx.binNames.get(lower) ?? ctx.binNames.get(lower.split("/").pop() ?? "");
   return key ? files[key] : undefined;
 }
 
@@ -255,7 +265,7 @@ function extractImage(topic: Xml, ctx: ParseContext): MapImage | undefined {
     const type = String(d[`${ATTR}ImageType`] ?? "").replace(/^urn:mindjet:/, "");
     const mime = Object.hasOwn(IMAGE_MIME, type) ? IMAGE_MIME[type] : undefined;
     if (!mime) return undefined; // e.g. MetafileImage — not browser-renderable
-    const bytes = resolveBin(uriText(d.Uri), ctx.files);
+    const bytes = resolveBin(uriText(d.Uri), ctx);
     const data = bytes && embed(bytes, ctx);
     return data ? { url: `data:${mime};base64,${data}` } : undefined;
   };
@@ -289,7 +299,7 @@ function extractAttachments(topic: Xml, ctx: ParseContext): MapAttachment[] {
   const out: MapAttachment[] = [];
   for (const a of asList(topic?.AttachmentGroup?.AttachmentData)) {
     if (String(a?.[`${ATTR}Type`] ?? "").replace(/^urn:mindjet:/, "") === "Folder") continue;
-    const bytes = resolveBin(uriText(a?.Uri), ctx.files);
+    const bytes = resolveBin(uriText(a?.Uri), ctx);
     if (!bytes) continue;
     const data = embed(bytes, ctx);
     if (data === undefined) continue; // not for an empty file, which is ""
@@ -328,10 +338,11 @@ function wrapRun(text: string, a: RunAttr): string {
 /** Rich-text runs: Text>FontRange[@From,@To,@Bold,@Italic,@Underline,@Strikethrough,@Color] over the
  *  PlainText (UTF-16 offsets). Build the canvas's sanitised inline-HTML subset directly (we only emit
  *  allow-listed tags + a safe colour span, so it needs no DOMParser pass). undefined = no formatting. */
-function extractRich(topic: Xml, plain: string): string | undefined {
+function extractRich(topic: Xml, plain: string, ctx: ParseContext): string | undefined {
   const ranges = asList(topic?.Text?.FontRange);
   if (ranges.length === 0 || plain.length === 0) return undefined;
-  if (ranges.length * plain.length > 5_000_000) return undefined; // made to stall the import
+  ctx.formatted += ranges.length * plain.length;
+  if (ctx.formatted > 5_000_000) return undefined; // made to stall the import
   const attrs: RunAttr[] = Array.from({ length: plain.length }, () => ({}));
   let any = false;
   for (const r of ranges) {
@@ -482,7 +493,7 @@ function topicToNode(topic: Xml, ctx: ParseContext, depth = 0): MapNode {
   const style = extractStyle(topic);
   if (style) node.style = style;
 
-  const rich = extractRich(topic, node.topic);
+  const rich = extractRich(topic, node.topic, ctx);
   if (rich) node.topicRich = rich;
 
   const task = extractTask(topic);
@@ -571,7 +582,14 @@ function extractRelationships(map: Xml): CrossLink[] {
 
 export function parseMmap(zipBytes: Uint8Array): MmapImportResult {
   const files = unzipOrThrow(zipBytes, ".mmap");
-  const ctx: ParseContext = { warnings: [], boundaries: [], files, calloutCount: 0, embedded: 0 };
+  const ctx: ParseContext = {
+    warnings: [],
+    boundaries: [],
+    files,
+    calloutCount: 0,
+    embedded: 0,
+    formatted: 0,
+  };
 
   const entryName = Object.keys(files).find((k) => /(^|\/)document\.xml$/i.test(k));
   if (!entryName) {

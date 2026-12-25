@@ -112,7 +112,7 @@ function tableCells(line: string, inline: (s: string) => string): string[] {
 
 export function renderNote(md: string): string {
   const inline = (s: string) => inlineHtml(s);
-  const lines = escapeHtml(md.replace(/[\uE000-\uE003]/g, "")).split(/\r?\n/);
+  const lines = escapeHtml(md.replace(/[\uE000-\uE003]/g, "")).split(/\r\n?|\n/);
   const out: string[] = [];
   let listType: "ul" | "ol" | null = null;
   const closeList = () => {
@@ -167,12 +167,12 @@ export function renderNote(md: string): string {
       out.push("</tbody></table>");
       continue;
     }
-    const heading = line.match(/^(#{1,3})\s+(.*)$/);
+    const heading = line.match(/^(#{1,3})\s+([\s\S]*)$/);
     // A task / checklist item ("- [ ] todo" / "- [x] done") — checked before the plain bullet so the
     // checkbox marker isn't swallowed into the item text.
-    const task = line.match(/^[-*]\s+\[([ xX])\]\s+(.*)$/);
-    const bullet = line.match(/^[-*]\s+(.*)$/);
-    const numbered = line.match(/^\d+\.\s+(.*)$/);
+    const task = line.match(/^[-*]\s+\[([ xX])\]\s+([\s\S]*)$/);
+    const bullet = line.match(/^[-*]\s+([\s\S]*)$/);
+    const numbered = line.match(/^\d+\.\s+([\s\S]*)$/);
     if (heading) {
       closeList();
       const level = heading[1].length;
@@ -271,7 +271,8 @@ function serializeList(listEl: Element, ordered: boolean): string {
 // Serialise a <table> back to a GitHub-style pipe table (header row + `---` separator + body rows).
 // Tolerant of the markup execCommand / paste produce: it reads every <tr> and its td/th cells.
 function serializeTable(table: Element): string {
-  const rows = Array.from(table.querySelectorAll("tr"));
+  // Its own rows: those of a table inside a cell come with the cell.
+  const rows = Array.from(table.querySelectorAll("tr")).filter((r) => r.closest("table") === table);
   if (rows.length === 0) return "";
   const cellsOf = (tr: Element) =>
     Array.from(tr.children)
@@ -280,7 +281,7 @@ function serializeTable(table: Element): string {
       .map((c) =>
         serializeChildren(c)
           .trim()
-          .replace(/\s*[\n\uE003]\s*/g, " ")
+          .replace(/[\s\uE003]+/g, (gap) => (/[\n\uE003]/.test(gap) ? " " : gap))
           .replace(/\|/g, "\\|"),
       );
   const header = cellsOf(rows[0]);
@@ -358,7 +359,10 @@ export function htmlToNote(html: string): string {
   const div = document.createElement("div");
   div.innerHTML = html;
   return serializeChildren(div)
-    .replace(/[ \t]+\n/g, "\n") // trailing spaces before a newline
+    .replace(/[ \t\n]+/g, (gap) => {
+      const after = gap.lastIndexOf("\n") + 1; // spaces before a newline go
+      return gap.slice(0, after).replace(/[ \t]+/g, "") + gap.slice(after);
+    })
     .replace(/\n{3,}/g, "\n\n") // collapse blank-line runs
     .replace(/^\n+/, "")
     .trimEnd()

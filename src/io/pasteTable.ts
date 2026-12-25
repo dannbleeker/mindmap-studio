@@ -81,7 +81,9 @@ export function tableToForest(rows: string[][]): MapNode[] {
   const out: MapNode[] = [];
   for (const row of data) {
     if (!row.some((c) => c)) continue;
-    const topic = (row[topicCol] ?? row[0] ?? "").replace(/\s*\n\s*/g, " ").trim();
+    const topic = (row[topicCol] ?? row[0] ?? "")
+      .replace(/\s+/g, (gap) => (gap.includes("\n") ? " " : gap))
+      .trim();
     const noteParts: string[] = [];
     const tags: string[] = [];
     row.forEach((cell, i) => {

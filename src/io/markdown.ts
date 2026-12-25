@@ -1,4 +1,5 @@
 import type { MapNode, MindMapDoc } from "../model/types";
+import { splitLines } from "./lines";
 
 // Markdown <-> canonical model.
 //
@@ -58,7 +59,7 @@ export function fromMarkdown(md: string): MindMapDoc {
   let bullets: { node: MapNode; indent: number }[] = [];
   let fence: string | null = null; // the open code fence's marker
 
-  const lines = md.split(/\r?\n/);
+  const lines = splitLines(md);
   for (const [i, raw] of lines.entries()) {
     // A fenced code block's lines are code: a "# comment" in one is not a heading.
     if (fence) {

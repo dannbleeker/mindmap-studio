@@ -66,18 +66,25 @@ export function estimateTextWidth(text: string, fontSize: number): number {
   return widthUnits(text) * fontSize * NARROW_EM;
 }
 
-/** The longest prefix of `s` (whole code points) fitting `maxUnits`, always at least one glyph so a
- *  caller can't loop forever on an unsplittable character. Never splits a surrogate pair. */
-function takeUnits(s: string, maxUnits: number): string {
+/** `word` cut into the longest pieces (whole code points) fitting `maxUnits`, each at least one glyph.
+ *  Never splits a surrogate pair. */
+function splitWord(word: string, maxUnits: number): string[] {
+  const pieces: string[] = [];
   let units = 0;
+  let start = 0;
   let end = 0;
-  for (const ch of s) {
-    const next = units + emAdvance(ch.codePointAt(0) ?? 0) / NARROW_EM;
-    if (end > 0 && next > maxUnits) break;
-    units = next;
+  for (const ch of word) {
+    const own = emAdvance(ch.codePointAt(0) ?? 0) / NARROW_EM;
+    if (end > start && units + own > maxUnits) {
+      pieces.push(word.slice(start, end));
+      start = end;
+      units = 0;
+    }
+    units += own;
     end += ch.length;
   }
-  return s.slice(0, end);
+  pieces.push(word.slice(start));
+  return pieces;
 }
 
 /** Word-wrap `text` to fit `maxWidth` px at `fontSize`, using the per-script advance estimate above
@@ -95,19 +102,15 @@ export function wrapText(text: string, maxWidth: number, fontSize: number): stri
     }
     let line = "";
     for (const word of words) {
-      let w = word;
       // Hard-split a word that can't fit on a line by itself. CJK and Thai have no inter-word spaces,
       // so a whole sentence arrives as one "word" and lands here — breaking it is what a browser does
       // for CJK too, and it now breaks at the real glyph width instead of a raw character count.
-      while (widthUnits(w) > maxUnits) {
-        const head = takeUnits(w, maxUnits);
-        if (head.length === w.length) break; // one glyph wider than the whole line — leave it be
-        if (line) {
-          out.push(line);
-          line = "";
-        }
-        out.push(head);
-        w = w.slice(head.length);
+      const pieces = splitWord(word, maxUnits);
+      const w = pieces.pop() ?? "";
+      if (pieces.length > 0) {
+        if (line) out.push(line);
+        line = "";
+        for (const piece of pieces) out.push(piece);
       }
       const candidate = line ? `${line} ${w}` : w;
       if (widthUnits(candidate) <= maxUnits) line = candidate;

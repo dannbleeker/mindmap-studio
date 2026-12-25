@@ -350,3 +350,34 @@ it("keeps the first line typed into an empty note apart from the next", () => {
   expect(htmlToNote("one<ul><li>two</li></ul>")).toBe("one\n\n- two");
   expect(htmlToNote("one<pre>two</pre>")).toBe("one\n\n```\ntwo\n```");
 });
+
+describe("notes made to be slow to read", () => {
+  const quickly = (work: () => void) => {
+    const start = performance.now();
+    work();
+    expect(performance.now() - start).toBeLessThan(2000);
+  };
+  const gap = " ".repeat(100_000);
+
+  it("renders long runs of spaces quickly, whatever line break follows them", () => {
+    quickly(() => {
+      for (const mark of ["#", "-", "1.", "- [x]"]) renderNote(`${mark}${gap}\u2028x`);
+    });
+  });
+
+  it("reads them back quickly, and tables nested in tables", () => {
+    quickly(() => {
+      htmlToNote(`a${gap}b<table><tr><td>a${gap}b</td></tr></table>`);
+      htmlToNote(`${"<table><tr><td>".repeat(40)}x`);
+    });
+  });
+
+  it("drops spaces before a line break, and line breaks inside a table cell", () => {
+    expect(htmlToNote("a \t<br> b  c")).toBe("a\n b  c");
+    expect(htmlToNote("<table><tr><td>a <br> <br>b  c</td></tr></table>")).toContain("| a b  c |");
+  });
+
+  it("starts a new line at a lone carriage return", () => {
+    expect(renderNote("- a\r- b")).toBe(renderNote("- a\n- b"));
+  });
+});

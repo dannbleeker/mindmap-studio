@@ -22,7 +22,7 @@ import { strFromU8 } from "fflate";
 import type { MapNode, MindMapDoc } from "../model/types";
 import { escapeXml, zipOoxml } from "./ooxml";
 import { parseXml } from "./parseXml";
-import { unzipOrThrow } from "./zip";
+import { MAX_UNZIPPED_BYTES, tooLargeError, unzipOrThrow } from "./zip";
 
 const NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -223,6 +223,7 @@ function parseRows(xml: string, sharedStrings: string[]): ParsedRow[] {
 
   const result: ParsedRow[] = [];
   let sawRow = false;
+  let length = 0;
   for (const row of allRows) {
     const cells = asList(row?.c);
     if (cells.length === 0) continue;
@@ -235,6 +236,9 @@ function parseRows(xml: string, sharedStrings: string[]): ParsedRow[] {
       const letters = colLettersFromRef(ref);
       col = letters ? colIndex(letters) : col + 1; // the reference is optional: then it's the next one
       const text = cellValue(c, sharedStrings).trim();
+      // Any number of cells can name the same long string.
+      length += text.length;
+      if (length > MAX_UNZIPPED_BYTES) throw tooLargeError(".xlsx");
       if (text) colMap.set(col, text);
     }
 

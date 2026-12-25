@@ -180,3 +180,10 @@ describe("a topic that starts like a code fence", () => {
     expect(root.children.map((c) => c.topic)).toEqual(["next"]);
   });
 });
+
+describe("fromMarkdown with other line endings", () => {
+  it("reads a file with carriage returns only, and a bullet with a Unicode separator in it", () => {
+    const { root } = fromMarkdown("# Plan\r- One\u2029more\r- Two");
+    expect([root.topic, ...root.children.map((c) => c.topic)]).toEqual(["Plan", "One more", "Two"]);
+  });
+});

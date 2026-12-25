@@ -99,7 +99,7 @@ export function xhtmlToText(fragment: string): string {
   });
   return out
     .replace(/\u00a0/g, " ")
-    .replace(/ *\n */g, "\n")
+    .replace(/[ \n]+/g, (gap) => (gap.includes("\n") ? gap.replaceAll(" ", "") : gap))
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

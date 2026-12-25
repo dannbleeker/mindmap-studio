@@ -360,3 +360,55 @@ it("gives boundaries, shapes and links without a usable id one", () => {
   expect(ids.every((id) => typeof id === "string" && id)).toBe(true);
   expect(ids[2]).toBe("b");
 });
+
+describe("normalizeDoc — ids and numbers", () => {
+  const raw = () =>
+    ({
+      schemaVersion: 1,
+      id: "d",
+      title: "T",
+      root: {
+        id: "r",
+        topic: "R",
+        children: [
+          { topic: "no id", callouts: [{ text: "a" }, { text: "b" }], children: [] },
+          {
+            id: "b",
+            topic: "B",
+            image: { url: "data:,", width: "wide", height: 20 },
+            children: [],
+          },
+        ],
+      },
+      links: [
+        { id: "l", from: "r", to: "b", type: 7, curve: "bent" },
+        { id: "l", from: "b", to: "r" },
+      ],
+      boundaries: [{ nodeIds: ["b"] }, { id: "boundary-1", nodeIds: ["r"] }],
+      rules: [{ style: { color: "red" } }],
+      meta: { savedViews: [{ name: "V", viewport: { x: 0, y: 0, zoom: 1 } }] },
+    }) as unknown as MindMapDoc;
+
+  it("gives each entry an id of its own, the same one each time", () => {
+    const d = normalizeDoc(raw());
+    expect(normalizeDoc(raw())).toEqual(d);
+    expect(normalizeDoc(d)).toEqual(d);
+    const lists = [d.links, d.boundaries, d.rules, d.meta?.savedViews, d.root.children[0].callouts];
+    for (const list of lists) {
+      const ids = (list ?? []).map((x) => x.id);
+      expect(ids.every((id) => typeof id === "string" && id)).toBe(true);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+    expect(d.boundaries?.[1].id).toBe("boundary-1"); // one that has an id keeps it
+  });
+
+  it("drops a relationship type that isn't text, and sizes that aren't numbers", () => {
+    const d = normalizeDoc(raw());
+    expect([d.links?.[0].type, d.links?.[0].curve]).toEqual([undefined, undefined]);
+    expect(d.root.children[1].image).toEqual({
+      url: "data:,",
+      width: undefined,
+      height: undefined,
+    });
+  });
+});

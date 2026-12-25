@@ -1,4 +1,5 @@
 import type { MapNode } from "../model/types";
+import { splitLines } from "./lines";
 
 // Parse a pasted text block into a forest of topics — the "Paste text → map" capture path.
 // Forgiving by design, because people paste all sorts of outlines:
@@ -51,7 +52,7 @@ export function parseOutline(text: string): MapNode[] {
   const forest: MapNode[] = [];
   const stack: { node: MapNode; key: number }[] = [];
 
-  for (const raw of text.split(/\r?\n/)) {
+  for (const raw of splitLines(text)) {
     if (!raw.trim()) continue;
     const m = raw.match(/^(\s*)(.*)$/);
     const indentStr = m?.[1] ?? "";

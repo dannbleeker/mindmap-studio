@@ -324,6 +324,19 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - Markdown files: headings underlined with `===` or `---` count, and closing `##` marks are dropped.
 - Notes: highlight, strikethrough, bold and italic hold on text with a `=`, `~` or ` * ` in it; `Https://` links work.
 - Radial and Grid: a branch to a topic level with its parent no longer thins out to nothing.
+- Notes: text pasted over several list items or paragraphs replaces them, as typing does. Before, it was lost
+  from the saved note, and the list with it.
+- Notes: undoing typing puts the caret back where the typing was, not at the start of the note.
+- Topics: Ctrl+Z while editing takes back bold, italic, underline and colours. Before, it deleted words instead.
+- Topics: a new colour for selected text also reaches a word in it that had its own.
+- Topics: editing one at the top of the canvas moves it down, so its format bar can be reached.
+- Clicking into the map's title and out again no longer joins the lines of a central topic that has two.
+- Copy outline uses the version on screen while a map's history plays.
+- Long numbers in notes ("2024.") are no longer cut off at the edge.
+- Interactive HTML and slide deck: pictures and code in notes stay inside the note, and tables have lines.
+- SVG, PNG and PDF: names in capitals fit their boxes, and the legend no longer covers a boundary, summary or
+  callout.
+- FreeMind and Word: the indentation of code in notes survives a round trip.
 - Notes: a line that begins with a number keeps it. Before, "24. december" became "1. december" as soon as the
   note was edited.
 - Notes: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) also take back and redo a paste, a list, a heading, bold, a table

@@ -758,7 +758,7 @@ export function App() {
   // for pasting into an email, chat, or doc.
   async function copyOutline() {
     try {
-      const d = liveDocRef.current;
+      const d = shownDoc();
       const nums = panels.numbered ? outlineNumbers(d.root, d.meta?.numberStyle) : undefined;
       await navigator.clipboard.writeText(toMarkdown(d, nums));
       showHint(t("hint.outlineCopied"));

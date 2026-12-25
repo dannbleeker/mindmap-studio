@@ -13,10 +13,34 @@ interface Step {
   selection: [Place, Place] | null;
 }
 
+/** The children before `count` as they will be when read back from HTML, where adjacent text is one. */
+function childrenBefore(parent: Node, count: number): number {
+  let n = 0;
+  let inText = false;
+  for (const child of [...parent.childNodes].slice(0, count)) {
+    const text = child.nodeType === 3;
+    if (text && !child.textContent) continue;
+    if (!text || !inText) n++;
+    inText = text;
+  }
+  return n;
+}
+
 function placeOf(root: Node, node: Node, offset: number): Place {
-  const path = [offset];
-  for (let n = node; n !== root && n.parentNode; n = n.parentNode)
-    path.unshift(Array.prototype.indexOf.call(n.parentNode.childNodes, n));
+  const before = node.childNodes[offset - 1];
+  if (before?.nodeType === 3) return placeOf(root, before, (before as Text).length);
+  let at = node.nodeType === 3 ? offset : childrenBefore(node, offset);
+  let first = node;
+  if (node.nodeType === 3)
+    while (first.previousSibling?.nodeType === 3) {
+      first = first.previousSibling;
+      at += (first as Text).length;
+    }
+  const path = [at];
+  for (let n = first; n !== root && n.parentNode; n = n.parentNode)
+    path.unshift(
+      childrenBefore(n.parentNode, [...n.parentNode.childNodes].indexOf(n as ChildNode)),
+    );
   return path;
 }
 
@@ -38,31 +62,56 @@ function selectionIn(root: HTMLElement): Step["selection"] {
   ];
 }
 
-export class EditHistory {
+class EditHistory {
   private steps: Step[] = [];
   private at = 0;
   private typedAt = 0;
 
-  /** Start over: `root` holds something else now. */
-  reset(root: HTMLElement): void {
-    this.steps = [{ html: root.innerHTML, selection: null }];
+  constructor(private readonly root: HTMLElement) {
+    this.reset();
+    root.addEventListener("beforeinput", (e) => {
+      // The browser's own undo, from its menu.
+      if (e.inputType !== "historyUndo" && e.inputType !== "historyRedo") return this.mark();
+      e.preventDefault();
+      this.go(e.inputType === "historyUndo" ? -1 : 1);
+    });
+    root.addEventListener("input", (e) =>
+      this.record(/^(insert(Composition)?Text|deleteContent)/.test((e as InputEvent).inputType)),
+    );
+    root.addEventListener("keydown", (e) => {
+      const key = e.key.toLowerCase();
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || (key !== "z" && key !== "y")) return;
+      e.preventDefault();
+      this.go(key === "y" || e.shiftKey ? 1 : -1);
+    });
+  }
+
+  reset(): void {
+    this.steps = [{ html: this.root.innerHTML, selection: null }];
     this.at = 0;
     this.typedAt = 0;
   }
 
-  /** Before a command: where to put the selection when it is undone. */
-  mark(root: HTMLElement): void {
-    if (this.steps[this.at]?.html === root.innerHTML)
-      this.steps[this.at].selection = selectionIn(root);
+  run(command: () => void): void {
+    this.root.focus();
+    this.mark();
+    command();
+    this.record(false);
+    this.tell();
   }
 
-  /** After a change. */
-  record(root: HTMLElement, typed = false): void {
+  /** Before a change: where to put the selection when it is undone. */
+  private mark(): void {
+    const step = this.steps[this.at];
+    if (step.html === this.root.innerHTML) step.selection = selectionIn(this.root);
+  }
+
+  private record(typed: boolean): void {
+    const step = { html: this.root.innerHTML, selection: selectionIn(this.root) };
+    if (step.html === this.steps[this.at].html) return;
     const now = Date.now();
     const goesOn = typed && this.at > 0 && now - this.typedAt < TYPING_MS;
     this.typedAt = typed ? now : 0;
-    const step = { html: root.innerHTML, selection: selectionIn(root) };
-    if (step.html === this.steps[this.at]?.html) return;
     this.steps.length = this.at + 1; // what was undone can't be redone after another change
     if (goesOn) this.steps[this.at] = step;
     else this.at = this.steps.push(step) - 1;
@@ -73,17 +122,35 @@ export class EditHistory {
     }
   }
 
-  /** One step back (-1) or forward (1). Whether there was one. */
-  go(root: HTMLElement, by: -1 | 1): boolean {
+  private go(by: -1 | 1): void {
     const step = this.steps[this.at + by];
-    if (!step) return false;
+    if (!step) return;
     this.at += by;
     this.typedAt = 0;
-    root.innerHTML = step.html; // what this editor held a moment ago
+    this.root.innerHTML = step.html; // what this editor held a moment ago
     if (step.selection) {
-      const [start, end] = step.selection.map((p) => nodeAt(root, p));
+      const [start, end] = step.selection.map((p) => nodeAt(this.root, p));
       window.getSelection()?.setBaseAndExtent(...start, ...end);
     }
-    return true;
+    this.tell();
   }
+
+  /** Changes made here are news to the editor's owner, as typing is. */
+  private tell(): void {
+    this.root.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
+const histories = new WeakMap<HTMLElement, EditHistory>();
+
+/** Undo in this editor goes back as far as what it holds now. Call again when that is replaced. */
+export function startHistory(root: HTMLElement): void {
+  const known = histories.get(root);
+  if (known) known.reset();
+  else histories.set(root, new EditHistory(root));
+}
+
+/** Run a command on an editor's contents, as one step to undo. */
+export function edit(root: HTMLElement, command: () => void): void {
+  histories.get(root)?.run(command);
 }

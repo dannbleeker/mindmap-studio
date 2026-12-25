@@ -29,7 +29,7 @@ import {
   tabPanelId,
 } from "./design/primitives";
 import { colors, fontSize, fontWeight, radius, space } from "./design/tokens";
-import { EditHistory } from "./editHistory";
+import { edit as editAs, startHistory } from "./editHistory";
 import {
   type CompletionMode,
   type DueMode,
@@ -3952,7 +3952,6 @@ export function NotesPanel({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const shownFor = useRef<string | undefined>(undefined);
-  const [history] = useState(() => new EditHistory());
 
   // The editor is an uncontrolled contentEditable: set its HTML imperatively only when the note
   // arrives from elsewhere: always for a different node (following a link in a note keeps the focus, and
@@ -3968,8 +3967,8 @@ export function NotesPanel({
     const html = renderNote(value);
     if (sameNode && el.innerHTML === html) return;
     el.innerHTML = html;
-    history.reset(el);
-  }, [value, selected?.id, history]);
+    startHistory(el);
+  }, [value, selected?.id]);
 
   const serialize = () => {
     if (ref.current) onChange(htmlToNote(ref.current.innerHTML));
@@ -3977,28 +3976,8 @@ export function NotesPanel({
   /** Run a command on the editor's contents, as one step to undo. */
   const edit = (command: (el: HTMLDivElement) => void) => {
     const el = ref.current;
-    if (!el) return;
-    el.focus();
-    history.mark(el);
-    command(el);
-    history.record(el);
-    serialize();
+    if (el) editAs(el, () => command(el)); // tells `onInput`
   };
-  const travel = (by: -1 | 1) => {
-    if (ref.current && history.go(ref.current, by)) serialize();
-  };
-  // The browser's own undo, from its menu.
-  useEffect(() => {
-    const el = ref.current;
-    const onBeforeInput = (e: InputEvent) => {
-      if (e.inputType !== "historyUndo" && e.inputType !== "historyRedo") return;
-      e.preventDefault();
-      if (el && history.go(el, e.inputType === "historyUndo" ? -1 : 1))
-        onChange(htmlToNote(el.innerHTML));
-    };
-    el?.addEventListener("beforeinput", onBeforeInput);
-    return () => el?.removeEventListener("beforeinput", onBeforeInput);
-  }, [history, onChange]);
   // Paste as PLAIN TEXT only: never let pasted HTML (which can carry <img onerror=…> or other active
   // markup) enter the live contentEditable, where the browser would run it. The note is markdown-backed,
   // so typed formatting still works; only the paste path is constrained.
@@ -4249,8 +4228,7 @@ export function NotesPanel({
               {t("panel.rt.table")}
             </Button>
           </div>
-          {/* The onClick only opens links; they stay reachable by keyboard through the inspector's Links
-              section and the Outline. */}
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: contentEditable note editor — the onClick only opens links (web ones in a new tab, in-app ones through the canvas); in-app targets stay keyboard-reachable via the inspector's Links section + the Outline jumps. */}
           <div
             ref={ref}
             className="mm-note-editor"
@@ -4262,16 +4240,7 @@ export function NotesPanel({
             aria-multiline="true"
             aria-label={t("panel.nodeNote")}
             data-placeholder="Add a note… headings, highlight, code, lists, links, images & tables"
-            onInput={() => {
-              if (ref.current) history.record(ref.current, true);
-              serialize();
-            }}
-            onKeyDown={(e) => {
-              const key = e.key.toLowerCase();
-              if (!(e.ctrlKey || e.metaKey) || e.altKey || (key !== "z" && key !== "y")) return;
-              e.preventDefault();
-              travel(key === "y" || e.shiftKey ? 1 : -1);
-            }}
+            onInput={serialize}
             onPaste={onPaste}
             onDragStart={() => {
               ownDrag.current = true;

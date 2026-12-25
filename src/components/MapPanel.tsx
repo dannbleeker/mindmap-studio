@@ -304,11 +304,12 @@ export function MapPanel({
   for (const tree of [doc.root, ...(doc.floatingTopics ?? [])]) tally(tree, counts);
   const branches = doc.root.children.length;
   const pct = counts.withProgress > 0 ? Math.round((counts.done / counts.withProgress) * 100) : 0;
+  const title = doc.title.replace(/\s*\n\s*/g, " "); // one line, as the field is
   const commitTitle = (input: HTMLInputElement) => {
     const v = input.value.trim();
     if (!v)
-      input.value = doc.title; // a map keeps a title
-    else if (v !== doc.title) onRenameMap(v);
+      input.value = title; // a map keeps a title
+    else if (v !== title.trim()) onRenameMap(v);
   };
   return (
     <aside
@@ -329,7 +330,7 @@ export function MapPanel({
               along when it is the title). Keyed on the doc + title so it follows a map switch or an undo. */}
           <input
             key={`${doc.id}:${doc.title}`}
-            defaultValue={doc.title || ""}
+            defaultValue={title}
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             }}

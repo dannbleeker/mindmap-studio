@@ -256,15 +256,21 @@ export function applyColor(root: HTMLElement, color: string): void {
   );
   // Only reuse the span when the selection covers all of it — otherwise recolouring part of a
   // coloured run would silently restyle the whole run.
-  if (existing && range.toString() === existing.textContent) {
-    existing.style.color = color;
-    return;
-  }
-  wrapRange(range, () => {
-    const span = document.createElement("span");
-    span.style.color = color;
-    return span;
-  });
+  const whole = existing && range.toString() === existing.textContent;
+  if (whole) existing.style.color = color;
+  const made = whole
+    ? [existing]
+    : wrapRange(range, () => {
+        const span = document.createElement("span");
+        span.style.color = color;
+        return span;
+      });
+  // A word in it that had a colour of its own takes the new one too.
+  for (const el of made)
+    for (const nested of el.querySelectorAll<HTMLElement>("span[style]")) {
+      nested.style.color = "";
+      if (!nested.getAttribute("style")) unwrap(nested);
+    }
 }
 
 /** Insert plain text at the selection, mirroring `execCommand("insertText", …)` — used by the paste
@@ -284,10 +290,57 @@ export function insertHtml(root: HTMLElement, cleanHtml: string): void {
   insertNodes(root, [...holder.content.childNodes]);
 }
 
+/** Delete what the range covers and leave it where the new text goes. As with typing, that is the line the
+ *  selection starts in, and what is left of the last line joins it. */
+function deleteSelected(root: HTMLElement, range: Range): void {
+  const lineOf = (n: Node) =>
+    closestWithin(n, root, (el) => isBlockEl(el) || /^(LI|TD|TH)$/.test(el.tagName));
+  const isEmpty = (part: DocumentFragment) =>
+    !part.textContent?.trim() && !part.querySelector(`img,input,${PICTURE}`);
+  const upTo = (node: Node, start: boolean) => {
+    const rest = document.createRange();
+    rest.selectNodeContents(node);
+    if (start) rest.setEnd(range.startContainer, range.startOffset);
+    else rest.setStart(range.endContainer, range.endOffset);
+    return isEmpty(rest.cloneContents());
+  };
+  const first = lineOf(range.startContainer);
+  const last = lineOf(range.endContainer);
+  if (first === last) {
+    range.deleteContents();
+    return;
+  }
+  if (upTo(root, true) && upTo(root, false)) {
+    root.replaceChildren();
+    range.setStart(root, 0);
+    return;
+  }
+  // Whole lines, up to the start of the next one, which stays a line of its own.
+  const apart = !!first && !!last && upTo(first, true) && endsAtStartOf(range, last);
+  const isCell = (el: HTMLElement | null) => !!el && /^T[DH]$/.test(el.tagName);
+  const cells = isCell(first) || isCell(last);
+  if (cells)
+    for (const n of coveredLines(range).flat()) n.parentNode?.removeChild(n); // the table keeps its shape
+  else range.deleteContents();
+  if (first?.isConnected) {
+    range.selectNodeContents(first);
+    range.collapse(false);
+  } else range.collapse(true);
+  if (!last?.isConnected || apart || cells) return;
+  last.querySelector(':scope > input[type="checkbox"]')?.remove();
+  const rest = document.createDocumentFragment();
+  rest.append(...last.childNodes);
+  range.insertNode(rest);
+  range.collapse(true);
+  const list = last.closest("ul,ol");
+  last.remove();
+  if (list && root.contains(list) && !list.querySelector("li")) list.remove();
+}
+
 function insertNodes(root: HTMLElement, nodes: Node[]): void {
   const range = rangeWithin(root);
   if (!range || nodes.length === 0) return;
-  range.deleteContents();
+  deleteSelected(root, range);
   const holder = document.createDocumentFragment();
   holder.append(...nodes);
   range.insertNode(holder);

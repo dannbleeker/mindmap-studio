@@ -1,77 +1,98 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { EditHistory } from "../src/editHistory";
+import { edit, startHistory } from "../src/editHistory";
 
 let root: HTMLDivElement;
-let history: EditHistory;
-const put = (html: string, typed = false) => {
+const type = (html: string) => {
+  root.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText" }));
   root.innerHTML = html;
-  history.record(root, typed);
+  root.dispatchEvent(new InputEvent("input", { inputType: "insertText" }));
 };
+const put = (html: string) =>
+  edit(root, () => {
+    root.innerHTML = html;
+  });
+const press = (key: string, shiftKey = false) =>
+  root.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, ctrlKey: true }));
+const undo = () => press("z");
+const redo = () => press("Z", true);
 
 beforeEach(() => {
   vi.useFakeTimers();
   document.body.innerHTML = "<div></div>";
   root = document.body.firstChild as HTMLDivElement;
   root.innerHTML = "<p>start</p>";
-  history = new EditHistory();
-  history.reset(root);
+  startHistory(root);
 });
 afterEach(() => vi.useRealTimers());
 
-it("goes back over each change and forward again", () => {
+it("goes back over each change and forward again, telling the owner", () => {
   put("<p>a</p>");
   put("<p>b</p>");
-  expect(history.go(root, -1)).toBe(true);
+  const told = vi.fn();
+  root.addEventListener("input", told);
+  undo();
   expect(root.innerHTML).toBe("<p>a</p>");
-  history.go(root, -1);
+  undo();
+  undo();
   expect(root.innerHTML).toBe("<p>start</p>");
-  expect(history.go(root, -1)).toBe(false);
-  history.go(root, 1);
-  history.go(root, 1);
+  redo();
+  press("y");
+  redo();
   expect(root.innerHTML).toBe("<p>b</p>");
-  expect(history.go(root, 1)).toBe(false);
+  expect(told).toHaveBeenCalledTimes(4);
+});
+
+it("follows the browser's own undo command", () => {
+  put("<p>a</p>");
+  root.dispatchEvent(new InputEvent("beforeinput", { inputType: "historyUndo" }));
+  expect(root.innerHTML).toBe("<p>start</p>");
 });
 
 it("drops what was undone after another change", () => {
   put("<p>a</p>");
-  history.go(root, -1);
+  undo();
   put("<p>c</p>");
-  expect(history.go(root, 1)).toBe(false);
+  redo();
   expect(root.innerHTML).toBe("<p>c</p>");
 });
 
 it("takes quick typing as one step, apart from a command", () => {
-  put("<p>h</p>", true);
-  put("<p>he</p>", true);
+  type("<p>h</p>");
+  type("<p>he</p>");
   put("<h1>he</h1>");
-  put("<h1>hey</h1>", true);
-  history.go(root, -1);
+  type("<h1>hey</h1>");
+  undo();
   expect(root.innerHTML).toBe("<h1>he</h1>");
-  history.go(root, -1);
+  undo();
   expect(root.innerHTML).toBe("<p>he</p>");
-  history.go(root, -1);
+  undo();
   expect(root.innerHTML).toBe("<p>start</p>");
 });
 
-it("puts the selection back where the command found it", () => {
-  window
-    .getSelection()
-    ?.setBaseAndExtent(
-      root.firstChild?.firstChild as Node,
-      1,
-      root.firstChild?.firstChild as Node,
-      3,
-    );
-  history.mark(root);
-  put("<ul><li>start</li></ul>");
-  history.go(root, -1);
+it("puts the selection back where the change was made", () => {
+  const text = root.firstChild?.firstChild as Text;
+  window.getSelection()?.setBaseAndExtent(text, 1, text, 3);
+  type("<p>sXrt</p>");
+  undo();
   expect(window.getSelection()?.toString()).toBe("ta");
+});
+
+it("finds the place in text that was in several pieces", () => {
+  root.innerHTML = "<p>say <b>big</b></p>";
+  startHistory(root);
+  const p = root.firstChild as HTMLElement;
+  (p.firstChild as Text).splitText(2);
+  const b = p.lastChild?.firstChild as Text;
+  window.getSelection()?.collapse(b, 2);
+  type("<p>x</p>");
+  undo();
+  const sel = window.getSelection();
+  expect([sel?.anchorNode?.textContent, sel?.anchorOffset]).toEqual(["big", 2]);
 });
 
 it("forgets the oldest steps of a long session", () => {
   for (let i = 0; i < 300; i++) put(`<p>${i}</p>`);
-  let steps = 0;
-  while (history.go(root, -1)) steps++;
-  expect(steps).toBe(199);
+  for (let i = 0; i < 300; i++) undo();
+  expect(root.innerHTML).toBe("<p>100</p>");
 });

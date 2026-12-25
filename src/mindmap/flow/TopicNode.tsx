@@ -15,6 +15,7 @@ import {
 } from "react";
 import { Badge, DateChip } from "../../Badge";
 import { ProgressPie } from "../../ProgressPie";
+import { edit, startHistory } from "../../editHistory";
 import { t } from "../../i18n/registry";
 import { markerImage } from "../../icons";
 import { foldSourceBreaks, sanitizeRich } from "../../io/richText";
@@ -210,10 +211,12 @@ const RICH_COLORS = ["#e23b3b", "#1b8a5e", "#3f6fb0", "#b5852a", "#111827"];
 function RichEditToolbar({ editRef }: { editRef: RefObject<HTMLDivElement | null> }) {
   const stop = (e: ReactMouseEvent) => e.preventDefault();
   const fmt = (tag: InlineTag) => {
-    if (editRef.current) toggleInline(editRef.current, tag);
+    const el = editRef.current;
+    if (el) edit(el, () => toggleInline(el, tag));
   };
   const color = (c: string) => {
-    if (editRef.current) applyColor(editRef.current, c);
+    const el = editRef.current;
+    if (el) edit(el, () => applyColor(el, c));
   };
   const btn: CSSProperties = {
     width: 22,
@@ -569,15 +572,17 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
     (cand: LinkCandidate) => {
       const el = editRef.current;
       if (!el || !linkTrigger) return;
-      if (el.children.length === 0) {
-        // Plain buffer (no markup): recompute the whole string — simple + exercised by the tests.
-        const { text, caret } = applyLinkSelection(el.textContent ?? "", linkTrigger, cand.label);
-        el.textContent = text;
-        placeCaret(el, caret);
-      } else {
-        // Formatted buffer: splice only the token range so bold/italic/colour runs survive.
-        replaceTokenRange(el, linkTrigger.start, linkTrigger.end, cand.label);
-      }
+      edit(el, () => {
+        if (el.children.length === 0) {
+          // Plain buffer (no markup): recompute the whole string — simple + exercised by the tests.
+          const { text, caret } = applyLinkSelection(el.textContent ?? "", linkTrigger, cand.label);
+          el.textContent = text;
+          placeCaret(el, caret);
+        } else {
+          // Formatted buffer: splice only the token range so bold/italic/colour runs survive.
+          replaceTokenRange(el, linkTrigger.start, linkTrigger.end, cand.label);
+        }
+      });
       editing?.addNodeLink(id, cand.link);
       setLinkTrigger(null);
       setLinkItems([]);
@@ -595,14 +600,16 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
       const before = (el.textContent ?? "").slice(0, tagTrigger.start);
       const last = !el.textContent?.slice(tagTrigger.end).trim();
       const start = last ? before.trimEnd().length : tagTrigger.start;
-      if (el.children.length === 0) {
-        const all = el.textContent ?? "";
-        const { text, caret } = applyLinkSelection(all, { ...tagTrigger, start }, "");
-        el.textContent = text;
-        placeCaret(el, caret);
-      } else {
-        replaceTokenRange(el, start, tagTrigger.end, "");
-      }
+      edit(el, () => {
+        if (el.children.length === 0) {
+          const all = el.textContent ?? "";
+          const { text, caret } = applyLinkSelection(all, { ...tagTrigger, start }, "");
+          el.textContent = text;
+          placeCaret(el, caret);
+        } else {
+          replaceTokenRange(el, start, tagTrigger.end, "");
+        }
+      });
       editing?.addNodeTag(id, tag);
       setTagTrigger(null);
       setTagItems([]);
@@ -625,6 +632,7 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
     if (seed !== null) el.textContent = seed;
     else if (richHtml) el.innerHTML = richHtml;
     else el.textContent = topic;
+    startHistory(el);
     // A freshly-CREATED node is briefly `visibility:hidden` while React Flow measures it, so the
     // first focus() is a no-op (focus can't land on a hidden element) — that left a new node in edit
     // mode but unfocused, so you couldn't type into it. Retry across a few frames until focus lands
@@ -1026,12 +1034,12 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                 onInput={syncMenus}
                 onPaste={(e) => {
                   // Line breaks here show, so the ones that only wrap the HTML source have to go. The
-                  // browser pastes anything else, as its own undo then covers it.
+                  // browser pastes anything else.
                   const folded = foldSourceBreaks(e.clipboardData.getData("text/html"));
-                  if (folded === null || !editRef.current) return;
+                  const el = e.currentTarget;
+                  if (folded === null) return;
                   e.preventDefault();
-                  insertHtml(editRef.current, sanitizeRich(folded));
-                  syncMenus();
+                  edit(el, () => insertHtml(el, sanitizeRich(folded)));
                 }}
                 // Only if this key moved the caret or changed the text: a sync also puts the highlight
                 // back on the first row, which would undo the arrow key that just moved it.
@@ -1081,7 +1089,8 @@ function TopicNodeImpl({ id, data, selected }: NodeProps<TopicNodeT>) {
                   const html = editRef.current?.innerHTML ?? "";
                   handleEditorKeyDown(e, {
                     format: (tag) => {
-                      if (editRef.current) toggleInline(editRef.current, tag);
+                      const el = editRef.current;
+                      if (el) edit(el, () => toggleInline(el, tag));
                     },
                     commitAndAdd: (what) => editing?.commitAndAdd(id, html, what),
                     save: () => editing?.saveEdit(id, html),

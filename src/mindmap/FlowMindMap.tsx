@@ -1543,8 +1543,8 @@ function FlowInner({
         const { x, y, zoom } = getViewport();
         const { width, height: full } = flowStore.getState();
         const height = full - 48; // the view bar covers the bottom edge
-        const shift = (at: number, size: number, room: number): number => {
-          const margin = 24;
+        const bar = 36 * zoom; // the format bar, over the topic
+        const shift = (at: number, size: number, room: number, margin = 24): number => {
           const over = at + size + margin - room;
           return Math.max(over > 0 ? -over : 0, margin - at); // its start above all
         };
@@ -1552,10 +1552,11 @@ function FlowInner({
         const top = n.position.y * zoom + y;
         const w = (n.measured?.width ?? DEFAULT_SIZE.width) * zoom;
         const h = (n.measured?.height ?? DEFAULT_SIZE.height) * zoom;
-        const inside = left >= 0 && top >= 0 && left + w <= width && top + h <= height;
+        const inside = left >= 0 && top >= bar && left + w <= width && top + h <= height;
         if (inside || !width || height <= 0) return;
         const dx = left >= 0 && left + w <= width ? 0 : shift(left, w, width);
-        const dy = top >= 0 && top + h <= height ? 0 : shift(top, h, height);
+        const dy =
+          top >= bar && top + h <= height ? 0 : shift(top, h, height, Math.max(24, bar + 4));
         setViewport(
           { x: x + dx, y: y + dy, zoom },
           // Linear: the default dips the zoom on the way, and the next run would keep it there.

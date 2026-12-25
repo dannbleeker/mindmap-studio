@@ -664,3 +664,54 @@ describe("commands on text of several lines", () => {
     expect(md()).toBe("24. a\n\nb\n\n26. c");
   });
 });
+
+describe("pasting over a selection of several lines", () => {
+  const paste = (note: string, from: [string, number], to: [string, number], text: string) => {
+    root.innerHTML = renderNote(note);
+    const find = (needle: string) => {
+      const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode())
+        if (texts.currentNode.textContent === needle) return texts.currentNode;
+      throw new Error(needle);
+    };
+    window.getSelection()?.setBaseAndExtent(find(from[0]), from[1], find(to[0]), to[1]);
+    insertText(root, text);
+    return htmlToNote(root.innerHTML);
+  };
+
+  it("replaces a whole list", () => {
+    root.innerHTML = renderNote("- milk\n- eggs");
+    selectAll();
+    insertText(root, "new");
+    expect(htmlToNote(root.innerHTML)).toBe("new");
+    expect(paste("- milk\n- eggs", ["milk", 0], ["eggs", 4], "new")).toBe("new");
+    expect(paste("# T\n\npara\n\n- a", ["T", 0], ["a", 1], "new")).toBe("new");
+  });
+
+  it("joins the first and last line around it", () => {
+    expect(paste("- aaa\n- bbb\n- ccc", ["aaa", 1], ["bbb", 1], "Z")).toBe("- aZbb\n- ccc");
+    expect(paste("- aaa\n- bbb\n- ccc", ["aaa", 1], ["ccc", 1], "Z")).toBe("- aZcc");
+    expect(paste("- [ ] aaa\n- [ ] bbb", [" aaa", 4], [" bbb", 1], "Z")).toBe("- [ ] aaaZbbb");
+    expect(paste("hello world\n\nfoo bar", ["hello world", 6], ["foo bar", 4], "Z")).toBe(
+      "hello Zbar",
+    );
+    expect(paste("para\n\n- one\n\nend", ["para", 2], ["one", 2], "Z")).toBe("paZe\n\nend");
+  });
+
+  it("leaves the line after whole ones alone", () => {
+    expect(paste("one\n\ntwo\n\nthree", ["one", 0], ["three", 0], "Z")).toBe("Z\n\nthree");
+  });
+
+  it("keeps the cells of a table", () => {
+    const table = "| A | B |\n| --- | --- |\n| c | d |";
+    expect(paste(table, ["A", 1], ["d", 0], "Z")).toBe("| AZ |  |\n| --- | --- |\n|  | d |");
+  });
+});
+
+it("recolours a word that had a colour of its own", () => {
+  root.innerHTML = 'one <span style="color: red;">two</span>';
+  selectAll();
+  applyColor(root, "blue");
+  expect(root.querySelectorAll("span")).toHaveLength(1);
+  expect(root.querySelector("span")?.textContent).toBe("one two");
+});

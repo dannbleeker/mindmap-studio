@@ -162,7 +162,7 @@ function isAllItalic(p: Xml): boolean {
 function paraIndent(p: Xml): number {
   const ind = p?.["w:pPr"]?.["w:ind"];
   if (ind == null) return 0;
-  const val = ind["@_w:left"];
+  const val = ind["@_w:left"] ?? ind["@_w:start"]; // LibreOffice writes the second
   return Number(val) || 0;
 }
 

@@ -142,6 +142,9 @@ describe("fromDocx – indented paragraphs", () => {
     expect(doc.root.topic).toBe("Root Node");
     expect(doc.root.children.map((c) => c.topic)).toEqual(["Child 1", "Child 2"]);
     expect(doc.root.children[0].children.map((c) => c.topic)).toEqual(["Grandchild"]);
+    // The way LibreOffice writes it.
+    const start = fromDocx(makeDocx(xml.replaceAll("w:left=", "w:start=")));
+    expect(start.root.children[0].children.map((c) => c.topic)).toEqual(["Grandchild"]);
   });
 });
 

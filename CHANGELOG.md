@@ -440,6 +440,11 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A picture on a topic is as large and as high up in exports as on the canvas.
 - Rows such as "SKU-1,250" or "2026-01-15,250 kr" paste as a table again.
 - The menu button of a map card stays beside a long title on a narrow screen.
+- In Free layout, a map inserted as a branch and a central topic pasted from another map go beside the topic they
+  are put under, not on top of the map.
+- A guided walk shows the whole map again when a branch was shown alone on the way.
+- The Heart sticker is even, and the Fire sticker is no longer cut off.
+- Priority, progress and date chips on small topics are in place in exports.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

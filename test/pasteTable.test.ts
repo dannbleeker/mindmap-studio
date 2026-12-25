@@ -139,9 +139,11 @@ describe("rows whose first column ends in a number", () => {
       "item_1,200\nitem_2,300",
       "2026-01-15,250 kr\n2026-01-16,300 kr",
       "15/12,250 kr\n16/12,300 kr",
+      "12:30,250 kr\n13:45,300 kr",
     ])
       expect(parseTable(rows)?.map((r) => r.length)).toEqual([2, 2]);
     expect(parseTable("Desk 1,200-1,500 kr\nLamp 1,100-1,300 kr")).toBeNull();
+    expect(parseTable("**1,200** users\n**1,500** users")).toBeNull();
   });
 });
 
@@ -201,6 +203,9 @@ describe("amounts with a decimal comma", () => {
     "Rent US$1,200 - US$1,500\nFood $1,100 - $1,300",
     "1,200 m2\n1,500 m2",
     "Rent ~1,200\nFood ~1,100",
+    "Rent:1,200\nFood:1,500",
+    "Goal ≥1,200 users\nMax ≤2,500 users",
+    "2×1,200 kg\n-1,500 kg",
     "Rent $1,200,000\nFood $3,400,000",
     "$1,200.50 rent\n$3,400.10 food",
     "Fliser 125,50 kr/m2\nMælk 8,75 kr pr. 500 g.",

@@ -79,7 +79,7 @@ export function parseTable(text: string): string[][] | null {
     /[\p{L}\p{Sc}]|\.\d/u.test(line) &&
     !line
       .replace(/(\d,\d{3})[-/](?=\d)/g, "$1 ") // a range
-      .replace(/(^|[\s([~≈<>="'\p{Sc}–−])[-+]?\d{1,3}(?:,\d{3})+(?![\d,])/gu, "$1")
+      .replace(/(^[-+]?|\s[-+]|[^\p{L}\d,._#/:+-]|[^\d]:)\d{1,3}(?:,\d{3})+(?![\d,])/gu, "$1")
       .includes(",");
   const isAmount = (line: string) => amount.test(line) || bare.test(line) || allThousands(line);
   if (block.split("\n").every((line) => !line.trim() || isAmount(line.trim()))) return null;

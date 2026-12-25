@@ -2069,7 +2069,8 @@ export function App() {
         setDrillId(v.drillId);
         mapRef.current?.setViewport(v.viewport);
         if (v.criteria) {
-          if (!panels.filterOpen) panels.toggleFilter();
+          // On a phone the panel would cover the view; the bar over the map says that it is filtered.
+          if (!panels.filterOpen && !isMobile) panels.toggleFilter();
           savedFilters.apply(v.criteria);
           filter.setHide(!!v.hide);
         } else if (panels.filterOpen) {
@@ -2721,7 +2722,7 @@ export function App() {
                 numbered={panels.numbered}
                 spellcheck={panels.spellcheck}
                 litIds={playback ? null : litIds}
-                hideUnmatched={!playback && filter.hide}
+                hideUnmatched={!playback && filter.hide && (panels.filterOpen || !!filterHits)}
                 highlightIds={playback ? null : searchMatchIds}
                 drillId={playback ? null : drillId}
                 revealId={playback ? null : guidedWalk.node?.id}

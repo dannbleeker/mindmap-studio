@@ -74,6 +74,7 @@ const DECK_CSS = `
   /* On paper: a page for each slide, in ink that shows without the background, without the controls. */
   @media print {
     @page { size: landscape; }
+    :root { color-scheme: light; }
     body { background: #fff; color: #23211c; }
     .deck { display: block; height: auto; }
     #stage { overflow: visible; }

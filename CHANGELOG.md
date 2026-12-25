@@ -516,6 +516,10 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A style rule for a tag finds it in other capitals, and adding a tag to several topics never doubles it.
 - Callouts, boundaries and summaries of a faded branch fade with it.
 - The **Wrap** slider goes back when the map is read-only.
+- Dates, tags and markers of a topic share a row in an export just where they do on the map.
+- A saved view with a filter is shown on a phone, not covered by the filter's sheet.
+- A tall map in a standalone HTML export prints from the first page on.
+- Formatted topics in old FreeMind files come in as text.
 - On a phone the filter stays on when its sheet is closed, with a line over the map to clear it.
 - In a dark Windows contrast theme the map keeps its own page colour, so that its topics can be read.
 - Titles in an SVG, PNG or PDF export keep clear of the border, the markers, the chips and the tags.

@@ -306,27 +306,46 @@ const trip = (): MindMapDoc =>
       "root",
       "Japan trip — 2 weeks",
       [
-        node("before", "Before you go", [
-          leaf("bf1", "Flights", { icons: ["✅"] }),
-          leaf("bf2", "JR Pass", { icons: ["⏳"] }),
-          leaf("bf3", "eSIM"),
-        ]),
-        node("tokyo", "Tokyo · 5 days", [
-          leaf("tk1", "Shibuya & Shinjuku"),
-          leaf("tk2", "Asakusa"),
-          leaf("tk3", "Day trip: Hakone", { note: "Ryokan + onsen, book early." }),
-        ]),
-        node("kyoto", "Kyoto · 4 days", [
-          leaf("ky1", "Fushimi Inari", { icons: ["⭐"] }),
-          leaf("ky2", "Arashiyama"),
-          leaf("ky3", "Gion"),
-        ]),
-        node("osaka", "Osaka · 3 days", [leaf("os1", "Dotonbori"), leaf("os2", "Day trip: Nara")]),
-        node("budget", "Budget", [
-          leaf("bd1", "Flights"),
-          leaf("bd2", "Hotels"),
-          leaf("bd3", "Food & trains"),
-        ]),
+        // The legs on one side, so that the boundary goes around them and nothing else.
+        node(
+          "before",
+          "Before you go",
+          [
+            leaf("bf1", "Flights", { icons: ["✅"] }),
+            leaf("bf2", "JR Pass", { icons: ["⏳"] }),
+            leaf("bf3", "eSIM"),
+          ],
+          { side: "left" },
+        ),
+        node(
+          "tokyo",
+          "Tokyo · 5 days",
+          [
+            leaf("tk1", "Shibuya & Shinjuku"),
+            leaf("tk2", "Asakusa"),
+            leaf("tk3", "Day trip: Hakone", { note: "Ryokan + onsen, book early." }),
+          ],
+          { side: "right" },
+        ),
+        node(
+          "kyoto",
+          "Kyoto · 4 days",
+          [
+            leaf("ky1", "Fushimi Inari", { icons: ["⭐"] }),
+            leaf("ky2", "Arashiyama"),
+            leaf("ky3", "Gion"),
+          ],
+          { side: "right" },
+        ),
+        node("osaka", "Osaka · 3 days", [leaf("os1", "Dotonbori"), leaf("os2", "Day trip: Nara")], {
+          side: "right",
+        }),
+        node(
+          "budget",
+          "Budget",
+          [leaf("bd1", "Flights"), leaf("bd2", "Hotels"), leaf("bd3", "Food & trains")],
+          { side: "left" },
+        ),
       ],
       {
         image: { url: JAPAN_FLAG, width: 42, height: 28 },
@@ -334,7 +353,17 @@ const trip = (): MindMapDoc =>
       },
     ),
     {
-      boundaries: [{ id: "b1", nodeIds: ["tokyo", "kyoto", "osaka"], label: "On the ground" }],
+      boundaries: [
+        {
+          id: "b1",
+          nodeIds: [
+            ...["tokyo", "tk1", "tk2", "tk3"],
+            ...["kyoto", "ky1", "ky2", "ky3"],
+            ...["osaka", "os1", "os2"],
+          ],
+          label: "On the ground",
+        },
+      ],
     },
   );
 
@@ -364,7 +393,7 @@ const outline = (): MindMapDoc =>
         leaf("close", "Close: one change to make tomorrow"),
       ],
       {
-        note: "Reads top to bottom as a script. Export Markdown to get the speaker notes.",
+        note: "Reads top to bottom as a script. Export Markdown to get it as a plain outline.",
       },
     ),
   );

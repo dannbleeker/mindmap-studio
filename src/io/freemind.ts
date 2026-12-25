@@ -75,6 +75,9 @@ function richTextOf(o: Xml, type: "NODE" | "NOTE" | "DETAILS"): string {
   return xhtmlToText(body);
 }
 
+/** FreeMind 0.8 kept a formatted topic as HTML in its TEXT. */
+const plainText = (text: string) => (/^\s*<html>/i.test(text) ? xhtmlToText(text) : text);
+
 let fmId = 0;
 
 export function fromFreemind(text: string): MindMapDoc {
@@ -101,7 +104,7 @@ export function fromFreemind(text: string): MindMapDoc {
     const node: MapNode = {
       id: `fm${fmId}`,
       // A topic formatted in FreeMind / Freeplane has no TEXT attribute, only rich content.
-      topic: String(o?.["@_TEXT"] ?? "").trim() || richTextOf(o, "NODE"),
+      topic: plainText(String(o?.["@_TEXT"] ?? "")).trim() || richTextOf(o, "NODE"),
       children: asList(own?.node).map(toNode),
     };
     if (own?.["@_ID"]) ids.set(String(own["@_ID"]), node.id);

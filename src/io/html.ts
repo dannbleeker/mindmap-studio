@@ -21,6 +21,8 @@ export function wrapSvgHtml(svg: string, title: string): string {
   body { margin: 0; background: #faf9f5; font-family: ui-sans-serif, system-ui, sans-serif; }
   main { display: flex; justify-content: center; padding: 24px; }
   svg { max-width: 100%; height: auto; }
+  /* A tall map that doesn't start at the top of the first page moves on to the next one whole. */
+  @media print { main { padding: 0; } }
 </style>
 </head>
 <body>

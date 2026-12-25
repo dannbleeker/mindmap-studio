@@ -263,3 +263,24 @@ describe("XMind round-trip closes (item 34)", () => {
     expect(back.root.children[1].icons).toBeUndefined();
   });
 });
+
+describe("xmind: links between topics", () => {
+  it("survive an export and import", () => {
+    const linked: MindMapDoc = {
+      schemaVersion: 1,
+      id: "l",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        children: [
+          { id: "a", topic: "A", hyperlink: "#node=b", children: [] },
+          { id: "b", topic: "B", hyperlink: "#map=other", children: [] },
+        ],
+      },
+    };
+    const [a, b] = fromXmind(toXmind(linked)).root.children;
+    expect(a.hyperlink).toBe(`#node=${b.id}`);
+    expect(b.hyperlink).toBe("#map=other");
+  });
+});

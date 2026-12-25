@@ -41,12 +41,12 @@ export function fromMarkmap(text: string): MindMapDoc {
   if (/^---[ \t]*\r?\n(?![ \t]*\r?\n)/.test(trimmed)) {
     // Find the closing `---` on its own line.
     const rest = trimmed.slice(3);
-    const closeIdx = rest.search(/\r?\n---(\r?\n|$)/);
+    const closeIdx = rest.search(/\n---[ \t]*(\n|$)/);
     if (closeIdx !== -1) {
       const frontmatter = rest.slice(0, closeIdx);
       frontmatterTitle = parseFrontmatterTitle(frontmatter);
       // Advance past the closing `---` line.
-      const afterClose = rest.slice(closeIdx).replace(/\r?\n---/, "");
+      const afterClose = rest.slice(closeIdx).replace(/\n---[ \t]*/, "");
       body = afterClose;
     }
   }

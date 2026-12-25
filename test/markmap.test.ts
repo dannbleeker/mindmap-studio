@@ -106,3 +106,11 @@ describe("fromMarkmap: old Mac line ends", () => {
     expect(doc.title).toBe("My Markmap");
   });
 });
+
+describe("fromMarkmap: spaces after the closing ---", () => {
+  it("still ends the front matter there", () => {
+    const doc = fromMarkmap("---\ntitle: T\nmarkmap:\n- katex\n--- \n# Title\n- a");
+    expect(doc.root.topic).toBe("T");
+    expect(doc.root.children.map((c) => c.topic)).toEqual(["a"]);
+  });
+});

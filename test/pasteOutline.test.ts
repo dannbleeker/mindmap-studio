@@ -110,3 +110,13 @@ describe("parseMdShorthand: signs that aren't emphasis", () => {
     expect(parseMdShorthand("`**kw**`").topic).toBe("**kw**");
   });
 });
+
+describe("parseMdShorthand: emphasis around code", () => {
+  it.each([
+    ["**`npm run`** starts it", "npm run starts it"],
+    ["**Use `x` now**: y", "Use x now: y"],
+    ["*see `a`* and `**b**`", "see a and **b**"],
+  ])("reads %s", (text, topic) => {
+    expect(parseMdShorthand(text).topic).toBe(topic);
+  });
+});

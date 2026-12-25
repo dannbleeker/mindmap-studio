@@ -250,9 +250,8 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   const note = t?.notes?.plain?.content;
   if (typeof note === "string" && note.trim()) node.note = note.trim();
   const href = t?.href;
-  // XMind uses xmind:#<id> for internal jumps and file:/attachment refs — keep only real
-  // web links, and drop dangerous schemes exactly like the rest of the app.
-  if (typeof href === "string" && href && !href.startsWith("xmind:") && !isDangerousUrl(href)) {
+  // Dangerous schemes are dropped exactly like in the rest of the app. For xmind:#<id>, see `relink`.
+  if (typeof href === "string" && href && !isDangerousUrl(href)) {
     node.hyperlink = href;
   }
   if (Array.isArray(t?.labels) && t.labels.length > 0) node.tags = t.labels.map(String);
@@ -263,6 +262,19 @@ function topicToNode(t: Json, idMap?: Map<string, string>): MapNode {
   const style = styleFromProps(t?.style?.properties);
   if (style) node.style = style;
   return node;
+}
+
+/** Point XMind's links between topics at ours, once all have an id. Its other own links (attachments, or a
+ *  topic we didn't import) lead nowhere here, so they are dropped. */
+function relink(topics: MapNode[], idMap: Map<string, string>): void {
+  for (const n of topics) {
+    if (n.hyperlink?.startsWith("xmind:")) {
+      const id =
+        n.hyperlink.startsWith(TOPIC_HREF) && idMap.get(n.hyperlink.slice(TOPIC_HREF.length));
+      n.hyperlink = id ? `#node=${id}` : undefined;
+    }
+    relink(n.children, idMap);
+  }
 }
 
 /** Sheet `relationships[]` -> our cross-links, with both endpoints resolved through `idMap`. A
@@ -315,7 +327,7 @@ function xmlTopicToNode(t: Json, idMap?: Map<string, string>): MapNode {
 
   // Hyperlink: href attribute (pre-normalised from xlink:href)
   const href = t?.["@_href"];
-  if (typeof href === "string" && href && !href.startsWith("xmind:") && !isDangerousUrl(href)) {
+  if (typeof href === "string" && href && !isDangerousUrl(href)) {
     node.hyperlink = href;
   }
 
@@ -361,6 +373,8 @@ function fromXmindXml(xmlBytes: Uint8Array): MindMapDoc {
     (tp: Json) => tp?.["@_type"] === "detached",
   );
   const floating = asList(detachedContainer?.topic).map((t: Json) => xmlTopicToNode(t, idMap));
+
+  relink([root, ...floating], idMap);
 
   // Cross-links: <relationships><relationship end1="id" end2="id"><title>…</title></relationship>
   const links = asList(sheet?.relationships?.relationship)
@@ -419,6 +433,7 @@ export function fromXmind(bytes: Uint8Array): MindMapDoc {
     const root = topicToNode(rootTopic, idMap);
     // Detached topics hang off the root in XMind's model but are top-level in ours.
     const floating = asList(rootTopic?.children?.detached).map((t: Json) => topicToNode(t, idMap));
+    relink([root, ...floating], idMap);
     const links = relationshipsToLinks(sheet, idMap);
     const title = String(sheet?.title || root.topic || "Imported XMind map");
     return {
@@ -443,6 +458,9 @@ export function fromXmind(bytes: Uint8Array): MindMapDoc {
 
 // --- export ---------------------------------------------------------------
 
+/** How XMind writes a link to another topic, before that topic's id. */
+const TOPIC_HREF = "xmind:#";
+
 const isPriorityMarker = (id: string) => /^priority-[1-9]$/.test(id);
 
 /** XMind stores priority only as a `priority-N` marker, but a priority set in the app (or imported
@@ -464,7 +482,9 @@ function nodeToTopic(node: MapNode): Json {
     topic.children = { attached: node.children.map(nodeToTopic) };
   }
   if (node.note) topic.notes = { plain: { content: node.note } };
-  if (node.hyperlink && !isDangerousUrl(node.hyperlink)) topic.href = node.hyperlink;
+  if (node.hyperlink && !isDangerousUrl(node.hyperlink)) {
+    topic.href = node.hyperlink.replace(/^#node=/, TOPIC_HREF);
+  }
   if (node.tags?.length) topic.labels = node.tags.map(String);
   // Markers XMind has no equivalent for are skipped rather than emitted as junk ids.
   const ids = withTaskPriority(

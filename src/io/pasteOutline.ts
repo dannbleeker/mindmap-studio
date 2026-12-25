@@ -16,6 +16,8 @@ function nextId(): string {
   return `p${pid}`;
 }
 
+const CODE_SLOT = "\uE000";
+
 /** `text` without its markdown emphasis. Not the signs in "2 * 3 * 4", nor the ones in A__B__C. */
 const dropEmphasis = (text: string): string =>
   text
@@ -46,11 +48,13 @@ export function parseMdShorthand(body: string): {
     hyperlink = link[2];
     topic = link[1].trim();
   }
-  // Between code spans, which are taken as they are.
-  topic = topic
-    .split(/`([^`]+)`/)
-    .map((part, i) => (i % 2 ? part : dropEmphasis(part)))
-    .join("");
+  // Code is taken as it is: set aside, one character in its place, until the emphasis around it is gone.
+  const code: string[] = [];
+  topic = topic.replaceAll(CODE_SLOT, "").replace(/`([^`]+)`/g, (_, span: string) => {
+    code.push(span);
+    return CODE_SLOT;
+  });
+  topic = dropEmphasis(topic).replaceAll(CODE_SLOT, () => code.shift() ?? "");
   return { topic, hyperlink, task };
 }
 

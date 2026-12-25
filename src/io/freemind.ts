@@ -11,7 +11,7 @@ import { escapeXmlAttr as escapeXml } from "./xml";
 // tree. It's the most widely interchanged mind-map format (FreeMind, Freeplane, and many
 // importers read it). We round-trip the topic tree plus the fields that map cleanly:
 //   • TEXT            <-> topic   (else <richcontent TYPE="NODE">, how a formatted topic is stored)
-//   • LINK            <-> hyperlink   (dangerous schemes dropped, like the rest of the app)
+//   • LINK            <-> hyperlink   (dangerous schemes dropped; "#<ID>" is a link to another topic)
 //   • FOLDED="true"   <-> collapsed
 //   • <richcontent TYPE="NOTE">…</>  <-> note   (HTML body text)
 // Per-node styling, icons and positions are tool-specific and intentionally not carried.
@@ -21,9 +21,9 @@ export function toFreemind(doc: MindMapDoc): string {
   const lines: string[] = [];
   const walk = (node: MapNode, depth: number) => {
     const pad = "  ".repeat(depth + 1);
-    const attrs = [`TEXT="${escapeXml(node.topic)}"`];
+    const attrs = [`ID="${escapeXml(node.id)}"`, `TEXT="${escapeXml(node.topic)}"`];
     if (node.hyperlink && !isDangerousUrl(node.hyperlink)) {
-      attrs.push(`LINK="${escapeXml(node.hyperlink)}"`);
+      attrs.push(`LINK="${escapeXml(node.hyperlink.replace(/^#node=/, "#"))}"`);
     }
     if (node.collapsed) attrs.push('FOLDED="true"');
     const hasChildren = node.children.length > 0;
@@ -94,7 +94,7 @@ export function fromFreemind(text: string): MindMapDoc {
 
   const root = toNode(rootEl);
   const relink = (n: MapNode): void => {
-    if (n.hyperlink?.startsWith("#")) {
+    if (n.hyperlink?.startsWith("#") && !n.hyperlink.startsWith("#map=")) {
       const id = ids.get(n.hyperlink.slice(1));
       n.hyperlink = id && `#node=${id}`;
     }

@@ -102,3 +102,24 @@ describe("fromFreemind: links between topics", () => {
     expect(b.hyperlink).toBeUndefined();
   });
 });
+
+describe("freemind: links between topics", () => {
+  it("survive an export and import", () => {
+    const linked: MindMapDoc = {
+      schemaVersion: 1,
+      id: "l",
+      title: "R",
+      root: {
+        id: "r",
+        topic: "R",
+        children: [
+          { id: "a", topic: "A", hyperlink: "#node=b", children: [] },
+          { id: "b", topic: "B", hyperlink: "#map=other", children: [] },
+        ],
+      },
+    };
+    const [a, b] = fromFreemind(toFreemind(linked)).root.children;
+    expect(a.hyperlink).toBe(`#node=${b.id}`);
+    expect(b.hyperlink).toBe("#map=other");
+  });
+});

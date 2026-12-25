@@ -31,7 +31,7 @@ export const DEFAULT_SIZE: LayoutSize = { width: 120, height: 36 };
 /** What the row with a task's progress, date and priority mostly takes up. */
 const CHIPS_WIDTH = 145;
 /** The font size of the line with a task's start, length and people. */
-const INFO_FONT = 11;
+export const INFO_FONT = 11;
 /** Lower than any topic with text in it. */
 const BLANK_HEIGHT = 18;
 

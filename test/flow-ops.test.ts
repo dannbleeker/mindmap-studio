@@ -2495,6 +2495,22 @@ describe("flow ops — replacing by pattern around a picture in a note", () => {
     expect(replaced(`a ${picture}`, "a", "\ue000")).toBe(`\ue000 ${picture}`);
   });
 
+  it("leaves an address alone that would get a space, but not its text or another address", () => {
+    const note = "Read [the plan](https://example.com/plan) first";
+    expect(replaced(note, "plan", "new plan")).toBe(
+      "Read [the new plan](https://example.com/plan) first",
+    );
+    expect(replaced(note, "example", "ours")).toBe("Read [the plan](https://ours.com/plan) first");
+  });
+
+  it("replaces words on either side of a line break, as Find finds them", () => {
+    const root = { id: "r", topic: "Alpha\nbeta", children: [] };
+    const d: MindMapDoc = { schemaVersion: 1, id: "d", title: "T", root };
+    expect(replaceTopics(d, "alpha beta", "Gamma").doc.root.topic).toBe("Gamma");
+    expect(replaceTopics(d, "alpha beta", "Gamma", { matchCase: true }).count).toBe(0);
+    expect(replaceTopics(d, "Alpha ", "Gamma ").count).toBe(0); // a space at the end is meant
+  });
+
   it("fills in groups as String.replace does", () => {
     expect(replaced("ab", "(a)(b)?(?<n>c)?", "$2$1$$$&$11$3$9")).toBe(
       "ab".replace(/(a)(b)?(c)?/, "$2$1$$$&$11$3$9"),

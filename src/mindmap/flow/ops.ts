@@ -1891,25 +1891,30 @@ function expandReplacement(replacement: string, args: unknown[]): string {
   });
 }
 
-/** `note` with what `pattern` finds put through `replacement`. The data of each picture stored in the note, and
- *  the target of a link to a topic, which nobody sees, are held back as one character (from Unicode's private range, in neither text), and a match that takes
- *  in that character without the whole picture is left alone: it would drop the picture's data. */
+/** `note` with what `pattern` finds put through `replacement`. Some link targets are held back, each as one
+ *  character (from Unicode's private range, in neither text): the data of a picture stored in the note, the
+ *  target of a link to a topic, which nobody sees, and an address that would get a space, as it is then none.
+ *  A match that takes in that character without the whole picture is left alone: it would drop its data. */
 function replaceProse(note: string, pattern: RegExp, replacement: string | (() => string)): string {
+  const swap = (...args: Parameters<typeof expandReplacement>[1]) =>
+    typeof replacement === "string" ? expandReplacement(replacement, args) : replacement();
   const held = new Map<string, string>();
   const taken = note + (typeof replacement === "string" ? replacement : replacement());
   let code = 0xe000;
-  const text = note.replace(/(\]\()(data:[^\s)]*|#(?:node|map)=[^\s)]*)/g, (whole, open, data) => {
+  const text = note.replace(/(\]\()([^\s)]+)/g, (whole, open, target: string) => {
+    if (!/^(?:data:|#(?:node|map)=)/.test(target) && !/\s/.test(target.replace(pattern, swap)))
+      return whole;
     while (code <= 0xf8ff && taken.includes(String.fromCharCode(code))) code++;
     if (code > 0xf8ff) return whole;
     const stand = String.fromCharCode(code++);
-    held.set(stand, data);
+    held.set(stand, target);
     return open + stand;
   });
   const hasHeld = (s: string) => /[\ue000-\uf8ff]/.test(s) && [...s].some((c) => held.has(c));
   const edited = text.replace(pattern, (...args) => {
     const match: string = args[0];
     if (hasHeld(match.replace(/!?\[[^[\]]*\]\([\ue000-\uf8ff][^()]*\)/g, ""))) return match;
-    return typeof replacement === "string" ? expandReplacement(replacement, args) : replacement();
+    return swap(...args);
   });
   return edited.replace(/[\ue000-\uf8ff]/g, (c) => held.get(c) ?? c);
 }

@@ -1369,6 +1369,22 @@ describe("what the canvas shows is in the export", () => {
     expect(chipTops([32])).toBe(chipTops()); // not those of this topic: estimated
   });
 
+  it("wraps a long task info line within the topic", () => {
+    const resources = ["Anna Andersen", "Bo Bertelsen", "Cecilie Christensen", "David Dam"];
+    const d = map({}, { task: { start: "2026-12-01", durationDays: 120, resources } });
+    const lines = (infoLines?: string[]) => {
+      const at = new Map([
+        ["r", box(0, 0)],
+        ["a", { ...box(200, 0, 330, 70), infoLines }],
+      ]);
+      const svg = buildFlowSvg(d, at, palette, cssVar);
+      return [...svg.matchAll(/opacity="0.65">([^<]*)</g)].map((m) => m[1]);
+    };
+    expect(lines().length).toBeGreaterThan(1);
+    expect(lines().join(" ")).toContain("Anna Andersen, Bo Bertelsen, Cecilie Christensen");
+    expect(lines(["as", "drawn"])).toEqual(["as", "drawn"]);
+  });
+
   it("draws every tag, wrapped within the topic and clear of its chips", () => {
     const tags = ["alpha", "beta", "a longer tag"];
     const d = map({}, { tags, task: { priority: 1 } });

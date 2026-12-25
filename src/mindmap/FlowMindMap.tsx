@@ -83,7 +83,13 @@ import { buildFlowState } from "./flow/buildFlowState";
 import { canvasOwnsKey } from "./flow/canvasOwnsKey";
 import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
-import { EXPORT_TOPIC_ATTR, chipWidths, labelLines, tagWidths } from "./flow/exportMeasure";
+import {
+  EXPORT_INFO_ATTR,
+  EXPORT_TOPIC_ATTR,
+  chipWidths,
+  labelLines,
+  tagWidths,
+} from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg, drawnRects, mapBounds } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
 import {
@@ -2878,7 +2884,8 @@ function FlowInner({
         const rects = new Map<string, NodeRect>();
         // Labels break in the export where the browser broke them (#187).
         const labels = new Map<string, Element>();
-        const widths = new Map<string, Pick<NodeRect, "tagWidths" | "chipWidths">>();
+        const range = document.createRange();
+        const inside = new Map<string, Pick<NodeRect, "tagWidths" | "chipWidths" | "infoLines">>();
         const drawn = relay
           ? []
           : flowStore.getState().domNode?.querySelectorAll(".react-flow__node");
@@ -2886,9 +2893,14 @@ function FlowInner({
           const id = node.getAttribute("data-id");
           const label = node.querySelector(`[${EXPORT_TOPIC_ATTR}]`);
           if (id && label) labels.set(id, label);
-          if (id) widths.set(id, { tagWidths: tagWidths(node), chipWidths: chipWidths(node) });
+          const info = node.querySelector(`[${EXPORT_INFO_ATTR}]`);
+          if (id)
+            inside.set(id, {
+              tagWidths: tagWidths(node),
+              chipWidths: chipWidths(node),
+              infoLines: info ? labelLines(info, range) : undefined,
+            });
         }
-        const range = document.createRange();
         for (const n of relay ? wholeMapNodes() : getNodes()) {
           if ((keep && !keep.has(n.id)) || n.hidden) continue; // hidden: filtered out of the canvas
           const label = labels.get(n.id);
@@ -2903,7 +2915,7 @@ function FlowInner({
               : unwrapped
                 ? d.topic.split("\n")
                 : undefined,
-            ...widths.get(n.id),
+            ...inside.get(n.id),
             x: n.position.x,
             y: n.position.y,
             w: n.measured?.width ?? 0,

@@ -37,6 +37,7 @@ import {
   r2,
   svgId,
 } from "./geometry";
+import { INFO_FONT } from "./layout";
 import { type HopSegment, hopPath } from "./lineJumps";
 import { project } from "./project";
 import { isGeometric, shapeInset, shapeOverlayPath, shapePath } from "./shapes";
@@ -67,15 +68,18 @@ import type { FlowEdge, TopicNode } from "./types";
 // export matches the screen, and it carries arrow + boundary *labels* (which a foreignObject-
 // based export drops).
 
-/** A node's on-screen box, the lines its label was drawn in and the widths of its tags and task chips, the export's input. */
+/** A node's on-screen box, the lines its label and task info were drawn in and the widths of its tags and task chips, the export's input. */
 export type NodeRect = Rect & {
   labelLines?: string[];
   tagWidths?: number[];
   chipWidths?: number[];
+  infoLines?: string[];
 };
 
 // Exporter-specific spacing: text/image insets inside a node box, and the viewBox margin.
 const PAD = 12;
+/** The height one line of a topic's task info takes. */
+const INFO_LINE = 15;
 const ROOT_PAD = 18;
 /** The height one row of tag chips takes. */
 const TAG_ROW = 18;
@@ -874,7 +878,8 @@ export function buildFlowSvg(
     }
     const chipRow = chipRows * CHIP_ROW;
     const tagTop = r.y + r.h - ins.bottom - (tags.length ? (tagRow + 1) * TAG_ROW : 0);
-    const bottom = tagTop - (taskInfo ? 15 : 0); // of the chips
+    const infoLines = taskInfo ? (r.infoLines ?? wrapText(taskInfo, contentW, INFO_FONT)) : [];
+    const bottom = tagTop - infoLines.length * INFO_LINE; // of the chips
     for (const { tag, x, w, row } of tags) {
       const y = tagTop + row * TAG_ROW - 2;
       parts.push(
@@ -934,11 +939,12 @@ export function buildFlowSvg(
     }
     for (const { x, row, draw } of chips)
       parts.push(...draw(r.x + pad + ins.left + x, bottom - chipRow + row * CHIP_ROW));
-    // Inline task-info line (start ▸ duration ▸ resources), just below the chip strip — mirrors the
+    // Inline task info (start ▸ duration ▸ resources), just below the chip strip — mirrors the
     // canvas TopicNode line (canvas == export).
-    if (taskInfo) {
+    for (const [i, line] of infoLines.entries()) {
+      const y = tagTop - 5 - (infoLines.length - 1 - i) * INFO_LINE;
       parts.push(
-        `<text x="${r2(r.x + r.w / 2)}" y="${r2(tagTop - 5)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="${esc(textColor)}" opacity="0.65">${esc(taskInfo)}</text>`,
+        `<text x="${r2(r.x + r.w / 2)}" y="${r2(y)}" text-anchor="middle" font-family="sans-serif" font-size="${INFO_FONT}" fill="${esc(textColor)}" opacity="0.65">${esc(line)}</text>`,
       );
     }
     // Collapsed-branch indicator: a small circle showing the hidden-subtopic count at the box's

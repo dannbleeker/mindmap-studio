@@ -11,6 +11,9 @@ export const EXPORT_TAG_ATTR = "data-export-tag";
 /** The marker on the row of a topic's task chips (TopicNode): priority, progress, date, attachments. */
 export const EXPORT_CHIPS_ATTR = "data-export-chips";
 
+/** The marker on a topic's line of start, duration and people (TopicNode). */
+export const EXPORT_INFO_ATTR = "data-export-info";
+
 /** The widths of a topic's tag chips as drawn, or undefined when they aren't laid out. */
 export const tagWidths = (node: Element) => widthsOf(node, `[${EXPORT_TAG_ATTR}]`);
 

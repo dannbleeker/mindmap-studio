@@ -462,6 +462,21 @@ export function itemAtCaret(root: HTMLElement): HTMLElement | null {
   return li && root.contains(li) ? li : null;
 }
 
+/** The table cell the caret is in. */
+export function cellAtCaret(root: HTMLElement): HTMLTableCellElement | null {
+  const at = rangeWithin(root)?.startContainer;
+  const cell = (at instanceof Element ? at : at?.parentElement)?.closest("td,th");
+  return cell && root.contains(cell) ? (cell as HTMLTableCellElement) : null;
+}
+
+/** Enter in a table: to the end of the cell below, if there is one. */
+export function toCellBelow(cell: HTMLTableCellElement): void {
+  const rows = Array.from(cell.closest("table")?.rows ?? []);
+  const row = rows[rows.indexOf(cell.parentElement as HTMLTableRowElement) + 1];
+  const below = row?.cells[cell.cellIndex];
+  if (below) window.getSelection()?.collapse(below, below.childNodes.length);
+}
+
 /** Enter in a list: another item of its kind, or out of the list from an empty one. */
 export function splitItem(root: HTMLElement): void {
   const range = rangeWithin(root);

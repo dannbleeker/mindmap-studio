@@ -60,6 +60,7 @@ import { nodePriority } from "./priority";
 import { hasTaskDescendants, nodeProgress, toPercent } from "./progress";
 import {
   type InlineTag,
+  cellAtCaret,
   createLink,
   formatBlock,
   insertText,
@@ -68,6 +69,7 @@ import {
   rangeWithin,
   splitItem,
   tidyChecklist,
+  toCellBelow,
   toggleInline,
   toggleList,
 } from "./richTextCommands";
@@ -2529,10 +2531,16 @@ export function NoteEditorPanel({
 }
 
 /** Enter in a checklist item of a note, where the browser would make the next one a plain bullet, and
- *  Shift+Enter in any item: a note has no lines inside those. */
+ *  Shift+Enter in any item, or either in a table cell: a note has no lines inside those. */
 function continueList(e: InputEvent) {
   if (e.inputType === "formatUnderline") e.preventDefault(); // markdown has none, so it wouldn't last
   const el = e.currentTarget as HTMLElement;
+  const cell = cellAtCaret(el);
+  if (cell && (e.inputType === "insertParagraph" || e.inputType === "insertLineBreak")) {
+    e.preventDefault();
+    toCellBelow(cell);
+    return;
+  }
   const li = itemAtCaret(el);
   if (!li || !(e.inputType === "insertParagraph" ? isTask(li) : e.inputType === "insertLineBreak"))
     return;

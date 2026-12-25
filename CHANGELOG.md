@@ -516,6 +516,15 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - A style rule for a tag finds it in other capitals, and adding a tag to several topics never doubles it.
 - Callouts, boundaries and summaries of a faded branch fade with it.
 - The **Wrap** slider goes back when the map is read-only.
+- Swiping in an interactive HTML export only scrolls it, and its map, search and footer fit the window.
+- A Mermaid export with an empty topic can be read by Mermaid again.
+- Fit shows the topics of a very wide map also when a long relationship bows far away from them.
+- Undo right after a link or tag was picked and dropped no longer brings it back.
+- Undoing "to map" puts the thought back in the Inbox.
+- Brace connectors fade with their topics when a filter or focus is on.
+- Full screen hides the breadcrumb, and its exit button no longer covers other buttons.
+- "List all" in Find scrolls inside its panel on a low window.
+- ↑ and ↓ scroll a long slide also after a button was clicked. Enter in a note's table goes a row down.
 - Presenting from full-screen editing goes back to full-screen editing afterwards.
 - A long tag no longer pushes its buttons out of the Markers & tags panel. In a narrow window, a panel opened from
   the command palette comes in front of Topic info.

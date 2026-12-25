@@ -364,9 +364,10 @@ export function Presentation({ doc, onExit }: { doc: MindMapDoc; onExit: () => v
         prev();
       } else if (
         (e.key === "ArrowDown" || e.key === "ArrowUp") &&
-        document.activeElement === overlayRef.current
+        !document.activeElement?.closest("aside")
       ) {
-        // The focus is on the overlay, not in the slide, which may be longer than the screen.
+        // The slide may be longer than the screen, and the focus isn't in it. The presenter's column
+        // scrolls by itself.
         e.preventDefault();
         slideRef.current?.scrollBy?.({ top: e.key === "ArrowDown" ? 60 : -60 });
       } else if (e.key === "p" || e.key === "P") {

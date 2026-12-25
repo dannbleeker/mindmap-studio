@@ -43,7 +43,7 @@ import { useFormatPainter } from "./hooks/useFormatPainter";
 import { useFullscreen } from "./hooks/useFullscreen";
 import { useGuidedWalk } from "./hooks/useGuidedWalk";
 import { useIdbAutosave } from "./hooks/useIdbAutosave";
-import { useInbox } from "./hooks/useInbox";
+import { useFiledThoughts, useInbox } from "./hooks/useInbox";
 import { useNamedStyles } from "./hooks/useNamedStyles";
 import { useNoteEditor } from "./hooks/useNoteEditor";
 import { useOpenDocuments } from "./hooks/useOpenDocuments";
@@ -466,6 +466,7 @@ export function App() {
   // Quick-capture inbox: a map-independent "Unfiled" bucket (persisted in IndexedDB). Filing an item
   // adds it to the current map as a floating topic, then drops it from the inbox.
   const inbox = useInbox(useCallback(() => showHint(t("hint.inboxNotStored")), [showHint]));
+  const thoughtFiled = useFiledThoughts(inbox, liveDoc, canRedo);
   // Saved views live on the doc (meta.savedViews) so they travel with an export and across machines;
   // writes go through the canvas like any other map-meta change, landing in undo + autosave.
   const savedViews = useSavedViews(
@@ -2604,7 +2605,10 @@ export function App() {
                         onCapture={inbox.add}
                         onFile={(id, text) => {
                           // Only once it is on the map: a read-only one turns it down.
-                          if (mapRef.current?.addFloatingTopic(text)) inbox.remove(id);
+                          const topicId = mapRef.current?.addFloatingTopic(text);
+                          if (!topicId) return;
+                          inbox.remove(id);
+                          thoughtFiled(topicId, text);
                         }}
                         onDiscard={inbox.remove}
                       />

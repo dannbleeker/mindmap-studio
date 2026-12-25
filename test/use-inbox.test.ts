@@ -2,7 +2,8 @@
 import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useInbox } from "../src/hooks/useInbox";
+import { useFiledThoughts, useInbox } from "../src/hooks/useInbox";
+import type { MindMapDoc } from "../src/model/types";
 import { getInbox, updateInbox } from "../src/store/mapStore";
 
 const onLost = vi.fn();
@@ -69,6 +70,35 @@ describe("useInbox", () => {
     await waitFor(() =>
       expect(second.result.current.items.some((i) => i.text === "persisted")).toBe(true),
     );
+  });
+});
+
+describe("useFiledThoughts", () => {
+  const map = (topics: string[]): MindMapDoc => ({
+    schemaVersion: 1,
+    title: "Map",
+    root: { id: "r", topic: "Map", children: [] },
+    id: "m",
+    floatingTopics: topics.map((id) => ({ id, topic: id, children: [] })),
+  });
+
+  it("brings a thought back when its filing is undone, not when its topic is deleted", () => {
+    const add = vi.fn(() => "item");
+    const remove = vi.fn();
+    const inbox = { add, remove };
+    const { result, rerender } = renderHook(
+      ({ doc, canRedo }) => useFiledThoughts(inbox, doc, canRedo),
+      { initialProps: { doc: map([]), canRedo: false } },
+    );
+    result.current("t", "Thought");
+    rerender({ doc: map(["t"]), canRedo: false });
+    rerender({ doc: map([]), canRedo: false }); // deleted
+    expect(add).not.toHaveBeenCalled();
+    rerender({ doc: map(["t"]), canRedo: true }); // undone, and then the filing too
+    rerender({ doc: map([]), canRedo: true });
+    expect(add).toHaveBeenCalledExactlyOnceWith("Thought");
+    rerender({ doc: map(["t"]), canRedo: false }); // redone
+    expect(remove).toHaveBeenCalledExactlyOnceWith("item");
   });
 });
 

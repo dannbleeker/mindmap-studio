@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { htmlToNote, renderNote } from "../src/noteFormat";
 import {
   applyColor,
+  cellAtCaret,
   createLink,
   formatBlock,
   insertHtml,
@@ -15,6 +16,7 @@ import {
   rangeWithin,
   splitItem,
   tidyChecklist,
+  toCellBelow,
   toggleInline,
   toggleList,
 } from "../src/richTextCommands";
@@ -766,6 +768,16 @@ describe("Enter in a checklist", () => {
     splitItem(root);
     insertText(root, "Z");
     expect(htmlToNote(root.innerHTML)).toBe("- [ ] one\n\nZ\n\n- [ ] two");
+  });
+
+  it("goes to the cell below in a table, and stays in the last row", () => {
+    root.innerHTML = renderNote("| A | B |\n| --- | --- |\n| one | two |");
+    const cell = () => cellAtCaret(root) as HTMLTableCellElement;
+    caret("B", 1);
+    toCellBelow(cell());
+    expect(cell().textContent).toBe("two");
+    toCellBelow(cell());
+    expect(cell().textContent).toBe("two");
   });
 
   it("splits a plain item too", () => {

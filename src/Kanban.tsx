@@ -135,13 +135,13 @@ export function Kanban({
       }}
     >
       <div
+        className="mm-board-head"
         style={{
           display: "flex",
           flexWrap: "wrap", // the smallest phones have no room for all three
           justifyContent: "space-between",
           alignItems: "center",
           gap: 10,
-          padding: "8px 14px",
           borderBottom: "1px solid var(--ed-border)",
         }}
       >

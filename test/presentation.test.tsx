@@ -76,6 +76,9 @@ describe("Presentation overlay", () => {
     Element.prototype.scrollBy = scrolled;
     fireEvent.keyDown(document, { key: "ArrowDown" });
     expect(scrolled).toHaveBeenCalledWith({ top: 60 });
+    screen.getByRole("button", { name: /next/i }).focus();
+    fireEvent.keyDown(document, { key: "ArrowUp" });
+    expect(scrolled).toHaveBeenLastCalledWith({ top: -60 });
     expect(heading()).toBe("First branch");
 
     // Home jumps back to the first slide (the overview) (I10).

@@ -523,7 +523,9 @@ phase-based. Open work lives in `NEXT_STEPS.md`, not here.
 - The PDF of the book names the buttons that it can't draw.
 - "New map from this topic" takes along the branch's own relationships, boundaries, summaries and the map's rules.
 - Turning on Free layout, or exporting a deck, while drilled into a branch keeps every branch on its side of the map.
-- Find and "All maps" find a topic by its own text when that has a typed arrow or double dash (`->`, `--`).
+- Ctrl/⌘+C after a Shift+drag over topics copies those topics, not text of the page that got selected with them.
+- On a phone, "Edit label" of a relationship no longer opens the field behind the bottom sheet.
+- Find and "All maps" find a topic by its own text when that has a typed arrow or double dash (`->`, `--force`).
 - A long legend scrolls instead of running off the canvas, and Relationships shows short topic names in full.
 - Screen readers hear when the timer ends, and which map a card's ⋯ button and the Trash's buttons are about.
 - Dates, tags and markers of a topic share a row in an export just where they do on the map.

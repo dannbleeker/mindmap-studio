@@ -143,7 +143,7 @@ import { dropUrlParam } from "./urlParam";
 import { resolveChromeDark, useAppearance } from "./useAppearance";
 import { useFind } from "./useFind";
 import { useHighContrast } from "./useHighContrast";
-import { useIsMobile } from "./useIsMobile";
+import { infoIsSheet, useIsMobile } from "./useIsMobile";
 import { useMapExports } from "./useMapExports";
 import { useReducedMotion } from "./useReducedMotion";
 import { useTheme } from "./useTheme";
@@ -632,13 +632,12 @@ export function App() {
       panels.setInfoOpen(true);
     }
   }, [selected?.id, selectedEdge?.id, selectedOverlay?.id]);
-  // On a tablet it is a sheet over most of the map, which a tap on the canvas closes (see editor.css).
+  // Where it is a sheet over the map, it closes with the selection.
   const hasSelection = !!(selected || selectedEdge || selectedOverlay);
   const hadSelection = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the selection goes; setters are stable.
   useEffect(() => {
-    const sheet = window.matchMedia?.("(pointer: coarse) and (max-width: 1024px)").matches;
-    if (sheet && hadSelection.current && !hasSelection) panels.setInfoOpen(false);
+    if (infoIsSheet() && hadSelection.current && !hasSelection) panels.setInfoOpen(false);
     hadSelection.current = hasSelection;
   }, [hasSelection]);
   const [focus, setFocus] = useState<{ id: string; topic: string } | null>(null);

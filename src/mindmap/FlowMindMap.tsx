@@ -46,7 +46,7 @@ import { isStandalonePwa } from "../pwa/standalone";
 import { setSavedViews } from "../savedViews";
 import { getBranches, setBranches } from "../store/branchClipboard";
 import { todayISO } from "../taskDate";
-import { useIsMobile } from "../useIsMobile";
+import { infoIsSheet, useIsMobile } from "../useIsMobile";
 import { useToday } from "../useToday";
 import {
   type CanvasSession,
@@ -1647,6 +1647,12 @@ function FlowInner({
     fireSelectEdge(id);
   };
 
+  /** Type a relationship's label on its line. The inspector's sheet would cover the field: it closes with the selection. */
+  const labelLink = (id: string) => {
+    if (infoIsSheet()) clearEdgeSelection();
+    setEditingLinkId(id);
+  };
+
   const selectNothing = () => {
     stopLinking();
     selectOnly(null);
@@ -1669,6 +1675,10 @@ function FlowInner({
     const el = e.target as Element;
     const id = el.closest(".react-flow__node")?.getAttribute("data-id");
     const plain = e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+    // Shift selects topics here. The browser would select the page's text up to this point as well, and
+    // Ctrl/⌘+C would then copy that.
+    if (e.shiftKey && !el.closest("input, textarea, [contenteditable='true']"))
+      window.getSelection()?.removeAllRanges();
     const ends = editingRef.current && id !== editingRef.current && !el.closest("button, a");
     const at = { x: e.clientX, y: e.clientY };
     pressedRef.current = id && plain && ends ? { id, ...at } : null;
@@ -3658,7 +3668,7 @@ function FlowInner({
             }}
             onEdgeDoubleClick={(_, edge) => {
               // Inline-edit a relationship's label right on the canvas (double-click the line).
-              if (edge.type === "crosslink" && allowEdit()) setEditingLinkId(edge.id);
+              if (edge.type === "crosslink" && allowEdit()) labelLink(edge.id);
             }}
             onPaneClick={selectNothing}
             onNodeContextMenu={(e, node) => {
@@ -3879,7 +3889,7 @@ function FlowInner({
                     <MenuItem
                       label={t("canvas.link.editLabel")}
                       onSelect={() => {
-                        setEditingLinkId(id);
+                        labelLink(id);
                         setEdgeMenu(null);
                       }}
                     />

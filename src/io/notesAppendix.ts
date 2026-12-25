@@ -10,9 +10,9 @@ import { renderNote } from "../noteFormat";
 import { outlineNumbers } from "../outline";
 import { escapeHtmlContent as escapeHtml } from "./htmlEscape";
 
-/** HTML for the notes appendix, or "" when no topic carries a note. */
-export function buildNotesAppendix(doc: MindMapDoc): string {
-  const numbers = outlineNumbers(doc.root, doc.meta?.numberStyle);
+/** HTML for the notes appendix, numbered as in `whole` when `doc` is a branch of that, or "" when no topic carries a note. */
+export function buildNotesAppendix(doc: MindMapDoc, whole = doc): string {
+  const numbers = outlineNumbers(whole.root, whole.meta?.numberStyle);
   const items: string[] = [];
   const visit = (n: MapNode) => {
     if (n.note?.trim()) {

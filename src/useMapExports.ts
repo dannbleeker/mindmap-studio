@@ -116,6 +116,8 @@ export function useMapExports(
   scopeId?: () => string | null | undefined,
   /** The branch drilled into, if any. A picture shows that alone, so what goes along with it has to as well. */
   drilledId?: () => string | null,
+  /** The map all this is a part of, for the numbers of its topics. */
+  wholeMap: () => MindMapDoc = getDoc,
 ): MapExports {
   const pictured = () => viewDoc(getDoc(), drilledId?.());
   const baseName = () => safeFileStem(getDoc().title);
@@ -317,7 +319,7 @@ export function useMapExports(
         noCanvas();
         return;
       }
-      const html = buildPrintDoc(clean, baseName(), buildNotesAppendix(pictured()));
+      const html = buildPrintDoc(clean, baseName(), buildNotesAppendix(pictured(), wholeMap()));
       const iframe = document.createElement("iframe");
       iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
       iframe.srcdoc = html;

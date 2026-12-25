@@ -103,6 +103,8 @@ export function BranchExportDialog({
     numbered,
     showHint,
     () => nodeId,
+    undefined,
+    getDoc,
   );
   const branchName = findAnyNode(getDoc(), nodeId)?.topic ?? "";
   return (

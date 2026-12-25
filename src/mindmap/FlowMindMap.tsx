@@ -435,8 +435,9 @@ function FlowInner({
         numbered,
         viewOf.meta?.freeform ? "freeform" : direction,
         rollupTitles,
+        doc,
       ),
-    [viewOf, palette, numbered, direction, rollupTitles],
+    [viewOf, doc, palette, numbered, direction, rollupTitles],
   );
   const initialNodes = useMemo(() => {
     const pos = computeLayout(
@@ -738,6 +739,7 @@ function FlowInner({
       laidOutRef.current = new Map(live.map((n) => [n.id, n.measured]));
       const { nodes, edges } = buildFlowState({
         doc: withSideHint(view, sideHintRef.current),
+        whole: newDoc,
         palette: paletteRef.current,
         numbered: numberedRef.current,
         kind,
@@ -2924,6 +2926,7 @@ function FlowInner({
           exportDoc.meta?.freeform ? "freeform" : directionRef.current,
           transparent,
           withSideHint(shown, sideHintRef.current),
+          docRef.current,
         );
         return new Blob([svg], { type: "image/svg+xml" });
       },
@@ -3970,34 +3973,37 @@ function FlowInner({
                       );
                     })()}
                     <MenuSeparator />
-                    <label
-                      className="mm-menu-label"
-                      style={{ display: "block", textTransform: "none", letterSpacing: 0 }}
-                    >
-                      {t("canvas.menu.branchLayout")}
-                      <select
-                        className="mm-select"
-                        defaultValue={findAnyNode(docRef.current, menu.id)?.layout ?? ""}
-                        onChange={(e) => {
-                          apply(
-                            setNodeLayout(docRef.current, menu.id, e.target.value || undefined),
-                          );
-                          setMenu(null);
-                        }}
-                        style={{ width: "100%", marginTop: 4 }}
+                    {/* Not for the topic at the top, which the map's own layout is for. */}
+                    {menu.id !== renderDoc.root.id ? (
+                      <label
+                        className="mm-menu-label"
+                        style={{ display: "block", textTransform: "none", letterSpacing: 0 }}
                       >
-                        <option value="">{t("canvas.branchLayout.default")}</option>
-                        <option value="org-down">{t("toolbar.orgChart")}</option>
-                        <option value="org-up">{t("toolbar.orgChart2")}</option>
-                        <option value="right">{t("cmd.layout.right")}</option>
-                        <option value="left">{t("cmd.layout.left")}</option>
-                        <option value="radial">{t("canvas.branchLayout.radial")}</option>
-                        <option value="timeline">{t("cmd.layout.timeline")}</option>
-                        <option value="fishbone">{t("cmd.layout.fishbone")}</option>
-                        <option value="grid">{t("common.grid")}</option>
-                        <option value="brace">{t("canvas.branchLayout.brace")}</option>
-                      </select>
-                    </label>
+                        {t("canvas.menu.branchLayout")}
+                        <select
+                          className="mm-select"
+                          defaultValue={findAnyNode(docRef.current, menu.id)?.layout ?? ""}
+                          onChange={(e) => {
+                            apply(
+                              setNodeLayout(docRef.current, menu.id, e.target.value || undefined),
+                            );
+                            setMenu(null);
+                          }}
+                          style={{ width: "100%", marginTop: 4 }}
+                        >
+                          <option value="">{t("canvas.branchLayout.default")}</option>
+                          <option value="org-down">{t("toolbar.orgChart")}</option>
+                          <option value="org-up">{t("toolbar.orgChart2")}</option>
+                          <option value="right">{t("cmd.layout.right")}</option>
+                          <option value="left">{t("cmd.layout.left")}</option>
+                          <option value="radial">{t("canvas.branchLayout.radial")}</option>
+                          <option value="timeline">{t("cmd.layout.timeline")}</option>
+                          <option value="fishbone">{t("cmd.layout.fishbone")}</option>
+                          <option value="grid">{t("common.grid")}</option>
+                          <option value="brace">{t("canvas.branchLayout.brace")}</option>
+                        </select>
+                      </label>
+                    ) : null}
                     {/* Map side — pin a main branch to a half of the two-sided map (else auto-balance).
                       Only meaningful for a root child in the "side" layout. */}
                     {direction === "side" &&

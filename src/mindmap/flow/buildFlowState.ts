@@ -45,6 +45,8 @@ export interface BuildFlowStateArgs {
   hideUnmatched?: boolean;
   /** Find-result set: these nodes get a highlight ring. null = no active search. */
   highlightIds?: ReadonlySet<string> | null;
+  /** The map `doc` is a branch of, when that is shown alone. */
+  whole?: MindMapDoc;
   /** Library map titles by id, for the label on a roll-up topic. */
   rollupTitles?: ReadonlyMap<string, string>;
 }
@@ -63,7 +65,7 @@ export function buildFlowState(args: BuildFlowStateArgs): {
     hideUnmatched && args.litIds && args.editingId
       ? new Set([...args.litIds, args.editingId])
       : args.litIds;
-  const proj = project(doc, palette, numbered, kind, args.rollupTitles);
+  const proj = project(doc, palette, numbered, kind, args.rollupTitles, args.whole);
   const est = estimateSizeOf(proj.nodes);
   // Index the live nodes by id ONCE; sizeOf is called a multiple of N times per layout pass.
   const measuredById = new Map(measured.map((n) => [n.id, n]));

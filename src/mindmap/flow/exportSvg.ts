@@ -449,8 +449,10 @@ export function buildFlowSvg(
   // The map `doc` is a part of, when only a branch is exported. Colours, numbers and level styling depend
   // on a topic's place in the whole map; what isn't in `rects` isn't drawn.
   whole: MindMapDoc = doc,
+  // The map that `whole` is itself a branch of, when that is shown alone on the canvas.
+  map: MindMapDoc = whole,
 ): string {
-  const { nodes, edges: projected } = project(whole, palette, numbered, kind);
+  const { nodes, edges: projected } = project(whole, palette, numbered, kind, undefined, map);
   const boundaries = boundaryBoxes(doc.boundaries ?? [], rects);
   const callouts = collectCallouts(doc, rects);
   const summaries = summaryBoxes(doc, rects, kind);

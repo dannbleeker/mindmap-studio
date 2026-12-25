@@ -7,6 +7,7 @@ import {
   computeAxisByParent,
 } from "../src/mindmap/flow/floating";
 import { estimateSizeOf } from "../src/mindmap/flow/layout";
+import { viewDoc } from "../src/mindmap/flow/ops";
 import { project } from "../src/mindmap/flow/project";
 import type { MindMapDoc } from "../src/model/types";
 
@@ -168,4 +169,40 @@ describe("buildFlowState", () => {
     const { nodes } = build({ doc: d, rollupTitles: new Map([["src", "Source map"]]) });
     expect(nodes.find((n) => n.id === "a")?.data.rollupTitle).toBe("Source map");
   });
+});
+
+it("numbers a branch shown alone as on the whole map, and styles it by its relationships", () => {
+  const whole: MindMapDoc = {
+    schemaVersion: 1,
+    id: "d",
+    title: "R",
+    root: {
+      id: "r",
+      topic: "R",
+      children: [
+        { id: "b", topic: "B", children: [] },
+        {
+          id: "a",
+          topic: "A",
+          children: [
+            { id: "a1", topic: "A1", children: [] },
+            { id: "a2", topic: "A2", children: [] },
+          ],
+        },
+      ],
+    },
+    links: [{ id: "l", from: "a1", to: "a2", type: "blocks" }],
+    rules: [
+      {
+        id: "x",
+        kind: "relationshipType",
+        value: "blocks",
+        style: { background: "#fde2e2" },
+      },
+    ],
+  };
+  const { nodes } = project(viewDoc(whole, "a"), [], true, "side", undefined, whole);
+  const a1 = nodes.find((n) => n.id === "a1")?.data;
+  expect(a1?.number).toBe("2.1");
+  expect(a1?.condStyle?.background).toBe("#fde2e2");
 });

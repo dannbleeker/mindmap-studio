@@ -250,9 +250,6 @@ z), so `compareText` is a real fix — but Danish's å-after-z order only arrive
   Unverified risk to spike first: whether `dir="rtl"` on the chrome can be cleanly isolated from the
   React Flow viewport's own transform maths. Note Arabic/Hebrew *content* already renders correctly
   inside nodes via the Unicode bidi algorithm — what's LTR-only is the chrome.
-- **Organic branches thin out where they run steeply** — in a two-sided map with many main topics the outer ribbons
-  are about 1 px in the middle, thinner than their own sub-branches, as `taperedRibbonPath` shifts its edges along
-  the normals at the ends. Following the local normal would even them out, and change how most maps look.
 - **Ticking a checklist box in a note** — the ☑ button inserts boxes that only change by typing `- [x]`.
   The editor would have to enable them and write the attribute back.
 - **AI assist** — **decided against (2026-06-15).** The biggest category-wide gap, but the only fit

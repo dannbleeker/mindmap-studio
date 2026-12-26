@@ -111,6 +111,15 @@ describe("branch geometry", () => {
     expect(Math.abs(Number(mv[2]) - 133)).toBeGreaterThan(5);
   });
 
+  it("taperedRibbonPath keeps its width halfway along a steep branch", () => {
+    const d = taperedRibbonPath(0, 0, 100, 600, "right", 6, 2);
+    const n = (d.match(/-?[\d.]+/g) as string[]).map(Number);
+    // M, two curves (the first ends halfway) on one edge, the tip, then two curves back.
+    const left = [n[6], n[7]];
+    const right = [n[n.length - 8], n[n.length - 7]];
+    expect(Math.hypot(left[0] - right[0], left[1] - right[1])).toBeCloseTo(8, 1);
+  });
+
   it("boundaryPath: every shape is a closed path (cloud bumps, polygon corners, ellipse arcs)", () => {
     expect(boundaryPath("rect", 0, 0, 100, 60)).toBe("M 0 0 H 100 V 60 H 0 Z");
     expect(boundaryPath("roundRect", 0, 0, 100, 60)).toContain("A"); // rounded corners

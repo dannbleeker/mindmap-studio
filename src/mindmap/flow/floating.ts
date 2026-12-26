@@ -263,23 +263,64 @@ export function taperedRibbonPath(
   const c1y = (horizontal ? sy : sy + dy * 0.5) + cny * bow;
   const c2x = (horizontal ? tx - dx * 0.5 : tx) + cnx * bow;
   const c2y = (horizontal ? ty : ty - dy * 0.5) + cny * bow;
-  // Offset perpendicular to the local tangent at each end, not the chord — even taper. When an end
-  // segment is degenerate (axis-aligned overlap: dx===0 on a horizontal side, dy===0 on a vertical
-  // one → zero-length tangent), fall back to the CHORD normal so the ribbon keeps its width instead
-  // of collapsing to a zero-area, invisible path.
-  const sl = Math.hypot(c1x - sx, c1y - sy);
-  const spx = sl < 1e-6 ? cnx : -(c1y - sy) / sl;
-  const spy = sl < 1e-6 ? cny : (c1x - sx) / sl;
-  const tl = Math.hypot(tx - c2x, ty - c2y);
-  const tpx = tl < 1e-6 ? cnx : -(ty - c2y) / tl;
-  const tpy = tl < 1e-6 ? cny : (tx - c2x) / tl;
+  // Split the centre line at its middle and offset each half along its own normals: offsetting by the
+  // end normals alone thinned a steep branch to a hairline halfway, where it runs across them.
+  const mid = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const p0: Pt = [sx, sy];
+  const p1: Pt = [c1x, c1y];
+  const p2: Pt = [c2x, c2y];
+  const p3: Pt = [tx, ty];
+  const a = mid(p0, p1);
+  const b = mid(p1, p2);
+  const c = mid(p2, p3);
+  const d = mid(a, b);
+  const e = mid(b, c);
+  const m = mid(d, e);
+  const half = (trunkHW + tipHW) / 2;
+  const chord: Pt = [cnx, cny];
+  const first = offsetCubic([p0, a, d, m], trunkHW, half, chord);
+  const last = offsetCubic([m, e, c, p3], half, tipHW, chord);
+  const at = ([x, y]: Pt) => `${r2(x)} ${r2(y)}`;
+  const curve = ([, q, r, end]: Pt[]) => `C ${at(q)} ${at(r)} ${at(end)}`;
   return [
-    `M ${r2(sx + spx * trunkHW)} ${r2(sy + spy * trunkHW)}`,
-    `C ${r2(c1x + spx * trunkHW)} ${r2(c1y + spy * trunkHW)} ${r2(c2x + tpx * tipHW)} ${r2(c2y + tpy * tipHW)} ${r2(tx + tpx * tipHW)} ${r2(ty + tpy * tipHW)}`,
-    `L ${r2(tx - tpx * tipHW)} ${r2(ty - tpy * tipHW)}`,
-    `C ${r2(c2x - tpx * tipHW)} ${r2(c2y - tpy * tipHW)} ${r2(c1x - spx * trunkHW)} ${r2(c1y - spy * trunkHW)} ${r2(sx - spx * trunkHW)} ${r2(sy - spy * trunkHW)}`,
+    `M ${at(first.left[0])}`,
+    curve(first.left),
+    curve(last.left),
+    `L ${at(last.right[3])}`,
+    curve(last.right.toReversed()),
+    curve(first.right.toReversed()),
     "Z",
   ].join(" ");
+}
+
+type Pt = [number, number];
+
+/** Both edges of a cubic with a width running from `from` to `to` (half-widths): each control point is
+ *  moved along the mitred normal of the control-polygon legs meeting there. A leg with no length takes
+ *  its neighbour's normal, and `fallback` when the whole curve is a point, so no ribbon collapses. */
+function offsetCubic(points: Pt[], from: number, to: number, fallback: Pt) {
+  const normals = [0, 1, 2].map((i): Pt | null => {
+    const x = points[i + 1][0] - points[i][0];
+    const y = points[i + 1][1] - points[i][1];
+    const len = Math.hypot(x, y);
+    return len < 1e-6 ? null : [-y / len, x / len];
+  });
+  const leg = (i: number): Pt =>
+    normals[i] ?? normals.slice(i + 1).find(Boolean) ?? normals.findLast(Boolean) ?? fallback;
+  const left: Pt[] = [];
+  const right: Pt[] = [];
+  points.forEach(([x, y], i) => {
+    const before = leg(Math.max(i - 1, 0));
+    const after = leg(Math.min(i, 2));
+    // Capped, so legs that double back don't throw a spike.
+    const miter = Math.max(1 + before[0] * after[0] + before[1] * after[1], 0.5);
+    const hw = from + ((to - from) * i) / 3;
+    const ox = ((before[0] + after[0]) / miter) * hw;
+    const oy = ((before[1] + after[1]) / miter) * hw;
+    left.push([x + ox, y + oy]);
+    right.push([x - ox, y - oy]);
+  });
+  return { left, right };
 }
 
 /** How far along the relationship its type pill sits. */

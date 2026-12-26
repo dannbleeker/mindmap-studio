@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-25T23:18:14.477Z",
-  "commit": "79bbf55",
+  "generatedAt": "2026-12-26T04:58:04.937Z",
+  "commit": "319a3f3",
   "headline": {
-    "linesTsJs": 106025,
-    "tests": 3063,
-    "lineCoveragePct": 89.03,
-    "commits": 1587,
+    "linesTsJs": 106075,
+    "tests": 3064,
+    "lineCoveragePct": 89.05,
+    "commits": 1590,
     "ageDays": 197,
     "trackedFiles": 616,
     "featureManualPct": 100,
@@ -16,12 +16,12 @@
     {
       "category": "App code (src)",
       "files": 292,
-      "lines": 60015
+      "lines": 60056
     },
     {
       "category": "Unit tests",
       "files": 247,
-      "lines": 43342
+      "lines": 43351
     },
     {
       "category": "Build scripts",
@@ -41,50 +41,50 @@
   ],
   "coverage": {
     "lines": {
-      "pct": 89.03,
-      "covered": 14743,
-      "total": 16558
+      "pct": 89.05,
+      "covered": 14773,
+      "total": 16588
     },
     "statements": {
-      "pct": 87.24,
-      "covered": 17174,
-      "total": 19684
+      "pct": 87.26,
+      "covered": 17207,
+      "total": 19717
     },
     "functions": {
-      "pct": 82.09,
-      "covered": 4158,
-      "total": 5065
+      "pct": 82.11,
+      "covered": 4165,
+      "total": 5072
     },
     "branches": {
-      "pct": 81.27,
-      "covered": 12255,
-      "total": 15078
+      "pct": 81.26,
+      "covered": 12251,
+      "total": 15076
     }
   },
   "tests": {
-    "unit": 3063,
+    "unit": 3064,
     "e2e": 0,
-    "durationMs": 137985,
+    "durationMs": 87986,
     "slowest": [
       {
         "file": "test/flowmindmap.test.tsx",
-        "ms": 58925
+        "ms": 35129
       },
       {
         "file": "test/app-integration.test.tsx",
-        "ms": 35662
+        "ms": 21295
       },
       {
         "file": "test/panels.test.tsx",
-        "ms": 13484
+        "ms": 8197
+      },
+      {
+        "file": "test/toolbar.test.tsx",
+        "ms": 5393
       },
       {
         "file": "test/mmap.test.ts",
-        "ms": 8671
-      },
-      {
-        "file": "test/textbundle.test.ts",
-        "ms": 8622
+        "ms": 5351
       }
     ]
   },
@@ -188,9 +188,9 @@
     "nonNull": 4
   },
   "bundle": {
-    "jsGzipKb": 613.2,
+    "jsGzipKb": 613.4,
     "cssGzipKb": 11.5,
-    "totalGzipKb": 624.7,
+    "totalGzipKb": 624.9,
     "entryGzipKb": 186.3,
     "firstLoadGzipKb": 186.3,
     "budgetKb": 187,
@@ -199,7 +199,7 @@
   "docs": {
     "bookWords": 26962,
     "chapters": 12,
-    "appLoc": 60015,
+    "appLoc": 60056,
     "docToCodeRatio": 0.45
   },
   "featureCoverage": {
@@ -321,8 +321,8 @@
   "git": {
     "born": "2026-06-11T20:30:20+02:00",
     "ageDays": 197,
-    "commits": 1587,
-    "commits7d": 292,
+    "commits": 1590,
+    "commits7d": 295,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
@@ -330,11 +330,11 @@
       },
       {
         "name": "github-actions[bot]",
-        "count": 588
+        "count": 589
       },
       {
         "name": "Claude",
-        "count": 357
+        "count": 358
       },
       {
         "name": "Marc-André Tremblay",
@@ -354,8 +354,8 @@
       }
     ],
     "churn30d": {
-      "added": 31185,
-      "removed": 10733
+      "added": 31310,
+      "removed": 10810
     },
     "changelogEntries": 474
   }
